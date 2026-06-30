@@ -91,37 +91,45 @@ describe('LibraryView', () => {
 
   test('calls deleteTranscript and closes the menu when delete is confirmed', async () => {
     const user = userEventLib.setup()
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true)
 
     renderLibraryView()
     await screen.findByText('Transcript Alpha')
 
     await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
     await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
+      )
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => {
       expect(mockDeleteTranscript).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111')
     })
     expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
-
-    confirmSpy.mockRestore()
   })
 
   test('does not delete and closes the menu when delete is canceled', async () => {
     const user = userEventLib.setup()
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false)
 
     renderLibraryView()
     await screen.findByText('Transcript Alpha')
 
     await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
     await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
+      )
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(mockDeleteTranscript).not.toHaveBeenCalled()
     await waitFor(() => {
       expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
     })
-
-    confirmSpy.mockRestore()
   })
 })
