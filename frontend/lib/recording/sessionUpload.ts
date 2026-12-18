@@ -148,9 +148,11 @@ export async function submitFinalizedRecording(): Promise<void> {
   const controller = beginRecordingSubmission('preparing')
   if (!controller) return
   try {
+    // Preparation may wait for the backup; expose the existing Cancel control
+    // while still keeping all network work behind file verification.
+    if (!dispatch('markUploading')) return
     await prepareFinalizedFile(finalizedRecording, controller.signal)
     if (store.runtime.uploadAbortController !== controller || store.runtime.finalizedRecording !== finalizedRecording) return
-    if (!dispatch('markUploading')) return
     writeQueue?.enqueueMetadata({ phase: 'uploading' })
     const result = await runRecordingSubmission(finalizedRecording, userId, uploadIntentId, controller)
     if (store.runtime.uploadAbortController !== controller) return
