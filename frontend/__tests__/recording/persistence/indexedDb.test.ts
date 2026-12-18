@@ -18,6 +18,7 @@ import {
   PersistedSessionSchema,
   type PersistedSession,
 } from '@/lib/recording/persistence/types'
+import { SessionWriteQueue } from '@/lib/recording/persistence/writeQueue'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 function makeSession(
@@ -170,10 +171,11 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('s1'))
     await store.putChunk('s1', 0, new Blob([new Uint8Array([1])]))
     const controller = new AbortController()
-    const canDelete = jest.fn(() => true)
+    const accepted = Promise.withResolvers<void>()
+    const canDelete = jest.fn(() => { accepted.resolve(); return true })
 
     const deletion = store.deleteSession('s1', canDelete, controller.signal)
-    await Promise.resolve()
+    await accepted.promise
     expect(canDelete).toHaveBeenCalledTimes(1)
     controller.abort()
 
@@ -283,6 +285,138 @@ describe('IndexedDBSessionPersistence', () => {
       await failed
       expect(await store.listChunkSeqs('s1')).toEqual([0])
     } finally { fail.mockRestore() }
+  })
+
+  test('reopens an explicitly closed cached connection without downgrading the queue', async () => {
+    const store = new IndexedDBSessionPersistence()
+    const transaction = IDBDatabase.prototype.transaction
+    let db!: IDBDatabase
+    const capture = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      db = this
+      return transaction.apply(this, args)
+    })
+    const downgraded = jest.fn()
+    const queue = new SessionWriteQueue(store, 's1', downgraded)
+    queue.enqueueSession(makeSession('s1'))
+    await queue.whenSettled()
+    capture.mockRestore()
+    db.close()
+    queue.enqueueChunk(0, new Blob(['first']))
+    queue.enqueueChunk(1, new Blob(['second']))
+    await queue.whenSettled()
+    expect(queue.isArmed()).toBe(true)
+    expect(downgraded).not.toHaveBeenCalled()
+    expect(await store.listChunkSeqs('s1')).toEqual([0, 1])
+  })
+
+  test('retries an aborted transaction once when the caller signal is not aborted', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const transaction = IDBDatabase.prototype.transaction
+    const abort = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      queueMicrotask(() => tx.abort())
+      return tx
+    })
+    try {
+      await store.putChunk('s1', 0, new Blob(['audio']), new AbortController().signal)
+      expect(abort).toHaveBeenCalledTimes(2)
+      expect(await store.listChunkSeqs('s1')).toEqual([0])
+    } finally { abort.mockRestore() }
+  })
+
+  test('does not retry AbortError when the caller signal is aborted', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const controller = new AbortController()
+    const transaction = IDBDatabase.prototype.transaction
+    const abort = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      queueMicrotask(() => { controller.abort(); tx.abort() })
+      return tx
+    })
+    try {
+      await expect(store.putChunk('s1', 0, new Blob(['audio']), controller.signal)).rejects.toHaveProperty('name', 'AbortError')
+      expect(abort).toHaveBeenCalledTimes(1)
+      expect(await store.listChunkSeqs('s1')).toEqual([])
+    } finally { abort.mockRestore() }
+  })
+
+  test.each([['QuotaExceededError', 1], ['InvalidStateError', 2]])('bounds retries for %s', async (name, attempts) => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('Failure', name)
+    })
+    try {
+      await expect(store.putChunk('s1', 0, new Blob(['audio']))).rejects.toHaveProperty('name', name)
+      expect(fail).toHaveBeenCalledTimes(attempts)
+    } finally { fail.mockRestore() }
+  })
+
+  test('versionchange closes the cached connection and never resets an incompatible database', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const upgraded = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('olivetti-recording', 2)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    try {
+      const open = jest.spyOn(indexedDB, 'open')
+      await expect(store.getSession('s1')).rejects.toHaveProperty('name', 'VersionError')
+      expect(open).toHaveBeenCalledTimes(1)
+      open.mockRestore()
+      const tx = upgraded.transaction('sessions', 'readonly')
+      const row = await new Promise((resolve) => {
+        const req = tx.objectStore('sessions').get('s1')
+        req.onsuccess = () => resolve(req.result)
+      })
+      expect(row).toMatchObject({ sessionId: 's1' })
+    } finally { upgraded.close() }
+  })
+
+  test('blocked opens reject with bounded retry and close late successful connections', async () => {
+    const store = new IndexedDBSessionPersistence()
+    const pending: IDBOpenDBRequest[] = []
+    const closes: jest.Mock[] = []
+    const open = jest.spyOn(indexedDB, 'open').mockImplementation(() => {
+      const close = jest.fn()
+      closes.push(close)
+      const request = { result: { close } } as unknown as IDBOpenDBRequest
+      pending.push(request)
+      queueMicrotask(() => request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent))
+      return request
+    })
+    try {
+      await expect(store.getSession('s1')).rejects.toHaveProperty('name', 'InvalidStateError')
+      expect(open).toHaveBeenCalledTimes(2)
+      for (const request of pending) request.onsuccess?.(new Event('success'))
+      expect(closes.every((close) => close.mock.calls.length === 1)).toBe(true)
+    } finally { open.mockRestore() }
+  })
+
+  test('accepted deletion reopens between batches even after caller cancellation', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await Promise.all(Array.from({ length: 12 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
+    const controller = new AbortController()
+    const transaction = IDBDatabase.prototype.transaction
+    let first = true
+    const interrupt = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      if (first && args[0] === 'chunks' && args[1] === 'readwrite') {
+        first = false
+        tx.addEventListener('complete', () => { this.close(); controller.abort() })
+      }
+      return tx
+    })
+    try {
+      await store.deleteSession('s1', undefined, controller.signal)
+      expect(controller.signal.aborted).toBe(true)
+      expect(await store.getSession('s1')).toBeNull()
+      expect(await store.listChunkSeqs('s1')).toEqual([])
+    } finally { interrupt.mockRestore() }
   })
 
   test('GC sweep deletes only sessions older than the max age', async () => {
