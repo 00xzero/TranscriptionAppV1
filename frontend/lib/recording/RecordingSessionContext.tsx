@@ -35,7 +35,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import RecoveryModal from '@/components/RecordingSession/RecoveryModal'
 import { toast } from '@/components/ui/toaster'
 import { PROJECT_MISSING_WARNING_MESSAGE, showCaptureWarning } from '@/lib/capture/warnings'
-import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
+import { captureOutcomeNextStep } from '@/lib/capture/outcomeMessages'
 import { AUTO_STOP_MESSAGES, DURATION_WARNING_MESSAGE } from './durationBudget'
 export { RecordingAlreadyActiveError } from './session'
 
@@ -80,6 +80,7 @@ export function RecordingSessionProvider({
   const noticedAutoStopRef = useRef<number | null>(null)
   const probedUserRef = useRef<string | null>(null)
   const warnedTranscriptIdRef = useRef<string | null>(null)
+  const submissionToastRef = useRef<{ transcriptId: string; dismiss: () => void } | null>(null)
   const ownerLossHandledSessionRef = useRef<string | null>(null)
   const [ownerLossRetryTick, setOwnerLossRetryTick] = useState(0)
 
@@ -106,11 +107,24 @@ export function RecordingSessionProvider({
 
   useEffect(() => {
     const result = snapshot.submissionResult
+    if (accountChange || hasStopped?.()) {
+      submissionToastRef.current?.dismiss()
+      submissionToastRef.current = null
+      return
+    }
+    if (snapshot.state === 'recoverable' && result) {
+      // A delayed cleanup can surface the next recovery after a toast appeared.
+      // Its inline notice now owns this outcome, so remove the matching toast.
+      if (submissionToastRef.current?.transcriptId === result.transcriptId) {
+        submissionToastRef.current.dismiss()
+        submissionToastRef.current = null
+      }
+      warnedTranscriptIdRef.current = result.transcriptId
+      return
+    }
     if (
       snapshot.state !== 'submitted' ||
       !result ||
-      accountChange ||
-      hasStopped?.() ||
       warnedTranscriptIdRef.current === result.transcriptId
     ) {
       return
@@ -118,10 +132,11 @@ export function RecordingSessionProvider({
 
     warnedTranscriptIdRef.current = result.transcriptId
     if (pathname !== '/recording/new') {
-      toast({
+      const dismiss = toast({
         title: result.warning === 'project_missing' ? PROJECT_MISSING_WARNING_MESSAGE : 'Recording saved',
-        description: savedCaptureMessage(result.outcome) ?? undefined,
+        description: captureOutcomeNextStep(result.outcome) ?? undefined,
       })
+      submissionToastRef.current = { transcriptId: result.transcriptId, dismiss }
     } else {
       showCaptureWarning(result.warning)
     }

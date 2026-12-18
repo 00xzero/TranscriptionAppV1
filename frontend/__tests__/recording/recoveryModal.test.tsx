@@ -106,8 +106,8 @@ describe('RecoveryModal', () => {
   })
 
   test.each([
-    ['saved_needs_retry', /Click Transcribe to retry/],
-    ['saved_status_unknown', /Check the transcript status before retrying/],
+    ['saved_needs_retry', /Select Transcribe in Library/],
+    ['saved_status_unknown', /Check Library to see if transcription started/],
   ] as const)('shows %s and the project warning in the next recovery dialog', (outcome, message) => {
     render(
       <RecoveryModal
@@ -121,10 +121,10 @@ describe('RecoveryModal', () => {
 
   test('shows the truncation caution only when mayBeTruncated', () => {
     const { rerender } = render(<RecoveryModal info={makeInfo()} />)
-    expect(screen.queryByText(/may be missing the end/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/end of this recording may be missing/i)).not.toBeInTheDocument()
 
     rerender(<RecoveryModal info={makeInfo({ mayBeTruncated: true })} />)
-    expect(screen.getByText(/may be missing the end/i)).toBeInTheDocument()
+    expect(screen.getByText(/end of this recording may be missing/i)).toBeInTheDocument()
   })
 
 })
