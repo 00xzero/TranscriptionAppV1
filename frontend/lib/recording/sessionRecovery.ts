@@ -1,3 +1,4 @@
+import { readPersistedRecordingFile } from './recordingFile'
 /**
  * Recovery + interruption orchestration: surfaces orphaned recordings as the
  * blocking `recoverable` state, and drives the save/discard (with defensive
@@ -7,7 +8,7 @@
  */
 
 import { getSessionLock, type SessionClaim } from './lock'
-import { getPersistence, startSessionDeletion, validateChunkStream, meetsRecoveryFloor, type SessionWriteQueue } from './persistence'
+import { getPersistence, startSessionDeletion, type SessionWriteQueue } from './persistence'
 import { probeRecoverableSessions } from './recovery'
 import {
   dispatch,
@@ -188,23 +189,10 @@ async function finishRecoveryAction(action: RecoveryAction): Promise<void> {
 }
 
 async function readRecoveredFile({ info, persistence }: RecoveryAction): Promise<File> {
-  // Read values between two key checks. A concurrent partial delete cannot make
-  // a suffix look complete, even under the degraded cross-tab lock fallback.
-  const before = await persistence.listChunkSeqs(info.sessionId)
-  const chunks = await persistence.readChunks(info.sessionId)
-  const after = await persistence.listChunkSeqs(info.sessionId)
-  if (!validateChunkStream(before).valid || !validateChunkStream(after).valid ||
-    before.length !== after.length || chunks.length !== after.length ||
-    chunks.some((chunk) => !(chunk instanceof Blob)) ||
-    !meetsRecoveryFloor(chunks.reduce((bytes, chunk) => bytes + chunk.size, 0))) {
-    throw new Error('The recovered audio is incomplete or empty. It cannot be saved or downloaded.')
-  }
   const knownCodec = isKnownRecordingCodec(info.codecMime)
-  return new File(chunks, knownCodec
+  return readPersistedRecordingFile(persistence, info.sessionId, knownCodec
     ? recordingMediaFilename(info.uploadIntentId, info.codecMime!.toLowerCase().startsWith('audio/mp4') ? 'mp4' : 'webm')
-    : 'recording.bin', {
-    type: knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream',
-  })
+    : 'recording.bin', knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream')
 }
 
 export async function exportRecovered(expectedSessionId: string): Promise<void> {
@@ -257,6 +245,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
       `Recording — ${new Date(info.createdAt).toISOString()}`
     const result = await runRecordingSubmission({
       file,
+      expectedBytes: file.size,
       title,
       keyTerms: info.keyTerms,
       projectId: info.projectId,

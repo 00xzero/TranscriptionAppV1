@@ -413,13 +413,32 @@ stream size and chunk count, not hours of sustained live microphone capture.
 
    Once deletion is accepted, its detached background work must not be canceled
    by the original caller signal, including during reopen/retry. After retry
-   exhaustion preserve sticky downgrade, one best-effort marker and uninterrupted
-   complete memory fallback. Read failures remain nondestructive.
+   exhaustion preserve sticky downgrade, one best-effort marker and retained audio
+   references. They are not independent of browser storage-process loss; verify
+   byte completeness before use. Read failures remain nondestructive.
 
 **Stage 1 review gate.** Review commits 1–5 and their tests/browser evidence
 before proceeding to teardown/mute/meter work. Resolve substantive findings in
 this same PR and record dispositions. This is a review checkpoint, not another
 PR/branch and not implementation authorization from plan approval.
+
+### Authorized follow-ups before stage 2
+
+After stage 1 approval at `ada3df3`, Hamza authorized two separate fixes for
+pre-existing WebKit storage-process failures. They do not authorize stage 2:
+
+- Preserve the received byte count independently of Blob/File handles. Check
+  Stop's built file and recheck Retry/Download, including stale stopped-account
+  download controls. If short or unreadable, settle writes with a bounded wait
+  and reuse recovery's stream/value/byte checks to rebuild from the original
+  account/session backup, requiring the exact expected total. Never submit a
+  shortened suffix or delete a good backup after failed verification. Keep the
+  row and a retryable error when neither copy can be verified. Frozen-account
+  exports remain memory-only and cannot start backup reads or upload work.
+- Add `UnknownError` to the existing single safe-operation reconnect retry,
+  preserving caller-cancel, quota and incompatible-version boundaries. Use other
+  error names for permanent-failure fixtures; measure timed write loss in an
+  isolated native WebKit store and retain rate limits/coverage caveats.
 
 ### Stage 2 — Teardown, mute and mic meter
 
@@ -437,9 +456,13 @@ PR/branch and not implementation authorization from plan approval.
    audio or release a busy recovery action. Preserve HMR/test seams; no broader
    state-machine rewrite or dev-import isolation work by default.
 
-   Keep complete live chunks in memory until finalization and the finalized File
-   afterward. A persisted-prefix/memory-tail replacement is not authorized:
-   IndexedDB failure can make the prefix unreadable too.
+   Retain all received chunk references until finalization and the finalized File
+   afterward, plus an independent expected byte total. These browser-managed Blob
+   handles can lose their backing data despite remaining reachable in JavaScript.
+   Stop, Retry and Download must check completeness and try a validated device
+   backup when needed; if neither is complete, retain saved data and show an error.
+   A persisted-prefix/memory-tail replacement remains unauthorized: either backing
+   store can become unreadable, and a JS reference is not an independent RAM copy.
 
 7. **`fix(recording): warn across routes during sustained microphone mute`**
 
@@ -510,7 +533,7 @@ separate from newly observed results.
 | Delete concurrency | Batch 20 baseline versus five; first commit, full completion, new recording start latency, durable-write lag/queue backlog over at least one minute; both engines |
 | Reload/probe | Reload or second tab mid-delete, first-commit cleanup wait, next dialog latency, missing-prefix exclusion and next-probe retry after later failure |
 | Speech meter | Same WAV/flags/three-second production window, modal/meter committed-render counts |
-| Subscriptions/memory | Closed modal/provider commits; existing clocks accurate; complete fallback, chunk bytes, JS heap and native footprint where measurable, finalization peak |
+| Subscriptions/memory | Closed modal/provider commits; existing clocks accurate; retained-reference fallback and byte verification, chunk bytes, JS heap and native footprint where measurable, finalization peak |
 | Mute | Track muted/readyState, recorder state, chunks after mute, warning/unmute, route changes and real iPhone interruption |
 
 Require materially improved WebKit recovery without normal Blob scans, preserved
@@ -527,7 +550,7 @@ cost visible and do not infer native Blob memory from JS heap.
 | Probe/action integrity | Two-pass keys/exact count, missing init/gap/bad keys/Blob values, stale size above/below/missing/invalid, read failure retention, Save/Download after partial deletion, multiple-orphan chaining |
 | Background discard | Recovery confirmation waits for first commit; first-batch rejection reaches ConfirmDialog, error stays open and retry works; live discard/callers remain instant and synchronous with no pending/Retry UI; locks wait for first commit, Start uses bounded gate without premature release; first live-batch failure releases locks and surfaces intact recovery; quiet Save/probe/expiry cleanup uses first commit or `LOCAL_CLEANUP_TIMEOUT_MS`, whichever comes first; later failure, parent last, coalescing, late writes, pending skips, account guards, missing-prefix Save/Download blocked |
 | Connections/queue | Close/versionchange, stale events, blocked/late open, version mismatch, one retry, AbortError with signal not aborted versus caller cancellation, quota, single downgrade, accepted deletion detached from caller cancellation |
-| Runtime | All teardown paths; instant live stop/discard/navigation and synchronous below-floor/CaptureModal callers, no live retained-memory/Retry requirement; first-commit versus full completion tracked separately; live first-batch failure releases ownership and retains persisted recovery; quiet-cleanup three-second cap preserves stalled-storage protection; old callbacks/completion cannot mutate new session; complete recording/upload memory fallback otherwise preserved |
+| Runtime | All teardown paths; instant live stop/discard/navigation and synchronous below-floor/CaptureModal callers, no live retained-memory/Retry requirement; first-commit versus full completion tracked separately; live first-batch failure releases ownership and retains persisted recovery; quiet-cleanup three-second cap preserves stalled-storage protection; old callbacks/completion cannot mutate new session; recording/upload references and expected byte count retained, with completeness checks before use |
 | Mute/finalization | Brief/sustained/repeated mute, chunks after mute, unmute, pause/resume, navigation and outside-route warning, ended/inactive/error, Stop/limit races/final tail |
 | UI | Meter cleanup/transfer/prewarm, selector render boundaries, SSR, preserved notices and accurate existing clocks |
 
@@ -569,7 +592,8 @@ Plan approval does not authorize implementation.
 Chunk-only scans, library download after duration refusal, creation rate limiting,
 server abandoned-upload cleanup and PR 3 transport resume remain deferred. No
 Opus experiment is planned. Dev-import isolation and pill-clock work require
-profiling justification before adding scope. Keep complete memory fallback.
+profiling justification before adding scope. Retain audio references, verify their
+byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
 

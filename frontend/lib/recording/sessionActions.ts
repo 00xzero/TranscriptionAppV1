@@ -346,6 +346,7 @@ export async function stopAndFinalize(): Promise<void> {
   }
 
   const normalizedMime = (store.runtime.codecMime ?? 'audio/webm').split(';')[0]
+  const expectedBytes = store.runtime.bytesSoFar
   const blob = new Blob(store.runtime.chunks, { type: normalizedMime })
   const filename = recordingMediaFilename(
     store.runtime.uploadIntentId,
@@ -357,7 +358,9 @@ export async function stopAndFinalize(): Promise<void> {
     store.snapshot.generatedTitle ??
     `Recording — ${new Date().toISOString()}`
 
-  store.runtime.finalizedRecording = {
+  const recording = store.runtime.finalizedRecording = {
+    // Capture before resetting the live counter; the Blob may already be short.
+    expectedBytes,
     file,
     title: persistedTitle,
     keyTerms: store.snapshot.keyTerms,
@@ -371,7 +374,7 @@ export async function stopAndFinalize(): Promise<void> {
   try {
     await submitFinalizedRecording()
   } finally {
-    store.runtime.stopInProgress = false
+    if (store.runtime.finalizedRecording === recording) store.runtime.stopInProgress = false
   }
 }
 

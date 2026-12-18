@@ -94,6 +94,8 @@ export interface SessionSnapshot {
 }
 
 export interface FinalizedRecording {
+  /** Independent of browser-managed Blob handles, which may become unreadable. */
+  expectedBytes: number
   file: File
   title: string
   keyTerms: string[]
