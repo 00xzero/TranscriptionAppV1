@@ -55,6 +55,32 @@ describe('sweepExpiredSessions', () => {
     expect(await store.getSession('fresh')).not.toBeNull()
   })
 
+  test.each([null, 'foreign-user', { corrupt: true }])('expires incompatible rows with owner %p', async (userId) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession({ ...makeSession('old', NOW - SESSION_MAX_AGE_MS), userId,
+      transcriptionOptions: { engine: 'retired' },
+    } as unknown as PersistedSession)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    expect(await store.getSession('old')).toBeNull()
+  })
+
+  test.each([undefined, null, 'invalid', NaN, Infinity, NOW + 1])('retains unknown or future age %p', async (createdAt) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession({ ...makeSession('unknown', NOW), createdAt } as unknown as PersistedSession)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    expect(await store.getSession('unknown')).not.toBeNull()
+  })
+
+  test.each(['userId', 'createdAt'] as const)('does not delete if %s changed under the claim', async (field) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession(makeSession('changed', NOW - SESSION_MAX_AGE_MS))
+    const rows = await store.listSessions()
+    if (field === 'userId') await store.patchSession('changed', { userId: 'known-owner' })
+    else await store.putSession(makeSession('changed', NOW - SESSION_MAX_AGE_MS - 1))
+    await sweepExpiredSessions(store, new FakeSessionLock(), rows, NOW)
+    expect(await store.getSession('changed')).not.toBeNull()
+  })
+
   test('keeps a session exactly at the boundary minus one ms', async () => {
     const store = new InMemorySessionPersistence()
     await store.putSession(makeSession('edge', NOW - SESSION_MAX_AGE_MS + 1))

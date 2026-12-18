@@ -28,7 +28,9 @@ export async function sweepExpiredSessions(
       try {
         await waitForLocalCleanup(async (signal) => {
           const current = await persistence.getSession(row.sessionId)
-          if (!signal.aborted && canProceed() && current && current.userId === row.userId && current.createdAt === row.createdAt &&
+          if (!signal.aborted && canProceed() && current &&
+            current.sessionId === row.sessionId && current.userId === row.userId &&
+            current.createdAt === row.createdAt &&
             current.createdAt !== null &&
             now - current.createdAt >= SESSION_MAX_AGE_MS) {
             await persistence.deleteSession(row.sessionId, canProceed, signal)

@@ -165,3 +165,12 @@ describe('WebLocksSessionLock', () => {
     expect(await lock.isHeld('s1')).toBe(true)
   })
 })
+
+describe('degraded lock tolerant liveness', () => {
+  test('a storage read failure remains held conservatively', async () => {
+    const persistence = new InMemorySessionPersistence()
+    jest.spyOn(persistence, 'getSession').mockRejectedValue(new Error('Unavailable'))
+    const lock = new NoWebLocksSessionLock(persistence)
+    expect(await lock.isHeld('unknown')).toBe(true)
+  })
+})
