@@ -1,5 +1,5 @@
 {
-  "commit": "35d4426 stage 1",
+  "commit": "ada9bb5a94d1708796c9b1423801d22267fb5fe5",
   "scenarios": {
     "liveRetry": {
       "stableObject": true,
@@ -31,28 +31,28 @@
       "noLinkOrStart": true
     },
     "frozenRecorder": {
-      "ms": 59,
+      "ms": 58.69999999552965,
       "bytes": 0,
       "stopped": true,
       "releasedPresenceAndClaim": true,
       "noUpload": true
     },
     "liveCleanup-queue": {
-      "ms": 3665,
+      "ms": 3669,
       "releasedClaims": true,
       "unloadCleared": true,
       "marker": null,
       "abortedDelete": false
     },
     "liveCleanup-marker": {
-      "ms": 3666,
+      "ms": 3649,
       "releasedClaims": true,
       "unloadCleared": true,
       "marker": "started",
       "abortedDelete": false
     },
     "liveCleanup-delete": {
-      "ms": 654,
+      "ms": 645,
       "releasedClaims": true,
       "unloadCleared": true,
       "marker": null,
@@ -70,12 +70,12 @@
       "originalAccountRecoversNext": true
     },
     "probeCleanup-marked": {
-      "elapsed": 159,
+      "elapsed": 160,
       "abortedDelete": false,
       "nextRecoveryShown": true
     },
     "probeCleanup-expired": {
-      "elapsed": 160,
+      "elapsed": 159,
       "abortedDelete": false,
       "nextRecoveryShown": true
     },

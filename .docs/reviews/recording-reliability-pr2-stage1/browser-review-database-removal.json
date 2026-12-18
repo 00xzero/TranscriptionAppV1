@@ -1,0 +1,44 @@
+[
+  {
+    "name": "webkit",
+    "mode": "other-tab-delete",
+    "version": "27.2",
+    "beforeBytes": 24984,
+    "afterBytes": 101875,
+    "downgrades": 1,
+    "durable": false,
+    "rows": 0,
+    "chunks": 0,
+    "fileBytes": 107778,
+    "prefixRetained": true,
+    "requests": 0
+  },
+  {
+    "name": "chrome",
+    "mode": "other-tab-delete",
+    "version": "159.0.8154.108",
+    "beforeBytes": 15618,
+    "afterBytes": 64932,
+    "downgrades": 1,
+    "durable": false,
+    "rows": 0,
+    "chunks": 0,
+    "fileBytes": 67845,
+    "prefixRetained": true,
+    "requests": 0
+  },
+  {
+    "name": "chrome",
+    "mode": "clear-site-data",
+    "version": "159.0.8154.108",
+    "beforeBytes": 15618,
+    "afterBytes": 64932,
+    "downgrades": 1,
+    "durable": false,
+    "rows": 0,
+    "chunks": 0,
+    "fileBytes": 68811,
+    "prefixRetained": true,
+    "requests": 0
+  }
+]

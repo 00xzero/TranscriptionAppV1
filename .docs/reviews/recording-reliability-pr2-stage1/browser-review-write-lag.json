@@ -1,0 +1,48 @@
+[
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "count": 18000,
+    "recoveryMs": 47,
+    "firstCommitMs": 313,
+    "deletionMs": 291575,
+    "scans": 0,
+    "found": true,
+    "firstState": "idle",
+    "remaining": 0,
+    "parent": null,
+    "concurrent": {
+      "startMs": 16,
+      "maxLag": 1139,
+      "maxByteLag": 25767,
+      "samples": 60,
+      "state": "recording",
+      "oldDeleteRunning": true,
+      "liveDiscardSyncMs": 3,
+      "liveDiscardState": "discarded"
+    }
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "count": 18000,
+    "recoveryMs": 46.30000000447035,
+    "firstCommitMs": 3.7000000029802322,
+    "deletionMs": 8618.29999999702,
+    "scans": 0,
+    "found": true,
+    "firstState": "idle",
+    "remaining": 0,
+    "parent": null,
+    "concurrent": {
+      "startMs": 1.6000000014901161,
+      "maxLag": 1020,
+      "maxByteLag": 0,
+      "samples": 60,
+      "state": "recording",
+      "oldDeleteRunning": false,
+      "liveDiscardSyncMs": 1.8000000044703484,
+      "liveDiscardState": "discarded"
+    }
+  }
+]

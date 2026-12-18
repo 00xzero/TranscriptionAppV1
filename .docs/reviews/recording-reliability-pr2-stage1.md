@@ -2,9 +2,81 @@
 
 Stage 1 is implemented on `codex/recording-reliability-pr2`, based on a fresh
 fetch of integration at `41a281e2cdaa8e2b6952d22285451dd849b0ea15`.
-Application source through `026948e`; no stage 2 work, PR, push, dependency upgrade,
-migration or development-service mutation. The approved plan was committed first.
+Current application source is `ada9bb5a94d1708796c9b1423801d22267fb5fe5`, including
+the follow-up to Claude's review at `21fc65d`. The original implementation was
+through `026948e`. No stage 2 work, PR, push, dependency upgrade, migration or
+development-service mutation. The approved plan was committed first.
 Stop here for the stage 1 implementation review before teardown/mute/meter work.
+
+## Follow-up to Claude's stage 1 review
+
+The blocking reconnect issue is fixed. `putChunk` now opens one readwrite
+transaction spanning `sessions` and `chunks`, reads its parent there, and rejects
+with a non-retryable error if the row is missing. Reopening an empty database can
+no longer silently create parentless chunks while reporting durability. The
+write queue downgrades once and stops further persistence; recording remains in
+memory. Batch size remains five in both engines, with its interleaving and
+ascending-prefix rationale restored in the source comment.
+
+Final-source checks:
+
+- 594 tests across 49 recording/capture/account suites passed; typecheck passed.
+- Current review diff ESLint has zero errors/warnings. The cumulative stage 1
+  diff retains the previously recorded RecoveryModal effect warning.
+- Final isolated production typecheck/build passed. Next stopped once for the
+  existing dependency-security recommendation; retrying the same build completed
+  with the unchanged reminder. No dependency upgrade or warning suppression was
+  added to the source.
+- The **complete Chrome production-app regression** and export/discard UI suite
+  both passed on `ada9bb5`, replacing the earlier `35d4426` app run. Current raw
+  reports stamp that exact source commit; initial reports are preserved as
+  `production-regressions-initial.json` and `production-ui-initial.json`.
+- Nine deliberate breaks were applied only to an isolated source copy. Each was
+  caught by a test: `.completion` instead of `.ready` in recovery, expiry and
+  confirmed handoff; removing the second key validation, Blob-value guard or
+  actual byte floor; ignoring `exportOnly` with a valid intent; omitting the late
+  upgrade abort; and dropping unknown-time liveness protection. The readiness
+  tests advance fake time by **zero ms** and assert foreground settlement, so the
+  three-second cap cannot hide waiting on full completion. Mutated sources were
+  restored in that copy; the working checkout was never mutated for these checks.
+
+Real Chrome/WebKit database-removal checks used an actual synthetic recorder:
+
+| Scenario | Result |
+| --- | --- |
+| Delete database from another tab, WebKit | One downgrade; no parent/chunks recreated; memory capture continued |
+| Delete database from another tab, Chrome | Same |
+| Chrome Clear site data (`Storage.clearDataForOrigin`, all storage) | Same |
+
+For all three, `durable=false`, no parentless chunks were stored, and the finalized
+File retained the original 24-byte prefix plus subsequent audio. Finalization was
+held within the original stopped account boundary, with **zero API/provider
+requests**. This directly covers the failure observed in review, beyond a mocked
+connection-close test. See `browser-review-database-removal.json`.
+
+The one-minute concurrent-backup sample was rerun with the **two-store** chunk
+transaction and 18,000 old chunks (16 KiB each). Each engine recorded 60 samples:
+
+| Engine | First delete commit ms | New recorder start ms | Max metadata staleness ms | Max received/durable byte gap | Full old deletion s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| webkit | 313.0 | 16.0 | 1,139 | 25,767 | 291.57 |
+| chrome | 3.7 | 1.6 | 1,020 | 0 | 8.62 |
+
+Staleness includes the one-second timeslice and sampling alignment. The sample
+showed continued backup progress without an accumulating multi-second lag; it is
+not a bound on all recording durations/devices. WebKit's old deletion remained
+active after the minute; Chrome's completed during it. Full completion was timed
+when it occurred, independently of the observation window. These are module
+bundles with real browser APIs, separate from the full Chrome app regression.
+See `browser-review-write-lag.json`.
+
+Review item dispositions: item 1 fixed and verified; item 2's missing regressions
+added and all nine deliberate breaks detected; item 3's batch-size/order comment
+restored, with optional friendly discard-copy changes deferred (error propagation
+is unchanged); item 4's final-source Chrome rerun completed and report corrected.
+**Full application testing in WebKit and a real iPhone check remain required
+before merging PR 2.** Desktop WebKit module checks do not satisfy the full-app
+or physical-device requirements. Stage 2 still waits for Hamza's direction.
 
 ## Delivered behavior
 
@@ -48,11 +120,11 @@ Node 24.12.0; Chrome 159.0.8154.108; Playwright WebKit 27.2.
 | Check | Result |
 | --- | --- |
 | Initial focused baseline | 79 tests / five suites passed |
-| Final recording/capture/account selection | 581 tests / 48 suites passed |
+| Final recording/capture/account selection | 594 tests / 49 suites passed |
 | `npm run typecheck` | Passed in isolated final source copy, including Next route type generation |
 | Changed-file ESLint | Zero errors; one existing `RecoveryModal` set-state-in-effect warning |
 | `npm run build` | Final isolated Turbopack production build passed with dummy configuration |
-| Production Chrome app regression harness | All scenarios passed |
+| Production Chrome app regression harness | All scenarios passed on final application source `ada9bb5` |
 | Production Chrome export-only/error UI harness | All three scenarios passed |
 | Real-browser boundary harness | Chrome and WebKit passed |
 | `git diff --check` | Passed |
@@ -77,7 +149,10 @@ build hit Turbopack's filesystem boundary; copying dependencies resolved it. Tes
 harness adjustments for transaction-listener timing and DOM selector return values
 were made in the temporary harness, not product code.
 
-## Recovery and deletion measurements
+## Initial stage 1 recovery and deletion measurements
+
+These initial measurements predate the missing-parent fix. The follow-up above
+supersedes the concurrent-backup sample for the two-store write path.
 
 Real IndexedDB/Blob values, transactions and browser APIs in disposable persistent
 profiles. Browser module harnesses used production-mode bundled owning code;
@@ -194,8 +269,9 @@ The latter are copies of the PR 1 regression harness adapted for earlier complet
 listener registration and the approved first-commit cleanup boundary. Never point
 these fault-injection harnesses at a normal browser profile or real backend.
 
-Real iPhone/native Safari interruption/device behavior and hosted RLS/Storage/
-provider policies were not verified here. Unit tests and desktop WebKit are not
+The full Next application in WebKit, real iPhone/native Safari interruption/device
+behavior and hosted RLS/Storage/provider policies were not verified here. Full-app
+WebKit and real iPhone checks remain requirements before PR 2 merges. Unit tests and desktop WebKit are not
 substitutes. Multi-hour live capture, broad native Blob/process-memory profiling
 and real provider audio quality remain unverified. No controller/mute/meter or
 subscription simplification from stage 2 has started. Keep stage 2 behind the
