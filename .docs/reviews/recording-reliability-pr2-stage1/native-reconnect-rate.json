@@ -1,0 +1,330 @@
+{
+  "commit": "b55e7efcd3eac7dfe3c524e8fa31eee9b76cb190",
+  "scope": "Disposable WKWebView store; 24 timed storage-process terminations. Later 58141db changes preparation UI only; recording adapter unchanged.",
+  "results": [
+    {
+      "trial": 1,
+      "offsetMs": -12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 2,
+      "offsetMs": -8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 3,
+      "offsetMs": -4,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 4,
+      "offsetMs": 0,
+      "durable": false,
+      "state": "recording",
+      "errors": [
+        [
+          "putChunk",
+          "UnknownError",
+          "Error preparing Blob/File data to be stored in object store"
+        ]
+      ],
+      "seqs": [
+        0
+      ]
+    },
+    {
+      "trial": 5,
+      "offsetMs": 4,
+      "durable": false,
+      "state": "recording",
+      "errors": [
+        [
+          "putChunk",
+          "UnknownError",
+          "Error preparing Blob/File data to be stored in object store"
+        ]
+      ],
+      "seqs": [
+        0
+      ]
+    },
+    {
+      "trial": 6,
+      "offsetMs": 8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 7,
+      "offsetMs": 12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 8,
+      "offsetMs": 16,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 9,
+      "offsetMs": -12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 10,
+      "offsetMs": -8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 11,
+      "offsetMs": -4,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 12,
+      "offsetMs": 0,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 13,
+      "offsetMs": 4,
+      "durable": false,
+      "state": "recording",
+      "errors": [
+        [
+          "putChunk",
+          "UnknownError",
+          "Error preparing Blob/File data to be stored in object store"
+        ]
+      ],
+      "seqs": [
+        0
+      ]
+    },
+    {
+      "trial": 14,
+      "offsetMs": 8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 15,
+      "offsetMs": 12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 16,
+      "offsetMs": 16,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 17,
+      "offsetMs": -12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 18,
+      "offsetMs": -8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 19,
+      "offsetMs": -4,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 20,
+      "offsetMs": 0,
+      "durable": false,
+      "state": "recording",
+      "errors": [
+        [
+          "putChunk",
+          "UnknownError",
+          "Error preparing Blob/File data to be stored in object store"
+        ]
+      ],
+      "seqs": [
+        0
+      ]
+    },
+    {
+      "trial": 21,
+      "offsetMs": 4,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 22,
+      "offsetMs": 8,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 23,
+      "offsetMs": 12,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "trial": 24,
+      "offsetMs": 16,
+      "durable": true,
+      "state": "recording",
+      "errors": [],
+      "seqs": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ]
+}

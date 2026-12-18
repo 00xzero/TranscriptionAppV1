@@ -2,13 +2,120 @@
 
 Stage 1 is implemented on `codex/recording-reliability-pr2`, based on a fresh
 fetch of integration at `41a281e2cdaa8e2b6952d22285451dd849b0ea15`.
-Current application source is `ada9bb5a94d1708796c9b1423801d22267fb5fe5`, including
-the follow-up to Claude's review at `21fc65d`. The original implementation was
-through `026948e`. No stage 2 work, PR, push, dependency upgrade, migration or
-development-service mutation. The approved plan was committed first.
+Current application source is `58141db6af40600809aeadaeab3aec9a3fb8c149`, including
+the two authorized WebKit follow-ups after stage 1 approval at `ada3df3`.
+The original implementation was through `026948e`; the earlier parent-check
+application source was `ada9bb5`. No stage 2 work, PR, push, dependency upgrade,
+migration or development-service mutation. The approved plan was committed first.
 Stop here for the stage 1 implementation review before teardown/mute/meter work.
 
-## Follow-up to Claude's stage 1 review
+## Authorized WebKit follow-ups after approval
+
+Both follow-ups are implemented on the same PR 2 branch:
+
+| Commit | Scope |
+| --- | --- |
+| `0599609` | Verify independently retained received bytes; rebuild lost Blob/File data before Stop submission, Retry or Download |
+| `b55e7ef` | Retry WebKit `UnknownError` once through the existing reconnect boundary |
+| `58141db` | Keep backup preparation in the existing cancelable upload UI before network work |
+
+The third commit is a small correction within the first follow-up, discovered
+while checking its preparation boundary. The final verification commit also
+strengthens the shortened-backup regression: contiguous keys and a 4,608-byte
+stream above the recovery floor still fail against the independent 8,704-byte
+expected total, then Retry succeeds after restoring the original backup.
+
+### Byte verification and backup reconstruction
+
+The retained chunk array is a set of browser-managed Blob references, not an
+independent complete memory copy. Before the fix, terminating the disposable
+WKWebView store's network/storage process before Stop reproduced a 100,542-byte
+submitted suffix against a 204,185-byte backup. After Stop, the File still reported
+129,370 bytes, but wrapping it in a new Blob reported zero and reading threw
+`NotFoundError`; the backup retained all 129,370 bytes. See
+[native baseline](recording-reliability-pr2-stage1/native-blob-loss-baseline.json).
+
+Stop now captures `runtime.bytesSoFar` before reset, independently of the File.
+Submission and export compare both the File's reported size and a fresh Blob
+wrapper against that total. A short or invalid handle triggers bounded queue
+settlement using the existing three-second cleanup helper. After a timeout there
+is no late backup read or submission. Under the same original account, session,
+claim and upload intent, the shared recovery reader checks keys before/after,
+seq zero and contiguity, Blob values, actual byte floor and exact expected total,
+then verifies the rebuilt File. It refuses cleanup-only rows. Failed validation
+keeps the row and finalized metadata with a retryable error, without upload or
+confirmed-handoff deletion. Account changes and cancellation are rechecked after
+awaits. Frozen-account exports remain memory-only and recheck the guarded getter
+at click time, including controls rendered before the File was lost.
+
+These size checks detect the observed lost-backing-data failure without a full
+ArrayBuffer scan. They do not validate codec decoding, arbitrary same-size
+corruption or data loss occurring later during a transfer. No transport-resume
+work is included. Retrying a failed transfer repeats preparation and validation.
+
+Native fault-injection results on application source `58141db`:
+
+| Scenario | Verified file bytes | Result |
+| --- | ---: | --- |
+| Process loss during capture, then Stop | 203,531 | Rebuilt complete file; byte read equals backup; container header present |
+| Process loss after Stop, then Retry | 129,370 | Rebuilt complete file with header; original backup/intent retained |
+| Process loss after Stop, then Download | 130,458 | Rebuilt complete file with header; one export captured |
+| Lost live file plus injected incomplete backup read | None offered | Zero upload/download calls; retryable error; row retained without cleanup marker |
+
+The harness deliberately holds the synthetic transfer at failure to inspect the
+backup; this is not a provider upload. After-Stop cases wait for the complete
+backup before terminating the process. In the incomplete-read case the real disk
+backup remains intact (217,423 bytes); the read override returns no chunks and is
+restored before the final measurement. Unit tests additionally cover a genuinely
+shortened, contiguous above-floor backup, a stalled queue, account changes during
+repair, cancellation during preparation and stale frozen-account controls. Raw
+[native follow-up results](recording-reliability-pr2-stage1/native-blob-loss-followups.json).
+
+### Bounded reconnect retry
+
+`withDb` now retries `UnknownError` once alongside the existing safe-operation
+connection failures. Caller cancellation still uses `signal.aborted`; missing
+parents, quota errors and incompatible versions are not blindly retried. The
+write queue still downgrades once after final failure. Two permanent-failure unit
+fixtures and the temporary UI discard-error injector now use
+`QuotaExceededError`: their former one-shot `UnknownError` is correctly recovered
+by the new behavior. Tests cover successful reopen/retry, persistent failure and
+cancellation suppressing the retry.
+
+Using the reviewer's timed-loss pattern (offsets -12 through +16 ms around a
+write, three repetitions each), **20/24 trials continued durable recording** with
+contiguous sequences 0–3. Four exhausted the retry with `UnknownError: Error
+preparing Blob/File data to be stored in object store`; they remained recording
+with `durable=false` and only the contiguous persisted prefix at sequence zero.
+A reconnect cannot recreate Blob data that the browser has already lost. This
+reproduces the reviewer's final 20/24 observation; the reported 14/24 baseline was
+not independently rerun and this is not a statistical improvement claim. See
+[native reconnect results](recording-reliability-pr2-stage1/native-reconnect-rate.json).
+The rate sample uses `b55e7ef`; subsequent `58141db` changes only stopped-file
+preparation UI, leaving the recording write/reconnect path identical.
+
+### Final verification and remaining gate
+
+- 623 tests across 50 recording/capture/account suites passed after the final
+  shortened-backup test refinement; typecheck and changed-file lint passed.
+- Isolated final-source production typecheck/build passed on `58141db`.
+- The full production Chrome app regression and all three export/discard UI
+  scenarios passed on `58141db`. Raw current reports stamp that source. Earlier
+  `ada9bb5` evidence is preserved as `production-*-parent-check.json`.
+- No dependencies, database schema, deletion batch size or development services
+  changed. Stage 2 has not started; no PR or push was made.
+
+The native fault harness uses a UUID-scoped disposable persistent WKWebView store,
+real MediaRecorder/IndexedDB/Blob APIs and a store-scoped network-process
+termination. It uses synthetic audio and upload/download capture stubs. The
+store is removed afterward; it never terminates a normal browser process or uses
+a personal profile. Its custom Safari user agent does not establish a Safari
+version. These owning-module checks **do not replace the full Next application
+in WebKit or a real iPhone check, including background return mid-recording**.
+Both remain required before PR 2 merges. Hosted policy/provider verification is
+also outside these local stubs.
+
+## Earlier follow-up to Claude's stage 1 review
 
 The blocking reconnect issue is fixed. `putChunk` now opens one readwrite
 transaction spanning `sessions` and `chunks`, reads its parent there, and rejects
@@ -18,7 +125,7 @@ write queue downgrades once and stops further persistence; recording remains in
 memory. Batch size remains five in both engines, with its interleaving and
 ascending-prefix rationale restored in the source comment.
 
-Final-source checks:
+Checks at the earlier `ada9bb5` application source:
 
 - 594 tests across 49 recording/capture/account suites passed; typecheck passed.
 - Current review diff ESLint has zero errors/warnings. The cumulative stage 1
@@ -28,9 +135,9 @@ Final-source checks:
   with the unchanged reminder. No dependency upgrade or warning suppression was
   added to the source.
 - The **complete Chrome production-app regression** and export/discard UI suite
-  both passed on `ada9bb5`, replacing the earlier `35d4426` app run. Current raw
-  reports stamp that exact source commit; initial reports are preserved as
-  `production-regressions-initial.json` and `production-ui-initial.json`.
+  both passed on `ada9bb5`, replacing the earlier `35d4426` app run. Those raw
+  reports are now preserved as `production-*-parent-check.json`; initial reports
+  remain `production-regressions-initial.json` and `production-ui-initial.json`.
 - Nine deliberate breaks were applied only to an isolated source copy. Each was
   caught by a test: `.completion` instead of `.ready` in recovery, expiry and
   confirmed handoff; removing the second key validation, Blob-value guard or
@@ -109,8 +216,9 @@ or physical-device requirements. Stage 2 still waits for Hamza's direction.
 - Closed/version-changing IndexedDB connections invalidate safely. Aborted safe
   transactions can reopen/retry once; caller cancellation uses `signal.aborted`.
   Quota and incompatible versions do not receive blind retries or database resets.
-  Queue FIFO, original keys, sticky downgrade and complete recording/upload memory
-  fallback remain. Browser progress signals use native Promise constructors,
+  Queue FIFO, original keys and sticky downgrade remain. Retained recording
+  Blob references are verified before use; incomplete data can be reconstructed
+  only from an independently verified complete device backup. Browser progress signals use native Promise constructors,
   including when `Promise.withResolvers` is unavailable.
 
 ## Checks
@@ -120,11 +228,11 @@ Node 24.12.0; Chrome 159.0.8154.108; Playwright WebKit 27.2.
 | Check | Result |
 | --- | --- |
 | Initial focused baseline | 79 tests / five suites passed |
-| Final recording/capture/account selection | 594 tests / 49 suites passed |
+| Final recording/capture/account selection | 623 tests / 50 suites passed |
 | `npm run typecheck` | Passed in isolated final source copy, including Next route type generation |
 | Changed-file ESLint | Zero errors; one existing `RecoveryModal` set-state-in-effect warning |
 | `npm run build` | Final isolated Turbopack production build passed with dummy configuration |
-| Production Chrome app regression harness | All scenarios passed on final application source `ada9bb5` |
+| Production Chrome app regression harness | All scenarios passed on final application source `58141db` |
 | Production Chrome export-only/error UI harness | All three scenarios passed |
 | Real-browser boundary harness | Chrome and WebKit passed |
 | `git diff --check` | Passed |
@@ -133,6 +241,7 @@ The Jest selection was:
 
 ```sh
 npm run test:ci -- --silent __tests__/recording __tests__/capture \
+  __tests__/auth/accountChangedScreen.test.tsx \
   __tests__/auth/uploadAccountSwitch.test.tsx __tests__/captureModal \
   __tests__/captureModal.ui.test.tsx
 ```
@@ -237,7 +346,7 @@ IndexedDB, Web Locks, navigation, downloads and UI were real. Scenarios passed:
   release foreground work at the already-committed prefix instead.
 - Delayed recovery chains preserve prior outcomes and respect account changes.
 - Marked/expired cleanup proceeds to the next dialog without waiting three seconds
-  when first-commit readiness is available (159–160 ms in this short fixture).
+  when first-commit readiness is available (158–160 ms in these short fixtures).
 - Stalled start probes remain bounded; off-route outcome notices and automatic
   duration stopping remain intact.
 
@@ -252,13 +361,18 @@ remaining open with error followed by successful retry. Screenshots:
 ## Artifacts, reproduction and limits
 
 Raw reports are in [recording-reliability-pr2-stage1/](recording-reliability-pr2-stage1/).
-Temporary harness sources/builds/logs remain under `/tmp/pr2-stage1`; they use the
+Temporary stage 1 harness sources/builds/logs remain under `/tmp/pr2-stage1`; they use the
 existing temporary Playwright/esbuild installation under
 `/tmp/pr163-webkit-check`, not new repository dependencies. They bind only local
 ports 39420–39423 (module fixtures) and 39263–39264 (production app/stubs).
 Disposable browser profiles and synthetic media were removed by harness cleanup.
 Existing local accounts, browser profiles, recordings, databases, volumes and
-services were not used or modified.
+services were not used or modified. The authorized Blob/reconnect follow-up
+harnesses and logs are under `/tmp/pr2-blob-followups` (`build.mjs`,
+`verify-stop.mjs`, `verify-rate.mjs`, and the copied UUID-store `host`/`drv.mjs`).
+They adapt the reviewer's `stopfile.mjs` and `rate0.mjs` owning-module probes;
+local HTTP ports are selected per disposable session. No host binary or harness
+dependency is added to the repository.
 
 To reproduce, archive the integration baseline and candidate frontend separately,
 use identical dependencies/fixture construction and disposable persistent profiles,
@@ -270,9 +384,9 @@ listener registration and the approved first-commit cleanup boundary. Never poin
 these fault-injection harnesses at a normal browser profile or real backend.
 
 The full Next application in WebKit, real iPhone/native Safari interruption/device
-behavior and hosted RLS/Storage/provider policies were not verified here. Full-app
-WebKit and real iPhone checks remain requirements before PR 2 merges. Unit tests and desktop WebKit are not
-substitutes. Multi-hour live capture, broad native Blob/process-memory profiling
+behavior and hosted RLS/Storage/provider policies were not verified here. Full-app WebKit and real iPhone checks, including return from the background
+mid-recording, remain requirements before PR 2 merges. Unit tests, desktop
+WebKit and native WKWebView module checks are not substitutes. Multi-hour live capture, broad native Blob/process-memory profiling
 and real provider audio quality remain unverified. No controller/mute/meter or
 subscription simplification from stage 2 has started. Keep stage 2 behind the
 implementation-review checkpoint; no PR has been opened.
