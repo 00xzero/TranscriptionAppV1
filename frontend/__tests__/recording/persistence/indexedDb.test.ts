@@ -5,6 +5,7 @@
  * `structuredClone`, `Blob`, and `DOMException` globals it relies on.
  */
 import 'fake-indexeddb/auto'
+import { FakeSessionLock } from '@/lib/recording/lock'
 import { IDBFactory } from 'fake-indexeddb'
 
 import {
@@ -12,7 +13,7 @@ import {
   InMemorySessionPersistence,
   type SessionPersistence,
 } from '@/lib/recording/persistence'
-import { gcExpiredSessions, SESSION_MAX_AGE_MS } from '@/lib/recording/persistence/gc'
+import { sweepExpiredSessions, SESSION_MAX_AGE_MS } from '@/lib/recording/persistence/gc'
 import {
   PersistedSessionSchema,
   type PersistedSession,
@@ -164,6 +165,84 @@ describe('IndexedDBSessionPersistence', () => {
     expect(await store.listChunkSeqs('s2')).toEqual([0])
   })
 
+  test('keeps an accepted deletion running when its caller stops waiting', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob([new Uint8Array([1])]))
+    const controller = new AbortController()
+    const canDelete = jest.fn(() => true)
+
+    const deletion = store.deleteSession('s1', canDelete, controller.signal)
+    await Promise.resolve()
+    expect(canDelete).toHaveBeenCalledTimes(1)
+    controller.abort()
+
+    await expect(deletion).resolves.toBeUndefined()
+    expect(store.isDeleting('s1')).toBe(false)
+    expect(await store.getSession('s1')).toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual([])
+  })
+
+  test('rejects a deletion canceled before it starts and leaves the audio intact', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob([new Uint8Array([1])]))
+    const controller = new AbortController()
+    controller.abort()
+    await expect(store.deleteSession('s1', undefined, controller.signal)).rejects.toHaveProperty('name', 'AbortError')
+    expect(store.isDeleting('s1')).toBe(false)
+    expect(await store.listChunkSeqs('s1')).toEqual([0])
+  })
+
+  test('checks the account guard before accepting the first batch', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob([new Uint8Array([1])]))
+    await expect(store.deleteSession('s1', () => false)).rejects.toThrow('no longer available')
+    expect(await store.getSession('s1')).not.toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual([0])
+  })
+
+  test('commits ascending batches of at most 20 chunks and removes the session row last', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await Promise.all(Array.from({ length: 43 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
+    const remove = jest.spyOn(IDBObjectStore.prototype, 'delete')
+    const keys = jest.spyOn(IDBObjectStore.prototype, 'getAllKeys')
+    const deletion = store.deleteSession('s1')
+    expect(store.isDeleting('s1')).toBe(true)
+    expect(store.deleteSession('s1')).toBe(deletion)
+    await deletion
+    expect(remove.mock.calls.map(([key]) => key)).toEqual([
+      ...Array.from({ length: 43 }, (_, seq) => ['s1', seq]), 's1',
+    ])
+    expect(keys.mock.calls.map(([, count]) => count)).toEqual([20, 20, 20])
+    remove.mockRestore()
+    keys.mockRestore()
+  })
+
+  test('a later batch failure retains the row and committed missing prefix for a safe cleanup retry', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await Promise.all(Array.from({ length: 43 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
+    const transaction = IDBDatabase.prototype.transaction
+    let batches = 0
+    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
+        throw new DOMException('Storage failure', 'UnknownError')
+      }
+      return transaction.apply(this, args)
+    })
+    await expect(store.deleteSession('s1')).rejects.toThrow('Storage failure')
+    fail.mockRestore()
+    expect(store.isDeleting('s1')).toBe(false)
+    expect(await store.getSession('s1')).not.toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual(Array.from({ length: 23 }, (_, i) => i + 20))
+    await store.deleteSession('s1')
+    expect(await store.getSession('s1')).toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual([])
+  })
+
   test('GC sweep deletes only sessions older than the max age', async () => {
     const store = new IndexedDBSessionPersistence()
     const now = 1_000_000_000_000
@@ -171,7 +250,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('fresh', { createdAt: now - 5_000 }))
     await store.putChunk('old', 0, new Blob([new Uint8Array([1])]))
 
-    const deleted = await gcExpiredSessions(store, now)
+    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), now)
 
     expect(deleted).toBe(1)
     expect(await store.getSession('old')).toBeNull()

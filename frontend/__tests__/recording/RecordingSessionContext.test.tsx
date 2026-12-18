@@ -4,10 +4,18 @@ import {
   RecordingSessionProvider,
   useRecordingActions,
 } from '@/lib/recording/RecordingSessionContext'
-import { __resetForTesting } from '@/lib/recording/session'
+import { __resetForTesting, __setSnapshotForTesting } from '@/lib/recording/session'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
+import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
+import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 const toastMock = jest.fn()
+const dismissToastMock = jest.fn()
+let mockPathname = '/transcripts'
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => mockPathname,
+}))
 
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 
@@ -31,7 +39,11 @@ function ActionKeysProbe() {
 describe('RecordingSessionContext', () => {
   beforeEach(() => {
     __resetForTesting()
+    resetTestAuth()
     toastMock.mockReset()
+    dismissToastMock.mockReset()
+    toastMock.mockReturnValue(dismissToastMock)
+    mockPathname = '/transcripts'
   })
 
   test('useRecordingActions exposes only production recording actions', () => {
@@ -57,7 +69,8 @@ describe('RecordingSessionContext', () => {
     expect(keys).not.toContain('markInterrupted')
   })
 
-  test('shows each submitted project-missing warning once app-wide', () => {
+  test.each(['/transcripts', '/recording/new'])('shows each submitted project-missing warning once on %s', (pathname) => {
+    mockPathname = pathname
     render(
       <RecordingSessionProvider>
         <div>Child</div>
@@ -89,5 +102,117 @@ describe('RecordingSessionContext', () => {
     expect(toastMock).toHaveBeenCalledWith({
       title: 'Saved to Unfiled: the project is no longer available',
     })
+  })
+
+  test('announces the time limit and automatic stop once per recording off the recording page', () => {
+    mockPathname = '/recording/new'
+    const { rerender } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'recording', startedAt: 1000, durationWarning: true })
+    })
+    expect(toastMock).not.toHaveBeenCalled()
+
+    mockPathname = '/transcripts'
+    rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => {
+      __setSnapshotForTesting({ state: 'paused', startedAt: 1000, durationWarning: true })
+    })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Recording is nearing the time limit',
+    }))
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'finalizing', startedAt: 1000, autoStopReason: 'duration' })
+    })
+    act(() => {
+      __setSnapshotForTesting({ state: 'uploading', startedAt: 1000, autoStopReason: 'duration' })
+    })
+    expect(toastMock).toHaveBeenCalledTimes(2)
+    expect(toastMock).toHaveBeenLastCalledWith({
+      title: 'Recording stopped automatically near the transcription time limit.',
+    })
+  })
+
+  test('suppresses both recording limit toasts after an account change', () => {
+    setTestAuth({ userId: 'original-user', ready: true, accountChange: 'switched' })
+    render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'recording', startedAt: 1000, durationWarning: true })
+    })
+    expect(toastMock).not.toHaveBeenCalled()
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'finalizing', durationWarning: false, autoStopReason: 'duration' })
+    })
+    expect(toastMock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['saved_needs_retry', true, 'Select Transcribe in Library'],
+    ['saved_status_unknown', true, 'Check Library to see if transcription started'],
+    ['saved_needs_retry', false, 'Select Transcribe in Library'],
+    ['saved_status_unknown', false, 'Check Library to see if transcription started'],
+  ] as const)('shows the %s notice outside the recording page (recovered: %s)', (outcome, recovered, message) => {
+    mockPathname = '/projects'
+    render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => {
+      __setSnapshotForTesting({
+        state: 'submitted',
+        submissionResult: { transcriptId: 't1', outcome, recovered: recovered ? true : undefined },
+      })
+    })
+    expect(toastMock).toHaveBeenCalledWith({
+      title: 'Recording saved',
+      description: expect.stringContaining(message),
+    })
+  })
+
+  test.each([false, true])('uses only the next recovery dialog for a previous save (delayed: %s)', (delayed) => {
+    setTestAuth({ userId: 'original-user', ready: true })
+    render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    const submissionResult = {
+      transcriptId: 'previous', outcome: 'saved_status_unknown', recovered: true,
+    } as const
+    if (delayed) {
+      act(() => {
+        __setSnapshotForTesting({ state: 'submitted', submissionResult })
+      })
+      expect(toastMock).toHaveBeenCalledTimes(1)
+    }
+
+    act(() => {
+      __setSnapshotForTesting({
+        state: 'recoverable',
+        submissionResult,
+        recoverable: {
+          sessionId: 'next', uploadIntentId: 'next-intent', projectId: null,
+          title: 'Next recording', generatedTitle: null, keyTerms: [],
+          transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
+          codecMime: 'audio/webm', codecExtension: 'webm', bytesSoFar: 8192,
+          createdAt: 1000, remainingCount: 0, mayBeTruncated: false,
+        },
+      })
+    })
+
+    expect(screen.getByRole('dialog', { name: 'Recovered recording' })).toBeInTheDocument()
+    expect(screen.getByText(/Previous recording saved\. Check Library to see if transcription started/)).toBeInTheDocument()
+    expect(toastMock).toHaveBeenCalledTimes(delayed ? 1 : 0)
+    expect(dismissToastMock).toHaveBeenCalledTimes(delayed ? 1 : 0)
+  })
+
+  test('keeps the unload guard on during recovered settlement', () => {
+    render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => {
+      __setSnapshotForTesting({ state: 'recoverable', uploadPhase: 'settling' })
+    })
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'recoverable', uploadPhase: null })
+    })
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
   })
 })
