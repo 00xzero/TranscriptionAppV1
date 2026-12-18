@@ -146,72 +146,431 @@ Verify the degraded lock fallback separately.
 
 ## PR 2 — Local durability and long-session behavior
 
-1. Split `PersistedSessionSchema` in
-   `frontend/lib/recording/persistence/types.ts` and
-   `probeRecoverableSessions` in `recovery.ts` so compatibility for audio is
-   independent of current transcription options. Require the original owner,
-   stable session identity and a valid, readable chunk stream. Retain supported
-   legacy defaults and PR 1's persisted intent rule. Where options are no
-   longer valid, offer export and require explicit valid options for a new
-   transcript. If the intent has a canonical transcript with fixed options,
-   surface that outcome and preserve audio. An unknown codec alone must
-   never trigger deletion in the probe. Offer export-only for otherwise
-   recoverable audio with an unknown codec. Export the original bytes
-   with a neutral filename and explain that the format is unknown.
-   Explicit discard and the ordinary seven-day retention policy still apply.
-2. Sweep expired rows in `persistence/gc.ts` and `indexedDb.ts` using minimal
-   raw identity and age, including rows whose options cannot parse. Keep
-   the seven-day policy. Acquire the per-session claim before destructive
-   cleanup and recheck under the claim for expiry and invalid-stream cleanup
-   in `recovery.ts`. Reuse raw liveness metadata in
-   `lock/noWebLocks.ts` where available. Treat unknown ownership
-   conservatively. A chunk-only scan is deferred. Normal writes commit the
-   parent first and delete parent and chunks transactionally. The degraded
-   lock fallback could leave chunks behind if a suspended tab resumed
-   writing after its parent was deleted. Revisit a scan if that path is
-   reproduced or parentless chunks are observed.
-3. Invalidate the cached connection in `IndexedDBSessionPersistence.openDb`
-   on close and close it for version changes. Reopen and retry the same safe
-   operation once before `SessionWriteQueue` downgrades. Preserve FIFO,
-   contiguous chunk sequence and memory fallback. Cover upgrade blocking and
-   incompatible versions. Group live-only runtime fields in `sessionRuntime.ts`
-   and `sessionTypes.ts` once tests establish equivalent teardown in
-   `sessionActions.ts`. Move dev-only mock controls out of production paths
-   where the extraction is mechanical.
-4. Measure mute behavior in `recorderController.ts` and `sessionActions.ts`.
-   Use a controlled mute/unmute test and real-browser tests for temporary
-   interruption, track end and recorder failure. If a live track resumes
-   after the current three-second cutoff, replace auto-submit for sustained
-   live-track mute with a warning that persists until unmute. Keep salvage
-   for ended tracks or an inactive recorder. Reuse the capture-health status
-   UI and verify it does not clear merely because a silent chunk arrived.
-5. Isolate mic-meter renders in `useMicTest.ts` and `CaptureModal.tsx`.
-   Measure before and after with the same speech WAV, Chrome settings and
-   sample window. See the [baseline repeat procedure](reviews/recording-reliability-baseline.md#repeat-for-comparison).
-   Narrow state-only subscriptions in `RecordingSessionContext.tsx`. Profile
-   the closed modal, timer and pill. Timebox an Opus bitrate check in
-   `codecs.ts`, comparing bytes and a representative speech sample on the
-   affected browser paths with the current default. Ship a lower bitrate
-   only with evidence of acceptable speech and diarization; leave it
-   independent of the PR's correctness work. Keep the complete memory
-   fallback unless a measured alternative can reconstruct the full recording
-   after an IndexedDB failure, including an unreadable persisted prefix.
+**Planning status.** Approved in review subject to the revisions recorded here.
+Hamza has decided background discard with Blob storage, invalid-options
+export-only recovery, and expiry of ownerless rows. The remaining review edits
+are incorporated below. This approval is for the plan; application implementation
+still requires Hamza's subsequent authorization. The final plan re-check requested
+only the commit-4 text corrections and matching regression rows now recorded
+here; no further plan review is needed.
 
-| Reuse | Extension |
+Reviewed against integration commit
+`41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
+commit `0885c5c`). When authorized, recheck the shared checkout and start
+`codex/recording-reliability-pr2` from the latest integration tip, targeting
+`codex/recording-reliability-and-simplification`, not `main`. Deliver one PR with
+two sequential review stages: recovery/expiry/discard/reconnect first, then
+teardown/mute/mic meter. PR 3 starts from integration after PR 2 merges.
+
+### PR 1 baseline and safeguards
+
+Preserve duration/byte guards, downloads, outcome-specific notices, account and
+cancellation boundaries, original upload intents, claims, matching presence
+cleanup, cleanup-only markers, and final-chunk draining. Stop calls `stop()`
+alone; do not restore a separate pre-stop `requestData()`. Hamza reported his
+Safari check with Claude passed; this is prior evidence, not PR 2 verification.
+
+The [PR 163 follow-up](reviews/pr163-safari-follow-up.md) supersedes the old
+transactional-deletion assumption. Writes enqueue the parent first. The shipped
+adapter deletes at most 20 ascending chunks per transaction and removes the
+parent last. Accepted deletion continues beyond a caller's three-second wait;
+in-page pending deletions are shared and skipped by probes. A later failure
+retains the parent and a missing prefix. An interrupted delete itself cannot
+leave remaining chunks without a parent. The separate degraded-lock late-writer
+race remains a reason to reconsider chunk-only GC if reproduced; that scan stays
+deferred. PR 2 changes foreground waiting to a first-commit boundary and plans
+smaller batches, as specified below.
+
+The follow-up measured WebKit deletion at 9.14 s for 3,600 chunks and 37.52 s for
+7,200 chunks. Claude additionally reported:
+
+- A five-hour recovery fixture took 19.6 s in WebKit versus about one second in
+  Chrome with the Blob-value scans; three waiting recordings took 55 ms with
+  keys plus saved bytes and the two-pass probe.
+- At 18,000 chunks the first delete batch committed in about 0.6 s.
+- With batches of 20, a new recording's backup fell eight seconds behind after a
+  minute; batches of five kept up at similar deletion speed.
+- Reopening mid-delete delayed the next dialog by 4.2 s, including the existing
+  three-second cleanup wait. Live discard of 7,200 chunks blocked Start for
+  about 37 s.
+- A chunk arrived after a mute event in WebKit, so chunk delivery cannot clear
+  a mute warning.
+
+These additional measurements are reviewer-reported, not independently verified
+here. Reproduce them before/after implementation. Chunk-count fixtures represent
+stream size and chunk count, not hours of sustained live microphone capture.
+
+### Reuse first
+
+| Existing owner | Extension |
 | --- | --- |
-| `PersistedSessionSchema`, legacy options resolver, recovery probe | Separate audio recovery from current options validation |
-| `IndexedDBSessionPersistence`, `SessionWriteQueue`, session locks | Bounded reopen and ordered writes, with safe raw-row expiry |
-| Recorder controller and capture-health banner | Distinguish resumable mute from confirmed track loss |
-| `useSyncExternalStore`, `useMicTest`, visualizer | Keep time- and level-driven renders with consumers that display them |
+| `PersistedSessionSchema`, `resolveTranscriptionOptions` | Tolerant read fields with explicit compatibility status; preserve historical defaults |
+| `validateChunkStream`, `meetsRecoveryFloor`, `assessTruncation` | Mandatory init/contiguity and actual-byte action checks, independent of options/codec recognition |
+| `IndexedDBSessionPersistence`, adapter fakes | Keep Blob values; keys/saved-size probe and first-commit/background deletion contract |
+| `SessionWriteQueue`, terminal cleanup, session locks | Drain old writes before deletion; release ownership after irreversible prefix removal, not full deletion |
+| `isDeleting`, `cleanupDeadline`, `confirmedHandoff` | Coalesce pending cleanup, preserve markers, and distinguish first commit from completion |
+| `saveRecovered`, `readRecoveredFile`, recording submission | Export-only compatibility gates and actual stream validation; preserve existing canonical retry |
+| Recorder callbacks and capture-health banner/provider | Mute warnings independent of chunk flow and visible across routes |
+| `useSyncExternalStore`, `useMicTest` | Selective recording subscriptions and meter-leaf level updates |
+| `sessionRuntime`, transition effects | Mechanical reset consolidation with explicit ownership lifetimes |
 
-**Acceptance.** Cover older/malformed rows, foreign-account rows, expiry and
-invalid-stream cleanup during another tab's ownership, closed connections,
-permanent quota errors, final-chunk draining and memory fallback. Report
-render counts and mute observations, with any bitrate decision recorded
-separately.
-Verify an unknown codec with an otherwise valid stream survives the probe
-and can be exported without starting an upload.
-Retain presence, truncation detection, degraded locks and multi-orphan chaining.
+### Stage 1 — Recovery, expiry, discard and reconnect
+
+1. **`fix(recording): separate audio recovery from saved options`**
+
+   Scope: `persistence/types.ts`, schema-based adapter reads in `indexedDb.ts`
+   and adapter fakes as needed, exports in `persistence/index.ts`,
+   `probeRecoverableSessions` in `recovery.ts`, `RecoverableInfo` in
+   `sessionTypes.ts`, hydration/action gates and `readRecoveredFile` in
+   `sessionRecovery.ts`, and `RecoveryModal.tsx`.
+
+   Prefer tolerant fields in the existing read schema, following `uploadIntentId`,
+   rather than new raw-reader methods or a parallel adapter API. Represent invalid
+   options, unknown codec/owner/age, and unrecognised cleanup-marker presence
+   explicitly so parsing does not hide otherwise readable audio or erase a safety
+   boundary. Keep new-write metadata valid through write types/validation. Invalid
+   options must not become uploadable defaults during hydration. Update obsolete
+   comments claiming owner/intent fields are still reserved/null.
+
+   | Saved condition | Decision |
+   | --- | --- |
+   | Options absent in a supported historical format | Existing historical defaults |
+   | Engine absent in supported legacy options | Existing Deepgram legacy default |
+   | Options present but invalid/obsolete | Download/discard only; no replacement form, lookup or persisted choice |
+   | Missing/invalid original intent | Download/discard only; never generate/backfill an intent |
+   | Unknown codec or insufficient codec metadata | Download/discard only after stream validation |
+   | Known codec, valid options/intent | Existing save/retry and canonical reconciliation |
+   | Recognized cleanup-only marker | Quiet cleanup only; never upload |
+   | Unrecognised cleanup marker | Block upload; do not drop the marker and treat the row as an ordinary recording; expiry still applies |
+   | Unknown owner | No recovery visibility; seven-day expiry still applies with valid age and safe identity |
+   | Unknown age/read failure | Retain; no destructive age inference |
+
+   Unknown-codec export preserves original bytes with a neutral filename such as
+   `recording.bin`, neutral MIME type and an explanation that the format is
+   unknown. Do not infer WebM or delete based on current recorder support.
+
+   Save and Download must read ordered keys and Blob values coherently, validate
+   seq zero, contiguity, Blob values, actual total bytes and recovery floor before
+   building a File, then recheck the original-account/action boundary. Do not
+   renumber chunks. A missing start must block Save as well as Download, even
+   after the dialog was opened or when saved bytes/options look valid. A failed
+   read retains audio; a known partial delete is eligible only for cleanup.
+   No separate body decoding pass is needed to sum Blob sizes. Preserve existing
+   intent-keyed canonical retries, fixed transcript options/project and notices;
+   add no canonical lookup or replacement-options API/UI.
+
+2. **`fix(recording): expire incompatible and ownerless sessions safely`**
+
+   Scope: tolerant read metadata, `sweepExpiredSessions` in `persistence/gc.ts`,
+   invalid-stream cleanup in `recovery.ts`, and `NoWebLocksSessionLock.isHeld`
+   in `lock/noWebLocks.ts`.
+
+   Keep seven-day expiry for all identifiable rows with a valid creation age,
+   including unknown/null owners, known foreign owners and malformed options.
+   Unknown owner does not grant recovery access. Unknown/invalid/future age or
+   failed reads leave the row alone. Require trustworthy storage identity.
+
+   Check liveness, acquire a per-session claim, reread and match identity,
+   creation time and available ownership metadata, then recheck expiry and
+   pending deletion before accepting cleanup. An owner becoming known or changing
+   during the decision requires reevaluation, not deletion using stale metadata.
+   Reuse tolerant liveness fields without making options validity a prerequisite.
+   Failed/ambiguous liveness remains conservative; no-Web-Locks protection is
+   explicitly best effort across tabs.
+
+   Preserve cleanup markers, ascending prefix deletion and parent-last ordering.
+   Options/codec incompatibility alone never authorizes invalid-stream deletion.
+   Integrate the first-commit waiting contract in commit 4. No chunk-only scan.
+
+3. **`perf(recording): replace recovery Blob scans with keys and saved bytes`**
+
+   Scope: `inspectAudio`/`probeRecoverableSessions` in `recovery.ts`, tolerant
+   size metadata, adapter key readers/validation and recovery regression tests.
+
+   Keep the existing two-pass probe and exact **1 of N** presentation. Inspect
+   candidates to establish the count, then reacquire/reread/recheck the selected
+   row under its claim. Do not replace this with lazy probing, a potential-count
+   message or cached pre-claim authority. Retain multi-orphan ordering/chaining,
+   original-owner filtering, presence/truncation checks and pending-delete skips.
+
+   Both inspections always check numeric nonnegative integer keys, seq zero and
+   contiguity. A missing prefix means partly deleted regardless of saved size,
+   codec or options. Replace normal `chunkStats` passes with existing
+   `bytesSoFar` when finite, valid and at least the recovery floor. Use it only
+   as an approximate display/eligibility hint. If missing, invalid or below the
+   minimum, calculate actual bytes with `chunkStats` before deciding eligibility;
+   a lagging counter must not delete good audio. Do not add another persisted
+   byte field. Read failures retain the row.
+
+   Save/Download's actual-byte validation from commit 1 remains mandatory.
+   Preserve the claimed recheck even though it repeats the cheap key read.
+   Separate full inspection from cleanup waiting; commit 4 makes quiet cleanup
+   continue at first committed progress or the existing three-second cap,
+   whichever comes first.
+
+4. **`fix(recording): finish discard in the background after its first commit`**
+
+   Scope: deletion contract in `persistence/types.ts`,
+   `IndexedDBSessionPersistence.deleteSession`/`deleteInBatches`, in-memory/no-op
+   adapters and fakes, `SessionWriteQueue.closeAndDelete`/delete failure handling,
+   `sessionRuntime` teardown, `sessionCore` terminal cleanup/ownership release/
+   `waitForTerminalCleanup`, recording-start gating in `sessionActions.ts`,
+   `discardRecovered`/chaining in `sessionRecovery.ts`,
+   `RecoveryModal.handleDiscard`, live discard dialog/page wiring,
+   `DiscardRecordingDialog.tsx`, GC/recovery cleanup and confirmed-handoff callers.
+
+   Keep raw Blob storage. Introduce explicit coalesced readiness and completion
+   signals for a deletion: foreground readiness means the first destructive
+   chunk batch has **committed**, not that its requests were issued/succeeded.
+   Completion means all chunks and the parent are deleted. For an already-empty
+   stream, complete the safe empty-row cleanup instead of waiting for nonexistent
+   prefix removal. Handle both promises' failures without unhandled rejections.
+   Preserve full-completion semantics for callers that need them; do not silently
+   redefine `whenSettled` as first-batch readiness.
+
+   Reduce `DELETE_BATCH_SIZE` from 20 to approximately five (initial candidate:
+   five), commit ascending keys and delete the parent last. Measure Chrome and
+   WebKit throughput and interleaving with a new recording's writes. Do not trade
+   durable-prefix removal or ordering for apparent UI speed.
+
+   Explicit recovery discard shows **Discarding…** and disables repeated
+   actions until the first destructive batch commits. Then close the dialog,
+   clear matching presence, release the recovered claim and chain/continue while
+   deletion finishes. Do not release this still-intact, explicitly discarded
+   recording on a timer before the first commit: another tab could offer it.
+
+   If the first recovery-discard batch fails, keep the dialog open with the
+   existing confirmation error and another try. Preserve rejection propagation
+   through `RecoveryModal.handleDiscard`: `ConfirmDialog.handleConfirm` already
+   catches it, displays the error and keeps the dialog open. Do not add a
+   swallowing catch that would turn failure into a successful dialog close.
+   Add a regression test for this propagation and retry behavior.
+
+   Live discard stays instant and synchronous for callers: stop the microphone,
+   move to `discarded` and leave the page immediately, as today. Do not add a
+   live **Discarding…** state, Retry flow or retained-memory requirement. Preserve
+   synchronous dialog-free callers, including below-floor discards and
+   CaptureModal. Only the session claim and global owner lock wait for the first
+   commit; Start waits through the existing bounded gate. A gate timeout must not
+   itself release an intact recording's locks or let Start bypass them. The old
+   deletion's full completion must not block Start after first-commit readiness.
+   Stop accepting late chunks and drain already accepted old writes before
+   deleting; the old queue must not resurrect chunks after readiness.
+
+   If the first live-discard batch fails, release the claim and owner lock and
+   let the intact persisted row surface through the recovery dialog. This is
+   failure recovery, not successful discard readiness. Do not turn live discard
+   into an asynchronous error/Retry UI or retain its memory/File for this path.
+   Clear only matching presence and keep release/probe work bound to the original
+   session/account. Account-change rules still hide the old account's controls
+   and preserve its audio if deletion was refused before acceptance.
+
+   If a later batch fails, release background bookkeeping and leave the parent
+   plus missing-prefix remainder for a later probe. Never reopen a valid Save
+   path for this suffix. In-page pending rows remain skipped while deletion runs;
+   after reload/another tab, missing-prefix validation provides the durable safety
+   boundary. Recheck it on Save/Download, including an already-open dialog in the
+   degraded-lock case: Save must be blocked once the prefix is gone. Background
+   completion must not reset a new session, clear its presence or release its
+   locks.
+
+   Quiet cleanup retains `LOCAL_CLEANUP_TIMEOUT_MS` (three seconds): confirmed
+   handoff after Save, recovery-probe cleanup and expiry continue at the first
+   committed batch or after three seconds, whichever comes first. Release their
+   claims at that boundary and continue with other candidates/app work. The cap
+   preserves PR 1's protection against stalled storage. Releasing these claims
+   at the cap is safe because the rows are cleanup-only, invalid or expired;
+   the no-timer-release rule applies only to explicit discard of still-intact
+   recordings. A pre-progress failure leaves the quiet-cleanup row for retry
+   and lets other candidates proceed. Do not require a three-second wait when
+   a first commit has already made progress.
+
+   Keep accepted deletion running after the cap, account change or caller
+   cancellation; guards may refuse before acceptance and the cap may prevent
+   new work that has not been accepted. Preserve confirmed-handoff markers until
+   parent removal. First-commit prefix removal is the durable early-release
+   boundary for successful explicit discard across reloads/tabs; quiet cleanup's
+   eligibility/marker checks justify its separate bounded-wait behavior.
+
+5. **`fix(recording): reopen closed IndexedDB connections before downgrade`**
+
+   Scope: `IndexedDBSessionPersistence.openDb` and safe operation wrappers,
+   first-commit deletion integration, queue/durability tests.
+
+   Invalidate closed connections; close/invalidate on versionchange. Guard cache
+   changes by connection/open generation; close late successful opens from a
+   failed/blocked attempt. Cover blocked upgrades and incompatible versions
+   without deleting/recreating the database or unnecessarily bumping its version.
+
+   Reopen and retry the same safe operation once for a connection-lifecycle
+   failure, after its transaction has a definite outcome. Determine caller
+   cancellation from **signal.aborted**, not the error name `AbortError`:
+   connection/transaction failures may also use that name. Do not blanket-exclude
+   AbortError from connection recovery. Check the actual lifecycle/error context;
+   quota, permission, incompatible version and malformed data are not transient
+   connection errors. Preserve identical chunk keys, metadata merge semantics,
+   FIFO, parent-first writes and committed delete progress; no overlapping retry
+   or resurrection of terminal rows.
+
+   Once deletion is accepted, its detached background work must not be canceled
+   by the original caller signal, including during reopen/retry. After retry
+   exhaustion preserve sticky downgrade, one best-effort marker and uninterrupted
+   complete memory fallback. Read failures remain nondestructive.
+
+**Stage 1 review gate.** Review commits 1–5 and their tests/browser evidence
+before proceeding to teardown/mute/meter work. Resolve substantive findings in
+this same PR and record dispositions. This is a review checkpoint, not another
+PR/branch and not implementation authorization from plan approval.
+
+### Stage 2 — Teardown, mute and mic meter
+
+6. **`refactor(recording): consolidate live runtime teardown`**
+
+   Scope: `sessionTypes.ts`, `sessionRuntime.ts`, start rollback in
+   `sessionActions.ts` and transition effects in `sessionCore.ts`.
+
+   Establish equivalence for failed start, interruption, discard first-commit
+   failure/readiness/background completion, confirmed handoff, retryable upload
+   failure and frozen account. Then group live-only fields/share mechanical reset
+   helpers. Keep owner identity, live/recovery claims, upload cancellation and
+   finalized media lifetimes explicit. Do not undo stage 1's early release or let
+   old completion mutate a new recording. A reset must not delete interrupted
+   audio or release a busy recovery action. Preserve HMR/test seams; no broader
+   state-machine rewrite or dev-import isolation work by default.
+
+   Keep complete live chunks in memory until finalization and the finalized File
+   afterward. A persisted-prefix/memory-tail replacement is not authorized:
+   IndexedDB failure can make the prefix unreadable too.
+
+7. **`fix(recording): warn across routes during sustained microphone mute`**
+
+   Scope: track listeners in `recorderController.ts`, callbacks/`recordChunk`/
+   `checkCaptureHealth` in `sessionActions.ts`, runtime/snapshot warning causes,
+   transition clearing, existing recording health UI and
+   `RecordingSessionContext.tsx` for visibility outside `/recording/new`.
+
+   The sustained-live-mute warning is agreed; it is no longer conditional on
+   another product decision. Keep brief-interruption debounce; replace mute's
+   salvage/auto-submit callback with warning/unmute signals. Guard late callbacks
+   by controller/session. Chunks, including nonempty chunks after mute, must not
+   clear it. Unmute clears the mute cause without hiding an independent stale
+   capture warning; pause/resume does not falsely imply unmute. Surface a clear
+   warning outside the recording route too, using existing app-level notice UI
+   without duplicate notices on each chunk/tick; keep recovery/end-state handling
+   consistent and verify across navigation.
+
+   Track end, inactive recorder and recorder error retain salvage/empty-floor
+   rules. Stop, bytes and duration retain single-flight finalization/final drain.
+   Dispose clears listeners/timers. Preserve the watchdog's targeted flush; do
+   not restore a pre-stop flush. Verify controlled interruptions and a real
+   iPhone interruption/resumption, not only dispatched synthetic events.
+
+8. **`perf(recording): isolate microphone levels and recording subscriptions`**
+
+   Scope: `useMicTest.ts`, a meter leaf/hook,
+   `CaptureModal/RecordAudioPanel.tsx`, `CaptureModal/CaptureModal.tsx` and
+   `RecordingSessionContext.tsx`; other consumers only with profiling evidence.
+
+   Keep acquisition, device choice, Safari prewarm and stream transfer in the
+   existing lifecycle. Publish analyser levels in the meter leaf. Disconnect/close
+   its graph on stop/transfer/replacement/unmount without stopping transferred
+   tracks. Preserve accessibility and device/error feedback.
+
+   Subscribe `useRecordingState` to primitive state and Capture Modal to stable
+   active/recoverable selections instead of the full snapshot. Narrow measured
+   provider selections without freshly allocated snapshots. Preserve elapsed-time
+   subscriptions, SSR, owner-loss probes, account effects and duration/outcome/mute
+   notices. No pill-clock restructuring unless profiling justifies it.
+
+   Compare the same speech WAV, Chrome settings and production commit window
+   before/after using the [baseline procedure](reviews/recording-reliability-baseline.md#repeat-for-comparison).
+   The prior steady-tone 17-render sample is smoke evidence. Level changes should
+   commit the meter leaf, not the whole modal solely for levels; ticks/chunks must
+   not commit a closed modal solely through a broad subscription. Existing timer
+   and pill remain accurate.
+
+9. **`docs(recording): record PR2 verification and review dispositions`**
+
+   Record both stages' results, screenshots, before/after measurements, limits
+   and substantive review dispositions. Correct obsolete schema/deletion wording.
+   Keep the single feature changelog entry for final integration. Drop the Opus
+   experiment; no bitrate change is planned. Dev-import isolation and pill-clock
+   work are outside the default scope unless profiling establishes a need.
+
+### Production baselines and acceptance
+
+Use isolated production builds, disposable profiles/fixtures and the same inputs
+before/after. Record commit, engine version, hardware, chunk sizes/construction,
+cold/warm conditions and repeated samples. Keep reported reviewer measurements
+separate from newly observed results.
+
+| Measurement | Required comparison |
+| --- | --- |
+| Recovery | Short, 3,600, 7,200 and approximately 18,000 chunks in WebKit and Chrome; single and three waiting recordings; retain exact count and claimed recheck |
+| Probe phases | Listing, both key passes, any fallback Blob cursor, hydration and later File construction; zero `chunkStats` on the normal saved-size path |
+| Delete concurrency | Batch 20 baseline versus five; first commit, full completion, new recording start latency, durable-write lag/queue backlog over at least one minute; both engines |
+| Reload/probe | Reload or second tab mid-delete, first-commit cleanup wait, next dialog latency, missing-prefix exclusion and next-probe retry after later failure |
+| Speech meter | Same WAV/flags/three-second production window, modal/meter committed-render counts |
+| Subscriptions/memory | Closed modal/provider commits; existing clocks accurate; complete fallback, chunk bytes, JS heap and native footprint where measurable, finalization peak |
+| Mute | Track muted/readyState, recorder state, chunks after mute, warning/unmute, route changes and real iPhone interruption |
+
+Require materially improved WebKit recovery without normal Blob scans, preserved
+exact-count/revalidation semantics, and new-recording backup keeping up during
+background deletion. Report first-commit latency separately from full deletion;
+about 0.6 s is reviewer evidence to reproduce, not a timer or promised threshold.
+A new recording must not wait the old deletion's full 37 s. Keep fallback-scan
+cost visible and do not infer native Blob memory from JS heap.
+
+| Area | Targeted regression coverage |
+| --- | --- |
+| Compatibility | `recovery`, `recoveryModal`, `persistence/indexedDb`: legacy defaults, invalid options export-only, unknown/null codec, bad intent, tolerant owner/age, unrecognised marker blocks upload |
+| Expiry/ownership | `persistence/gc`, `sessionLock`, `recovery`: seven-day boundary, ownerless/foreign rows, unknown/future age retained, changed reread, held/failed claims, tolerant liveness |
+| Probe/action integrity | Two-pass keys/exact count, missing init/gap/bad keys/Blob values, stale size above/below/missing/invalid, read failure retention, Save/Download after partial deletion, multiple-orphan chaining |
+| Background discard | Recovery confirmation waits for first commit; first-batch rejection reaches ConfirmDialog, error stays open and retry works; live discard/callers remain instant and synchronous with no pending/Retry UI; locks wait for first commit, Start uses bounded gate without premature release; first live-batch failure releases locks and surfaces intact recovery; quiet Save/probe/expiry cleanup uses first commit or `LOCAL_CLEANUP_TIMEOUT_MS`, whichever comes first; later failure, parent last, coalescing, late writes, pending skips, account guards, missing-prefix Save/Download blocked |
+| Connections/queue | Close/versionchange, stale events, blocked/late open, version mismatch, one retry, AbortError with signal not aborted versus caller cancellation, quota, single downgrade, accepted deletion detached from caller cancellation |
+| Runtime | All teardown paths; instant live stop/discard/navigation and synchronous below-floor/CaptureModal callers, no live retained-memory/Retry requirement; first-commit versus full completion tracked separately; live first-batch failure releases ownership and retains persisted recovery; quiet-cleanup three-second cap preserves stalled-storage protection; old callbacks/completion cannot mutate new session; complete recording/upload memory fallback otherwise preserved |
+| Mute/finalization | Brief/sustained/repeated mute, chunks after mute, unmute, pause/resume, navigation and outside-route warning, ended/inactive/error, Stop/limit races/final tail |
+| UI | Meter cleanup/transfer/prewarm, selector render boundaries, SSR, preserved notices and accurate existing clocks |
+
+| Environment | Required real-browser verification and limits |
+| --- | --- |
+| Production Chrome with backend stubs | Real IndexedDB/Blob/Web Locks/recorders, speech/render comparison, long fixtures, batch-five throughput/write lag, downloads, reconnect and injected upload outcomes |
+| Production WebKit with backend stubs | Same long recovery/deletion and concurrent backup checks; first commit versus completion, reload mid-delete, prefix exclusion, next dialog, available WebM/MP4 and Stop's final tail |
+| Two actual tabs | Another tab during discard before/after first commit, recovery ownership, missing-prefix Save protection, account change before acceptance/during background cleanup, degraded fallback separately |
+| Real iPhone | New recording during background deletion, discard/reload recovery and microphone interruption/resumption with across-route warning; record exact iOS/browser/device and any unavailable coverage |
+| Separately authorized hosted environment | Existing owner/foreign-owner policies, Storage and intent behavior where affected; local stubs do not establish hosted RLS or provider correctness |
+
+Synthetic mute events/fake IndexedDB prove application policy, not native
+interruption behavior or timing. Chunk-count fixtures do not prove hours of live
+capture. Keep providers mocked for fault injection. Preserve truncation detection,
+matching presence, cleanup-only markers, intent-keyed canonical retry and account
+boundaries. Unavailable real iPhone/hosted checks must be reported as gaps, not
+silently replaced by desktop WebKit or stubs.
+
+Run changed-file lint, typecheck and targeted suites per logical change. At stage
+1 review include recovery/expiry/discard/reconnect tests and browser evidence;
+at stage 2 include teardown/mute/meter results plus stage 1 regressions. Before
+PR completion run the recording/capture/account regression set; preserve PR 1
+checks for duration/bytes, final chunks, downloads, ambiguous link/start, cancel,
+claims and notices. Full Jest/lint/typecheck/production build remain required at
+final integration. Attach screenshots of changed discard/recovery/mute UI.
+
+### Review disposition and deferred scope
+
+The review decisions above replace the earlier proposal: no lazy probe/message,
+no replacement-options lookup/form/persisted choice, no exemption from expiry for
+unknown owners, no timer-based successful release of explicitly discarded intact
+recordings, and no foreground wait for all delete batches. Quiet cleanup retains
+its three-second cap; live discard stays instant. Recovery first-batch failures
+propagate to the existing confirmation error UI. Blob storage stays. Mute warning
+is agreed. There are no remaining product-choice approval requests from that earlier list; browser measurements,
+first-commit failure semantics and both review stages still require verification.
+Plan approval does not authorize implementation.
+
+Chunk-only scans, library download after duration refusal, creation rate limiting,
+server abandoned-upload cleanup and PR 3 transport resume remain deferred. No
+Opus experiment is planned. Dev-import isolation and pill-clock work require
+profiling justification before adding scope. Keep complete memory fallback.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
 
