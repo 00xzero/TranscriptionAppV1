@@ -1,9 +1,8 @@
 /**
  * Durable recording persistence — schema and adapter contract.
  *
- * Phase 1 mirrors live recording data (raw chunks + session metadata) to local
- * storage so a later phase can offer best-effort crash recovery. `userId` and
- * `uploadIntentId` are reserved here but left `null` until Phase 2.
+ * New writes carry the original account and upload intent. Compatibility reads
+ * preserve audio even when saved transcription options are no longer supported.
  */
 
 import { z } from 'zod'
@@ -12,9 +11,8 @@ import { SavedTranscriptionOptionsSchema, resolveTranscriptionOptions } from '@/
 
 export const PersistedSessionPhaseSchema = z.enum(['capturing', 'uploading'])
 
-export const PersistedSessionSchema = z.object({
+const SessionWriteSchema = z.object({
   sessionId: z.string(),
-  // Reserved for Phase 2 (recovery scoping + upload idempotency). Null in Phase 1.
   userId: z.string().nullable(),
   // A missing or corrupt key still leaves audio available for local export.
   uploadIntentId: z.unknown().optional().transform((value) => typeof value === 'string' ? value : null),
@@ -43,7 +41,44 @@ export const PersistedSessionSchema = z.object({
   failureReason: z.string().nullable(),
 })
 
-export type PersistedSession = z.infer<typeof PersistedSessionSchema>
+export type PersistedSession = z.infer<typeof SessionWriteSchema>
+
+const nullableText = z.string().nullable().catch(null)
+const nullableTime = z.number().finite().nonnegative().nullable().catch(null)
+
+/** Tolerant fields must retain incompatibility rather than silently enable upload. */
+export const PersistedSessionSchema = SessionWriteSchema.extend({
+  sessionId: z.string().min(1),
+  userId: z.string().min(1).nullable().catch(null),
+  projectId: nullableText,
+  title: nullableText,
+  generatedTitle: nullableText,
+  keyTerms: z.array(z.string()).catch([]),
+  transcriptionOptions: z.unknown().optional().transform((value) => {
+    const parsed = SavedTranscriptionOptionsSchema.optional().safeParse(value)
+    return parsed.success ? resolveTranscriptionOptions(parsed.data) : null
+  }),
+  codecMime: nullableText,
+  codecExtension: z.enum(['webm', 'mp4']).nullable().catch(null),
+  deviceId: nullableText,
+  createdAt: nullableTime,
+  startedAt: nullableTime,
+  lastResumeAt: nullableTime,
+  pausedAccumulatedMs: z.number().finite().nonnegative().catch(0),
+  bytesSoFar: z.number().finite().nonnegative().catch(0),
+  lastChunkSeq: z.number().int().nonnegative().nullable().catch(null),
+  lastChunkReceivedAt: nullableTime,
+  phase: PersistedSessionPhaseSchema.catch('capturing'),
+  cleanupOnly: z.unknown().transform((value) => {
+    if (value === undefined) return undefined
+    const parsed = CaptureUploadOutcomeSchema.safeParse(value)
+    return parsed.success ? parsed.data : 'unrecognised' as const
+  }).optional(),
+  armed: z.boolean().catch(false),
+  failureReason: nullableText,
+})
+
+export type PersistedSessionRead = z.infer<typeof PersistedSessionSchema>
 export type PersistedSessionPhase = z.infer<typeof PersistedSessionPhaseSchema>
 
 /**
@@ -73,8 +108,8 @@ export interface SessionPersistence {
   // A write signal can prevent a transaction from starting while waiting for the database.
   putSession(record: PersistedSession, signal?: AbortSignal): Promise<void>
   patchSession(sessionId: string, patch: PersistedSessionPatch, signal?: AbortSignal): Promise<void>
-  getSession(sessionId: string): Promise<PersistedSession | null>
-  listSessions(): Promise<PersistedSession[]>
+  getSession(sessionId: string): Promise<PersistedSessionRead | null>
+  listSessions(): Promise<PersistedSessionRead[]>
   /** A signal/guard may prevent deletion from starting; accepted deletion runs to completion. */
   deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void>
   /** Durable adapters expose background cleanup so probes can skip work already in progress. */

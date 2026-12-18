@@ -35,6 +35,7 @@ export function __setPersistenceForTesting(
 
 export type {
   PersistedSession,
+  PersistedSessionRead,
   PersistedSessionPatch,
   PersistedSessionPhase,
   SessionPersistence,

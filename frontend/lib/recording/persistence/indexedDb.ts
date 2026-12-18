@@ -1,6 +1,7 @@
 import {
   PersistedSessionSchema,
   type PersistedSession,
+  type PersistedSessionRead,
   type PersistedSessionPatch,
   type SessionPersistence,
 } from './types'
@@ -108,7 +109,7 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     await txDone(tx)
   }
 
-  async getSession(sessionId: string): Promise<PersistedSession | null> {
+  async getSession(sessionId: string): Promise<PersistedSessionRead | null> {
     const db = await this.openDb()
     const tx = db.transaction(SESSIONS_STORE, 'readonly')
     const raw = await promisifyRequest(tx.objectStore(SESSIONS_STORE).get(sessionId))
@@ -118,12 +119,12 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     return parsed.success ? parsed.data : null
   }
 
-  async listSessions(): Promise<PersistedSession[]> {
+  async listSessions(): Promise<PersistedSessionRead[]> {
     const db = await this.openDb()
     const tx = db.transaction(SESSIONS_STORE, 'readonly')
     const raw = await promisifyRequest(tx.objectStore(SESSIONS_STORE).getAll())
     await txDone(tx)
-    const out: PersistedSession[] = []
+    const out: PersistedSessionRead[] = []
     for (const row of raw) {
       const parsed = PersistedSessionSchema.safeParse(row)
       if (parsed.success) out.push(parsed.data)

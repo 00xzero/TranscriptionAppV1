@@ -117,6 +117,24 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     expect(await lock.isHeld('s1')).toBe(true)
   })
 
+  test.each([
+    ['invalid options', { transcriptionOptions: { engine: 'retired' } }],
+    ['unknown codec', { codecMime: 'audio/future', codecExtension: 'future' }],
+    ['unknown marker', { cleanupOnly: 'future-outcome' }],
+  ])('retains %s audio for export without enabling upload', async (_label, overrides) => {
+    await seed(persistence, { ...baseSession(), ...overrides } as unknown as PersistedSession, [0, 1])
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.exportOnly).toBe(true)
+    expect(await persistence.getSession('s1')).not.toBeNull()
+    await result?.claim.release()
+  })
+
+  test('unknown codec never makes a missing prefix exportable', async () => {
+    await seed(persistence, { ...baseSession(), codecMime: 'audio/future' }, [1, 2])
+    expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
+    expect(await persistence.getSession('s1')).toBeNull()
+  })
+
   test('silently deletes a below-floor orphan and returns null', async () => {
     await seed(
       persistence,
@@ -240,14 +258,13 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
   })
 
   test('sweeps an expired orphan before probing (single list pass)', async () => {
-    const EIGHT_DAYS = 8 * 24 * 60 * 60 * 1000
     await seed(
       persistence,
-      baseSession({ sessionId: 'stale', createdAt: NOW - EIGHT_DAYS }),
+      baseSession({ sessionId: 'stale', createdAt: 1 }),
       [0, 1]
     )
 
-    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    const result = await probeRecoverableSessions(persistence, lock, USER, SESSION_MAX_AGE_MS + 1)
 
     expect(result).toBeNull()
     // GC sweep deleted the row and its chunks.
