@@ -1702,6 +1702,14 @@ describe('recording session durability mirror', () => {
     expect(downloadRecording).not.toHaveBeenCalled()
   })
 
+  test('Save rechecks a cleanup marker written after the recovery dialog opened', async () => {
+    await seedRecovery('new-marker')
+    await runRecoveryProbe()
+    await persistence.patchSession('new-marker', { cleanupOnly: 'saved_status_unknown' })
+    await expect(saveRecovered('Original', 'new-marker')).resolves.toMatchObject({ ok: false })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
   test('an account switch during export suppresses the download and retains the audio', async () => {
     await seedRecovery('interrupted-export')
     await runRecoveryProbe()

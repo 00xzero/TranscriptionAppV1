@@ -10,7 +10,7 @@ import { TEXT_LIMITS } from '@/contracts/limits'
 import { TRANSCRIPT_TITLE_TOO_LONG, transcriptTitleTooLong } from '@/core/transcripts/title'
 import { PROJECT_MISSING_WARNING_MESSAGE } from '@/lib/capture/warnings'
 import { captureOutcomeNextStep } from '@/lib/capture/outcomeMessages'
-import { isValidRecordingIntent } from '@/lib/recording/recordingIntent'
+import { isValidRecordingIntent, isKnownRecordingCodec } from '@/lib/recording/recordingIntent'
 import { canCancelRecordingUpload } from '@/lib/recording/uploadProgress'
 import {
   discardRecovered,
@@ -186,7 +186,10 @@ export default function RecoveryModal({
 
           {exportOnly && (
             <p role="status" className="text-xs text-muted">
-              This recording can only be downloaded or discarded. Its saved settings or audio format may no longer be supported.
+              This recording can only be downloaded or discarded.
+              {!isKnownRecordingCodec(info.codecMime)
+                ? ' The audio format is unknown. The download contains the original bytes.'
+                : ' Its saved settings or upload reference may no longer be supported.'}
             </p>
           )}
 
