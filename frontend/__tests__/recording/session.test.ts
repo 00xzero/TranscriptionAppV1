@@ -1702,6 +1702,45 @@ describe('recording session durability mirror', () => {
     expect(downloadRecording).not.toHaveBeenCalled()
   })
 
+  test.each(['save', 'download'])('blocks %s when the second key check loses the prefix', async (action) => {
+    await seedRecovery('second-check')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0]).mockResolvedValueOnce([1])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'second-check')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('second-check')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test.each(['save', 'download'])('blocks %s on non-Blob chunk values', async (action) => {
+    await seedRecovery('non-blob')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([{ size: 8192 } as Blob])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'non-blob')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('non-blob')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test.each(['save', 'download'])('blocks %s below the actual byte floor despite the saved total', async (action) => {
+    await seedRecovery('actual-floor')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([new Blob(['tiny'])])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'actual-floor')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('actual-floor')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
   test('Save rechecks a cleanup marker written after the recovery dialog opened', async () => {
     await seedRecovery('new-marker')
     await runRecoveryProbe()

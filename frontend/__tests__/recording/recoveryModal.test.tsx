@@ -102,6 +102,13 @@ describe('RecoveryModal', () => {
     expect(screen.getByText(/1 of 3/)).toBeInTheDocument()
   })
 
+  test('hides Save for exportOnly even with a valid intent', () => {
+    render(<RecoveryModal info={makeInfo({ exportOnly: true, uploadIntentId: 'valid-intent' })} />)
+    expect(screen.queryByRole('button', { name: /save & transcribe/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download recording' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
+  })
+
   test('shows download and discard when the saved intent is unavailable', () => {
     render(<RecoveryModal info={makeInfo({ uploadIntentId: null })} />)
     expect(screen.queryByRole('button', { name: /save & transcribe/i })).not.toBeInTheDocument()

@@ -300,7 +300,8 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
   })
 })
 
-test('quiet cleanup continues after first commit without waiting for full deletion', async () => {
+test('quiet cleanup continues at readiness before the three-second cap', async () => {
+  jest.useFakeTimers()
   const persistence = new InMemorySessionPersistence()
   await seed(persistence, baseSession({ sessionId: 'saved', createdAt: 2000, cleanupOnly: 'started' }), [0, 1])
   await seed(persistence, baseSession({ sessionId: 'pending' }), [0, 1])
@@ -314,14 +315,25 @@ test('quiet cleanup continues after first commit without waiting for full deleti
     await remove(...args)
   })
   Object.assign(persistence, { deletionReady: () => first.promise })
-  const probe = probeRecoverableSessions(persistence, new FakeSessionLock(), USER, NOW)
-  await began.promise
-  first.resolve()
-  const result = await probe
-  expect(result?.info.sessionId).toBe('pending')
-  expect(await persistence.getSession('saved')).not.toBeNull()
-  finish.resolve()
-  await result?.claim.release()
+  let result: RecoveryProbeResult | null = null
+  const probe = probeRecoverableSessions(persistence, new FakeSessionLock(), USER, NOW).then((found) => {
+    result = found
+    return found
+  })
+  try {
+    await began.promise
+    first.resolve()
+    // Flush async work without advancing anywhere near the cleanup deadline.
+    await jest.advanceTimersByTimeAsync(0)
+    expect(result).toMatchObject({ info: { sessionId: 'pending' } })
+    expect(await persistence.getSession('saved')).not.toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
+  } finally {
+    finish.resolve()
+    await probe
+    await (result as RecoveryProbeResult | null)?.claim.release()
+    jest.useRealTimers()
+  }
 })
 
 test.each([
