@@ -9,7 +9,7 @@ import { CharacterCount } from '@/components/ui/character-count'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { TRANSCRIPT_TITLE_TOO_LONG, transcriptTitleTooLong } from '@/core/transcripts/title'
 import { PROJECT_MISSING_WARNING_MESSAGE } from '@/lib/capture/warnings'
-import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
+import { captureOutcomeNextStep } from '@/lib/capture/outcomeMessages'
 import { isValidRecordingIntent } from '@/lib/recording/recordingIntent'
 import { canCancelRecordingUpload } from '@/lib/recording/uploadProgress'
 import {
@@ -136,15 +136,15 @@ export default function RecoveryModal({
         <div className="px-6 pt-6 pb-4">
           <DialogTitle>Recovered recording</DialogTitle>
           <p className="mt-1 text-[10px] font-mono text-foreground/50">
-            We found an interrupted recording on this device.
+            Your audio is still on this device.
             {info.remainingCount > 0 ? ` (1 of ${total})` : ''}
           </p>
         </div>
 
         <div className="space-y-4 px-6 pb-5">
           {previousSave && (
-            <div role="status" className="rounded-md border border-border bg-subtle px-3 py-2 text-xs text-foreground">
-              {savedCaptureMessage(previousSave.outcome) ?? 'Previous recording saved.'}
+            <div role="status" className="text-xs text-muted">
+              Previous recording saved. {captureOutcomeNextStep(previousSave.outcome)}
               {previousSave.warning === 'project_missing' && <p>{PROJECT_MISSING_WARNING_MESSAGE}</p>}
             </div>
           )}
@@ -170,29 +170,23 @@ export default function RecoveryModal({
             {titleSaveBlocked && titleTooLong ? (
               <p role="alert" className="text-xs text-ember-red">{TRANSCRIPT_TITLE_TOO_LONG}</p>
             ) : (
-              <span />
+              <span className="text-xs text-muted">{formatApproxSize(info.bytesSoFar)}</span>
             )}
             <CharacterCount id={titleCountId} length={title.trim().length} max={TEXT_LIMITS.transcriptTitle} />
           </div>
-
-          <p className="text-xs text-ink/50 dark:text-paper/40">
-            Approximate size {formatApproxSize(info.bytesSoFar)}. Recovered audio is
-            saved as-is and can&apos;t be continued.
-          </p>
 
           {info.mayBeTruncated && (
             <div
               role="status"
               className="rounded-lg border border-ink/15 bg-warm-highlight px-3 py-2 text-xs text-ink dark:border-night-border dark:bg-night-surface/60 dark:text-paper"
             >
-              The recovered audio may be missing the end. Its local backup appears to
-              have stopped before the recording ended.
+              The end of this recording may be missing.
             </div>
           )}
 
           {exportOnly && (
             <p role="status" className="text-xs text-muted">
-              This recording is available for download only. You can also discard the local copy.
+              This recording can only be downloaded or discarded.
             </p>
           )}
 
@@ -201,7 +195,7 @@ export default function RecoveryModal({
               role="status"
               className="rounded-lg border border-ink/15 bg-warm-highlight px-3 py-2 text-xs text-ink dark:border-night-border dark:bg-night-surface/60 dark:text-paper"
             >
-              You&apos;re offline. You can still download the recording.
+              You&apos;re offline. Download is still available.
             </div>
           )}
 
