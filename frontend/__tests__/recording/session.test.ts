@@ -34,6 +34,7 @@ import {
   subscribe,
   type AttachAndStartParams,
 } from '@/lib/recording/session'
+import { RecoveryPendingError } from '@/lib/recording/sessionActions'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import {
   FakeMediaRecorder,
@@ -49,6 +50,7 @@ import {
 } from '@/lib/recording/persistence'
 import {
   FakeOwnerLock,
+  FakeSessionLock,
   __setSessionLockForTesting,
   __setOwnerLockForTesting,
   type SessionLock,
@@ -1037,9 +1039,9 @@ class FailingChunkPersistence extends InMemorySessionPersistence {
   }
 }
 
-// Gates the probe's metadata read (chunkStats) so a test can flip the live
+// Gates the probe's key read so a test can flip the live
 // snapshot mid-probe and assert the stale result is discarded.
-class DelayedChunkStatsPersistence extends InMemorySessionPersistence {
+class DelayedKeyReadPersistence extends InMemorySessionPersistence {
   readStarted: Promise<void>
   releaseRead!: () => void
   private resolveReadStarted!: () => void
@@ -1051,14 +1053,14 @@ class DelayedChunkStatsPersistence extends InMemorySessionPersistence {
     })
   }
 
-  override async chunkStats(
+  override async listChunkSeqs(
     sessionId: string
-  ): Promise<{ count: number; totalBytes: number }> {
+  ): Promise<number[]> {
     this.resolveReadStarted()
     await new Promise<void>((resolve) => {
       this.releaseRead = resolve
     })
-    return super.chunkStats(sessionId)
+    return super.listChunkSeqs(sessionId)
   }
 }
 
@@ -1156,6 +1158,30 @@ class DelayedChunkWritePersistence extends InMemorySessionPersistence {
   }
 }
 
+class BackgroundDeletePersistence extends InMemorySessionPersistence {
+  readonly firstCommit = Promise.withResolvers<void>()
+  readonly finish = Promise.withResolvers<void>()
+  readonly began = Promise.withResolvers<void>()
+  private deleting: string | null = null
+
+  deletionReady(sessionId: string): Promise<void> | undefined {
+    return sessionId === this.deleting ? this.firstCommit.promise : undefined
+  }
+
+  isDeleting(sessionId: string): boolean { return sessionId === this.deleting }
+
+  override async deleteSession(sessionId: string, canDelete?: () => boolean): Promise<void> {
+    if (canDelete?.() === false) throw new Error('Refused')
+    this.deleting = sessionId
+    this.began.resolve()
+    try {
+      await this.firstCommit.promise
+      await super.deleteSession(sessionId)
+      await this.finish.promise
+    } finally { this.deleting = null }
+  }
+}
+
 describe('recording session durability mirror', () => {
   let persistence: InMemorySessionPersistence
 
@@ -1187,6 +1213,59 @@ describe('recording session durability mirror', () => {
     FakeMediaRecorder.autoDispatchStop = true
     setIdentity({ userId: 'user-123', ready: true })
     installPersistence(new InMemorySessionPersistence())
+  })
+
+  test('live discard is instant and Start waits for first commit, not full deletion', async () => {
+    const delayed = new BackgroundDeletePersistence()
+    installPersistence(delayed)
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    expect(discard()).toBe(true)
+    expect(getSnapshot().state).toBe('discarded')
+    expect(lastRecorder().state).toBe('inactive')
+    await delayed.began.promise
+    let started = false
+    const next = attachRecording({ title: 'Next recording', maxBytes: 1024 * 1024 }).then(() => { started = true })
+    await flushAsync()
+    expect(started).toBe(false)
+    delayed.firstCommit.resolve()
+    await next
+    expect(getSnapshot()).toMatchObject({ state: 'recording', title: 'Next recording' })
+    delayed.finish.reject(new Error('Later delete failed'))
+    await flushAsync()
+    expect(getSnapshot()).toMatchObject({ state: 'recording', title: 'Next recording' })
+  })
+
+  test('a live first-batch failure releases ownership and offers intact recovery on Start', async () => {
+    __setSessionLockForTesting(new FakeSessionLock())
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('First batch failed'))
+    expect(discard()).toBe(true)
+    expect(getSnapshot().state).toBe('discarded')
+    await flushAsync()
+    await expect(attachRecording({ maxBytes: 1024 * 1024 })).rejects.toThrow(RecoveryPendingError)
+    expect(getSnapshot().state).toBe('recoverable')
+    expect(getSnapshot().recoverable?.bytesSoFar).toBe(8192)
+  })
+
+  test('recovery discard closes after first commit while full deletion remains pending', async () => {
+    const delayed = new BackgroundDeletePersistence()
+    installPersistence(delayed)
+    await seedRecovery('background')
+    await runRecoveryProbe()
+    let returned = false
+    const discarding = discardRecovered('background').then(() => { returned = true })
+    await delayed.began.promise
+    expect(returned).toBe(false)
+    expect(getSnapshot().state).toBe('recoverable')
+    delayed.firstCommit.resolve()
+    await discarding
+    expect(getSnapshot().state).toBe('idle')
+    expect(delayed.isDeleting('background')).toBe(true)
+    delayed.finish.resolve()
+    await flushAsync()
   })
 
   test('mirrors session metadata and a contiguous seq=0..N chunk stream', async () => {
@@ -1297,7 +1376,7 @@ describe('recording session durability mirror', () => {
   })
 
   test('a stale recovery probe does not overwrite a live recording', async () => {
-    const delayedPersistence = new DelayedChunkStatsPersistence()
+    const delayedPersistence = new DelayedKeyReadPersistence()
     installPersistence(delayedPersistence)
     const lock = new CountingSessionLock()
     __setSessionLockForTesting(lock)
@@ -1346,7 +1425,7 @@ describe('recording session durability mirror', () => {
   })
 
   test('a recovery probe releases nothing when identity changes before it acquired a claim', async () => {
-    const delayedPersistence = new DelayedChunkStatsPersistence()
+    const delayedPersistence = new DelayedKeyReadPersistence()
     installPersistence(delayedPersistence)
     const lock = new CountingSessionLock()
     __setSessionLockForTesting(lock)

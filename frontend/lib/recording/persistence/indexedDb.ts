@@ -10,7 +10,7 @@ const DB_NAME = 'olivetti-recording'
 const DB_VERSION = 1
 const SESSIONS_STORE = 'sessions'
 const CHUNKS_STORE = 'chunks'
-const DELETE_BATCH_SIZE = 20
+const DELETE_BATCH_SIZE = 5
 
 function promisifyRequest<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -50,7 +50,7 @@ function chunkRange(sessionId: string): IDBKeyRange {
 export class IndexedDBSessionPersistence implements SessionPersistence {
   readonly durable = true
   private dbPromise: Promise<IDBDatabase> | null = null
-  private deletions = new Map<string, Promise<void>>()
+  private deletions = new Map<string, { ready: Promise<void>; completion: Promise<void> }>()
 
   private openDb(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise
@@ -136,17 +136,32 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     return this.deletions.has(sessionId)
   }
 
-  deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
-    const pending = this.deletions.get(sessionId)
-    if (pending) return pending
-    const deletion = this.deleteInBatches(sessionId, canDelete, signal)
-    this.deletions.set(sessionId, deletion)
-    const forget = () => { this.deletions.delete(sessionId) }
-    void deletion.then(forget, forget)
-    return deletion
+  deletionReady(sessionId: string): Promise<void> | undefined {
+    return this.deletions.get(sessionId)?.ready
   }
 
-  private async deleteInBatches(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+  deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+    const pending = this.deletions.get(sessionId)
+    if (pending) return pending.completion
+    const progress = Promise.withResolvers<void>()
+    const completion = this.deleteInBatches(sessionId, progress.resolve, canDelete, signal)
+    const deletion = { ready: progress.promise, completion }
+    this.deletions.set(sessionId, deletion)
+    // Full-completion callers need not observe readiness separately.
+    void progress.promise.catch(() => {})
+    const forget = () => {
+      if (this.deletions.get(sessionId) === deletion) this.deletions.delete(sessionId)
+    }
+    void completion.then(forget, (error) => { progress.reject(error); forget() })
+    return completion
+  }
+
+  private async deleteInBatches(
+    sessionId: string,
+    markReady: () => void,
+    canDelete?: () => boolean,
+    signal?: AbortSignal
+  ): Promise<void> {
     const db = await this.openDb()
     signal?.throwIfAborted()
     if (canDelete?.() === false) throw new Error('Recording deletion is no longer available.')
@@ -166,6 +181,7 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
         for (const key of request.result) chunks.delete(key)
       }
       await done
+      if (count > 0) markReady()
       if (count < DELETE_BATCH_SIZE) break
     }
 
@@ -174,6 +190,7 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     const done = txDone(tx)
     tx.objectStore(SESSIONS_STORE).delete(sessionId)
     await done
+    markReady()
   }
 
   async putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void> {

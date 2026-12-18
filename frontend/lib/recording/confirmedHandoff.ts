@@ -1,3 +1,4 @@
+import { startSessionDeletion } from './persistence/deletion'
 import type { CaptureUploadOutcome } from '@/contracts/capture'
 import type { SessionPersistence, SessionWriteQueue } from './persistence'
 import { startLocalCleanup } from './cleanupDeadline'
@@ -30,7 +31,7 @@ export function cleanUpConfirmedHandoff(
     }
     if (signal.aborted) return
     try {
-      await persistence.deleteSession(sessionId, undefined, signal)
+      await startSessionDeletion(persistence, sessionId, undefined, signal).ready
       confirmedInPage.delete(sessionId)
     } catch {
       // A later probe can retry cleanup under a new claim.

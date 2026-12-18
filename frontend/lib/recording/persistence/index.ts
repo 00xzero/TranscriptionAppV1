@@ -56,3 +56,5 @@ export { requestPersistentStorage } from './storagePersist'
 export { IndexedDBSessionPersistence } from './indexedDb'
 export { InMemorySessionPersistence } from './inMemory'
 export { NoOpSessionPersistence } from './noop'
+
+export { startSessionDeletion } from './deletion'

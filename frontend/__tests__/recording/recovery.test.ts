@@ -300,6 +300,30 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
   })
 })
 
+test('quiet cleanup continues after first commit without waiting for full deletion', async () => {
+  const persistence = new InMemorySessionPersistence()
+  await seed(persistence, baseSession({ sessionId: 'saved', createdAt: 2000, cleanupOnly: 'started' }), [0, 1])
+  await seed(persistence, baseSession({ sessionId: 'pending' }), [0, 1])
+  const began = Promise.withResolvers<void>()
+  const first = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const remove = persistence.deleteSession.bind(persistence)
+  jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+    began.resolve()
+    await finish.promise
+    await remove(...args)
+  })
+  Object.assign(persistence, { deletionReady: () => first.promise })
+  const probe = probeRecoverableSessions(persistence, new FakeSessionLock(), USER, NOW)
+  await began.promise
+  first.resolve()
+  const result = await probe
+  expect(result?.info.sessionId).toBe('pending')
+  expect(await persistence.getSession('saved')).not.toBeNull()
+  finish.resolve()
+  await result?.claim.release()
+})
+
 test.each([
   ['recent', 2000],
   ['expired', NOW - SESSION_MAX_AGE_MS],

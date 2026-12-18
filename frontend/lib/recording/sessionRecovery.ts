@@ -7,7 +7,7 @@
  */
 
 import { getSessionLock, type SessionClaim } from './lock'
-import { getPersistence, validateChunkStream, meetsRecoveryFloor, type SessionWriteQueue } from './persistence'
+import { getPersistence, startSessionDeletion, validateChunkStream, meetsRecoveryFloor, type SessionWriteQueue } from './persistence'
 import { probeRecoverableSessions } from './recovery'
 import {
   dispatch,
@@ -88,6 +88,7 @@ function isRecoveryEligibleState(): boolean {
   return (
     state === 'idle' ||
     state === 'interrupted' ||
+    state === 'discarded' ||
     state === 'recoverable' ||
     (state === 'submitted' && uploadPhase === null)
   )
@@ -293,7 +294,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 export async function discardRecovered(expectedSessionId?: string): Promise<void> {
   const action = beginRecoveryAction(expectedSessionId)
   try {
-    await action.persistence.deleteSession(action.claim.sessionId, () => canContinueRecovery(action))
+    await startSessionDeletion(action.persistence, action.claim.sessionId, () => canContinueRecovery(action)).ready
     const chainedToNext = await releaseAndChain(action)
     if (!chainedToNext) setSnapshot({ ...IDLE_SNAPSHOT })
   } finally {
