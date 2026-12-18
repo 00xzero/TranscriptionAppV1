@@ -94,9 +94,10 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
         return await work(db)
       } catch (error) {
         const name = error !== null && typeof error === 'object' && 'name' in error ? error.name : ''
-        // AbortError may mean a lost transaction/connection, not caller cancel.
+        // WebKit can report a lost write as UnknownError; AbortError is not
+        // necessarily caller cancellation either. Retry remains single and bounded.
         if (signal?.aborted || attempt !== 0 ||
-          (name !== 'InvalidStateError' && name !== 'AbortError')) throw error
+          (name !== 'InvalidStateError' && name !== 'AbortError' && name !== 'UnknownError')) throw error
         if (this.dbPromise === connection) this.dbPromise = null
         db?.close()
       }

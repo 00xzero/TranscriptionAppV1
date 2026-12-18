@@ -231,7 +231,7 @@ describe('IndexedDBSessionPersistence', () => {
     let batches = 0
     const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
-        throw new DOMException('Storage failure', 'UnknownError')
+        throw new DOMException('Storage failure', 'QuotaExceededError')
       }
       return transaction.apply(this, args)
     })
@@ -253,7 +253,7 @@ describe('IndexedDBSessionPersistence', () => {
     let batches = 0
     const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
-        throw new DOMException('Later failure', 'UnknownError')
+        throw new DOMException('Later failure', 'QuotaExceededError')
       }
       return transaction.apply(this, args)
     })
@@ -361,6 +361,40 @@ describe('IndexedDBSessionPersistence', () => {
     } finally { abort.mockRestore() }
   })
 
+  test('retries a lost-write UnknownError once with the same parent and chunk key', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const put = IDBObjectStore.prototype.put
+    let failed = false
+    const fail = jest.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      if (!failed && this.name === 'chunks') {
+        failed = true
+        throw new DOMException('Storage process lost', 'UnknownError')
+      }
+      return put.apply(this, args)
+    })
+    try {
+      await store.putChunk('s1', 0, new Blob(['init']))
+      expect(fail).toHaveBeenCalledTimes(2)
+      expect(await store.listChunkSeqs('s1')).toEqual([0])
+      expect(await store.getSession('s1')).not.toBeNull()
+    } finally { fail.mockRestore() }
+  })
+
+  test('does not retry UnknownError when the caller signal is aborted', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const controller = new AbortController()
+    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      controller.abort()
+      throw new DOMException('Storage process lost', 'UnknownError')
+    })
+    try {
+      await expect(store.putChunk('s1', 0, new Blob(['audio']), controller.signal)).rejects.toHaveProperty('name', 'UnknownError')
+      expect(fail).toHaveBeenCalledTimes(1)
+    } finally { fail.mockRestore() }
+  })
+
   test('does not retry AbortError when the caller signal is aborted', async () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
@@ -378,7 +412,7 @@ describe('IndexedDBSessionPersistence', () => {
     } finally { abort.mockRestore() }
   })
 
-  test.each([['QuotaExceededError', 1], ['InvalidStateError', 2]])('bounds retries for %s', async (name, attempts) => {
+  test.each([['QuotaExceededError', 1], ['InvalidStateError', 2], ['UnknownError', 2]])('bounds retries for %s', async (name, attempts) => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
