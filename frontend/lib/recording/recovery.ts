@@ -4,7 +4,7 @@
  * Scans IndexedDB for an orphaned recording session belonging to the current
  * user and returns the newest one it can *claim* and recover. The chunk stream
  * is authoritative: a candidate is recoverable only if it passes structural
- * validation, meets the bytes floor, has a usable codec, is not owned by a live
+ * validation, meets the estimated bytes floor, is not owned by a live
  * tab, and can be claimed via the session lock (so two tabs can't both recover
  * the same session). Below-floor / structurally-invalid orphans are silently
  * deleted; sessions owned/claimed elsewhere are left alone.
@@ -87,6 +87,11 @@ async function inspectAudio(
   const seqs = await persistence.listChunkSeqs(row.sessionId)
   const mime = codecMimeFor(row)
   if (!validateChunkStream(seqs).valid) return null
+  // The queue can lag its advisory counter. Only scan Blob values when the
+  // saved total cannot establish the minimum; actions validate actual bytes.
+  if (Number.isFinite(row.bytesSoFar) && meetsRecoveryFloor(row.bytesSoFar)) {
+    return { mime, bytes: row.bytesSoFar }
+  }
   const { count, totalBytes } = await persistence.chunkStats(row.sessionId)
   return count === seqs.length && meetsRecoveryFloor(totalBytes)
     ? { mime, bytes: totalBytes }

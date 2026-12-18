@@ -46,5 +46,5 @@ export function validateChunkStream(seqs: number[]): ChunkStreamValidation {
  * `meetsEmptyFloor(activeMs, bytes)` which also requires a minimum duration).
  */
 export function meetsRecoveryFloor(bytes: number): boolean {
-  return bytes >= EMPTY_FLOOR_BYTES
+  return Number.isFinite(bytes) && bytes >= EMPTY_FLOOR_BYTES
 }

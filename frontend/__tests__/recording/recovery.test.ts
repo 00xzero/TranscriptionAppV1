@@ -135,10 +135,37 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     expect(await persistence.getSession('s1')).toBeNull()
   })
 
+  test('both probe passes use keys and saved bytes without scanning Blob values', async () => {
+    await seed(persistence, baseSession(), [0, 1])
+    const keys = jest.spyOn(persistence, 'listChunkSeqs')
+    const stats = jest.spyOn(persistence, 'chunkStats')
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.bytesSoFar).toBe(8192)
+    expect(keys).toHaveBeenCalledTimes(2)
+    expect(stats).not.toHaveBeenCalled()
+    await result?.claim.release()
+  })
+
+  test('rechecks prefix loss after claim rather than trusting the first pass', async () => {
+    await seed(persistence, baseSession(), [0, 1])
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([1])
+    expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
+    expect(await lock.isHeld('s1')).toBe(false)
+  })
+
+  test.each([0, NaN, undefined])('falls back to real bytes for saved size %p', async (bytesSoFar) => {
+    await seed(persistence, { ...baseSession(), bytesSoFar } as unknown as PersistedSession, [0, 1])
+    const stats = jest.spyOn(persistence, 'chunkStats')
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.bytesSoFar).toBe(8192)
+    expect(stats).toHaveBeenCalledTimes(2)
+    await result?.claim.release()
+  })
+
   test('silently deletes a below-floor orphan and returns null', async () => {
     await seed(
       persistence,
-      baseSession({ sessionId: 's1', bytesSoFar: 8192 }),
+      baseSession({ sessionId: 's1', bytesSoFar: 0 }),
       [0, 1],
       100
     )
