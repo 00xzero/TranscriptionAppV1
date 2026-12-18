@@ -9,6 +9,7 @@ const DB_NAME = 'olivetti-recording'
 const DB_VERSION = 1
 const SESSIONS_STORE = 'sessions'
 const CHUNKS_STORE = 'chunks'
+const DELETE_BATCH_SIZE = 20
 
 function promisifyRequest<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -48,6 +49,7 @@ function chunkRange(sessionId: string): IDBKeyRange {
 export class IndexedDBSessionPersistence implements SessionPersistence {
   readonly durable = true
   private dbPromise: Promise<IDBDatabase> | null = null
+  private deletions = new Map<string, Promise<void>>()
 
   private openDb(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise
@@ -129,29 +131,48 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     return out
   }
 
-  async deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+  isDeleting(sessionId: string): boolean {
+    return this.deletions.has(sessionId)
+  }
+
+  deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+    const pending = this.deletions.get(sessionId)
+    if (pending) return pending
+    const deletion = this.deleteInBatches(sessionId, canDelete, signal)
+    this.deletions.set(sessionId, deletion)
+    const forget = () => { this.deletions.delete(sessionId) }
+    void deletion.then(forget, forget)
+    return deletion
+  }
+
+  private async deleteInBatches(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
     const db = await this.openDb()
     signal?.throwIfAborted()
     if (canDelete?.() === false) throw new Error('Recording deletion is no longer available.')
-    const tx = db.transaction([SESSIONS_STORE, CHUNKS_STORE], 'readwrite')
-    const abort = () => {
-      try {
-        tx.abort()
-      } catch {
-        // The transaction may have committed before its completion event arrived.
+
+    // WebKit can spend tens of seconds deleting a long recording in one range
+    // transaction. Commit small ascending batches instead. If the page closes,
+    // the missing prefix makes the leftover stream ineligible for recovery.
+    // Once accepted, a caller's deadline must not roll this progress back.
+    while (true) {
+      const tx = db.transaction(CHUNKS_STORE, 'readwrite')
+      const done = txDone(tx)
+      const chunks = tx.objectStore(CHUNKS_STORE)
+      const request = chunks.getAllKeys(chunkRange(sessionId), DELETE_BATCH_SIZE)
+      let count = 0
+      request.onsuccess = () => {
+        count = request.result.length
+        for (const key of request.result) chunks.delete(key)
       }
+      await done
+      if (count < DELETE_BATCH_SIZE) break
     }
-    signal?.addEventListener('abort', abort, { once: true })
-    try {
-      tx.objectStore(SESSIONS_STORE).delete(sessionId)
-      tx.objectStore(CHUNKS_STORE).delete(chunkRange(sessionId))
-      await txDone(tx)
-    } catch (error) {
-      signal?.throwIfAborted()
-      throw error
-    } finally {
-      signal?.removeEventListener('abort', abort)
-    }
+
+    // Retain the row (and any handoff marker) until all chunks have committed.
+    const tx = db.transaction(SESSIONS_STORE, 'readwrite')
+    const done = txDone(tx)
+    tx.objectStore(SESSIONS_STORE).delete(sessionId)
+    await done
   }
 
   async putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void> {

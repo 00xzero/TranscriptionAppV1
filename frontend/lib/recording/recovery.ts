@@ -109,7 +109,8 @@ export async function probeRecoverableSessions(
   }
 
   const candidates = rows
-    .filter((row) => row.userId === userId && row.sessionId !== excludeSessionId)
+    .filter((row) => row.userId === userId && row.sessionId !== excludeSessionId &&
+      !persistence.isDeleting?.(row.sessionId))
     .sort((a, b) => b.createdAt - a.createdAt)
   const valid: string[] = []
   const isEligible = (row: PersistedSession | null): row is PersistedSession =>
@@ -121,6 +122,7 @@ export async function probeRecoverableSessions(
   // can hold only one claim, and a busy or stalled row can be retried later.
   for (const row of candidates) {
     if (!canProceed()) return null
+    if (persistence.isDeleting?.(row.sessionId)) continue
     try {
       if (await lock.isHeld(row.sessionId) || !canProceed()) continue
       if (!cleanupOnly(row) && await inspectAudio(persistence, row)) {
@@ -155,6 +157,7 @@ export async function probeRecoverableSessions(
 
   for (const [index, sessionId] of valid.entries()) {
     if (!canProceed()) return null
+    if (persistence.isDeleting?.(sessionId)) continue
     let claim: SessionClaim | null = null
     let keepClaim = false
     try {

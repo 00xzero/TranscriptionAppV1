@@ -16,6 +16,7 @@ export async function sweepExpiredSessions(
   const survivors: PersistedSession[] = []
   for (const row of rows) {
     if (!canProceed()) break
+    if (persistence.isDeleting?.(row.sessionId)) continue
     if (now - row.createdAt < SESSION_MAX_AGE_MS) {
       survivors.push(row)
       continue

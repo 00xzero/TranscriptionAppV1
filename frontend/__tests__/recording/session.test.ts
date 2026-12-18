@@ -252,7 +252,7 @@ describe('recording session singleton', () => {
     expect(hasUnsavedRecording()).toBe(false)
   })
 
-  test('stop requests a final recorder data flush before finalizing', async () => {
+  test('stop drains the final recorder chunk without requesting a separate flush', async () => {
     mockRunCaptureUpload.mockResolvedValue({
       kind: 'success',
       transcriptId: 'transcript-1',
@@ -260,7 +260,7 @@ describe('recording session singleton', () => {
     })
 
     await attachRecording({
-      title: 'Flush before stop',
+      title: 'Final chunk on stop',
       maxBytes: 1024 * 1024,
     })
     recordChunk(new Blob([new Uint8Array(4096)]))
@@ -270,7 +270,7 @@ describe('recording session singleton', () => {
 
     const stopPromise = stopAndFinalize()
 
-    expect(requestDataSpy).toHaveBeenCalledTimes(1)
+    expect(requestDataSpy).not.toHaveBeenCalled()
 
     dispatchStopDrain(recorder, 512)
     await stopPromise
@@ -1548,6 +1548,37 @@ describe('recording session durability mirror', () => {
       uploadIntentId: 'intent-1',
       transcriptionOptions: RECOVERED_OPTIONS,
     })
+  })
+
+  test.each([
+    ['save', false], ['discard', false], ['save', true], ['discard', true],
+  ] as const)('%s clears only the resolved recovery presence (another session: %s)', async (action, anotherSession) => {
+    await seedRecovery('dead-tab')
+    const presence = new FakeRecordingPresence()
+    __setPresenceForTesting(presence)
+    const lock = new CountingSessionLock()
+    __setSessionLockForTesting(lock)
+    const release = jest.fn(async () => {
+      expect(presence.read()?.sessionId ?? null).toBe(anotherSession ? 'another-live' : null)
+      lock.held = null
+    })
+    jest.spyOn(lock, 'acquire').mockImplementation(async (sessionId) => {
+      if (lock.held) return null
+      lock.held = sessionId
+      return { sessionId, release }
+    })
+    expect(await runRecoveryProbe()).toBe(true)
+    presence.publish({
+      userId: 'user-123', sessionId: anotherSession ? 'another-live' : 'dead-tab', ownerClientId: 'dead-owner',
+      state: 'recording', title: null, startedAt: 1000, lastResumeAt: 1000,
+      pausedAccumulatedMs: 0, bytesSoFar: 8192, lastChunkSeq: 0,
+      lastChunkReceivedAt: 1000, heartbeatAt: Date.now(),
+    })
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'saved', outcome: 'started' })
+    if (action === 'save') await saveRecovered('Recovered')
+    else await discardRecovered('dead-tab')
+    expect(presence.read()?.sessionId ?? null).toBe(anotherSession ? 'another-live' : null)
+    expect(release).toHaveBeenCalled()
   })
 
   test.each([
