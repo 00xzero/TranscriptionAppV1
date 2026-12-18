@@ -201,7 +201,7 @@ async function readRecoveredFile({ info, persistence }: RecoveryAction): Promise
   }
   const knownCodec = isKnownRecordingCodec(info.codecMime)
   return new File(chunks, knownCodec
-    ? recordingMediaFilename(info.uploadIntentId, info.codecExtension)
+    ? recordingMediaFilename(info.uploadIntentId, info.codecMime!.toLowerCase().startsWith('audio/mp4') ? 'mp4' : 'webm')
     : 'recording.bin', {
     type: knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream',
   })
@@ -247,6 +247,10 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 
     controller = beginRecordingSubmission('preparing')
     if (!controller) throw new Error('A recording upload is already running.')
+    const current = await action.persistence.getSession(info.sessionId)
+    if (!current || current.userId !== userId || current.cleanupOnly || current.transcriptionOptions === null) {
+      throw new Error('This recovered recording is no longer available for upload.')
+    }
     const file = await readRecoveredFile(action)
     if (!canContinueRecovery(action)) throw new Error('Sign in to the original account before saving.')
     const title = editedTitle.trim() || info.title || info.generatedTitle ||
