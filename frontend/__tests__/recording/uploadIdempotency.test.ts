@@ -147,6 +147,16 @@ describe('runCaptureUpload upload idempotency', () => {
     expect(deleteRequestMock).not.toHaveBeenCalled()
   })
 
+  test.each(['signal is aborted without reason', 'Fetch is aborted'])('normalizes a real create AbortError: %s', async (message) => {
+    fetchMock.mockRejectedValueOnce(new DOMException(message, 'AbortError'))
+    const result = await runCaptureUpload(makeFile(), 'Title', [], {
+      userId: 'u', uploadIntentId: 'intent-1',
+    })
+    expect(result).toMatchObject({ kind: 'failure', message: 'Upload canceled.' })
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(deleteRequestMock).not.toHaveBeenCalled()
+  })
+
   test('an errored prior start leaves linked media for an explicit Transcribe action', async () => {
     fetchMock
       .mockResolvedValueOnce(

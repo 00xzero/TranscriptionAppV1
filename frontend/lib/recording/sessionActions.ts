@@ -317,12 +317,8 @@ export async function stopAndFinalize(): Promise<void> {
   }
 
   try {
-    try {
-      controller.requestData()
-    } catch {
-      // Best-effort final flush. Some browsers throw if a recorder is already
-      // stopping; the stop drain below still handles the normal final chunk.
-    }
+    // stop() delivers the final chunk. A preceding requestData() can discard
+    // the unsliced tail on WebKit; the controller already waits for the drain.
     await controller.stop()
   } catch {
     // controller errors will route through onError → handleRecorderFailure

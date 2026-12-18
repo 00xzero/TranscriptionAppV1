@@ -502,7 +502,7 @@ export async function runCaptureUpload(
             isCanceled() ||
             (err instanceof DOMException && err.name === 'AbortError') ||
             ((err as { name?: string })?.name === 'AbortError')
-        let message = err instanceof Error ? err.message : 'An unexpected error occurred'
+        let message = wasCanceled ? 'Upload canceled.' : err instanceof Error ? err.message : 'An unexpected error occurred'
 
         if (
             wasCanceled &&

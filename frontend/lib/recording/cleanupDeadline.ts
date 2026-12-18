@@ -1,6 +1,6 @@
 export const LOCAL_CLEANUP_TIMEOUT_MS = 3_000
 
-/** Allow the caller to move on and prevent new storage work after the deadline. */
+/** Stop waiting and prevent new storage work; an accepted delete finishes in the background. */
 export function startLocalCleanup(work: (signal: AbortSignal) => Promise<void>) {
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined

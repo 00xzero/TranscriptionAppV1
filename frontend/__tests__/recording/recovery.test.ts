@@ -309,6 +309,22 @@ test.each([
   expect(await persistence.getSession('saved')).toBeNull()
 })
 
+test.each([false, true])('skips deletion already running in this page (expired: %s)', async (expired) => {
+  const persistence = Object.assign(new InMemorySessionPersistence(), {
+    isDeleting: (sessionId: string) => sessionId === 'deleting',
+  })
+  await persistence.putSession(baseSession({
+    sessionId: 'deleting', cleanupOnly: 'started',
+    createdAt: expired ? NOW - SESSION_MAX_AGE_MS : NOW - 1000,
+  }))
+  const remove = jest.spyOn(persistence, 'deleteSession')
+  const lock = new FakeSessionLock()
+  const acquire = jest.spyOn(lock, 'acquire')
+  expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
+  expect(remove).not.toHaveBeenCalled()
+  expect(acquire).not.toHaveBeenCalled()
+})
+
 describe('probeRecoverableSessions truncation assessment', () => {
   let persistence: SessionPersistence
   let lock: FakeSessionLock

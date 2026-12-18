@@ -26,6 +26,7 @@ import {
 } from './sessionUpload'
 import { cleanUpConfirmedHandoff } from './confirmedHandoff'
 import { isValidRecordingIntent, recordingMediaFilename } from './recordingIntent'
+import { clearPresenceForSession } from './presence'
 
 export function markInterrupted(message?: string): void {
   // Capture the queue before dispatch detaches it from runtime, so its pending
@@ -204,6 +205,7 @@ export async function exportRecovered(expectedSessionId: string): Promise<void> 
 }
 
 async function releaseAndChain(action: RecoveryAction, shouldChain = true): Promise<boolean> {
+  clearPresenceForSession(action.claim.sessionId)
   await releaseRecoveryClaim(action.claim)
   if (!isRecordingAccountCurrent(action.userId)) {
     setSnapshot({ ...IDLE_SNAPSHOT, uploadPhase: store.snapshot.uploadPhase })
