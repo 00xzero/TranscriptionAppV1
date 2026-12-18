@@ -206,10 +206,10 @@ export default function RecordingNewPage() {
     if (!isRecordingPageStopped()) router.push('/transcripts')
   }
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setDownloadError(null)
     try {
-      exportFinalizedRecording()
+      await exportFinalizedRecording()
     } catch (error) {
       setDownloadError((error as Error)?.message ?? 'Could not download the recording.')
     }
