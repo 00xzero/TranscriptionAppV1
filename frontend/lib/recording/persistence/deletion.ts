@@ -14,3 +14,11 @@ export function startSessionDeletion(
   void completion.catch(() => {})
   return { ready, completion }
 }
+
+/** Keep this browser path compatible with engines without Promise.withResolvers. */
+export function createDeletionProgress() {
+  let resolve!: () => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<void>((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}

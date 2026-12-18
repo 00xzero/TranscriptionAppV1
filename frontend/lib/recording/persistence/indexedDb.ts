@@ -1,3 +1,4 @@
+import { createDeletionProgress } from './deletion'
 import {
   PersistedSessionSchema,
   type PersistedSession,
@@ -159,7 +160,7 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
   deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
     const pending = this.deletions.get(sessionId)
     if (pending) return pending.completion
-    const progress = Promise.withResolvers<void>()
+    const progress = createDeletionProgress()
     const completion = this.deleteInBatches(sessionId, progress.resolve, canDelete, signal)
     const deletion = { ready: progress.promise, completion }
     this.deletions.set(sessionId, deletion)

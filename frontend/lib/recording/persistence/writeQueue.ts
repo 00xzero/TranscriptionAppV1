@@ -1,4 +1,4 @@
-import { startSessionDeletion } from './deletion'
+import { startSessionDeletion, createDeletionProgress } from './deletion'
 import type {
   PersistedSession,
   PersistedSessionPatch,
@@ -33,7 +33,7 @@ export class SessionWriteQueue {
   private draining = false
   private accepting = true
   private closing = false
-  private deleteProgress: ReturnType<typeof Promise.withResolvers<void>> | null = null
+  private deleteProgress: ReturnType<typeof createDeletionProgress> | null = null
   private armed = true
   private sessionEnqueued = false
   private failureReason: string | null = null
@@ -97,7 +97,7 @@ export class SessionWriteQueue {
     if (this.closing) return this.whenSettled()
     this.accepting = false
     this.closing = true
-    this.deleteProgress = Promise.withResolvers<void>()
+    this.deleteProgress = createDeletionProgress()
     void this.deleteProgress.promise.catch(() => {})
     const deletion = { kind: 'delete', canDelete } as const
     // A guarded discard may be refused after the account switches. Drain its
