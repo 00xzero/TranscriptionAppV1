@@ -81,6 +81,10 @@ describe('RecoveryModal', () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard' }))
     expect(await within(confirmation).findByRole('alert')).toHaveTextContent('Discard failed')
     expect(within(confirmation).getByRole('button', { name: 'Discard' })).toBeEnabled()
+    expect(confirmation).toBeInTheDocument()
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(mockDiscard).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument())
   })
 
   test('offline disables Save and still allows a local download or discard', async () => {

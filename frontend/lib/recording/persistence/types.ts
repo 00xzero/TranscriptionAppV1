@@ -114,6 +114,8 @@ export interface SessionPersistence {
   deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void>
   /** Durable adapters expose background cleanup so probes can skip work already in progress. */
   isDeleting?(sessionId: string): boolean
+  /** First destructive transaction committed; deleteSession still means full completion. */
+  deletionReady?(sessionId: string): Promise<void> | undefined
   putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void>
   listChunkSeqs(sessionId: string): Promise<number[]>
   /**

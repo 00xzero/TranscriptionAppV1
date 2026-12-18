@@ -299,3 +299,24 @@ describe('SessionWriteQueue terminal teardown', () => {
     expect(ops).toEqual(['putSession', 'putChunk', 'deleteSession'])
   })
 })
+
+test('foreground readiness does not redefine full queue settlement', async () => {
+  const store = new InMemorySessionPersistence()
+  const first = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  jest.spyOn(store, 'deleteSession').mockReturnValue(finish.promise)
+  Object.assign(store, { deletionReady: () => first.promise })
+  const queue = new SessionWriteQueue(store, SESSION_ID)
+  queue.enqueueSession(makeRecord())
+  await queue.whenSettled()
+  const ready = queue.closeAndDeleteUntilReady()
+  let settled = false
+  const all = queue.whenSettled().then(() => { settled = true })
+  first.resolve()
+  await ready
+  expect(settled).toBe(false)
+  queue.enqueueChunk(2, blob(10))
+  finish.resolve()
+  await all
+  expect(await store.listChunkSeqs(SESSION_ID)).toEqual([])
+})

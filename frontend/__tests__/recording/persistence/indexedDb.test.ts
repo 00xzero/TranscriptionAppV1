@@ -203,7 +203,7 @@ describe('IndexedDBSessionPersistence', () => {
     expect(await store.listChunkSeqs('s1')).toEqual([0])
   })
 
-  test('commits ascending batches of at most 20 chunks and removes the session row last', async () => {
+  test('commits ascending batches of at most five chunks and removes the session row last', async () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     await Promise.all(Array.from({ length: 43 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
@@ -216,7 +216,7 @@ describe('IndexedDBSessionPersistence', () => {
     expect(remove.mock.calls.map(([key]) => key)).toEqual([
       ...Array.from({ length: 43 }, (_, seq) => ['s1', seq]), 's1',
     ])
-    expect(keys.mock.calls.map(([, count]) => count)).toEqual([20, 20, 20])
+    expect(keys.mock.calls.map(([, count]) => count)).toEqual(Array(9).fill(5))
     remove.mockRestore()
     keys.mockRestore()
   })
@@ -237,10 +237,52 @@ describe('IndexedDBSessionPersistence', () => {
     fail.mockRestore()
     expect(store.isDeleting('s1')).toBe(false)
     expect(await store.getSession('s1')).not.toBeNull()
-    expect(await store.listChunkSeqs('s1')).toEqual(Array.from({ length: 23 }, (_, i) => i + 20))
+    expect(await store.listChunkSeqs('s1')).toEqual(Array.from({ length: 38 }, (_, i) => i + 5))
     await store.deleteSession('s1')
     expect(await store.getSession('s1')).toBeNull()
     expect(await store.listChunkSeqs('s1')).toEqual([])
+  })
+
+  test('first-commit readiness succeeds even if a later batch fails', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await Promise.all(Array.from({ length: 12 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
+    const transaction = IDBDatabase.prototype.transaction
+    let batches = 0
+    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
+        throw new DOMException('Later failure', 'UnknownError')
+      }
+      return transaction.apply(this, args)
+    })
+    try {
+      const completion = store.deleteSession('s1')
+      const failed = expect(completion).rejects.toThrow('Later failure')
+      await expect(store.deletionReady('s1')).resolves.toBeUndefined()
+      await failed
+      expect(await store.getSession('s1')).not.toBeNull()
+      expect(await store.listChunkSeqs('s1')).toEqual([5, 6, 7, 8, 9, 10, 11])
+    } finally {
+      fail.mockRestore()
+    }
+  })
+
+  test('first-batch failure rejects readiness and leaves the recording intact', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob(['audio']))
+    const transaction = IDBDatabase.prototype.transaction
+    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      if (args[0] === 'chunks' && args[1] === 'readwrite') throw new Error('First failure')
+      return transaction.apply(this, args)
+    })
+    try {
+      const completion = store.deleteSession('s1')
+      const failed = expect(completion).rejects.toThrow('First failure')
+      await expect(store.deletionReady('s1')).rejects.toThrow('First failure')
+      await failed
+      expect(await store.listChunkSeqs('s1')).toEqual([0])
+    } finally { fail.mockRestore() }
   })
 
   test('GC sweep deletes only sessions older than the max age', async () => {

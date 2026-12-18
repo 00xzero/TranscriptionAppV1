@@ -1,3 +1,4 @@
+import { startSessionDeletion } from './deletion'
 import { waitForLocalCleanup } from '../cleanupDeadline'
 import type { SessionLock } from '../lock/types'
 import type { PersistedSessionRead, SessionPersistence } from './types'
@@ -33,7 +34,7 @@ export async function sweepExpiredSessions(
             current.createdAt === row.createdAt &&
             current.createdAt !== null &&
             now - current.createdAt >= SESSION_MAX_AGE_MS) {
-            await persistence.deleteSession(row.sessionId, canProceed, signal)
+            await startSessionDeletion(persistence, row.sessionId, canProceed, signal).ready
             if (!signal.aborted) deleted++
           }
         })

@@ -1,3 +1,4 @@
+import { startSessionDeletion } from './persistence/deletion'
 /**
  * Recovery probe.
  *
@@ -146,7 +147,7 @@ export async function probeRecoverableSessions(
           if (signal.aborted || !canProceed() || !isEligible(current)) return
           if (!cleanupOnly(current) && await inspectAudio(persistence, current)) return
           if (signal.aborted || !canProceed()) return
-          await persistence.deleteSession(row.sessionId, canProceed, signal)
+          await startSessionDeletion(persistence, row.sessionId, canProceed, signal).ready
         })
       } finally {
         await claim.release()

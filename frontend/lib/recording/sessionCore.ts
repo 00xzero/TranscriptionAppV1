@@ -108,10 +108,9 @@ export async function releaseOwnerLockQuietly(): Promise<void> {
   }
 }
 
-// Terminal live-session cleanup is ordered: clear/delete local persistence first,
-// then clear presence, then release ownership — so another tab never sees "no
-// owner" while chunks still exist, and cannot briefly claim chunks this tab is
-// deleting (especially important for discard).
+// Terminal cleanup waits for committed prefix removal before releasing ownership.
+// A failed first batch also releases ownership, leaving intact audio for recovery.
+// Full deletion is detached; old background work must not mutate a new session.
 const liveReleases = new WeakMap<SessionClaim, Promise<void>>()
 
 export function releaseLiveOwnership(claim: SessionClaim | null): Promise<void> {

@@ -60,8 +60,8 @@ export function clearTerminalSessionRuntime(
 }
 
 // Queue-owned terminal teardown: stop accepting writes, then delete the IDB
-// session + chunks after pending writes settle so a late `dataavailable` cannot
-// resurrect rows. Failures are swallowed so cleanup ordering never wedges the
+// session prefix after pending writes settle so a late `dataavailable` cannot
+// resurrect rows. Full deletion continues in the detached queue. Failures are swallowed so cleanup ordering never wedges the
 // terminal flow or lock release forever.
 function teardownPersistence(store: Store, canDelete?: () => boolean): Promise<void> {
   const queue = store.runtime.writeQueue
@@ -73,7 +73,7 @@ function teardownPersistence(store: Store, canDelete?: () => boolean): Promise<v
   store.runtime.lastChunkReceivedAt = null
   store.runtime.flushRequested = false
   if (!queue) return Promise.resolve()
-  return queue.closeAndDelete(canDelete).catch(() => {})
+  return queue.closeAndDeleteUntilReady(canDelete).catch(() => {})
 }
 
 export function clearInterruptedSessionRuntime(
