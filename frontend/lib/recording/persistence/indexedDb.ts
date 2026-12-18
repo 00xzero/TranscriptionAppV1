@@ -11,6 +11,9 @@ const DB_NAME = 'olivetti-recording'
 const DB_VERSION = 1
 const SESSIONS_STORE = 'sessions'
 const CHUNKS_STORE = 'chunks'
+// Small batches let a new recording's backup interleave with long WebKit deletes.
+// Delete ascending keys so committed progress removes the init/prefix first;
+// an interrupted delete can never expose its suffix as a complete recording.
 const DELETE_BATCH_SIZE = 5
 
 function promisifyRequest<T>(req: IDBRequest<T>): Promise<T> {
@@ -101,7 +104,7 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
   }
 
   private transaction<T>(
-    stores: string,
+    stores: string | string[],
     mode: IDBTransactionMode,
     work: (tx: IDBTransaction) => Promise<T> | T,
     signal?: AbortSignal
@@ -201,7 +204,11 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
   }
 
   async putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void> {
-    await this.transaction(CHUNKS_STORE, 'readwrite', (tx) => {
+    await this.transaction([SESSIONS_STORE, CHUNKS_STORE], 'readwrite', async (tx) => {
+      // Reopening after site-data removal can succeed against an empty database.
+      // Check in the chunk's transaction so deletion cannot race the write.
+      const parent = await promisifyRequest(tx.objectStore(SESSIONS_STORE).get(sessionId))
+      if (!parent) throw new Error('The local recording backup was removed. Audio is now kept only in this tab.')
       tx.objectStore(CHUNKS_STORE).put(blob, [sessionId, seq])
     }, signal)
   }

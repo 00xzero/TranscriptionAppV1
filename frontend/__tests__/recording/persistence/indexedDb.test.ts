@@ -287,6 +287,42 @@ describe('IndexedDBSessionPersistence', () => {
     } finally { fail.mockRestore() }
   })
 
+  test('rejects a chunk without its parent in one transaction and does not retry', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.listSessions()
+    const transaction = jest.spyOn(IDBDatabase.prototype, 'transaction')
+    try {
+      await expect(store.putChunk('missing', 1, new Blob(['tail']))).rejects.toThrow('backup was removed')
+      expect(transaction).toHaveBeenCalledTimes(1)
+      expect(transaction).toHaveBeenCalledWith(['sessions', 'chunks'], 'readwrite')
+      expect(await store.listChunkSeqs('missing')).toEqual([])
+    } finally { transaction.mockRestore() }
+  })
+
+  test('database removal during capture downgrades once without creating parentless chunks', async () => {
+    const store = new IndexedDBSessionPersistence()
+    const downgrade = jest.fn()
+    const queue = new SessionWriteQueue(store, 's1', downgrade)
+    queue.enqueueSession(makeSession('s1'))
+    queue.enqueueChunk(0, new Blob(['init']))
+    await queue.whenSettled()
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.deleteDatabase('olivetti-recording')
+      req.onsuccess = () => resolve()
+      req.onerror = () => reject(req.error)
+    })
+    queue.enqueueChunk(1, new Blob(['tail']))
+    queue.enqueueChunk(2, new Blob(['more']))
+    await queue.whenSettled()
+    expect(queue.isArmed()).toBe(false)
+    expect(downgrade).toHaveBeenCalledTimes(1)
+    expect(await store.getSession('s1')).toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual([])
+    queue.enqueueChunk(3, new Blob(['later']))
+    await queue.whenSettled()
+    expect(downgrade).toHaveBeenCalledTimes(1)
+  })
+
   test('reopens an explicitly closed cached connection without downgrading the queue', async () => {
     const store = new IndexedDBSessionPersistence()
     const transaction = IDBDatabase.prototype.transaction
@@ -393,6 +429,23 @@ describe('IndexedDBSessionPersistence', () => {
       expect(open).toHaveBeenCalledTimes(2)
       for (const request of pending) request.onsuccess?.(new Event('success'))
       expect(closes.every((close) => close.mock.calls.length === 1)).toBe(true)
+    } finally { open.mockRestore() }
+  })
+
+  test('aborts a late upgrade after its open was already blocked', async () => {
+    const pending: IDBOpenDBRequest[] = []
+    const open = jest.spyOn(indexedDB, 'open').mockImplementation(() => {
+      const request = { transaction: { abort: jest.fn() } } as unknown as IDBOpenDBRequest
+      pending.push(request)
+      queueMicrotask(() => request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent))
+      return request
+    })
+    try {
+      await expect(new IndexedDBSessionPersistence().getSession('s1')).rejects.toHaveProperty('name', 'InvalidStateError')
+      for (const request of pending) {
+        request.onupgradeneeded?.(new Event('upgradeneeded') as IDBVersionChangeEvent)
+        expect(request.transaction!.abort).toHaveBeenCalledTimes(1)
+      }
     } finally { open.mockRestore() }
   })
 

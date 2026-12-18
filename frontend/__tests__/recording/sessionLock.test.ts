@@ -167,6 +167,14 @@ describe('WebLocksSessionLock', () => {
 })
 
 describe('degraded lock tolerant liveness', () => {
+  test('holds a persisted row with unknown times', async () => {
+    const persistence = new InMemorySessionPersistence()
+    jest.spyOn(persistence, 'getSession').mockResolvedValue({
+      sessionId: 'unknown-times', createdAt: null, startedAt: null, lastChunkReceivedAt: null,
+    } as unknown as Awaited<ReturnType<typeof persistence.getSession>>)
+    expect(await new NoWebLocksSessionLock(persistence).isHeld('unknown-times')).toBe(true)
+  })
+
   test('a storage read failure remains held conservatively', async () => {
     const persistence = new InMemorySessionPersistence()
     jest.spyOn(persistence, 'getSession').mockRejectedValue(new Error('Unavailable'))
