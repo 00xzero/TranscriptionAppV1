@@ -440,6 +440,11 @@ pre-existing WebKit storage-process failures. They do not authorize stage 2:
   error names for permanent-failure fixtures; measure timed write loss in an
   isolated native WebKit store and retain rate limits/coverage caveats.
 
+Implemented in `0599609` and `b55e7ef`, with cancelable preparation corrected
+in `58141db`. See the updated stage 1 implementation and verification report
+for native fault results, final-source Chrome regressions and remaining
+full-app WebKit/real-iPhone gates. Stage 2 remains paused for the maintainer.
+
 ### Stage 2 — Teardown, mute and mic meter
 
 6. **`refactor(recording): consolidate live runtime teardown`**

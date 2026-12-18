@@ -1288,13 +1288,16 @@ describe('recording session durability mirror', () => {
     expect(await persistence.getSession(original.sessionId)).not.toBeNull()
   })
 
-  test('Stop retains incomplete audio without upload or cleanup when backup is also short', async () => {
+  test('Stop retains incomplete audio when backup has a contiguous but shortened stream', async () => {
     await attachRecording({ maxBytes: 1024 * 1024 })
     dispatchChunk(lastRecorder(), 8192)
     await flushAsync()
     const [original] = await persistence.listSessions()
     store.runtime.chunks[0] = new Blob(['lost'])
-    const read = jest.spyOn(persistence, 'readChunks').mockResolvedValue([new Blob(['partial'])])
+    const originalInit = (await persistence.readChunks(original.sessionId))[0]
+    // Keep valid keys and enough bytes for the recovery floor, but lose half
+    // the init payload. Only the independent expected total catches this.
+    await persistence.putChunk(original.sessionId, 0, new Blob([new Uint8Array(4096)]))
     const remove = jest.spyOn(persistence, 'deleteSession')
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
@@ -1307,7 +1310,7 @@ describe('recording session durability mirror', () => {
     expect((await persistence.getSession(original.sessionId))?.cleanupOnly).toBeUndefined()
     await expect(exportFinalizedRecording()).rejects.toThrow('incomplete')
     expect(downloadRecording).not.toHaveBeenCalled()
-    read.mockRestore()
+    await persistence.putChunk(original.sessionId, 0, originalInit)
     mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold' })
     await retryFinalizedUpload()
     expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
