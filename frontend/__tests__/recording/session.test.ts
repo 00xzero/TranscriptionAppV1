@@ -1343,6 +1343,29 @@ describe('recording session durability mirror', () => {
     }
   })
 
+  test('backup preparation exposes cancellation and never dispatches after cancel', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [row] = await persistence.listSessions()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<Blob[]>()
+    const began = Promise.withResolvers<void>()
+    const read = persistence.readChunks.bind(persistence)
+    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await began.promise
+    expect(getSnapshot()).toMatchObject({ state: 'uploading', uploadPhase: 'preparing' })
+    cancelRecordingUpload()
+    gate.resolve(await read(row.sessionId))
+    await stop
+    expect(getSnapshot()).toMatchObject({ state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(await persistence.getSession(row.sessionId)).not.toBeNull()
+  })
+
   test('account switch during reconstruction retains original backup and suppresses upload', async () => {
     await attachRecording({ maxBytes: 1024 * 1024 })
     dispatchChunk(lastRecorder(), 8192)
