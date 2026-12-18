@@ -146,21 +146,20 @@ Verify the degraded lock fallback separately.
 
 ## PR 2 — Local durability and long-session behavior
 
-**Planning status.** Approved in review subject to the revisions recorded here.
-Hamza has decided background discard with Blob storage, invalid-options
-export-only recovery, and expiry of ownerless rows. The remaining review edits
-are incorporated below. This approval is for the plan; application implementation
-still requires Hamza's subsequent authorization. The final plan re-check requested
-only the commit-4 text corrections and matching regression rows now recorded
-here; no further plan review is needed.
+**Status.** Stage 1 has been implemented under Hamza's subsequent authorization
+and is stopped for implementation review. See the
+[stage 1 results](reviews/recording-reliability-pr2-stage1.md). Stage 2 has not
+started. The approved decisions below remain the scope; no further plan review
+is needed. Stage 2 waits for review and Hamza's direction to continue.
 
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
 commit `0885c5c`). When authorized, recheck the shared checkout and start
 `codex/recording-reliability-pr2` from the latest integration tip, targeting
-`codex/recording-reliability-and-simplification`, not `main`. Deliver one PR with
-two sequential review stages: recovery/expiry/discard/reconnect first, then
-teardown/mute/mic meter. PR 3 starts from integration after PR 2 merges.
+`codex/recording-reliability-and-simplification`, not `main`. Use two sequential implementation-review stages on this branch:
+recovery/expiry/discard/reconnect first, then teardown/mute/mic meter. Open one
+PR only after both stages are complete and reviewed holistically, as Hamza
+requested. PR 3 starts from integration after PR 2 merges.
 
 ### PR 1 baseline and safeguards
 
