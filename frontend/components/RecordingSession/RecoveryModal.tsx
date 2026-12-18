@@ -77,7 +77,7 @@ export default function RecoveryModal({
   const total = info.remainingCount + 1
 
   const titleTooLong = transcriptTitleTooLong(title)
-  const exportOnly = !isValidRecordingIntent(info.uploadIntentId)
+  const exportOnly = info.exportOnly || !isValidRecordingIntent(info.uploadIntentId)
   const busy = saving || uploadPhase !== null
 
   const handleSave = async () => {
@@ -186,7 +186,7 @@ export default function RecoveryModal({
 
           {exportOnly && (
             <p role="status" className="text-xs text-muted">
-              This recording can only be downloaded or discarded.
+              This recording can only be downloaded or discarded. Its saved settings or audio format may no longer be supported.
             </p>
           )}
 

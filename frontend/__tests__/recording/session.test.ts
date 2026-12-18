@@ -1610,18 +1610,48 @@ describe('recording session durability mirror', () => {
     expect(await persistence.listChunkSeqs('interrupted-save')).toEqual([0])
   })
 
+  test.each(['save', 'download'])('blocks recovered %s after its prefix is deleted', async (action) => {
+    await seedRecovery('prefix-gone')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValue([1, 2])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'prefix-gone')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('prefix-gone')).rejects.toThrow('incomplete')
+    }
+    expect(runCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
   test('an account switch during export suppresses the download and retains the audio', async () => {
     await seedRecovery('interrupted-export')
     await runRecoveryProbe()
     let finishRead!: (chunks: Blob[]) => void
     jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
     const exporting = exportRecovered('interrupted-export')
+    await flushAsync()
     setIdentity({ userId: 'user-123', ready: true, hasStopped: () => true })
     finishRead([new Blob([new Uint8Array(8192)])])
     await exporting
     expect(downloadRecording).not.toHaveBeenCalled()
     expect(await persistence.listChunkSeqs('interrupted-export')).toEqual([0])
     expect(getSnapshot().state).toBe('idle')
+  })
+
+  test.each([
+    { transcriptionOptions: { engine: 'retired' } },
+    { codecMime: 'audio/future', codecExtension: 'future' },
+    { cleanupOnly: 'future-marker' },
+  ])('unsupported metadata stays export-only: %p', async (overrides) => {
+    await seedRecovery('unsupported', overrides as unknown as Partial<PersistedSession>)
+    await runRecoveryProbe()
+    await expect(saveRecovered('Original', 'unsupported')).resolves.toMatchObject({ ok: false })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    await exportRecovered('unsupported')
+    expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ size: 8192,
+      ...(overrides.codecMime ? { name: 'recording.bin', type: 'application/octet-stream' } : {}),
+    }))
+    expect(await persistence.getSession('unsupported')).not.toBeNull()
   })
 
   test.each([null, 'bad/key'])('a recovery with intent %p can be exported and discarded but cannot be saved', async (uploadIntentId) => {
@@ -1643,6 +1673,7 @@ describe('recording session durability mirror', () => {
     let finishRead!: (chunks: Blob[]) => void
     jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
     const saving = saveRecovered('Original', 'cancel-read')
+    await flushAsync()
     expect(getSnapshot()).toMatchObject({ state: 'recoverable', uploadPhase: 'preparing' })
     cancelRecordingUpload('another-row')
     expect(getSnapshot().uploadPhase).toBe('preparing')

@@ -7,7 +7,7 @@
  */
 
 import { getSessionLock, type SessionClaim } from './lock'
-import { getPersistence, type SessionWriteQueue } from './persistence'
+import { getPersistence, validateChunkStream, meetsRecoveryFloor, type SessionWriteQueue } from './persistence'
 import { probeRecoverableSessions } from './recovery'
 import {
   dispatch,
@@ -25,7 +25,7 @@ import {
   setRecordingUploadPhase,
 } from './sessionUpload'
 import { cleanUpConfirmedHandoff } from './confirmedHandoff'
-import { isValidRecordingIntent, recordingMediaFilename } from './recordingIntent'
+import { isValidRecordingIntent, isKnownRecordingCodec, recordingMediaFilename } from './recordingIntent'
 import { clearPresenceForSession } from './presence'
 
 export function markInterrupted(message?: string): void {
@@ -187,10 +187,22 @@ async function finishRecoveryAction(action: RecoveryAction): Promise<void> {
 }
 
 async function readRecoveredFile({ info, persistence }: RecoveryAction): Promise<File> {
+  // Read values between two key checks. A concurrent partial delete cannot make
+  // a suffix look complete, even under the degraded cross-tab lock fallback.
+  const before = await persistence.listChunkSeqs(info.sessionId)
   const chunks = await persistence.readChunks(info.sessionId)
-  if (chunks.length === 0) throw new Error('The recovered audio is empty.')
-  return new File(chunks, recordingMediaFilename(info.uploadIntentId, info.codecExtension), {
-    type: (info.codecMime ?? 'audio/webm').split(';')[0],
+  const after = await persistence.listChunkSeqs(info.sessionId)
+  if (!validateChunkStream(before).valid || !validateChunkStream(after).valid ||
+    before.length !== after.length || chunks.length !== after.length ||
+    chunks.some((chunk) => !(chunk instanceof Blob)) ||
+    !meetsRecoveryFloor(chunks.reduce((bytes, chunk) => bytes + chunk.size, 0))) {
+    throw new Error('The recovered audio is incomplete or empty. It cannot be saved or downloaded.')
+  }
+  const knownCodec = isKnownRecordingCodec(info.codecMime)
+  return new File(chunks, knownCodec
+    ? recordingMediaFilename(info.uploadIntentId, info.codecExtension)
+    : 'recording.bin', {
+    type: knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream',
   })
 }
 
@@ -225,7 +237,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
   try {
     action = beginRecoveryAction(expectedSessionId)
     const { info, userId } = action
-    if (!isValidRecordingIntent(info.uploadIntentId)) {
+    if (info.exportOnly || !isValidRecordingIntent(info.uploadIntentId) || !isKnownRecordingCodec(info.codecMime)) {
       throw new Error('This recovered recording is available for download only.')
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {

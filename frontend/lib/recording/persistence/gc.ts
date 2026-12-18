@@ -1,6 +1,6 @@
 import { waitForLocalCleanup } from '../cleanupDeadline'
 import type { SessionLock } from '../lock/types'
-import type { PersistedSession, SessionPersistence } from './types'
+import type { PersistedSessionRead, SessionPersistence } from './types'
 
 export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 
@@ -8,16 +8,16 @@ export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 export async function sweepExpiredSessions(
   persistence: SessionPersistence,
   lock: SessionLock,
-  rows: PersistedSession[],
+  rows: PersistedSessionRead[],
   now: number = Date.now(),
   canProceed: () => boolean = () => true
-): Promise<{ deleted: number; survivors: PersistedSession[] }> {
+): Promise<{ deleted: number; survivors: PersistedSessionRead[] }> {
   let deleted = 0
-  const survivors: PersistedSession[] = []
+  const survivors: PersistedSessionRead[] = []
   for (const row of rows) {
     if (!canProceed()) break
     if (persistence.isDeleting?.(row.sessionId)) continue
-    if (now - row.createdAt < SESSION_MAX_AGE_MS) {
+    if (row.createdAt === null || now - row.createdAt < SESSION_MAX_AGE_MS) {
       survivors.push(row)
       continue
     }
@@ -28,7 +28,8 @@ export async function sweepExpiredSessions(
       try {
         await waitForLocalCleanup(async (signal) => {
           const current = await persistence.getSession(row.sessionId)
-          if (!signal.aborted && canProceed() && current && current.userId === row.userId &&
+          if (!signal.aborted && canProceed() && current && current.userId === row.userId && current.createdAt === row.createdAt &&
+            current.createdAt !== null &&
             now - current.createdAt >= SESSION_MAX_AGE_MS) {
             await persistence.deleteSession(row.sessionId, canProceed, signal)
             if (!signal.aborted) deleted++

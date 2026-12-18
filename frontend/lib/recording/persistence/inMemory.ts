@@ -1,5 +1,7 @@
+import { PersistedSessionSchema } from './types'
 import type {
   PersistedSession,
+  PersistedSessionRead,
   PersistedSessionPatch,
   SessionPersistence,
 } from './types'
@@ -35,13 +37,13 @@ export class InMemorySessionPersistence implements SessionPersistence {
     this.sessions.set(sessionId, { ...existing, ...stripUndefined(patch) })
   }
 
-  async getSession(sessionId: string): Promise<PersistedSession | null> {
+  async getSession(sessionId: string): Promise<PersistedSessionRead | null> {
     const found = this.sessions.get(sessionId)
-    return found ? { ...found } : null
+    return found ? PersistedSessionSchema.parse(found) : null
   }
 
-  async listSessions(): Promise<PersistedSession[]> {
-    return Array.from(this.sessions.values(), (s) => ({ ...s }))
+  async listSessions(): Promise<PersistedSessionRead[]> {
+    return Array.from(this.sessions.values(), (s) => PersistedSessionSchema.parse(s))
   }
 
   async deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {

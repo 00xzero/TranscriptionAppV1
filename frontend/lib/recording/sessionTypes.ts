@@ -38,6 +38,8 @@ export interface RecoverableInfo {
   createdAt: number
   /** Number of other valid orphans waiting (for "1 of N" display). */
   remainingCount: number
+  /** Audio is readable, but its saved options, format or marker prohibit upload. */
+  exportOnly?: boolean
   /**
    * True when the recovered audio likely lost a meaningful tail — persistence
    * downgraded mid-capture, or the recorder received >30s more audio than was
