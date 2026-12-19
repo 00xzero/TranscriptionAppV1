@@ -47,7 +47,7 @@ export function createMicLevelMonitor() {
         let peak = 0
         for (const sample of buffer) peak = Math.max(peak, Math.abs(sample - 128) / 128)
         publish(Math.min(100, Math.round(peak * 140)))
-        frame = requestAnimationFrame(tick)
+        if (analyser === currentAnalyser) frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
     } catch (error) {

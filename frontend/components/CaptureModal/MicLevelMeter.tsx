@@ -9,8 +9,8 @@ export default function MicLevelMeter({ monitor, stream, connect }: {
   const value = useSyncExternalStore(monitor.subscribe, monitor.getSnapshot, monitor.getServerSnapshot)
   useEffect(() => {
     if (stream) connect(stream)
-    return monitor.stop
-  }, [monitor, stream, connect])
+  }, [stream, connect])
+  useEffect(() => monitor.stop, [monitor])
   return (
     <div
       role="meter"
