@@ -148,6 +148,7 @@ export default function CaptureModal() {
     transcriptionOptions,
     setTranscriptionOptions,
     isUploading,
+    fieldsLocked, hasSubmission, hasRetry, online, phaseMessage, canCancel, cancel,
     uploadBytes,
     handleSubmit,
     canSubmit,
@@ -327,12 +328,12 @@ export default function CaptureModal() {
         aria-describedby={undefined}
         focusSelfOnOpen
         onEscapeKeyDown={(event) => {
-          if (actionInProgress) {
+          if (actionInProgress || hasSubmission) {
             event.preventDefault()
           }
         }}
         onPointerDownOutside={(event) => {
-          if (actionInProgress) {
+          if (actionInProgress || hasSubmission) {
             event.preventDefault()
           }
         }}
@@ -366,7 +367,7 @@ export default function CaptureModal() {
               </TabsTrigger>
               <TabsTrigger
                 value="record"
-                disabled={actionInProgress}
+                disabled={actionInProgress || hasSubmission}
                 className="flex-1 justify-center data-[state=active]:border-transparent dark:data-[state=active]:border-transparent"
               >
                 Record Audio
@@ -406,6 +407,8 @@ export default function CaptureModal() {
               </div>
             )}
             <TabsContent value="upload">
+              {online === false && <p role="status" className="mb-3 text-xs text-muted">You’re offline. Reconnect to retry the upload.</p>}
+              {phaseMessage && <p role="status" className="mb-3 text-xs text-muted">{phaseMessage}</p>}
               <UploadAudioPanel
                 selectedFile={selectedFile}
                 handleFileSelect={handleFileSelect}
@@ -425,7 +428,7 @@ export default function CaptureModal() {
                 transcriptionOptions={transcriptionOptions}
                 onTranscriptionOptionsChange={setTranscriptionOptions}
                 isUploading={isUploading}
-                fieldsDisabled={actionInProgress}
+                fieldsDisabled={actionInProgress || fieldsLocked}
                 displayError={displayError}
                 maxFileSizeLabel={maxFileSizeLabel}
               />
@@ -460,6 +463,9 @@ export default function CaptureModal() {
           isUploading={isUploading}
           isActionInProgress={actionInProgress}
           isRecordMode={isRecordTab}
+          onCancelUpload={isUploading ? cancel : undefined}
+          canCancelUpload={canCancel}
+          hasRetry={hasRetry}
           canSubmit={footerCanSubmit}
           onClose={handleClose}
           onSubmit={footerOnSubmit}

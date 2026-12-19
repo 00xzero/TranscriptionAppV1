@@ -186,3 +186,21 @@ test('missing upload permits only one fresh restart per attempt', async () => {
   await expect(run()).rejects.toHaveProperty('status', 404)
   expect(clients).toHaveLength(2)
 })
+
+test('offline suspends TUS without termination; online waits for explicit Retry using exact File/URL', async () => {
+  const pending = run().catch(error => error); await flush()
+  const url = context.transfer?.url
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  window.dispatchEvent(new Event('offline'))
+  expect(await pending).toHaveProperty('name', 'CaptureOfflineError')
+  expect(clients[0].abort).toHaveBeenCalledWith(false)
+  expect(context.transfer?.url).toBe(url)
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  window.dispatchEvent(new Event('online'))
+  await jest.advanceTimersByTimeAsync(300_000)
+  expect(clients).toHaveLength(1)
+  behavior.mockImplementation(index => succeed(index, 'HEAD'))
+  await run()
+  expect(clients[1].options.uploadUrl).toBe(url)
+  expect(jest.mocked(Upload).mock.calls.at(-1)?.[0]).toBe(file)
+})

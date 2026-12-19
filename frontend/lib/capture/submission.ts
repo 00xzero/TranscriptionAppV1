@@ -15,6 +15,8 @@ export interface CaptureSubmission {
   warning?: CreateTranscriptWarning
   linkingBegan: boolean
   createMayExist: boolean
+  cleanupRequested?: boolean
+  cleanupStarted?: boolean
   abandoned: boolean
   active: boolean
   controller?: AbortController
@@ -36,12 +38,15 @@ export function cancelSubmissionTransfer(submission: CaptureSubmission): void {
 
 /** Detaches remote cleanup; recording Cancel deliberately never calls this. */
 export function abandonCaptureSubmission(submission: CaptureSubmission): void {
-  if (submission.abandoned) return
-  submission.abandoned = true
-  submission.controller?.abort()
-  cancelSubmissionTransfer(submission)
+  submission.cleanupRequested = true
+  if (!submission.abandoned) {
+    submission.abandoned = true
+    submission.controller?.abort()
+    cancelSubmissionTransfer(submission)
+  }
   const canonical = submission.canonical
-  if (!canonical?.pageOwned || submission.linkingBegan) return
+  if (!canonical?.pageOwned || submission.linkingBegan || submission.cleanupStarted) return
+  submission.cleanupStarted = true
   void (async () => {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
