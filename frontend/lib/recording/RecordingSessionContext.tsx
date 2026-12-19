@@ -91,6 +91,7 @@ export function RecordingSessionProvider({
   const probedUserRef = useRef<string | null>(null)
   const warnedTranscriptIdRef = useRef<string | null>(null)
   const submissionToastRef = useRef<{ transcriptId: string; dismiss: () => void } | null>(null)
+  const captureToastRef = useRef<{ warning: string; startedAt: number | null; dismiss: () => void } | null>(null)
   const ownerLossHandledSessionRef = useRef<string | null>(null)
   const [ownerLossRetryTick, setOwnerLossRetryTick] = useState(0)
 
@@ -114,13 +115,21 @@ export function RecordingSessionProvider({
     }
   }, [pathname, identity.accountChange, startedAt, state, durationWarning, autoStopReason])
 
-  const recordingPageStopped = Boolean(hasStopped?.())
   useEffect(() => {
-    if (pathname === '/recording/new' || accountChange || recordingPageStopped || !healthWarning) return
-    // Keep one current notice off-route; mute masks stale capture, including
-    // the final WebKit chunk after mute. Navigation/unmute/teardown dismiss it.
-    return toast({ title: healthWarning, durationMs: Infinity })
-  }, [pathname, accountChange, recordingPageStopped, healthWarning])
+    // Account-marker reads belong in the effect: hasStopped can touch document
+    // and freeze the account, so it must never run during SSR or rendering.
+    const wanted = pathname !== '/recording/new' && !accountChange && !hasStopped?.() && healthWarning
+    const current = captureToastRef.current
+    if (current && (!wanted || current.warning !== healthWarning || current.startedAt !== startedAt)) {
+      current.dismiss()
+      captureToastRef.current = null
+    }
+    if (wanted && !captureToastRef.current) {
+      captureToastRef.current = { warning: wanted, startedAt,
+        dismiss: toast({ title: wanted, durationMs: Infinity }) }
+    }
+  }, [pathname, accountChange, hasStopped, healthWarning, startedAt])
+  useEffect(() => () => { captureToastRef.current?.dismiss(); captureToastRef.current = null }, [])
 
   useEffect(() => {
     const result = submissionResult
