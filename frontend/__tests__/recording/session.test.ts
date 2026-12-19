@@ -1982,6 +1982,22 @@ describe('recording session durability mirror', () => {
     expect(await persistence.getSession('export-only')).toBeNull()
   })
 
+  test('recovered Retry retains exact prepared File and submission while rechecking persisted integrity', async () => {
+    await seedRecovery('retained-retry')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'network lost' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await expect(saveRecovered('First title', 'retained-retry')).resolves.toMatchObject({ ok: false })
+    const file = mockRunCaptureUpload.mock.calls[0][0]
+    const submission = mockRunCaptureUpload.mock.calls[0][3].submission
+    const reads = jest.spyOn(persistence, 'listChunkSeqs')
+    await expect(saveRecovered('Edited title', 'retained-retry')).resolves.toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[1][0]).toBe(file)
+    expect(mockRunCaptureUpload.mock.calls[1][3].submission).toBe(submission)
+    expect(mockRunCaptureUpload.mock.calls[1][3].recoveredTitle).toBe('Edited title')
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
   test('cancel while reading a recovered file keeps its claim and skips the network', async () => {
     await seedRecovery('cancel-read')
     await runRecoveryProbe()

@@ -1,3 +1,4 @@
+import type { CaptureSubmission } from '@/lib/capture/submission'
 import type { CodecSelection } from './codecs'
 import type { SessionClaim } from './lock/types'
 import type { AutoStopReason } from './durationBudget'
@@ -118,6 +119,8 @@ export interface Runtime extends LiveCaptureRuntime {
   /** Shared by finalization, Retry and Download; separate from live capture. */
   stopInProgress: boolean
   uploadAbortController: AbortController | null
+  uploadSubmission?: CaptureSubmission
+  recoveredFile?: { claim: SessionClaim; file: File }
   deviceId: string | null
   codecMime: string | null
   maxBytes: number

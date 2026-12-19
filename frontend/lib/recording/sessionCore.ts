@@ -1,3 +1,4 @@
+import { abandonCaptureSubmission } from '@/lib/capture/submission'
 /**
  * Transition kernel + shared session primitives.
  *
@@ -205,6 +206,7 @@ const beginTerminalCleanup: TransitionEffect = () => {
   void finalizeTerminalCleanup()
 }
 const beginDiscardCleanup: TransitionEffect = () => {
+  if (store.runtime.uploadSubmission) abandonCaptureSubmission(store.runtime.uploadSubmission)
   const userId = store.runtime.userId
   void finalizeTerminalCleanup(userId ? () => isRecordingAccountCurrent(userId) : undefined)
 }
