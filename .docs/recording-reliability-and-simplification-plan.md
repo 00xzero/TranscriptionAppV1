@@ -1,9 +1,10 @@
 # Recording reliability and simplification
 
-**Status** — Codex and Claude agree on scope and sequencing. Claude approved
-the revised plan with no blockers. The integration branch and
-baseline are in place.
-Implementation starts separately.
+**Status** — PRs #163 and #164 are merged into
+`codex/recording-reliability-and-simplification`, at `41a281e` and
+`b5afe5d` respectively. The baseline
+and implementation reports record their verification. PR 3 is authorized
+for detailed planning. Implementation awaits the maintainer's subsequent instruction.
 
 ## Delivery
 
@@ -52,6 +53,11 @@ review.
   coverage limits. Hosted checks use a separately authorized test environment.
 
 ## PR 1 — Duration guard, safe recovery and one recording submission flow
+
+**Delivery.** PR #163 merged into integration at `41a281e`. The final
+implementation commit is `0885c5c`. See the
+Safari follow-up for final fixes and
+verification limits. The steps below retain the agreed PR 1 scope.
 
 1. **First implementation commit — warn and stop at the selected engine's
    duration limit.** Use `ENGINE_CAPABILITIES` in
@@ -153,18 +159,18 @@ That fix is implemented in `ee009c1` and approved at `9318346`; see the
 cache follow-up report, alongside
 the stage 1 and
 stage 2 records. No further plan
-review is needed for the final test-only follow-up and documentation. the maintainer has
-authorized the final checks, push and PR into the integration branch; merging
-remains the maintainer's decision. Real iPhone verification is no longer a merge requirement
-for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
+review is needed for the final test-only follow-up and documentation. the maintainer
+authorized the completed merge into integration. Real iPhone verification is
+no longer a merge requirement for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
 not been verified.
 
-PR #164 is open into integration. The subsequent CodeRabbit follow-up implements
+PR #164 merged into integration at `b5afe5d`, from source tip `ba45de7`.
+The CodeRabbit follow-up implements
 two approved adapter fixes in `a00e4a5`: unreadable chunk scans retain audio and
 settle recovery/Start, and deletion readiness removes the init chunk even when
 malformed keys sort first. See the follow-up report.
-The requested checks passed and are recorded there. Stop for Claude's quick
-check before merging.
+The requested checks passed and are recorded there. Claude's quick check and
+the maintainer's merge authorization are complete.
 
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
@@ -184,9 +190,9 @@ alone; do not restore a separate pre-stop `requestData()`. the maintainer report
 Safari check with Claude passed; this is prior evidence, not PR 2 verification.
 
 The PR 163 follow-up supersedes the old
-transactional-deletion assumption. Writes enqueue the parent first. The shipped
-adapter deletes at most 20 ascending chunks per transaction and removes the
-parent last. Accepted deletion continues beyond a caller's three-second wait;
+transactional-deletion assumption. Writes enqueue the parent first. At PR 1's
+merge, the adapter deleted at most 20 ascending chunks per transaction and
+removed the parent last. Accepted deletion continues beyond a caller's three-second wait;
 in-page pending deletions are shared and skipped by probes. A later failure
 retains the parent and a missing prefix. An interrupted delete itself cannot
 leave remaining chunks without a parent. The separate degraded-lock late-writer
@@ -632,6 +638,11 @@ profiling justification before adding scope. Retain audio references, verify the
 byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
+
+**Status.** Detailed planning is authorized from integration after PR #164.
+Use `codex/recording-reliability-pr3` for the eventual implementation branch,
+created from the latest integration tip and targeting integration. Branch
+creation and implementation await the maintainer's instruction after plan review.
 
 iPhone support and real-device verification are deferred to separate dedicated
 work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
