@@ -1998,6 +1998,29 @@ describe('recording session durability mirror', () => {
     expect(reads).toHaveBeenCalledTimes(2)
   })
 
+  test('an unedited recovered title is not sent as a rename', async () => {
+    await seedRecovery('title-unchanged')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    expect(await saveRecovered('Recovered title', 'title-unchanged')).toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[0][3].recoveredTitle).toBeUndefined()
+  })
+
+  test('recovery never reuses an abandoned submission context', async () => {
+    await seedRecovery('abandoned-context')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'offline' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await saveRecovered('Recovered title', 'abandoned-context')
+    const old = mockRunCaptureUpload.mock.calls[0][3].submission!
+    old.abandoned = true
+    expect(await saveRecovered('Recovered title', 'abandoned-context')).toEqual({ ok: true })
+    const next = mockRunCaptureUpload.mock.calls[1][3].submission!
+    expect(next).not.toBe(old)
+    expect(next.abandoned).toBe(false)
+    expect(next.uploadIntentId).toBe(old.uploadIntentId)
+  })
+
   test('cancel while reading a recovered file keeps its claim and skips the network', async () => {
     await seedRecovery('cancel-read')
     await runRecoveryProbe()

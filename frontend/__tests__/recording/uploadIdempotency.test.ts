@@ -1,3 +1,5 @@
+import { Upload } from 'tus-js-client'
+jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
 import { runCaptureUpload } from '@/lib/capture/upload'
 import { createCaptureSubmission, abandonCaptureSubmission } from '@/lib/capture/submission'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
@@ -70,7 +72,7 @@ test('lost create response replays same intent while ID is unknown', async () =>
 test('known-ID read failure retains identity and does not create or send bytes', async () => {
   context.canonical = { id: 'p1', path: 'u/p1/rec.webm', pageOwned: true }
   read.mockResolvedValueOnce({ data: null, error: { message: 'read failed' } })
-  expect(await run()).toMatchObject({ kind: 'failure', message: 'read failed' })
+  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('Could not check the transcript') })
   expect(context.canonical.id).toBe('p1'); expect(upload).not.toHaveBeenCalled(); expect(fetchMock).not.toHaveBeenCalled()
 })
 test.each(['file', 'recording'] as const)('known-ID disappearance stops %s, next explicit Retry may create', async source => {
@@ -192,19 +194,107 @@ test('Cancel during create still honors a response confirming saved media withou
 })
 
 
-test('start body timeout after headers is still saved_status_unknown', async () => {
-  jest.useFakeTimers()
-  fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({
-    ok: true, status: 200, json: () => new Promise(() => {}),
-  })
-  const pending = run(); await jest.advanceTimersByTimeAsync(60_000)
-  expect(await pending).toMatchObject({ kind: 'success', outcome: 'saved_status_unknown' })
-  expect(deleteRequest).not.toHaveBeenCalled()
+test('2xx start succeeds without waiting for its unreadable response body', async () => {
+  const json = jest.fn(() => new Promise(() => {}))
+  fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({ ok: true, status: 200, json })
+  expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+  expect(json).not.toHaveBeenCalled()
 })
 test.each([400, 500])('create refusal %s distinguishes definite rejection from ambiguous server error', async status => {
   fetchMock.mockReset().mockResolvedValueOnce(response(status, { error: 'create refused' }))
   expect(await run()).toMatchObject({ kind: 'failure' })
   expect(context.createMayExist).toBe(status === 500)
   expect(Boolean(context.metadata)).toBe(status === 500)
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+
+
+test.each([false, true])('confirmed disappearance after transfer sweeps its old folder (sweep fails: %s)', async failed => {
+  upload.mockImplementationOnce(async () => { row = null; return { error: null } })
+  link.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116', message: 'raw PostgREST error' } })
+  if (failed) deleteRequest.mockRejectedValueOnce(new Error('sweep failed'))
+  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('The transcript was removed.') })
+  expect(deleteRequest).toHaveBeenCalledWith('p1', 'u')
+  expect(context.canonical).toBeUndefined()
+  expect(context.uploadIntentId).toBe('intent-1')
+})
+test('a post-link absence read failure retains canonical media and does not sweep', async () => {
+  link.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116', message: 'raw PostgREST error' } })
+  read.mockResolvedValueOnce({ data: row, error: null }).mockResolvedValueOnce({ data: null, error: { message: '<html>database failure</html>' } })
+  const result = await run()
+  expect(result).toMatchObject({ kind: 'failure', message: expect.stringContaining('could not be confirmed') })
+  expect(result.message).not.toContain('PostgREST'); expect(result.message).not.toContain('<html>')
+  expect(context.canonical).toBeDefined(); expect(context.linkingBegan).toBe(true)
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+test.each([502, 400])('non-JSON create %s has a status-based message', async status => {
+  fetchMock.mockReset().mockResolvedValueOnce({ ok: false, status, json: async () => { throw new SyntaxError("Unexpected token '<'") }, clone() { return this } })
+  expect(await run()).toMatchObject({ kind: 'failure', message: `Failed to create transcript (${status})` })
+})
+test('non-JSON start refusal has a status-based saved outcome', async () => {
+  fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError("Unexpected token '<'") }, clone() { return this } })
+  expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_needs_retry', message: expect.stringContaining('Failed to start transcription (502)') })
+})
+test.each(['known', 'create'] as const)('server-prepared M4A on %s identity skips bytes and replays original start key', async mode => {
+  const prepared = 'u/p1/11111111-2222-4333-8444-555555555555.m4a'
+  if (mode === 'known') { context.canonical = { id: 'p1', path: 'u/p1/rec.webm', pageOwned: true }; row!.source_object_key = prepared; fetchMock.mockReset().mockResolvedValue(response(200, {})) }
+  else fetchMock.mockReset().mockResolvedValueOnce(createResponse({ sourceObjectKey: prepared })).mockResolvedValue(response(200, {}))
+  expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+  expect(upload).not.toHaveBeenCalled(); expect(context.linkingBegan).toBe(true)
+  expect(new Headers(fetchMock.mock.calls.at(-1)![1].headers).get('x-idempotency-key')).toBe('start:intent-1')
+})
+test('observing an unrelated linked key also prevents destructive abandonment', async () => {
+  row!.source_object_key = 'u/another-transcript/11111111-2222-4333-8444-555555555555.m4a'
+  await run(); abandonCaptureSubmission(context); await flush()
+  expect(context.linkingBegan).toBe(true); expect(deleteRequest).not.toHaveBeenCalled(); expect(upload).not.toHaveBeenCalled()
+})
+test('recovered title matching canonical title is not included in link update', async () => {
+  row!.title = 'Edited recovery title'
+  await run({ recoveredTitle: 'Edited recovery title' })
+  expect(update).toHaveBeenCalledWith({ source_object_key: 'u/p1/rec.webm' })
+})
+test('an unedited recovered Save preserves an external canonical rename', async () => {
+  row!.title = 'Renamed elsewhere'
+  await run()
+  expect(update).toHaveBeenCalledWith({ source_object_key: 'u/p1/rec.webm' })
+  expect(row!.title).toBe('Renamed elsewhere')
+})
+
+
+test.each([false, true])('TUS transfer followed by confirmed row disappearance sweeps (failure: %s)', async failed => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
+  Object.defineProperty(file, 'size', { value: 7 * 1024 * 1024 })
+  jest.mocked(Upload).mockImplementation(((_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
+    options, url: null, abort: jest.fn(async () => {}), start: () => {
+      row = null
+      options.onAfterResponse?.({ getMethod: () => 'PATCH' } as never,
+        { getStatus: () => 204, getHeader: () => String(file.size) } as never)
+      options.onSuccess?.({} as never)
+    },
+  })) as never)
+  if (failed) deleteRequest.mockRejectedValueOnce(new Error('sweep failed'))
+  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('The transcript was removed.') })
+  expect(deleteRequest).toHaveBeenCalledWith('p1', 'u')
+  expect(context.canonical).toBeUndefined(); expect(upload).not.toHaveBeenCalled()
+})
+
+
+test('a wrapped account refusal during TUS row recheck is not retried or hidden by generic database copy', async () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
+  Object.defineProperty(file, 'size', { value: 7 * 1024 * 1024 })
+  read.mockResolvedValueOnce({ data: row, error: null })
+    .mockResolvedValueOnce({ data: null, error: new AccountChangedError() })
+  jest.mocked(Upload).mockImplementation(((_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
+    options, url: null, abort: jest.fn(async () => {}), start: () => {
+      void Promise.resolve(options.onBeforeRequest?.({ getMethod: () => 'PATCH', setHeader: jest.fn() } as never))
+        .catch(error => {
+          expect(options.onShouldRetry?.(error, 0, options)).toBe(false)
+          options.onError?.(error)
+        })
+    },
+  })) as never)
+  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('account changed') })
   expect(deleteRequest).not.toHaveBeenCalled()
 })

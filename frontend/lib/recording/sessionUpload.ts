@@ -64,7 +64,8 @@ export async function runRecordingSubmission(
   recording: FinalizedRecording,
   userId: string,
   uploadIntentId: string | null,
-  controller: AbortController
+  controller: AbortController,
+  recoveredTitle?: string
 ): Promise<CaptureUploadResult> {
   if (!isRecordingAccountCurrent(userId)) {
     return { kind: 'failure', message: ACCOUNT_CHANGED_MESSAGE }
@@ -84,7 +85,7 @@ export async function runRecordingSubmission(
   }
   try {
     let submission = store.runtime.uploadSubmission
-    if (!submission || submission.userId !== userId || submission.uploadIntentId !== uploadIntentId) {
+    if (!submission || submission.abandoned || submission.userId !== userId || submission.uploadIntentId !== uploadIntentId) {
       submission = createCaptureSubmission(userId, uploadIntentId, recording.file, 'recording')
       store.runtime.uploadSubmission = submission
     }
@@ -92,7 +93,7 @@ export async function runRecordingSubmission(
       userId,
       uploadIntentId,
       submission,
-      recoveredTitle: store.runtime.recoveryClaim ? recording.title : undefined,
+      recoveredTitle,
       projectId: recording.projectId,
       transcriptionOptions: recording.transcriptionOptions,
       signal: controller.signal,
