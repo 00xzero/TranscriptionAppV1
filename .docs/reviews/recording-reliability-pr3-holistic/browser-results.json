@@ -1,0 +1,157 @@
+{
+  "source": "5800b67800e01e5c43258834597c1dd1e7be3428",
+  "backend": "Disposable auth/database/Storage stand-ins, real installed TUS client and browser APIs",
+  "scenarios": {
+    "liveRetry": {
+      "stableObject": true,
+      "download": true,
+      "cancelDisabled": [
+        "single transfer",
+        "link",
+        "start"
+      ]
+    },
+    "twoTabsAndChaining": {
+      "separateClaims": true,
+      "retainedLivePresence": true,
+      "download": true,
+      "notices": [
+        "unknown chained",
+        "needs retry off route"
+      ]
+    },
+    "cancellation": {
+      "preparation": true,
+      "create": true,
+      "tus": true,
+      "createFeedback": "Upload canceled."
+    },
+    "accountSwitch": {
+      "hiddenDialog": true,
+      "preservedAudio": true,
+      "noLinkOrStart": true
+    },
+    "frozenRecorder": {
+      "ms": 54.6000000089407,
+      "bytes": 0,
+      "stopped": true,
+      "releasedPresenceAndClaim": true,
+      "noUpload": true
+    },
+    "liveCleanup-queue": {
+      "ms": 3704,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "liveCleanup-marker": {
+      "ms": 3662,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": "started",
+      "abortedDelete": false
+    },
+    "liveCleanup-delete": {
+      "ms": 656,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "recoveryResumesAfterStall": {
+      "finishedWithinDeadline": true,
+      "nextDialogAfterRelease": true,
+      "previousOutcomePreserved": true,
+      "noExtraStart": true
+    },
+    "delayedProbeAccountGuard": {
+      "noOldModal": true,
+      "noNewClaim": true,
+      "originalAccountRecoversNext": true
+    },
+    "probeCleanup-marked": {
+      "elapsed": 158,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "probeCleanup-expired": {
+      "elapsed": 167,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "stalledStartProbe": {
+      "boundedMessage": true,
+      "noMicStartedWhileBlocked": true,
+      "retryStarts": true
+    },
+    "liveOffRoute-refused": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "liveOffRoute-unknown": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "autoStop": {
+      "warning": true,
+      "libraryRedirect": true,
+      "stopToastCount": 1
+    },
+    "unreadableChunkDoesNotBlockStart": {
+      "realMediaRecorder": true,
+      "nullChunkRowRetained": true,
+      "noNetworkSubmission": true,
+      "liveDiscard": true
+    },
+    "fileCreateRefusalAndDismissal": {
+      "editable": true,
+      "escapeOutsideBlocked": true,
+      "xAbandons": true,
+      "unloadRetainedUntilX": true
+    },
+    "fileCancelDuringDelayedCreate": {
+      "committedRow": "14",
+      "oneDelete": true,
+      "immediateEditableUI": true,
+      "noTransferLinkStart": true,
+      "realFetchResponseRetained": true
+    },
+    "fileReplacement": {
+      "priorRowCleanup": true,
+      "fieldsEditable": true,
+      "unloadReleased": true
+    },
+    "fileNoncancelablePhases": {
+      "phases": [
+        "single PUT",
+        "link",
+        "start"
+      ],
+      "nativeUnloadProtected": true,
+      "successReleases": true
+    },
+    "fileOfflineExplicitTusRetry": {
+      "realInstalledClient": true,
+      "realChromeOfflineEvent": true,
+      "noAutomaticResume": true,
+      "sameCreateAndURL": true,
+      "headCompletionInfoChecked": true
+    },
+    "fileCancelImmediateSameFile": {
+      "newIntent": true,
+      "oldDeletePendingAtResubmit": true,
+      "editableImmediately": true,
+      "success": true
+    },
+    "fileAccountSwitch": {
+      "stoppedPage": true,
+      "noLateLinkStartDeleteOrNavigation": true,
+      "originalOwnerRetained": true
+    }
+  },
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

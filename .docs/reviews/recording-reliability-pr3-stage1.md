@@ -4,7 +4,9 @@
 documentation tip `f6a6377`. Findings 1–7 are fixed and evidence 8–10 is accepted.
 Branch `codex/recording-reliability-pr3` still targets
 `codex/recording-reliability-and-simplification`. Hamza subsequently authorized
-stage 2; its implementation and validation are complete, awaiting review. See
+stage 2, now approved per Claude's holistic review through `6abdf40`. The small
+holistic follow-ups and quick check are in the
+[holistic report](recording-reliability-pr3-holistic.md). See
 the [stage 2 report](recording-reliability-pr3-stage2.md). No push or PR, paid review, dependency upgrade
 or feature changelog entry.
 
@@ -83,7 +85,9 @@ copy. The earlier focused run passed 52 suites/694 tests before the final wrappe
 account-error regression; the final full suite includes that regression. The
 original 16-case run used the older Codex harness and omitted PR 2's final
 unreadable-row addition; that omission is corrected by this 17-case run.
-Raw logs retain terminal whitespace; hashes are for their unmodified bytes.
+Terminal whitespace is retained. Following holistic review, home directory
+prefixes in this stage's two lint logs were replaced with `<HOME>` and their
+recorded hashes refreshed. Diagnostics, source and exit statuses are unchanged.
 
 See [recheck verification](recording-reliability-pr3-stage1/recheck-1/verification.json)
 for final-source exits, counts and hashes. The source-matched isolated build uses
@@ -264,7 +268,8 @@ The first restricted build became idle in compilation and was terminated. Local
 process access allowed compilation. On a changed source, Next's existing security
 reminder exited 1; unchanged retry passed without upgrades, warning suppression
 or source workarounds. Retained logs and actual exits distinguish compilation
-from successful build completion. Raw logs are retained byte for byte, including
+from successful build completion. Logs retain original diagnostic content, except the home-prefix lint-log
+redaction recorded above; hashes now describe redacted bytes, including
 terminal progress-line carriage returns and trailing blank lines; their whitespace
 is evidence, not source formatting. Next.js reports a known vulnerability and
 recommends an upgrade; dependency advisories remain a separate follow-up.

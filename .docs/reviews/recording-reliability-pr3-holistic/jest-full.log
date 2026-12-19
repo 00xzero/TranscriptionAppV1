@@ -1,0 +1,26 @@
+
+> meeting-transcription-frontend@0.1.0 test:ci
+> jest --runInBand --silent
+
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGABRT listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGALRM listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGHUP listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGINT listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGTERM listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGVTALRM listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGXCPU listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGXFSZ listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGUSR2 listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGTRAP listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGSYS listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGQUIT listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+(node:11213) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 SIGIOT listeners added to [process]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit
+
+Test Suites: 238 passed, 238 total
+Tests:       3362 passed, 3362 total
+Snapshots:   7 passed, 7 total
+Time:        107.583 s
+Jest did not exit one second after the test run has completed.
+
+'This usually means that there are asynchronous operations that weren't stopped in your tests. Consider running Jest with `--detectOpenHandles` to troubleshoot this issue.

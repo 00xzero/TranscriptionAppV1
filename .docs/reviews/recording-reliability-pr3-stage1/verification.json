@@ -76,7 +76,7 @@
     "typecheck-final-source.log": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6",
     "browser-storage.json": "328c0d6334732c4272b56ed6936b3e04de70d039ed1cc3a0e56929ed15a76329",
     "production-chrome-final-source.log": "c08bfafeae5523cc00dbcebc1e5ec6a3b4446e6d7d47a394a4c76851b15b54f2",
-    "lint-final-source.log": "bbd393febc07b2b487ccf9ebd844e02e2c6cd043a0be4f29b7bd983e9908acd4",
+    "lint-final-source.log": "413c11cf6f73a752bb77e9ff1fa2c3266fea9909e76865208c2161b62b1df4d8",
     "full-jest-final-source.log": "348d4f5a8c9b2bd9e79e211a238beaec26bc62e2c9805cf6351d3fc946f77a02",
     "deadline-edge-tests.log": "ff4dfcd0fa0cfa4975c4728621beb8de561b52e142e65729e5d2f238f1d0f2e3",
     "build-final-source.log": "f967ae8f16093a23682273ffd5261c69dc333224c15d9a4c0bfb33649a88c9e3",
@@ -87,5 +87,8 @@
     "production-chrome.json": "b1279f353dd38cd2534d6250436edde621313a562d36e76cccc45ed8b7ec64d1",
     "local-storage.json": "f86dee3f3a00c1558aa6ffa6ed9a58a65af98f4c9a93d07380e388f9383578b3",
     "local-storage.cjs": "d690cef05337cdadfaa752cf8aba8c320b95671e9034c1c281a65ebbb82666c1"
+  },
+  "redactions": {
+    "lint-final-source.log": "Home directory prefix replaced with <HOME> after holistic review; diagnostics, source and exit status unchanged. Hash refers to redacted bytes."
   }
 }

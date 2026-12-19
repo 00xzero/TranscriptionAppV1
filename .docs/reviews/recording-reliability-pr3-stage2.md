@@ -1,9 +1,11 @@
 # Recording reliability PR 3 — stage 2 review
 
-**Status:** Claude accepted the design and leftovers A/B, but withheld stage 2
-approval pending six corrections. All six are implemented in `5a01bca`; current
-validation is recorded below. Awaiting Claude's short recheck. Implementation
-stops at this review boundary.
+**Status:** stage 2 is approved per Claude's holistic review of
+`d82a936..6abdf40`, which reported no blocking bug and explicitly requested this
+approval be recorded. The six earlier corrections are in `5a01bca`. Two small
+holistic follow-ups are now in `5800b67`; see the
+[holistic report](recording-reliability-pr3-holistic.md) for their quick check.
+No push or PR until Hamza explicitly authorizes it.
 No push, PR, paid review, dependency upgrade or feature changelog entry.
 
 Branch: `codex/recording-reliability-pr3`, targeting
@@ -14,7 +16,9 @@ integration status commit `d82a936` is preserved in the branch ancestry.
 
 ## Source and review range
 
-Final application source: `5a01bca14d70b14107fa5b3ab8904d7b2d924ae2`.
+Approved stage 2 application source: `5a01bca14d70b14107fa5b3ab8904d7b2d924ae2`.
+Subsequent holistic fixes and their evidence are recorded separately, not
+restamped onto the validation below.
 Review the corrections with `git diff 4f92482..5a01bca`. The entire stage 2
 application range is `git diff a004535..5a01bca` (or use `f6a6377` as
 the earlier stage 1 documentation boundary; `a004535` only records approval).
@@ -32,7 +36,7 @@ production copy byte for byte. The [current source proof](recording-reliability-
 contains their SHA-256 values. Dummy isolated configuration is not source or
 hosted-service evidence.
 
-## Stage 2 review corrections — short recheck requested
+## Stage 2 review corrections — subsequently approved
 
 Claude reviewed `a004535..f84207a`, accepting the design and A/B while requiring
 findings 1–6. On a clean `4f92482` copy Claude reported rerunning 237 suites /
@@ -172,7 +176,10 @@ was changed. Full Jest retains its existing listener and delayed-exit warnings.
 The final Chrome run also logs one late fixture-response timeout after all
 scenarios passed and browser shutdown began; its exit status is 0. This is a
 disposable interception callback, not a pending application submission.
-Raw logs preserve their original bytes, including terminal whitespace. See
+Terminal whitespace is retained. Following holistic review, home directory
+prefixes in this report's four nonempty lint logs were replaced with `<HOME>`;
+hashes and byte counts were updated in both verification files. No diagnostic,
+source or exit status changed. Other logs remain at their original bytes. See
 [verification and artifact hashes](recording-reliability-pr3-stage2/verification.json).
 
 ## Original browser handoff and shared limits
@@ -226,6 +233,7 @@ server abandoned-upload cleanup/rate limiting; duration-refusal library download
 dependency advisories. No WebKit/WKWebView, visible or headless, or shared
 Claude-note script was run. Real iPhone is not a PR 3 merge gate.
 
-Stage 2 review, then holistic review of this one PR, are still required. Add the
+Stage 2 approval is now recorded; Claude's holistic review found no blocking
+bug. Its two small follow-ups and quick check are in the holistic report. Add the
 feature changelog once at final integration. Further implementation or publication
 waits for Hamza's next instruction.

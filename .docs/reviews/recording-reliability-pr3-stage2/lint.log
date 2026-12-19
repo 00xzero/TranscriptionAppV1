@@ -1,5 +1,5 @@
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx
    84:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
 
 Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
@@ -8,7 +8,7 @@ Effects are intended to synchronize state between React and external systems suc
 
 Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:84:5
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:84:5
   82 |
   83 |   useEffect(() => {
 > 84 |     setCodecSupported(selectCodec() != null)
@@ -24,7 +24,7 @@ Effects are intended to synchronize state between React and external systems suc
 
 Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:97:9
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:97:9
    95 |       restoreOnExternalCloseRef.current = true
    96 |       if (captureModalIntent?.initialTab) {
 >  97 |         setActiveTab(captureModalIntent.initialTab)
@@ -40,7 +40,7 @@ Effects are intended to synchronize state between React and external systems suc
 
 Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:117:7
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:117:7
   115 |       recordingStartAbortRef.current = null
   116 |       micTest.release()
 > 117 |       setRecordSubmitError(null)
@@ -49,7 +49,7 @@ Calling setState synchronously within an effect body causes cascading renders th
   119 |       setPreparingMicrophone(false)
   120 |     }  react-hooks/set-state-in-effect
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts
   64:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
 
 Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
@@ -58,7 +58,7 @@ Effects are intended to synchronize state between React and external systems suc
 
 Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts:64:7
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts:64:7
   62 |   useEffect(() => {
   63 |     if (!isCaptureModalOpen) {
 > 64 |       setSelectedFile(null)
@@ -67,7 +67,7 @@ Calling setState synchronously within an effect body causes cascading renders th
   66 |       setKeyTerms([])
   67 |       setKeyTermInput('')  react-hooks/set-state-in-effect
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts
   97:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
 
 Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
@@ -76,7 +76,7 @@ Effects are intended to synchronize state between React and external systems suc
 
 Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
 
-/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts:97:5
+<HOME>/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts:97:5
    95 |
    96 |   useEffect(() => {
 >  97 |     updatePresence()

@@ -10,7 +10,9 @@ and Claude approved recheck `4664812..63618d4` at documentation tip `f6a6377`.
 Hamza subsequently authorized stage 2. Both leftovers were fixed first in
 `633ec59`; offline/file controls are in `2ba29ea`, and prompt read cancellation
 is in `f84207a`. Claude accepted the design/A/B and requested six corrections,
-now implemented in `5a01bca`. Stage 2 awaits the short recheck. See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
+implemented in `5a01bca`. Stage 2 is now approved per Claude's holistic review
+of `d82a936..6abdf40`; its two small follow-ups are in `5800b67`. See the
+[holistic follow-up report](recording-reliability-pr3-holistic.md). See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
 [stage 2 report](recording-reliability-pr3-stage2.md). Stop for review here; no
 push or PR is part of this handoff. Two implementation-review stages, one PR.
 
@@ -422,7 +424,9 @@ stage 1 regressions. Then holistic review of one PR.
 Record source commits, actual exit codes, backend/browser versions, local versus
 injected versus hosted evidence, screenshots and coverage limits. Address both
 review stages and substantive Codex/Claude findings. Feature changelog once at
-final integration, not per internal commit.
+final integration, not per internal commit. At that same integration step, update
+root `CLAUDE.md`'s upload and recording sections to match the final behavior.
+Do not push or open the PR until Hamza explicitly authorizes it.
 
 ## State and outcome contract
 

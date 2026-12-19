@@ -1,0 +1,9 @@
+
+> meeting-transcription-frontend@0.1.0 test:ci
+> jest --runInBand --silent --runTestsByPath __tests__/capture/storageTransferDestinations.test.ts __tests__/capture/storageTransferContract.test.ts
+
+
+Test Suites: 2 passed, 2 total
+Tests:       9 passed, 9 total
+Snapshots:   0 total
+Time:        18.672 s

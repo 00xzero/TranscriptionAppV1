@@ -83,7 +83,7 @@
     "full-jest-final.log": "72ef560cbc701b9eb90c5952ea98ec2ce73b0c812c5193d8afa95a5c36efef2f",
     "session-tests.log": "a067842b0879b392328f0828bea722396e980e8a82a534724118c81c92313b7e",
     "build-security-reminder.log": "65914abd1a844c73c80f45f0f324ea11a6b6ea6f1f3bf8b3f2cb8e24b46dcf39",
-    "lint-final.log": "41148aca1c4017db60afd9f5cd8c1780c5abafd5b1604a8b0f1e7175b5283568",
+    "lint-final.log": "717cb767c37f93f5166b8dc6a18848e58f8a32a476b7482441e1029b1f638239",
     "build-passing.log": "15f65e7908356870cf598f35f047eb835344989eb43ffd3ad98a8d655e035aba",
     "account-copy-tests.log": "a2d4956946c68b62af1b89081980666d41f78c0b9363e79a241d349103f65713",
     "regressions.log": "5551fb477a97ef08b0fec860e76334aebd70a8c3bdd5e30321a670619989708f",
@@ -115,5 +115,8 @@
       "A: known-ID absent retry uses original-account sweep-then-clear, including after failed earlier absence read",
       "B: restored recovered title differs from submission.metadata.title; untouched title preserves external rename"
     ]
+  },
+  "redactions": {
+    "lint-final.log": "Home directory prefix replaced with <HOME> after holistic review; diagnostics, source and exit status unchanged. Hash refers to redacted bytes."
   }
 }

@@ -4,11 +4,11 @@
 `codex/recording-reliability-and-simplification`, at `41a281e` and
 `b5afe5d` respectively. The [baseline](reviews/recording-reliability-baseline.md)
 and implementation reports record their verification. PR 3 stage 1 is implemented
-and approved. Hamza authorized stage 2; its implementation and validation are
-complete and awaiting review. See the [stage 2 report](reviews/recording-reliability-pr3-stage2.md).
-The first stage 2 commit separately resolved both recheck leftovers. Claude
-accepted the design/A/B; six stage 2 corrections are now in `5a01bca`, awaiting
-the short recheck.
+and approved. Stage 2 is approved: Claude's holistic review of `d82a936..6abdf40`
+reported no blocking bug and requested two small follow-ups, now in `5800b67`.
+See the [stage 2 report](reviews/recording-reliability-pr3-stage2.md) and
+[holistic follow-up](reviews/recording-reliability-pr3-holistic.md). Stop for the
+quick check; no push or PR until Hamza explicitly authorizes it.
 
 ## Delivery
 
@@ -647,7 +647,8 @@ byte completeness and preserve device backup on failed reconstruction.
 `codex/recording-reliability-pr3`, created from integration and targeting
 integration. The approved planning and review history is retained below.
 Claude approved stage 1 on recheck `4664812..63618d4`, documentation tip `f6a6377`.
-Hamza authorized stage 2, now implemented and awaiting review. See the
+Hamza authorized stage 2, now implemented and approved by Claude in the
+holistic review through `6abdf40`. See the
 [stage 1 approval](reviews/recording-reliability-pr3-stage1.md) and
 [stage 2 report](reviews/recording-reliability-pr3-stage2.md).
 The first separate commit, `633ec59`, resolves both leftovers: share the
@@ -666,7 +667,12 @@ canonical retry assumptions. Delivery uses two implementation-review stages in
 one PR: real local Storage contract checks first, then canonical submissions,
 resume, retained Files and timeouts; stage 2 covers offline state, file controls
 and prompt read cancellation, after the separate A/B leftover-fix commit.
-Stage 2 is complete and awaiting review; further implementation waits for Hamza.
+Stage 2 is approved. Holistic follow-ups are implemented in `5800b67`; the
+[holistic report](reviews/recording-reliability-pr3-holistic.md) records the quick
+check. Do not push or open a PR without Hamza's explicit instruction.
+At final integration, update root `CLAUDE.md`'s upload and recording sections
+alongside the single feature changelog entry. That integration documentation
+work is deferred until the integration step.
 
 Do not start any WebKit run, including headless Playwright WebKit or a background
 WKWebView host, without first asking Hamza and explaining why. Prefer real Safari

@@ -1,0 +1,161 @@
+{
+  "source": "5800b67800e01e5c43258834597c1dd1e7be3428",
+  "review_range": "6abdf40..5800b67",
+  "full_pr_range": "d82a936..5800b67",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "approval": "Stage 2 approved per user-supplied Claude holistic feedback through 6abdf40. Subsequent holistic fixes await the quick recheck. No push/PR authorization.",
+  "checks": {
+    "focused": {
+      "exit": 0,
+      "suites": 4,
+      "tests": 119,
+      "log": "targeted-final.log"
+    },
+    "real_installed_client": {
+      "exit": 0,
+      "suites": 2,
+      "tests": 9,
+      "log": "real-client-1.log",
+      "client_mocked": false,
+      "backend": "loopback TCP stand-in; Node adapter uses stable Buffer plus File metadata"
+    },
+    "jest_full": {
+      "exit": 0,
+      "suites": 238,
+      "tests": 3362,
+      "snapshots": 7,
+      "seconds": 107.583,
+      "log": "jest-full.log"
+    },
+    "typecheck": {
+      "exit": 0,
+      "log": "typecheck-final.log"
+    },
+    "lint_changed": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "log": "lint-changed.log"
+    },
+    "lint_full": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 60,
+      "log": "lint-full.log"
+    },
+    "build_first": {
+      "exit": 1,
+      "reason": "Existing Next.js security advisory stop",
+      "log": "build-1.log"
+    },
+    "build_unchanged_retry": {
+      "exit": 0,
+      "log": "build-2.log"
+    },
+    "production_chrome": {
+      "exit": 0,
+      "scenarios": 24,
+      "recording": 17,
+      "file": 7,
+      "log": "browser.log",
+      "results": "browser-results.json",
+      "backend_auth_storage": "disposable stand-ins; actual browser APIs and installed TUS client"
+    }
+  },
+  "runtime": {
+    "node": "24.12.0",
+    "npm": "11.7.0",
+    "next": "16.4.4",
+    "chrome": "Chrome/159.0.8154.108"
+  },
+  "production_copy": {
+    "tracked_frontend_files_matching": 755,
+    "environment_templates_excluded": true,
+    "proof": "source-proof.json"
+  },
+  "redactions": {
+    "lint-full.log": "Home prefix replaced with <HOME>; hash refers to redacted bytes. Historical six-log inventory: lint-redactions.json."
+  },
+  "limits": [
+    "No hosted Storage/provider, real Safari/iPhone or WebKit run. Stage 1 local Storage/RLS evidence remains at its own source, not rerun.",
+    "Hosted interrupted >6 MiB upload with Location host and Next.js upgrade remain separate.",
+    "One-shot offline abandonment cleanup can leave an empty transcript.",
+    "Existing Next advisory and Jest listener/delayed-exit warnings remain.",
+    "Root CLAUDE.md upload/recording sections and one feature changelog entry are deferred to final integration."
+  ],
+  "artifacts": {
+    "browser-results.json": {
+      "bytes": 3975,
+      "sha256": "939d659c521df330c1c786bcc55e8cacdf9efbf45642c04fd3034bab2ffadc24"
+    },
+    "browser.log": {
+      "bytes": 2789,
+      "sha256": "0ce3a99d112d8fe3f40dd1370b34b5555db77807c134bf72833e634603ad31a6"
+    },
+    "browser.mjs": {
+      "bytes": 47206,
+      "sha256": "904cc4c02c185c2a0ed26c8461e1f8383c172e53842faa0bd7d1f53056e0b846"
+    },
+    "build-1.log": {
+      "bytes": 2579,
+      "sha256": "a5bdf6bf7f2c268ad27b82221ba9cf28575031b96367e0aaf05cedb8cb3a737c"
+    },
+    "build-2.log": {
+      "bytes": 1842,
+      "sha256": "495d33922068056890a24068de681a12da513a811506ded64352f62233c090f7"
+    },
+    "file-create-refused-editable.png": {
+      "bytes": 107303,
+      "sha256": "8cab5486aaf8c9df6facd72d7fa40845cf545c6684c1763fada5c235d3f04c8f"
+    },
+    "file-offline-retained.png": {
+      "bytes": 110482,
+      "sha256": "168e99bebdc2acab0eb9fab07aae69be74cefca70e87425799f08bc50dd922ad"
+    },
+    "jest-full.log": {
+      "bytes": 3045,
+      "sha256": "3dfc60feb3a64bcc060b7e2029c420bc7bb307e5d6236b079c07b762222d778a"
+    },
+    "lint-changed.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "lint-full.log": {
+      "bytes": 70297,
+      "sha256": "61acc8f73f0c67e0d98de8c0f9a8e2bf5001496a39b9695d34aec208e6e6c280"
+    },
+    "lint-redactions.json": {
+      "bytes": 2640,
+      "sha256": "152a2b51bce6ccf9e3564543fe613efcdd8841121035ca7cd51aad5e293f18b8"
+    },
+    "pr2-stage1-autostop-library.png": {
+      "bytes": 77096,
+      "sha256": "38641e4e02194c7b7c0faffcee42532ac211cfb75e01882e046226f954e59503"
+    },
+    "pr2-stage1-chained-recovery.png": {
+      "bytes": 125311,
+      "sha256": "dc3c25a98f5b5de32361b44690f6c3a4d320104837a459d8fcb0baa25fe3d368"
+    },
+    "pr2-stage1-recovery-resumed.png": {
+      "bytes": 126930,
+      "sha256": "630fe3d2cb50ad1a2d3cb2cb05e0c4bd84347e225ac006809c8c336adbdcb107"
+    },
+    "real-client-1.log": {
+      "bytes": 304,
+      "sha256": "8c0ca9c719d675c0eec3c8bf0ae9a71a354316b6204ef3c60c2aa75fc999bca0"
+    },
+    "source-proof.json": {
+      "bytes": 90591,
+      "sha256": "ca9ffcf68497a505e505d3b128ff39de8dbcec3938f2a9643952ef10a4b96ac1"
+    },
+    "targeted-final.log": {
+      "bytes": 383,
+      "sha256": "0b7197e649d50e853d47c35d220a1fa89673d2366fb644cbba2e5c10db51a71e"
+    },
+    "typecheck-final.log": {
+      "bytes": 141,
+      "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
+    }
+  }
+}

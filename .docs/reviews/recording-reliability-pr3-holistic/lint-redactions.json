@@ -1,0 +1,53 @@
+{
+  "historical_logs": [
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage1/lint-final-source.log",
+      "before_sha256": "bbd393febc07b2b487ccf9ebd844e02e2c6cd043a0be4f29b7bd983e9908acd4",
+      "before_bytes": 1349,
+      "after_sha256": "413c11cf6f73a752bb77e9ff1fa2c3266fea9909e76865208c2161b62b1df4d8",
+      "after_bytes": 1325,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    },
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage1/recheck-1/lint-final.log",
+      "before_sha256": "41148aca1c4017db60afd9f5cd8c1780c5abafd5b1604a8b0f1e7175b5283568",
+      "before_bytes": 1432,
+      "after_sha256": "717cb767c37f93f5166b8dc6a18848e58f8a32a476b7482441e1029b1f638239",
+      "after_bytes": 1408,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    },
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage2/lint-full.log",
+      "before_sha256": "8656baba21272e1747008591ead7a0130647c285f4e68a93801334a350e4e389",
+      "before_bytes": 71221,
+      "after_sha256": "ac90183fda6eeef00a60d36bdaf0af14e7e9696627c8f0a77c128b12b405b703",
+      "after_bytes": 70297,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    },
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage2/lint.log",
+      "before_sha256": "2b9f19366329cf4f6026d15c1b300a99ea85e1f4dd9d077a08af1556f39cfd67",
+      "before_bytes": 6423,
+      "after_sha256": "97d2549153c842e5b75f57586b118d81485f65b4eb54d4fce93d62610b5a9787",
+      "after_bytes": 6327,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    },
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage2/recheck-1/lint-changed.log",
+      "before_sha256": "10897c29a6d29a88e587f40b653609c692fda2ef4350c39cdf441c1c766a95ac",
+      "before_bytes": 3806,
+      "after_sha256": "1ed963fe5ecac8480ec93eb12771a1727c8bc6d75c51fb8983781477c9544942",
+      "after_bytes": 3758,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    },
+    {
+      "file": ".docs/reviews/recording-reliability-pr3-stage2/recheck-1/lint-full.log",
+      "before_sha256": "368646ed51ec2ba6bc8f476ee925f5097ba6bede3b8497205810f262e83a1adb",
+      "before_bytes": 71221,
+      "after_sha256": "61acc8f73f0c67e0d98de8c0f9a8e2bf5001496a39b9695d34aec208e6e6c280",
+      "after_bytes": 70297,
+      "change": "Home prefix replaced with <HOME>; diagnostics and exits unchanged."
+    }
+  ],
+  "new_full_lint": "The same prefix-only redaction is applied to lint-full.log in this folder."
+}

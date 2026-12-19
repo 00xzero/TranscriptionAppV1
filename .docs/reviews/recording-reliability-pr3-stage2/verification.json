@@ -201,12 +201,12 @@
       "sha256": "e7e99f2e7e4107380842e75d877c6f4f8377b319e3e99c6ea9994ef210e30251"
     },
     "lint-full.log": {
-      "bytes": 71221,
-      "sha256": "8656baba21272e1747008591ead7a0130647c285f4e68a93801334a350e4e389"
+      "bytes": 70297,
+      "sha256": "ac90183fda6eeef00a60d36bdaf0af14e7e9696627c8f0a77c128b12b405b703"
     },
     "lint.log": {
-      "bytes": 6423,
-      "sha256": "2b9f19366329cf4f6026d15c1b300a99ea85e1f4dd9d077a08af1556f39cfd67"
+      "bytes": 6327,
+      "sha256": "97d2549153c842e5b75f57586b118d81485f65b4eb54d4fce93d62610b5a9787"
     },
     "pr2-stage1-autostop-library.png": {
       "bytes": 76119,
@@ -232,5 +232,9 @@
       "bytes": 141,
       "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
     }
+  },
+  "redactions": {
+    "lint-full.log": "Home directory prefix replaced with <HOME> after holistic review; diagnostics, source and exit status unchanged. Hash refers to redacted bytes.",
+    "lint.log": "Home directory prefix replaced with <HOME> after holistic review; diagnostics, source and exit status unchanged. Hash refers to redacted bytes."
   }
 }
