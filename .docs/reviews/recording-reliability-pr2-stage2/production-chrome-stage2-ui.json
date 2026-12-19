@@ -1,0 +1,25 @@
+{
+  "commit": "5e17162826ff772d840c896beb6313749d1548be",
+  "scenarios": {
+    "mute": {
+      "continuedRecording": true,
+      "trailingChunk": true,
+      "pausedResumed": true,
+      "oneWarningOutsideRoute": true,
+      "staleAfterUnmute": true,
+      "freshChunkCleared": true
+    },
+    "partialReload": {
+      "guidance": true,
+      "retryDownloadRefused": true,
+      "originalRowRetained": true,
+      "reloadOfferedPart": true,
+      "recoveryDownload": true,
+      "noUpload": true,
+      "sessionId": "d4715c80-bb24-4de8-bcdb-85493ee856bc"
+    }
+  },
+  "fixture": "/tmp/pr2-stage2/speech.wav",
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

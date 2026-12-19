@@ -1,0 +1,55 @@
+{
+  "applicationCommit": "5e17162826ff772d840c896beb6313749d1548be",
+  "reviewBase": "1960aa6",
+  "branch": "codex/recording-reliability-pr2",
+  "jest": {
+    "passed": true,
+    "suites": 233,
+    "tests": 3215,
+    "snapshots": 7,
+    "seconds": 79.871,
+    "serialRerun": true,
+    "priorAttempt": {
+      "passed": false,
+      "passedSuites": 229,
+      "failedSuites": 4,
+      "failureKind": "five-second test timeouts; no assertion failures",
+      "testsChangedForRerun": false,
+      "timeoutChangedForRerun": false,
+      "suites": [
+        "editor/renderCost.test.tsx",
+        "people/personDialog.ui.test.tsx",
+        "projects/projectPeopleDialog.ui.test.tsx",
+        "speakerPopoverLabels.test.tsx"
+      ]
+    }
+  },
+  "eslint": {
+    "errors": 0,
+    "warnings": 60,
+    "newWarnings": 0
+  },
+  "typecheck": {
+    "passed": true,
+    "isolatedRouteGeneration": true
+  },
+  "productionBuild": {
+    "passed": true,
+    "isolated": true
+  },
+  "browserReports": [
+    "speech-before.json",
+    "speech-after.json",
+    "production-chrome-regressions.json",
+    "production-chrome-export-ui.json",
+    "production-chrome-stage2-ui.json",
+    "production-webkit-stage2.json"
+  ],
+  "premergeGaps": [
+    "broader full-app WebKit regression matrix",
+    "real iPhone interruption and return from background mid-recording"
+  ],
+  "hostedPoliciesOrProvidersVerified": false,
+  "prOpened": false,
+  "pushed": false
+}

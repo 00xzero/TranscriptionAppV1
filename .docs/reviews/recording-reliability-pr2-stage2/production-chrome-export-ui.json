@@ -1,0 +1,20 @@
+{
+  "commit": "5e17162826ff772d840c896beb6313749d1548be",
+  "scenarios": {
+    "unknownFormat": {
+      "exportOnly": true,
+      "neutralDownload": true,
+      "noRequests": true
+    },
+    "firstBatchFailure": {
+      "stayedOpen": true,
+      "intactRow": true,
+      "retrySucceeded": true
+    },
+    "invalidOptions": {
+      "downloadDiscardOnly": true
+    }
+  },
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

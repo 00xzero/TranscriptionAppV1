@@ -1,0 +1,30 @@
+{
+  "commit": "5e17162826ff772d840c896beb6313749d1548be",
+  "scenarios": {
+    "mute": {
+      "syntheticEvents": true,
+      "realRecorder": true,
+      "pauseResume": true,
+      "oneWarningAcrossRoutes": true,
+      "staleAfterUnmute": true,
+      "freshChunkClears": true
+    },
+    "stopDownload": {
+      "bytes": 110806,
+      "filename": "recording-68666f8a-96d9-40a9-8c47-184269297862.webm",
+      "rowRetained": true
+    },
+    "retry": {
+      "oneCanonicalTranscript": true,
+      "oneStart": true,
+      "cleanup": true
+    },
+    "reloadRecovery": {
+      "dialog": true,
+      "download": true,
+      "save": true
+    }
+  },
+  "browser": "Playwright 27.2",
+  "passed": true
+}

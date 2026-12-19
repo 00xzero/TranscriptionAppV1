@@ -1,0 +1,74 @@
+{
+  "commit": "1960aa6",
+  "scenarios": {
+    "speech-0": {
+      "modal": 159,
+      "provider": 0,
+      "meter": 163,
+      "meterValue": "28",
+      "types": {
+        "function(){var e;let f=(0,n.h)(),{isCaptureModalOpen:w,captureModalIntent:N,closeCaptureModal:A}=(0,o.useModal)(),L=(0,p.c)(),F=(0,p.H)(),z=(0,c.G)(F),O=(0,h._)(),U=(0,m.Y)(O),W=z||U,_=(0,y.": 172,
+        "function eD({projectId:e,onProjectChange:n,title:a,setTitle:i,titleError:s,keyTerms:l,keyTermInput:o,setKeyTermInput:d,keyTermsError:c,handleKeyTermKeyDown:u,handleAddTermClick:p,removeTerm:": 164
+      },
+      "contexts": [
+        "running"
+      ],
+      "peaks": {
+        "max": 140,
+        "frames": 163,
+        "nonzero": 160
+      }
+    },
+    "speech-1": {
+      "modal": 171,
+      "provider": 0,
+      "meter": 172,
+      "meterValue": "1",
+      "types": {
+        "function(){var e;let f=(0,n.h)(),{isCaptureModalOpen:w,captureModalIntent:N,closeCaptureModal:A}=(0,o.useModal)(),L=(0,p.c)(),F=(0,p.H)(),z=(0,c.G)(F),O=(0,h._)(),U=(0,m.Y)(O),W=z||U,_=(0,y.": 346,
+        "function eD({projectId:e,onProjectChange:n,title:a,setTitle:i,titleError:s,keyTerms:l,keyTermInput:o,setKeyTermInput:d,keyTermsError:c,handleKeyTermKeyDown:u,handleAddTermClick:p,removeTerm:": 341
+      },
+      "contexts": [
+        "closed",
+        "running"
+      ],
+      "peaks": {
+        "max": 140,
+        "frames": 342,
+        "nonzero": 337
+      }
+    },
+    "speech-2": {
+      "modal": 173,
+      "provider": 0,
+      "meter": 174,
+      "meterValue": "1",
+      "types": {
+        "function(){var e;let f=(0,n.h)(),{isCaptureModalOpen:w,captureModalIntent:N,closeCaptureModal:A}=(0,o.useModal)(),L=(0,p.c)(),F=(0,p.H)(),z=(0,c.G)(F),O=(0,h._)(),U=(0,m.Y)(O),W=z||U,_=(0,y.": 522,
+        "function eD({projectId:e,onProjectChange:n,title:a,setTitle:i,titleError:s,keyTerms:l,keyTermInput:o,setKeyTermInput:d,keyTermsError:c,handleKeyTermKeyDown:u,handleAddTermClick:p,removeTerm:": 518
+      },
+      "contexts": [
+        "closed",
+        "closed",
+        "running"
+      ],
+      "peaks": {
+        "max": 140,
+        "frames": 520,
+        "nonzero": 514
+      }
+    },
+    "closed-modal-recording": {
+      "modal": 42,
+      "provider": 39,
+      "meter": 1,
+      "ms": 20004,
+      "chunks": 18,
+      "bytes": 311502,
+      "timer": "00:00"
+    }
+  },
+  "fixture": "/tmp/pr2-stage2/speech.wav",
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

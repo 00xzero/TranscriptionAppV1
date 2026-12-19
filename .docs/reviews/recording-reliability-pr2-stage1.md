@@ -1,5 +1,9 @@
 # Recording reliability PR 2 — stage 1 review
 
+Stage 1 was approved at `1960aa6`. This is its historical verification record;
+see the [stage 2 report](recording-reliability-pr2-stage2.md) for the subsequent
+authorized work and current application source.
+
 Stage 1 is implemented on `codex/recording-reliability-pr2`, based on a fresh
 fetch of integration at `41a281e2cdaa8e2b6952d22285451dd849b0ea15`.
 Current application source is `58141db6af40600809aeadaeab3aec9a3fb8c149`, including

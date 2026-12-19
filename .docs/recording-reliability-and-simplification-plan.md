@@ -443,9 +443,19 @@ pre-existing WebKit storage-process failures. They do not authorize stage 2:
 Implemented in `0599609` and `b55e7ef`, with cancelable preparation corrected
 in `58141db`. See the [updated stage 1 implementation and verification report](reviews/recording-reliability-pr2-stage1.md)
 for native fault results, final-source Chrome regressions and remaining
-full-app WebKit/real-iPhone gates. Stage 2 remains paused for Hamza.
+full-app WebKit/real-iPhone gates. Hamza approved stage 1 at `1960aa6` and
+then authorized stage 2. Its implementation and evidence are in the
+[stage 2 report](reviews/recording-reliability-pr2-stage2.md); stop for Claude's
+review before opening a PR.
 
 ### Stage 2 — Teardown, mute and mic meter
+
+Implemented after Hamza's authorization: the partial-recovery message fix is
+`d380ee6`, steps 6–8 are `5d75438`, `0e1fd95` and `fd7ead8`, and verification
+corrections are `3b53bd5` (SSR), `952342f` (single graph per acquisition) and
+`5e17162` (late acquisition after meter unmount).
+See the [stage 2 implementation and verification report](reviews/recording-reliability-pr2-stage2.md).
+No PR or stage 3 work is authorized by completion of these steps.
 
 6. **`refactor(recording): consolidate live runtime teardown`**
 
