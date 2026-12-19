@@ -2222,6 +2222,43 @@ describe('recording session durability mirror', () => {
     })
   })
 
+  test('markInterrupted retains the session and existing chunks while pending writes finish', async () => {
+    __setSessionLockForTesting(new FakeSessionLock())
+    await attachRecording({ title: 'Keep interrupted audio', maxBytes: 1024 * 1024 })
+    const queue = store.runtime.writeQueue!
+    const sessionId = store.runtime.sessionId!
+    recordChunk(new Blob([new Uint8Array(8192)]))
+    await queue.whenSettled()
+    expect(await persistence.listChunkSeqs(sessionId)).toEqual([0])
+    const began = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const put = persistence.putChunk.bind(persistence)
+    jest.spyOn(persistence, 'putChunk').mockImplementation(async (id, seq, blob) => {
+      if (seq === 1) { began.resolve(); await finish.promise }
+      await put(id, seq, blob)
+    })
+    const remove = jest.spyOn(persistence, 'deleteSession')
+    recordChunk(new Blob([new Uint8Array(4096)]))
+    await began.promise
+    try {
+      markInterrupted('Capture runtime lost.')
+      expect(store.runtime.controller).toBeNull()
+      expect(store.runtime.writeQueue).toBeNull()
+      expect(await persistence.getSession(sessionId)).not.toBeNull()
+      expect(await persistence.listChunkSeqs(sessionId)).toEqual([0])
+    } finally {
+      finish.resolve()
+    }
+    await queue.whenSettled()
+    await flushAsync()
+    expect(remove).not.toHaveBeenCalled()
+    expect(await persistence.getSession(sessionId)).toMatchObject({ sessionId, bytesSoFar: 12288, lastChunkSeq: 1 })
+    expect(await persistence.listChunkSeqs(sessionId)).toEqual([0, 1])
+    expect((await persistence.readChunks(sessionId)).map((chunk) => chunk.size)).toEqual([8192, 4096])
+    expect(getSnapshot()).toMatchObject({ state: 'recoverable', recoverable: { sessionId } })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
   // Characterization (review item #1, slice 1): after an interruption,
   // finalizeInterruptedRecovery must await the write queue settling before it
   // clears presence, releases the session + owner locks, and probes — so another

@@ -193,6 +193,50 @@ describe('capture-health watchdog', () => {
     }
   })
 
+  test('a track already muted at start warns after the debounce without a mute event', async () => {
+    const stream = createFakeStream()
+    const track = getFakeTrack(stream)
+    Object.defineProperty(track, 'muted', { configurable: true, value: true })
+    jest.useFakeTimers({ now: START })
+    try {
+      await attach(stream)
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      jest.advanceTimersByTime(2999)
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      jest.advanceTimersByTime(1)
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      expect(getSnapshot().state).toBe('recording')
+      expect(runCaptureUpload).not.toHaveBeenCalled()
+    } finally {
+      __resetForTesting()
+      jest.useRealTimers()
+    }
+  })
+
+  test('two muted tracks keep the warning until both unmute', async () => {
+    const first = getFakeTrack(createFakeStream())
+    const second = getFakeTrack(createFakeStream())
+    const stream = { getAudioTracks: () => [first, second], getTracks: () => [first, second] } as unknown as MediaStream
+    jest.useFakeTimers({ now: START })
+    try {
+      await attach(stream)
+      first.dispatchEvent(new Event('mute'))
+      second.dispatchEvent(new Event('mute'))
+      jest.advanceTimersByTime(3000)
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      first.dispatchEvent(new Event('unmute'))
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      second.dispatchEvent(new Event('unmute'))
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      expect(captureWarning(getSnapshot())).toBeNull()
+      expect(getSnapshot().state).toBe('recording')
+      expect(runCaptureUpload).not.toHaveBeenCalled()
+    } finally {
+      __resetForTesting()
+      jest.useRealTimers()
+    }
+  })
+
   test('long pause then resume does not instantly warn', async () => {
     const stream = createFakeStream()
     await attach(stream)

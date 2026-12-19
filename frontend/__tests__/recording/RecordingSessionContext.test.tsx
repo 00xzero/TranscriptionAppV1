@@ -1,6 +1,5 @@
 import React, { useLayoutEffect } from 'react'
 import { renderToString } from 'react-dom/server'
-import * as Auth from '@/lib/auth/AuthProvider'
 import { act, render, screen } from '@testing-library/react'
 import {
   RecordingSessionProvider,
@@ -54,11 +53,13 @@ describe('RecordingSessionContext', () => {
 
   test('SSR uses the idle snapshot without reading browser account markers', () => {
     const stopped = jest.fn(() => { throw new Error('browser-only account marker read') })
-    const identity = { ...Auth.useAuth(), hasStopped: stopped }
-    const auth = jest.spyOn(Auth, 'useAuth').mockReturnValue(identity)
+    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
+    const identity = { ...authModule.useAuth(), hasStopped: stopped }
+    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
     try {
       __setSnapshotForTesting({ state: 'recording', microphoneMuted: true })
       expect(renderToString(<RecordingSessionProvider><span>SSR child</span></RecordingSessionProvider>)).toContain('SSR child')
+      expect(auth).toHaveBeenCalled()
       expect(stopped).not.toHaveBeenCalled()
       expect(toastMock).not.toHaveBeenCalled()
     } finally {
@@ -164,6 +165,55 @@ describe('RecordingSessionContext', () => {
     act(() => { __setSnapshotForTesting({ captureHealthWarning: null }) })
     expect(dismissToastMock).toHaveBeenCalledTimes(3)
     unmount()
+  })
+
+  test.each(['accountChange', 'hasStopped'] as const)('dismisses the active capture toast on %s independently', (boundary) => {
+    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
+    const identity = { ...authModule.useAuth(), hasStopped: jest.fn(() => false) }
+    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
+    try {
+      const { rerender } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+      expect(auth).toHaveBeenCalled()
+      act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+      expect(toastMock).toHaveBeenCalledTimes(1)
+      expect(dismissToastMock).not.toHaveBeenCalled()
+      if (boundary === 'accountChange') {
+        // Keep hasStopped false so accountChange must guard the notice itself.
+        auth.mockReturnValue({ ...identity, accountChange: 'switched' })
+      } else {
+        auth.mockReturnValue({ ...identity, hasStopped: jest.fn(() => true) })
+      }
+      rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+      expect(dismissToastMock).toHaveBeenCalledTimes(1)
+      expect(toastMock).toHaveBeenCalledTimes(1)
+    } finally {
+      auth.mockRestore()
+    }
+  })
+
+  test('dismisses an active capture toast on provider unmount', () => {
+    const { unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(dismissToastMock).not.toHaveBeenCalled()
+    unmount()
+    expect(dismissToastMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('replaces the capture toast when startedAt changes and cleans up the replacement', () => {
+    const first = jest.fn()
+    const replacement = jest.fn()
+    toastMock.mockReturnValueOnce(first).mockReturnValueOnce(replacement)
+    const { unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    act(() => { __setSnapshotForTesting({ startedAt: 2000 }) })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(toastMock).toHaveBeenCalledTimes(2)
+    expect(replacement).not.toHaveBeenCalled()
+    unmount()
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(replacement).toHaveBeenCalledTimes(1)
   })
 
   test('announces the time limit and automatic stop once per recording off the recording page', () => {
