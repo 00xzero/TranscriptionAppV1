@@ -78,6 +78,15 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   if (options.context) options.context.transfer = handle
   const current = handle
   let retries = 0
+  let acceptedOffset = 0
+  let offsetAtLastRetry = 0
+  const consumeRetry = () => {
+    if (acceptedOffset > offsetAtLastRetry) retries = 0
+    offsetAtLastRetry = acceptedOffset
+    if (retries >= RETRY_DELAYS.length) return false
+    retries++
+    return true
+  }
   let restarts = 0
   let highWater = 0
   for (;;) {
@@ -85,11 +94,8 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
     try {
       if (!await withCaptureDeadline(() => getAccessToken(options.userId), options.signal)) throw new Error('Upload failed: no active session for resumable upload')
       options.signal?.throwIfAborted()
-      await runTusAttempt(current, anonKey, options, () => {
-        if (retries >= RETRY_DELAYS.length) return false
-        retries++
-        return true
-      }, (sent, total) => {
+      await runTusAttempt(current, anonKey, options, consumeRetry,
+        offset => { acceptedOffset = Math.max(acceptedOffset, offset) }, (sent, total) => {
         if (sent > highWater) { highWater = sent; options.onProgress?.(sent, total) }
       })
       options.signal?.throwIfAborted()
@@ -104,11 +110,13 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       const missing = error instanceof TransferError && (error.status === 404 || error.status === 410)
       if (missing && restarts++ === 0) {
         current.url = undefined
+        acceptedOffset = 0
+        offsetAtLastRetry = 0
         await options.beforeFreshTransfer?.()
         continue
       }
-      if (error instanceof CaptureTimeoutError && retries < RETRY_DELAYS.length) {
-        const delay = RETRY_DELAYS[retries++]
+      if (error instanceof CaptureTimeoutError && consumeRetry()) {
+        const delay = RETRY_DELAYS[retries - 1]
         await wait(delay, options.signal)
         continue // New client uses retained URL, forcing HEAD without endpoint.
       }
@@ -135,7 +143,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   }
 
   function runTusAttempt(h: TransferHandle, key: string, opts: TransferOptions,
-    canRetry: () => boolean, progress: (sent: number, total: number) => void): Promise<void> {
+    canRetry: () => boolean, accepted: (offset: number) => void, progress: (sent: number, total: number) => void): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false
       let verifying = false
@@ -175,8 +183,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         onUploadUrlAvailable: () => {
           if (settled) return
           const url = upload.url
-          if (!url || new URL(url).origin !== new URL(endpoint).origin ||
-              !new URL(url).pathname.startsWith(new URL(endpoint).pathname + '/')) {
+          if (!url || !isProjectUploadUrl(url, endpoint)) {
             finish(new TransferError('Storage returned an unexpected upload URL.'))
             void upload.abort(false).catch(() => {})
             return
@@ -199,6 +206,9 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
           if (settled) return
           activity()
           if (response.getStatus() >= 200 && response.getStatus() < 300) {
+            const offsetHeader = response.getHeader('Upload-Offset')
+            const acceptedBytes = offsetHeader === null ? NaN : Number(offsetHeader)
+            if (Number.isSafeInteger(acceptedBytes) && acceptedBytes >= 0 && acceptedBytes <= file.size) accepted(acceptedBytes)
             lastSuccessfulMethod = req.getMethod()
             if (lastSuccessfulMethod === 'HEAD') {
               const offset = Number(response.getHeader('Upload-Offset'))
@@ -270,4 +280,23 @@ function resumableStorageOrigin(supabaseUrl: string): string {
     } catch {
         return trimmedUrl
     }
+}
+
+/** Supabase can return either known hostname for this same project. */
+function isProjectUploadUrl(value: string, endpoint: string): boolean {
+  try {
+    const target = new URL(value)
+    const configured = new URL(endpoint)
+    const origins = new Set([configured.origin])
+    const match = configured.hostname.match(/^([a-z0-9]+)(?:\.storage)?\.supabase\.co$/i)
+    if (match) {
+      for (const host of [`${match[1]}.supabase.co`, `${match[1]}.storage.supabase.co`]) {
+        const alternate = new URL(configured)
+        alternate.hostname = host
+        origins.add(alternate.origin)
+      }
+    }
+    return !target.username && !target.password && origins.has(target.origin) &&
+      target.pathname.startsWith(configured.pathname + '/')
+  } catch { return false }
 }
