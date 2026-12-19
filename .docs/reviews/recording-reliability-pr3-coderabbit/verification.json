@@ -4,7 +4,7 @@
   "review_range": "0bb315a..d1bfc0b",
   "branch": "codex/recording-reliability-pr3",
   "target": "codex/recording-reliability-and-simplification",
-  "status": "Final corrections verified. Hamza authorized normal push and all ten inline replies plus one summary; publication next.",
+  "status": "Final corrections verified and pushed without force; ten inline replies plus one summary posted and verified. Stopped for Hamza; no new code changes.",
   "checks": {
     "focused": {
       "exit": 0,
@@ -68,11 +68,18 @@
   },
   "communications": {
     "explicit_push_and_reply_authorization": true,
-    "review_replies_posted": 0,
-    "summary_comments_posted": 0,
+    "review_replies_posted": 10,
+    "summary_comments_posted": 1,
     "threads_resolved": 0,
     "review_requested": false,
-    "merged": false
+    "merged": false,
+    "published_head_confirmed": "37524e71f7e2079c5926087246b5d945a0934dcd",
+    "publication": "publication.json",
+    "threads_resolved_by_agent": 0,
+    "bot_reported_automatic_resolutions": [
+      "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467399",
+      "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990468059"
+    ]
   },
   "redactions": {
     "recheck-1/lint-full.log": "Home prefix replaced with <HOME>; hash refers to redacted bytes."
@@ -150,6 +157,14 @@
     "recheck-1/typecheck-final.log": {
       "bytes": 141,
       "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
+    },
+    "pr-replies.json": {
+      "bytes": 9838,
+      "sha256": "308232ef8b9709d57173bc47c45729c8d4579255987c08303aa091a3ee9046fb"
+    },
+    "publication.json": {
+      "bytes": 3007,
+      "sha256": "064e1d12e9008d2a38f25a87ae32b14e0f96d664effea0df01325a6116f94dfb"
     }
   },
   "previous_evidence": {

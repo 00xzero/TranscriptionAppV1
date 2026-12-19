@@ -1,0 +1,97 @@
+{
+  "published_head": "37524e71f7e2079c5926087246b5d945a0934dcd",
+  "application_source": "d1bfc0b6034116add287480f4166deda7ec7a252",
+  "inline": [
+    {
+      "root": 4990250664,
+      "id": 4990465337,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465337"
+    },
+    {
+      "root": 4990250666,
+      "id": 4990465522,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465522"
+    },
+    {
+      "root": 4990250669,
+      "id": 4990465808,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465808"
+    },
+    {
+      "root": 4990250673,
+      "id": 4990466056,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466056"
+    },
+    {
+      "root": 4990250676,
+      "id": 4990466300,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466300"
+    },
+    {
+      "root": 4990250678,
+      "id": 4990466555,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466555"
+    },
+    {
+      "root": 4990250682,
+      "id": 4990466737,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466737"
+    },
+    {
+      "root": 4990250686,
+      "id": 4990466891,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466891"
+    },
+    {
+      "root": 4990250687,
+      "id": 4990467058,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467058"
+    },
+    {
+      "root": 4990250689,
+      "id": 4990467298,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467298"
+    }
+  ],
+  "summary": {
+    "id": 7876745255,
+    "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#issuecomment-7876745255"
+  },
+  "agent_actions": {
+    "threads_resolved": 0,
+    "review_requests": 0,
+    "merges": 0
+  },
+  "bot_followups": [
+    {
+      "id": 4990467399,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467399",
+      "kind": "bot-reported automatic resolution"
+    },
+    {
+      "id": 6427031198,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#pullrequestreview-6427031198",
+      "kind": "empty review event"
+    },
+    {
+      "id": 4990468059,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990468059",
+      "kind": "bot-reported automatic resolution"
+    },
+    {
+      "id": 4990468093,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990468093",
+      "kind": "acknowledgment"
+    },
+    {
+      "id": 6427031896,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#pullrequestreview-6427031896",
+      "kind": "empty review event"
+    },
+    {
+      "id": 6427031940,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#pullrequestreview-6427031940",
+      "kind": "empty review event"
+    }
+  ]
+}

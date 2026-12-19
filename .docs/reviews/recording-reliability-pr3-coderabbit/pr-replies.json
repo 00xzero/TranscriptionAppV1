@@ -1,61 +1,83 @@
 {
   "pr": 165,
   "review": "https://github.com/00xzero/TranscriptionAppV1/pull/165#pullrequestreview-6426790158",
-  "published_head": "0bb315a41d452318d43845c44be9146bc5266fe8",
-  "local_application_source": "9250a8a8fc2cc1040ae85624e1d6d5b298d2fb84",
-  "status": "Drafts only. Automatic approval review rejected external reply posting; explicit approval required. No replies posted.",
+  "published_head": "37524e71f7e2079c5926087246b5d945a0934dcd",
+  "status": "Published after normal push and PR-head confirmation at 37524e7: ten inline replies and one summary. No agent thread resolution, review request or merge.",
   "description_wording_corrected": true,
   "inline_replies": [
     {
       "id": 4990250664,
-      "action": "local docs correction",
-      "body": "Agreed. The stale final paragraph now records both stages/A/B as complete, the open PR and the current stop-before-push boundary. This follow-up is local and pending Hamza's review."
+      "action": "docs corrected",
+      "body": "Agreed. The final next-action paragraph records stages 1/2 and A/B as complete and PR #165 open against integration. Corrected in 0f73869; 37524e7 records the final checks and Hamza's authorization to push and post replies. Root CLAUDE.md and the single feature changelog remain for final integration.",
+      "published_reply_id": 4990465337,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465337"
     },
     {
       "id": 4990250666,
-      "action": "new canonical harness",
-      "body": "Agreed. The new canonical harness uses monotonic transcript/upload IDs and preserves IDs for deduped intents. Its local 24-case run passes and verifies exact replacement-row removal. Archived evidence stays at its original source with qualified claims. Not pushed; pending Hamza's review."
+      "action": "canonical harness fixed",
+      "body": "Agreed. The canonical harness added in 0f73869 uses monotonic transcript/upload IDs and returns the existing ID for a deduped intent. Its source-stamped rerun in 37524e7 passed all 24 Chrome scenarios, including deletion of the exact replacement ID. Archived fixtures stay at their recorded sources with explicit evidence limits.",
+      "published_reply_id": 4990465522,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465522"
     },
     {
       "id": 4990250669,
-      "action": "local runtime fix",
-      "body": "Agreed. Local commit 9250a8a preserves the recording error/reload guidance and shows offline status separately, without promising Download. Added the incomplete-backing-data regression. Not pushed; pending Hamza's review."
+      "action": "runtime fixed",
+      "body": "Agreed. Commit 9250a8a keeps the original recording error and reload guidance visible, with separate offline status and disabled Retry. Commit d1bfc0b suppresses that status when the error already equals CAPTURE_OFFLINE_MESSAGE. Regressions cover incomplete backing data and exactly one offline message; no Download promise is introduced.",
+      "published_reply_id": 4990465808,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990465808"
     },
     {
       "id": 4990250673,
-      "action": "PR wording corrected",
-      "body": "Agreed about the documentation conflict. The approved behavior intentionally lets X, Cancel, removal and replacement abandon a failed file submission. The PR description now says Escape/outside clicks are blocked after failure, while X or Cancel abandons. No runtime policy change."
+      "action": "approved behavior kept; wording corrected",
+      "body": "Agreed about the documentation conflict. The approved behavior intentionally lets X, Cancel, removal and replacement abandon a failed file submission. The PR description now says Escape/outside clicks are blocked after failure, while X or Cancel abandons. This is a description correction recorded in 0f73869, with no runtime policy change.",
+      "published_reply_id": 4990466056,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466056"
     },
     {
       "id": 4990250676,
       "action": "deferred",
-      "body": "Confirmed as a title-only consistency edge involving fallback plus an external rename. Deferred per Hamza's instruction to keep rare edges out of this follow-up; the report records it and preserves changed-since-create handling."
+      "body": "Confirmed as a title-only consistency edge involving fallback plus an external rename. Deferred at Hamza's direction to keep rare edges outside this follow-up. The report in 0f73869, updated in 37524e7, records it; the changed-since-create safeguard is kept.",
+      "published_reply_id": 4990466300,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466300"
     },
     {
       "id": 4990250678,
-      "action": "local runtime fix",
-      "body": "Agreed. Local commit 9250a8a normalizes both SDK-result and rejected small-PUT errors, preserving account, offline and 413 guidance. Tests cover both failure forms and boundary/size messages. Not pushed; pending Hamza's review."
+      "action": "runtime fixed",
+      "body": "Agreed. Commit 9250a8a normalizes both SDK-result errors and rejected single PUTs into safe retained-audio Retry guidance, preserving account, offline and 413 messages. Tests cover both failure forms, status/statusCode size limits and account/offline boundaries. The final full suite passes at d1bfc0b.",
+      "published_reply_id": 4990466555,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466555"
     },
     {
       "id": 4990250682,
-      "action": "local runtime fix",
-      "body": "Agreed. Local commit 9250a8a retires caller-canceled TUS handles across the entire retry loop, including token preflight/backoff, with shared bounded termination. Offline retains the URL for explicit Retry. Added regressions for both Cancel gaps and offline backoff. Not pushed; pending Hamza's review."
+      "action": "runtime fixed; immediate Cancel verified",
+      "body": "Agreed. Commit 9250a8a retires caller-canceled TUS handles across the entire retry loop, including token preflight and backoff. The final correction in d1bfc0b makes Cancel settle immediately while termination finishes in the background. The matching handle is cleared and its shared bounded termination is stored; the next attempt and row cleanup wait on that promise. Adapter and installed-client tests prove Cancel settles with DELETE still pending, only one DELETE is sent, and Retry waits then starts a fresh upload with the same recording intent. Offline keeps the URL for explicit Retry.",
+      "published_reply_id": 4990466737,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466737"
     },
     {
       "id": 4990250686,
       "action": "deferred",
-      "body": "Confirmed as a bounded Cancel delay requiring confirmed removal plus a slow sweep. Deferred per Hamza's instruction. We are not simply passing Cancel into accepted cleanup: future detachment must retain cleanup ownership/retry information. Audio remains retained."
+      "body": "Confirmed as a bounded Cancel delay requiring a confirmed-gone row plus a slow sweep. Deferred at Hamza's direction, recorded in 0f73869 and 37524e7. We are not simply passing Cancel into accepted cleanup: future detachment must retain cleanup ownership and retry information. Audio remains retained. This is separate from the TUS-termination wait removed in d1bfc0b.",
+      "published_reply_id": 4990466891,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990466891"
     },
     {
       "id": 4990250687,
       "action": "deferred",
-      "body": "Confirmed as a rare concurrent-title policy case, deferred per Hamza's instruction. It affects the resulting title when another rename happens during transfer; this follow-up preserves the approved title/rename guards and avoids a new conflict-handling path."
+      "body": "Confirmed as a rare concurrent-title policy case: another rename during transfer can affect the final title. Deferred at Hamza's direction, recorded in 0f73869 and 37524e7. The approved title/rename guards remain; this follow-up adds no new conflict-handling path.",
+      "published_reply_id": 4990467058,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467058"
     },
     {
       "id": 4990250689,
-      "action": "local runtime fix",
-      "body": "Agreed. Local commit 9250a8a uses existing randomUuid for file intent creation/rotation and acquires inFlight only after successful setup. Setup failure leaves the slot available. Regressions cover absent randomUUID, a later attempt, setup failure and rotation. Not pushed; pending Hamza's review."
+      "action": "runtime fixed",
+      "body": "Agreed. Commit 9250a8a uses the existing randomUuid fallback for file-intent creation and gone-row rotation, and acquires inFlight only after setup succeeds. A setup failure leaves the slot available with friendly guidance. Regressions cover missing randomUUID, a later attempt, setup failure and rotation; all pass in the final suite at d1bfc0b.",
+      "published_reply_id": 4990467298,
+      "url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990467298"
     }
   ],
-  "summary_comment": "Local follow-up prepared; not pushed and awaiting Hamza's review. The four accepted runtime fixes are in 9250a8a. Full local checks pass: 238 suites / 3,379 tests / 7 snapshots, typecheck, lint (0 errors / 60 existing warnings), production build on unchanged retry after its known advisory, and 24 production Chrome scenarios with simulated backend/auth services.\n\nSummary-only dispositions: strengthened PATCH-offset and deduped-success assertions; relabeled direct caller-signal coverage; waited for Radix outside-listener setup. A new canonical harness checks active-phase unload guards, full accepted offset before disconnect, literal resumed URL equality, successful object info before link/start, and deletion of the exact replaced ID. It uses monotonic IDs, mandatory explicit output and teardown in finally. Historical sameUrl/unload/info/cleanup claims are qualified rather than restamped or silently rewritten.\n\nDeferred by Hamza: the retained-offset retry-baseline edge, late DELETE after its bounded wait, SDK object-info abort limitation, the gone-row sweep Cancel delay, cleared/concurrent recovery title cases and the architecture observation about title edits after discovering already-linked audio. No new media rewrite or broad redesign. Hosted interrupted >6 MiB upload/Location, real Safari/iPhone and the Next upgrade remain separate. Integration CLAUDE.md/changelog updates stay at final integration.\n\nNo review threads have been resolved; the published PR source remains 0bb315a."
+  "summary_comment": "The four accepted runtime fixes are in 9250a8a; final Cancel/offline corrections are in d1bfc0b. Evidence and report are in 37524e7, pushed without force and confirmed as PR head before these replies. Final checks: focused 6 suites/287 tests, installed-client 2 suites/12 tests, full Jest 238 suites/3,382 tests/7 snapshots, typecheck, lint (0 errors/60 existing warnings), production build on an unchanged retry after the existing advisory, and 24/24 production Chrome scenarios. Chrome uses real browser APIs and simulated auth/API/database/Storage/start services. The eleven real development Storage/RLS checks remain stage-1 evidence and were not rerun.\n\nDispositions for all 13 additional notes:\n1. Historical sameUrl (!!url) is qualified as retention only; the canonical harness compares the literal resumed HEAD URL with the retained URL without logging it (0f73869, rerun in 37524e7).\n2. PATCH now must use the exact server-accepted offset in the installed-client contract fixture (9250a8a).\n3. Retained-offset retry-baseline replenishment is a bounded timing edge, deferred by Hamza.\n4. DELETE after the three-second termination wait is a late-request fencing edge, deferred. Validated URL/original-account checks remain; the refused-URL token leak was fixed in 0bb315a.\n5. SDK info() has no AbortSignal option. Caller deadlines and late-result guards work; canceling the network GET needs a separate adapter, deferred.\n6. Deduped Retry now asserts first failure and second started result for the same ID, as well as intent keys (9250a8a).\n7. The direct-abort case is accurately labeled caller-signal coverage; provider/hook account-stop coverage remains separate (9250a8a).\n8. Canonical Chrome checks unload guards during single PUT, link and start, and release after success; old claims are explicitly qualified (0f73869, rerun in 37524e7).\n9. The submitted-modal test waits for Radix listener registration before outside pointerdown (9250a8a).\n10. Canonical Chrome waits for full accepted bytes, then observes completed HEAD, successful object info, link and start in order with no second PATCH; historical claims are qualified (0f73869, rerun in 37524e7).\n11. Canonical teardown runs in finally even if report writing fails (0f73869).\n12. Canonical execution requires an explicit unique report path before starting resources (0f73869).\n13. Replacement cleanup checks the exact old transcript ID and its disappearance, with monotonic fixture IDs (0f73869, rerun in 37524e7).\n\nArchitecture observation: the recovered-title edit after discovering an earlier ambiguous-but-successful link can remain unapplied before recovery is retired. This title-only bug is explicitly deferred by Hamza, alongside the cleared-title/external-rename and concurrent-title cases. A separate Library rename/notice or confirmed title amendment can address it without rewriting linked media or delaying safe audio cleanup. The gone-row sweep Cancel delay also remains deferred; it is separate from d1bfc0b, where Cancel settles immediately while TUS termination finishes in the background.\n\nHosted interrupted upload >6 MiB with its Location host, real Safari/iPhone, and the Next.js security upgrade remain separate. Offline abandonment attempts cleanup once; an empty row can remain. Root CLAUDE.md and the one feature changelog entry are for final integration. No WebKit run, thread resolution, new review request or merge was performed. Any new findings go back to Hamza before code changes.",
+  "application_source": "d1bfc0b6034116add287480f4166deda7ec7a252",
+  "summary_url": "https://github.com/00xzero/TranscriptionAppV1/pull/165#issuecomment-7876745255",
+  "summary_id": 7876745255
 }
