@@ -15,27 +15,27 @@ export function withCaptureDeadline<T>(
   return new Promise<T>((resolve, reject) => {
     const transport = new AbortController()
     let settled = false
-    const finish = (error?: unknown, value?: T) => {
+    const settle = (complete: () => void) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       caller?.removeEventListener('abort', cancel)
-      if (error !== undefined) reject(error)
-      else resolve(value as T)
+      complete()
     }
+    const fail = (error: unknown) => settle(() => reject(error))
     const cancel = () => {
-      if (settleOnCancel) finish(new DOMException('Upload canceled.', 'AbortError'))
+      if (settleOnCancel) fail(new DOMException('Upload canceled.', 'AbortError'))
       transport.abort()
     }
     const timer = setTimeout(() => {
-      finish(new CaptureTimeoutError())
+      fail(new CaptureTimeoutError())
       transport.abort()
     }, milliseconds)
-    if (caller?.aborted) { finish(new DOMException('Upload canceled.', 'AbortError')); return }
+    if (caller?.aborted) { fail(new DOMException('Upload canceled.', 'AbortError')); return }
     caller?.addEventListener('abort', cancel, { once: true })
     Promise.resolve().then(() => {
       transport.signal.throwIfAborted()
       return work(transport.signal)
-    }).then(value => finish(undefined, value), error => finish(error))
+    }).then(value => settle(() => resolve(value)), fail)
   })
 }

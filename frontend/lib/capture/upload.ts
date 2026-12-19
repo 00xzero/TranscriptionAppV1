@@ -268,6 +268,7 @@ export async function runCaptureUpload(
     const clearCanonical = () => {
         cancelSubmissionTransfer(context)
         context.canonical = undefined
+        context.warning = undefined
         context.createMayExist = false
         context.linkingBegan = false
         if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()

@@ -34,6 +34,9 @@ const originalFetch = global.fetch
 let server: http.Server
 let failPatches: boolean
 let afterCreate: () => void
+let location: string
+let onPatch: (() => void) | undefined
+let onDelete: (respond: () => void) => void
 let posts: number, heads: number, patches: number, creates: number, starts: number
 let context: ReturnType<typeof createCaptureSubmission>
 let file: File
@@ -41,6 +44,7 @@ let file: File
 beforeEach(async () => {
   reads = readFailures = objectBytes = posts = heads = patches = creates = starts = 0
   failPatches = false; afterCreate = () => {}
+  location = '/storage/v1/upload/resumable/private-upload-url'; onPatch = undefined; onDelete = respond => respond()
   row = { id: 't', user_id: 'u', upload_intent_id: 'intent', source_object_key: null, project_id: null, title: 'Title' }
   deleteRequest.mockReset().mockImplementation(async () => { objectBytes = 0 })
   // The installed Node file reader consumes Buffers; same reference and declared
@@ -60,16 +64,18 @@ beforeEach(async () => {
       res.setHeader('Tus-Resumable', '1.0.0')
       if (req.method === 'POST') {
         posts++; objectBytes = size; afterCreate()
-        res.writeHead(201, { Location: '/storage/v1/upload/resumable/private-upload-url', 'Upload-Offset': String(objectBytes) })
+        res.writeHead(201, { Location: location, 'Upload-Offset': String(objectBytes) })
       } else if (req.method === 'HEAD') {
         heads++; res.writeHead(200, { 'Upload-Offset': String(objectBytes), 'Upload-Length': String(file.size) })
       } else if (req.method === 'PATCH') {
         patches++
+        if (onPatch) { onPatch(); return } // Held open: the transfer stays in flight.
         if (failPatches) { res.writeHead(503); res.end('private response details'); return }
         expect(Number(req.headers['upload-offset'])).toBe(objectBytes)
         objectBytes += size
         res.writeHead(204, { 'Upload-Offset': String(objectBytes) })
-      } else res.writeHead(204)
+      } else if (req.method === 'DELETE') { onDelete(() => res.writeHead(204).end()); return }
+      else res.writeHead(204)
       res.end()
     })
   })
@@ -142,4 +148,39 @@ test('a failed row read before PATCH remains automatically retryable', async () 
   expect(heads).toBe(1); expect(patches).toBe(1)
   expect(posts).toBe(1); expect(creates).toBe(1)
   expect(deleteRequest).not.toHaveBeenCalled()
+})
+
+test('a rejected upload URL never receives a request or the token, even when the submission is abandoned', async () => {
+  const foreign: Array<string | undefined> = []
+  const other = http.createServer((req, res) => { foreign.push(`${req.method} ${req.headers.authorization}`); res.writeHead(204).end() })
+  await new Promise<void>(resolve => other.listen(0, '127.0.0.1', resolve))
+  try {
+    location = `http://127.0.0.1:${(other.address() as { port: number }).port}/storage/v1/upload/resumable/elsewhere`
+    expect(await run()).toEqual({ kind: 'failure', message: 'Storage returned an unexpected upload URL.' })
+    const deleted = Promise.withResolvers<void>()
+    deleteRequest.mockImplementationOnce(async () => { deleted.resolve() })
+    abandonCaptureSubmission(context)
+    await deleted.promise // Row cleanup waits for termination, so any DELETE has been answered.
+    expect(foreign).toEqual([])
+  } finally {
+    other.closeAllConnections()
+    await new Promise<void>(resolve => other.close(() => resolve()))
+  }
+})
+
+test('abandoning an active transfer terminates it once, before its row is deleted', async () => {
+  const inFlight = Promise.withResolvers<void>()
+  const deleted = Promise.withResolvers<void>()
+  const events: string[] = []
+  onPatch = () => inFlight.resolve()
+  onDelete = respond => {
+    events.push('terminate')
+    setTimeout(() => { events.push('terminated'); respond() }, 100)
+  }
+  deleteRequest.mockImplementationOnce(async () => { events.push('row'); deleted.resolve() })
+  const pending = run()
+  await inFlight.promise
+  abandonCaptureSubmission(context)
+  await pending; await deleted.promise
+  expect(events).toEqual(['terminate', 'terminated', 'row'])
 })
