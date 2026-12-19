@@ -1,3 +1,4 @@
+import { withCaptureConnection, throwIfCaptureOffline } from './connection'
 import { createClientForUser } from '@/infra/supabase/client'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import {
@@ -17,7 +18,7 @@ import {
     classifyProjectLinkWriteRejection,
     mapProjectWriteError,
 } from '@/lib/supabase/project-errors'
-import { createCaptureSubmission, cancelSubmissionTransfer, type CaptureSubmission } from './submission'
+import { createCaptureSubmission, abandonCaptureSubmission, cancelSubmissionTransfer, type CaptureSubmission } from './submission'
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
@@ -90,6 +91,7 @@ export interface CaptureUploadOptions {
     /** The account shown when capture started; fixed for this entire attempt. */
     userId: string
     onProgress?: (p: CaptureUploadProgress) => void
+    onSubmissionChange?: () => void
     /** Synchronous transfer boundaries for callers that offer cancellation. */
     onTransferPhase?: (phase: CaptureTransferPhase) => void
     /** Bytes of the file in storage so far, while it uploads. */
@@ -256,7 +258,7 @@ export async function runCaptureUpload(
         signal?.throwIfAborted()
         if (context.abandoned) throw new DOMException('Upload canceled.', 'AbortError')
     }
-    const readCanonical = (id: string) => withCaptureDeadline(async requestSignal => {
+    const readCanonical = (id: string) => withCaptureConnection(async requestSignal => {
         await getAccessToken(userId)
         const result = await supabase.from('transcripts').select('id,user_id,source_object_key,project_id,title,upload_intent_id')
             .eq('id', id).abortSignal(requestSignal).maybeSingle()
@@ -297,11 +299,13 @@ export async function runCaptureUpload(
         }
         const validationError = validateFile(file)
         if (validationError) return { kind: 'validation_error', message: validationError }
+        throwIfCaptureOffline()
         options.onProgress?.('creating')
         let linkedKey: string | null = null
         if (!context.canonical) {
-            const createData = await withCaptureDeadline(async requestSignal => {
+            const createData = await withCaptureConnection(async requestSignal => {
                 context.createMayExist = true
+                options.onSubmissionChange?.()
                 const response = await accountBoundFetch('/api/transcripts', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
                     body: JSON.stringify({
@@ -371,10 +375,11 @@ export async function runCaptureUpload(
                 },
             })
             check()
+            throwIfCaptureOffline()
             signal = undefined // Link/start own deadlines, no user cancellation beyond here.
             context.linkingBegan = true
             options.onTransferPhase?.('linking')
-            const { data: linked, error: linkError } = await withCaptureDeadline(requestSignal =>
+            const { data: linked, error: linkError } = await withCaptureConnection(requestSignal =>
                 supabase.from('transcripts').update({ source_object_key: storagePath,
                     ...(options.recoveredTitle !== undefined && options.recoveredTitle !== canonicalTitle
                         ? { title: options.recoveredTitle } : {}) })
@@ -399,7 +404,7 @@ export async function runCaptureUpload(
         }
         options.onTransferPhase?.('starting')
         options.onProgress?.('starting')
-        await withCaptureDeadline(async requestSignal => {
+        await withCaptureConnection(async requestSignal => {
             const response = await dispatchStart(transcriptId!, context.uploadIntentId, requestSignal, userId,
                 () => { didDispatchStartRequest = true })
             didReceiveStartResponse = true
@@ -431,6 +436,8 @@ export async function runCaptureUpload(
         options.signal?.removeEventListener('abort', cancel)
         context.active = false
         if (context.controller === controller) context.controller = undefined
+        options.onSubmissionChange?.()
+        if (context.cleanupRequested) abandonCaptureSubmission(context)
     }
 }
 

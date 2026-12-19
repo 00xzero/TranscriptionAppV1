@@ -1,149 +1,138 @@
-"use client"
+'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-    runCaptureUpload,
-    validateFile,
-    type CaptureUploadSuccess,
-    type UploadBytes,
-} from '@/lib/capture/upload'
+import { runCaptureUpload, validateFile, type CaptureUploadSuccess, type CaptureTransferPhase, type UploadBytes } from './upload'
 import { abandonCaptureSubmission, createCaptureSubmission, type CaptureSubmission } from './submission'
-import type { TranscriptionOptions } from '@/contracts/transcription-options'
+import { useOnlineStatus } from './useOnlineStatus'
+import { useBeforeUnloadGuard } from '@/lib/recording/useBeforeUnloadGuard'
+import { canCancelRecordingUpload } from '@/lib/recording/uploadProgress'
+import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import type { TranscriptionOptions } from '@/contracts/transcription-options'
 
-type UseCapture = {
-    isUploading: boolean
-    error: string | null
-    progress: 'idle' | 'creating' | 'uploading' | 'starting' | 'done'
-    uploadBytes: UploadBytes | null
-  upload: (
-        file: File,
-        title: string,
-        keyTerms: string[],
-        projectId?: string | null,
-        transcriptionOptions?: TranscriptionOptions
-    ) => Promise<CaptureUploadSuccess | null>
-    resetError: () => void
-    validateFile: (file: File) => string | null
-}
+type FilePhase = CaptureTransferPhase | 'creating' | null
 
-/**
- * Hook for file upload and transcription triggering.
- *
- * Flow:
- * 1. Create transcript via /api/transcripts
- * 2. Upload file to Supabase storage
- * 3. Start transcription via /api/transcripts/{id}/start
- */
-export function useCapture(): UseCapture {
-    const { userId, ready } = useAuth()
-    const submissionRef = useRef<CaptureSubmission | null>(null)
-    const inFlight = useRef<object | null>(null)
-    useEffect(() => {
-        return () => {
-            const submission = submissionRef.current
-            if (submission) {
-                submission.abandoned = true // Account change/unmount is not destructive abandonment.
-                submission.controller?.abort()
-                void submission.transfer?.terminate()
-                submission.transfer = undefined
-            }
-            submissionRef.current = null
-            inFlight.current = null
-        }
-    }, [userId])
-    const [isUploading, setIsUploading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [progress, setProgress] = useState<UseCapture['progress']>('idle')
-    const [uploadBytes, setUploadBytes] = useState<UploadBytes | null>(null)
+export function useCapture() {
+  const { userId, ready, accountChange, hasStopped } = useAuth()
+  const online = useOnlineStatus()
+  const submissionRef = useRef<CaptureSubmission | null>(null)
+  const inFlight = useRef<object | null>(null)
+  const generation = useRef(0)
+  const [isUploading, setIsUploading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [progress, setProgress] = useState<'idle' | 'creating' | 'uploading' | 'starting' | 'done'>('idle')
+  const [phase, setPhase] = useState<FilePhase>(null)
+  const [uploadBytes, setUploadBytes] = useState<UploadBytes | null>(null)
+  const [hasSubmission, setHasSubmission] = useState(false)
+  const [fieldsLocked, setFieldsLocked] = useState(false)
+  useBeforeUnloadGuard(Boolean(userId && !accountChange && (isUploading || hasSubmission)))
 
-    const resetError = useCallback(() => {
-        if (!inFlight.current && submissionRef.current) {
-            abandonCaptureSubmission(submissionRef.current)
-            submissionRef.current = null
-        }
-        setError(null)
-        setProgress('idle')
-    }, [])
-
-    const upload = useCallback(async (
-        file: File,
-        title: string,
-        keyTerms: string[],
-        projectId?: string | null,
-        transcriptionOptions?: TranscriptionOptions
-    ): Promise<CaptureUploadSuccess | null> => {
-        if (inFlight.current) return null
-        const attempt = {}
-        inFlight.current = attempt
-        setError(null)
-        setIsUploading(true)
-        setProgress('creating')
-        setUploadBytes(null)
-
-        try {
-            if (!ready || !userId) {
-                setError('Sign in before uploading audio.')
-                setProgress('idle')
-                return null
-            }
-            let submission = submissionRef.current
-            if (!submission || submission.file !== file || submission.userId !== userId) {
-                if (submission) abandonCaptureSubmission(submission)
-                submission = createCaptureSubmission(userId, crypto.randomUUID(), file, 'file')
-                submissionRef.current = submission
-            }
-            const result = await runCaptureUpload(file, title, keyTerms, {
-                userId,
-                uploadIntentId: submission.uploadIntentId,
-                submission,
-                onProgress: (stage) => {
-                    if (submissionRef.current !== submission || submission.abandoned) return
-                    setProgress(stage)
-                    if (stage === 'uploading') setUploadBytes({ sent: 0, total: file.size })
-                },
-                onUploadBytes: (sent, total) => {
-                    if (submissionRef.current === submission && !submission.abandoned) setUploadBytes({ sent, total })
-                },
-                projectId,
-                transcriptionOptions,
-            })
-
-            if (submissionRef.current !== submission || submission.abandoned) return null
-            if (result.kind === 'validation_error' || result.kind === 'failure') {
-                setError(result.message)
-                setProgress('idle')
-                return null
-            }
-
-            if (result.outcome !== 'started') {
-                setError(result.message ?? null)
-                setProgress('idle')
-            }
-
-            submissionRef.current = null
-            return {
-                transcriptId: result.transcriptId,
-                outcome: result.outcome,
-                message: result.message,
-                warning: result.warning,
-            }
-        } finally {
-            if (inFlight.current === attempt) {
-                inFlight.current = null
-                setIsUploading(false)
-                setUploadBytes(null)
-            }
-        }
-    }, [userId, ready])
-
-    return {
-        isUploading,
-        error,
-        progress,
-        uploadBytes,
-        upload,
-        resetError,
-        validateFile
+  useEffect(() => () => {
+    const submission = submissionRef.current
+    if (submission) {
+      // Identity invalidation is not destructive abandonment.
+      submission.abandoned = true
+      submission.controller?.abort()
+      void submission.transfer?.terminate()
+      submission.transfer = undefined
     }
+    generation.current++
+    submissionRef.current = null
+    inFlight.current = null
+  }, [userId, accountChange])
+
+  const reset = useCallback(() => {
+    if (submissionRef.current) abandonCaptureSubmission(submissionRef.current)
+    generation.current++
+    submissionRef.current = null
+    inFlight.current = null
+    setHasSubmission(false)
+    setFieldsLocked(false)
+    setIsUploading(false)
+    setPhase(null)
+    setUploadBytes(null)
+    setProgress('idle')
+    setError(null)
+  }, [])
+  const resetError = useCallback(() => {
+    if (!inFlight.current) reset()
+  }, [reset])
+  const cancel = useCallback(() => {
+    if (canCancelRecordingUpload(phase)) reset()
+  }, [phase, reset])
+
+  const upload = useCallback(async (file: File, title: string, keyTerms: string[], projectId?: string | null,
+    transcriptionOptions?: TranscriptionOptions): Promise<(CaptureUploadSuccess & { isCurrent: () => boolean }) | null> => {
+    if (inFlight.current) return null
+    if (!ready || !userId || accountChange || hasStopped?.()) {
+      setError(accountChange ? ACCOUNT_CHANGED_MESSAGE : 'Sign in before uploading audio.')
+      return null
+    }
+    const attempt = {}
+    const attemptGeneration = ++generation.current
+    inFlight.current = attempt
+    let submission = submissionRef.current
+    if (!submission || submission.file !== file || submission.userId !== userId) {
+      if (submission) abandonCaptureSubmission(submission)
+      submission = createCaptureSubmission(userId, crypto.randomUUID(), file, 'file')
+      submissionRef.current = submission
+    }
+    const current = () => submissionRef.current === submission && inFlight.current === attempt &&
+      !submission.abandoned && !hasStopped?.()
+    const publish = () => {
+      if (!current()) return
+      setHasSubmission(true)
+      setFieldsLocked(submission.createMayExist || Boolean(submission.canonical) || submission.linkingBegan)
+    }
+    setError(null)
+    setIsUploading(true)
+    setPhase('creating')
+    setProgress('creating')
+    setUploadBytes(null)
+    publish()
+    try {
+      const result = await runCaptureUpload(file, title, keyTerms, {
+        userId, uploadIntentId: submission.uploadIntentId, submission, projectId, transcriptionOptions,
+        onSubmissionChange: publish,
+        onProgress: stage => {
+          if (!current()) return
+          setProgress(stage)
+          if (stage === 'uploading') setUploadBytes({ sent: 0, total: file.size })
+        },
+        onTransferPhase: next => { if (current()) setPhase(next) },
+        onUploadBytes: (sent, total) => { if (current()) setUploadBytes({ sent, total }) },
+      })
+      if (!current()) return null
+      if (result.kind !== 'success') {
+        setError(result.message)
+        setProgress('idle')
+        publish()
+        if (result.kind === 'validation_error') {
+          submissionRef.current = null
+          setHasSubmission(false)
+          setFieldsLocked(false)
+        }
+        return null
+      }
+      submissionRef.current = null
+      setHasSubmission(false)
+      setFieldsLocked(false)
+      return { transcriptId: result.transcriptId, outcome: result.outcome, message: result.message, warning: result.warning,
+        isCurrent: () => generation.current === attemptGeneration && !accountChange && !hasStopped?.() }
+    } finally {
+      if (inFlight.current === attempt) {
+        inFlight.current = null
+        setIsUploading(false)
+        setPhase(null)
+        setUploadBytes(null)
+      }
+    }
+  }, [userId, ready, accountChange, hasStopped])
+
+  const phaseMessage = phase === 'single_transfer' ? 'Uploading file… This transfer must finish before it can be canceled.'
+    : phase === 'linking' ? 'Saving audio to the transcript…'
+      : phase === 'starting' ? 'Starting transcription…' : null
+  return { isUploading, error: accountChange ? ACCOUNT_CHANGED_MESSAGE : error, progress, phase, phaseMessage,
+    uploadBytes, upload, resetError, cancel, validateFile, fieldsLocked, hasSubmission,
+    hasRetry: hasSubmission && !isUploading, online, canCancel: isUploading && canCancelRecordingUpload(phase) }
 }

@@ -84,6 +84,15 @@ describe('useCaptureForm', () => {
     expect(result.current.selectedFile).toBeNull()
   })
 
+  test('account-invalidated success cannot persist preferences, close, warn or navigate', async () => {
+    uploadMock.mockResolvedValue({ outcome: 'saved_needs_retry', transcriptId: 'old-row', warning: 'project_missing', isCurrent: () => false })
+    const close = await submitFile()
+    expect(close).not.toHaveBeenCalled()
+    expect(pushMock).not.toHaveBeenCalled()
+    expect(showCaptureWarningMock).not.toHaveBeenCalled()
+    expect(localStorage.getItem(TRANSCRIPTION_PREFERENCES_KEY)).toBeNull()
+  })
+
   test('routes non-started upload outcomes through guarded navigation', async () => {
     uploadMock.mockResolvedValue({
       outcome: 'saved_needs_retry',

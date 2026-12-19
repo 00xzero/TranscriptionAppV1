@@ -1,3 +1,4 @@
+import { CaptureOfflineError, isCaptureOffline, throwIfCaptureOffline, withCaptureConnection } from './connection'
 import { Upload, type HttpRequest, type HttpResponse } from 'tus-js-client'
 import type { createClient } from '@/infra/supabase/client'
 import { MEDIA_BUCKET, isMissingStorageObjectError } from '@/infra/supabase/storage'
@@ -41,11 +42,14 @@ class TransferError extends Error {
 function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
   if (milliseconds === 0) { signal?.throwIfAborted(); return Promise.resolve() }
   return new Promise((resolve, reject) => {
-    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); if (typeof window !== 'undefined') window.removeEventListener('offline', offline) }
     const cancel = () => { cleanup(); reject(new DOMException('Upload canceled.', 'AbortError')) }
+    const offline = () => { cleanup(); reject(new CaptureOfflineError()) }
     const timer = setTimeout(() => { cleanup(); resolve() }, milliseconds)
+    if (isCaptureOffline()) { offline(); return }
     if (signal?.aborted) { cancel(); return }
     signal?.addEventListener('abort', cancel, { once: true })
+    if (typeof window !== 'undefined') window.addEventListener('offline', offline)
   })
 }
 
@@ -53,6 +57,7 @@ function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
 export async function transferToStorage(supabase: BrowserSupabaseClient, storagePath: string,
   file: File, options: TransferOptions): Promise<void> {
   options.signal?.throwIfAborted()
+  throwIfCaptureOffline()
   if (file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES) {
     const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, file, {
       contentType: options.contentType, upsert: options.upsert,
@@ -92,7 +97,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   for (;;) {
     options.signal?.throwIfAborted()
     try {
-      if (!await withCaptureDeadline(() => getAccessToken(options.userId), options.signal)) throw new Error('Upload failed: no active session for resumable upload')
+      if (!await withCaptureConnection(() => getAccessToken(options.userId), options.signal)) throw new Error('Upload failed: no active session for resumable upload')
       options.signal?.throwIfAborted()
       await runTusAttempt(current, anonKey, options, consumeRetry,
         offset => { acceptedOffset = Math.max(acceptedOffset, offset) }, (sent, total) => {
@@ -130,7 +135,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       await wait(delay, options.signal)
       const remaining = deadline - Date.now()
       if (remaining <= 0) throw new CaptureTimeoutError()
-      const { data, error } = await withCaptureDeadline(() =>
+      const { data, error } = await withCaptureConnection(() =>
         supabase.storage.from(MEDIA_BUCKET).info(storagePath), options.signal, remaining)
       if (!error) {
         if (data?.size !== file.size) throw new TransferError('The saved object size differs from this recording. No media was linked.')
@@ -154,6 +159,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         settled = true
         clearTimeout(watchdog)
         opts.signal?.removeEventListener('abort', cancel)
+        if (typeof window !== 'undefined') window.removeEventListener('offline', offline)
         if (error !== undefined) reject(error)
         else resolve()
       }
@@ -163,6 +169,10 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
           finish(new CaptureTimeoutError())
           void upload.abort(false).catch(() => {})
         }, TUS_INACTIVITY_MS)
+      }
+      const offline = () => {
+        finish(new CaptureOfflineError())
+        void upload.abort(false).catch(() => {})
       }
       const cancel = () => {
         finish(new DOMException('Upload canceled.', 'AbortError'))
@@ -221,7 +231,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
           }
         },
         onShouldRetry: error => {
-          if (settled || opts.signal?.aborted || isAccountChangedError(error)) return false
+          if (settled || opts.signal?.aborted || isAccountChangedError(error) || isCaptureOffline()) return false
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined) ?? 0
           return (status === 0 || status >= 500 || status === 409 || status === 423) && canRetry()
         },
@@ -232,7 +242,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         },
         onError: error => {
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined)
-          finish(isAccountChangedError(error) ? error : new TransferError(status === 413
+          finish(isAccountChangedError(error) ? error : isCaptureOffline() ? new CaptureOfflineError() : new TransferError(status === 413
             ? 'Upload failed: this file is larger than storage accepts.' : `Upload failed: ${error.message}`, status))
         },
         onSuccess: () => {
@@ -251,6 +261,8 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       }
       if (opts.signal?.aborted) { cancel(); return }
       opts.signal?.addEventListener('abort', cancel, { once: true })
+      if (typeof window !== 'undefined') window.addEventListener('offline', offline)
+      if (isCaptureOffline()) { offline(); return }
       activity()
       upload.start()
     })

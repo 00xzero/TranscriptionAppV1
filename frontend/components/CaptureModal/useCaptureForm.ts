@@ -25,7 +25,8 @@ export function useCaptureForm({
   intentProjectId,
 }: UseCaptureFormParams) {
   const guardedNav = useGuardedNavigate()
-  const { upload, isUploading, error, progress, uploadBytes, resetError } = useCapture()
+  const { upload, isUploading, error, progress, uploadBytes, resetError, cancel, canCancel,
+    fieldsLocked, hasSubmission, hasRetry, online, phaseMessage } = useCapture()
   const { tree, projectsLoading, projectError } = useProjectsData()
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -126,7 +127,7 @@ export function useCaptureForm({
     // A cleared title is sent empty so the upload's filename fallback, which fits
     // the name under the limit, names the transcript instead.
     const result = await upload(selectedFile, title.trim(), keyTerms, projectId, transcriptionOptions)
-    if (!result) return
+    if (!result || result.isCurrent?.() === false) return
     // The transcript exists, made with these options: offer them next time.
     saveTranscriptionPreferences(transcriptionOptions)
 
@@ -148,7 +149,7 @@ export function useCaptureForm({
   // Clears itself once the title fits again.
   const titleError = titleSubmitBlocked && transcriptTitleTooLong(title) ? TRANSCRIPT_TITLE_TOO_LONG : null
 
-  const canSubmit = Boolean(selectedFile && !isUploading && !fileError)
+  const canSubmit = Boolean(selectedFile && !isUploading && !fileError && online !== false)
   const displayError = fileError ?? error ?? null
   const maxFileSizeLabel = formatFileSize(MAX_FILE_SIZE_BYTES)
 
@@ -158,7 +159,7 @@ export function useCaptureForm({
     case 'uploading': buttonText = 'Uploading file...'; break
     case 'starting': buttonText = 'Starting transcription...'; break
     case 'done':     buttonText = 'Done!'; break
-    default:         buttonText = 'Begin Transcription'
+    default:         buttonText = hasRetry ? 'Retry upload' : 'Begin Transcription'
   }
 
   return {
@@ -182,6 +183,7 @@ export function useCaptureForm({
     transcriptionOptions,
     setTranscriptionOptions,
     isUploading,
+    fieldsLocked, hasSubmission, hasRetry, online, phaseMessage, canCancel, cancel,
     uploadBytes,
     handleSubmit,
     canSubmit,
