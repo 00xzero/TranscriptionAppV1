@@ -278,7 +278,9 @@ export async function runCaptureUpload(
                 }, userId)
                 const data = await response.json()
                 if (!response.ok) {
-                    context.createMayExist = false
+                    // Server/timeout responses can follow a committed insert. Only
+                    // definite pre-write refusals unlock submitted metadata.
+                    if ([400, 401, 403, 404, 413, 422].includes(response.status)) context.createMayExist = false
                     throw new Error(data.error || `Failed to create transcript (${response.status})`)
                 }
                 return data
@@ -373,7 +375,8 @@ export async function runCaptureUpload(
         const message = accountChanged ? ACCOUNT_CHANGED_MESSAGE : canceled ? 'Upload canceled.' :
             error instanceof Error ? error.message : 'Could not upload the audio.'
         if (transcriptId && didLinkMediaToTranscript) {
-            const outcome = didDispatchStartRequest && !didReceiveStartResponse ? 'saved_status_unknown' : 'saved_needs_retry'
+            const outcome = didDispatchStartRequest && (!didReceiveStartResponse || error instanceof CaptureTimeoutError)
+                ? 'saved_status_unknown' : 'saved_needs_retry'
             return { kind: 'success', transcriptId, outcome, warning: context.warning,
                 message: `${message} Your audio was saved. ${outcome === 'saved_status_unknown'
                     ? 'Transcription status is unknown; check Transcripts before retrying.'

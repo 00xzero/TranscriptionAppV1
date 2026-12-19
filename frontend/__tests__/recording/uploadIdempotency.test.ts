@@ -190,3 +190,21 @@ test('Cancel during create still honors a response confirming saved media withou
   expect(upload).not.toHaveBeenCalled(); expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(deleteRequest).not.toHaveBeenCalled()
 })
+
+
+test('start body timeout after headers is still saved_status_unknown', async () => {
+  jest.useFakeTimers()
+  fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({
+    ok: true, status: 200, json: () => new Promise(() => {}),
+  })
+  const pending = run(); await jest.advanceTimersByTimeAsync(60_000)
+  expect(await pending).toMatchObject({ kind: 'success', outcome: 'saved_status_unknown' })
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+test.each([400, 500])('create refusal %s distinguishes definite rejection from ambiguous server error', async status => {
+  fetchMock.mockReset().mockResolvedValueOnce(response(status, { error: 'create refused' }))
+  expect(await run()).toMatchObject({ kind: 'failure' })
+  expect(context.createMayExist).toBe(status === 500)
+  expect(Boolean(context.metadata)).toBe(status === 500)
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
