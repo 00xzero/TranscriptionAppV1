@@ -5,7 +5,8 @@ then authorized the partial-recovery message fix, stage 2 plan steps 6–8 and t
 report on `codex/recording-reliability-pr2`. Application source for the original stage 2 checks is
 `5e17162` (original implementation-review diff: `1960aa6..b36028d`). No PR, push, dependency upgrade, migration or development-service
 change. Stage 2 was approved at `b36028d`; the test-only follow-up below
-addresses that review. Wait for Hamza before opening a PR. PR 3 remains outside
+addresses that review. Hamza has since approved the cache follow-up and authorized
+the PR after final test/docs changes and checks. PR 3 remains outside
 this work.
 
 The later holistic review at `1b88b38` approved everything except a cached-page
@@ -83,8 +84,10 @@ command. No upgrade, warning suppression or source workaround was applied.
 Review-follow-up checks: 190 focused tests, changed-file lint (zero warnings) and
 isolated route-generation/typecheck passed. The full suite at `3039b58` passed 233 suites, 3,224 tests and seven snapshots
 in 78.4 seconds; the app source is unchanged. Results and artifact provenance
-are recorded in the verification table and JSON below. The broader WebKit matrix and real iPhone
-background/interruption checks remain required before merging.
+are recorded in the verification table and JSON below. The broader WebKit matrix
+remains separate from this scoped evidence. Hamza has removed the iPhone merge
+requirement for PR 2 and PR 3; background/interruption support on iPhone is deferred
+to dedicated work and has not been verified.
 
 ## Changes and review dispositions
 
@@ -313,8 +316,9 @@ IndexedDB, Web Locks, graph and UI APIs are exercised; local stubs do not verify
 hosted policies or provider jobs. No user accounts, recordings, normal browser
 profiles, databases or development services were used or changed.
 
-Physical iPhone verification, including returning from the background during
-capture, remains required before PR 2 merges. Synthetic mute/stall events verify
+Hamza has removed physical iPhone verification as a merge requirement for PR 2
+and PR 3. iPhone support, including background return during capture, is deferred
+to separate dedicated work and has not been verified. Synthetic mute/stall events verify
 application policy, not actual iOS interruption timing or native resumption.
 The broader full-app WebKit regression matrix also remains a premerge gate;
 stage 2 app-path results above are scoped to their named scenarios. Previous
@@ -324,5 +328,6 @@ as a stage 2 full-app run. Hosted RLS/Storage/provider behavior, multi-hour nati
 capture and native process-memory profiling remain unverified.
 
 Stage 2 was approved at `b36028d`. The requested test-only follow-up and report
-corrections are recorded here. No PR has been opened; wait for Hamza before
-opening it.
+corrections are recorded here. The cache follow-up was approved at `9318346`;
+Hamza has authorized the final test/docs follow-up, checks, push and PR. Merging
+remains Hamza's decision.

@@ -1,0 +1,68 @@
+{
+  "reviewedCommit": "9318346cf0f7e1492373c3b9cfdfc73da65596c3",
+  "applicationCommit": "ee009c1194c689397c1587b3577e796ad147c913",
+  "applicationCodeChanged": false,
+  "scope": "One supplied adapter regression test plus documentation; no further review required by Hamza for this scope.",
+  "adapter": {
+    "passed": true,
+    "tests": 42,
+    "lifecycleCases": 10,
+    "exitCode": 0
+  },
+  "fullJest": {
+    "command": "npm run test:ci -- --json --outputFile=/tmp/pr2-final-review/full-jest-unrestricted.json",
+    "passed": true,
+    "exitCode": 0,
+    "suites": 233,
+    "tests": 3234,
+    "snapshots": 7,
+    "seconds": 79.189
+  },
+  "recordingCaptureAccountSubset": {
+    "derivedFromFullPassingRun": true,
+    "suites": 51,
+    "tests": 655,
+    "pathPattern": "/recording/|capture|/auth/accountBoundary\\.|/auth/accountChangedScreen\\."
+  },
+  "sandboxAttempt": {
+    "exitCode": 1,
+    "passedSuites": 232,
+    "failedSuites": 1,
+    "failure": "AuthKit contract stand-in server could not listen on 127.0.0.1 (sandbox EPERM); unchanged full rerun with loopback access passed."
+  },
+  "lint": {
+    "command": "npm run lint",
+    "exitCode": 0,
+    "errors": 0,
+    "warnings": 60,
+    "existingWarningCount": 60
+  },
+  "typecheck": {
+    "command": "npm run typecheck",
+    "exitCode": 0,
+    "isolatedCopy": true,
+    "routeGeneration": true,
+    "sourceFilesCompared": 692,
+    "sourceMatches": true
+  },
+  "mutation": {
+    "removed": "pagehide tx.abort try/catch",
+    "isolatedCopy": true,
+    "exitCode": 1,
+    "failedTests": 1,
+    "runtimeErrorSuites": 0,
+    "assertion": "Second transaction must be aborted: expected [2], received [].",
+    "sourceRestored": true
+  },
+  "testSourceSha256": "2c5d9176d4257bff0cbdbc03af56e9fc7ccc956acf35b6cb28c2e1c56ae1bb2c",
+  "previousProductionBuildAndBrowserEvidence": "Unchanged app; retained ee009c1 build/native artifacts were not rerun or restamped for this test-only follow-up.",
+  "sharedNotesScriptsRun": false,
+  "iphone": {
+    "verified": false,
+    "requiredForPr2Merge": false,
+    "requiredForPr3Merge": false,
+    "disposition": "Hamza deferred iPhone support and verification to separate dedicated work."
+  },
+  "delivery": "Checks completed before the authorized push and draft PR into codex/recording-reliability-and-simplification. No merge authorized.",
+  "logsRoot": "/tmp/pr2-final-review"
+}

@@ -2,8 +2,11 @@
 
 The holistic review at `1b88b38` approved the rest of PR 2 and required one fix
 before opening it. Implementation is `ee009c1` on
-`codex/recording-reliability-pr2`; review range is `1b88b38..HEAD`. Stop here for
-the fix check and Hamza's authorization. No PR or push was made.
+`codex/recording-reliability-pr2`; review range is `1b88b38..HEAD`. Claude approved
+the cache fix at `9318346`. Hamza authorized one final test, documentation updates,
+full checks, push and a PR into `codex/recording-reliability-and-simplification`.
+No further review is needed if only that test and documentation change. Merging
+remains Hamza's decision.
 
 ## Fix and invariants
 
@@ -30,7 +33,7 @@ behavior is unchanged.
 
 ## Targeted regression coverage
 
-The adapter suite now passes 41 tests, including nine new lifecycle cases using
+The adapter suite now passes 42 tests, including ten new lifecycle cases using
 fake IndexedDB and programmatic pagehide events:
 
 | Case | Verified |
@@ -41,6 +44,7 @@ fake IndexedDB and programmatic pagehide events:
 | Non-cached pagehide during live writes | Neither write is aborted; both chunks and counters persist without a retry |
 | Cached `readChunks`, `listChunkSeqs`, `chunkStats` | Each aborts/retries once and returns its intact result |
 | Two adapter instances with concurrent reads | Both open transactions abort and both reads retry successfully |
+| One transaction finishes before its completion event | An `InvalidStateError` from its `abort()` does not stop another active transaction from being aborted and retried |
 | Transactions already settled | They are no longer aborted by pagehide |
 
 The Node test environment installs a page event target before importing the real
@@ -52,7 +56,10 @@ Five deliberate breaks were made only in an isolated source copy: restoring the
 old adapter (six failures), aborting normal unload too (two), not tracking reads
 (four), retaining settled transactions (one), and aborting only one open
 transaction (one). All 14 targeted failures were assertion failures, not
-compilation/load errors. Sources were restored. See
+compilation/load errors. Sources were restored. The final supplied test also fails
+when the pagehide handler's `tx.abort()` try/catch is removed in an isolated copy:
+the finished transaction throws and the second transaction is never aborted.
+The approved guard and application source are unchanged. See
 [mutations.json](recording-reliability-pr2-bfcache/mutations.json).
 
 ## Genuine cached-page verification without visible windows
@@ -115,16 +122,25 @@ background cleanup process removes only that recorded UUID after host exit.
 The stored `cleanupCode: 0` reflects the successful final removal. The stores
 from preliminary harness setup trials were also removed by their recorded IDs.
 
-## Final checks and remaining gate
+## Final checks and verification limits
 
-| Check | Result at `ee009c1` |
+| Check | Result (application source `ee009c1`; final test-only follow-up after `9318346`) |
 | --- | --- |
-| Recording/capture/account regressions | 51 suites, 654 tests passed |
-| Full Jest | 233 suites, 3,233 tests, seven snapshots passed in 78.2 s |
-| Changed-file ESLint | Zero errors/warnings |
-| Isolated route generation/typecheck | Passed |
-| Isolated production build | First attempt exited 1 at the existing security reminder; unchanged retry exited 0 |
-| Native app cache/navigation and read-loop checks | Passed with genuine cached restores and no visible/focused windows |
+| Recording/capture/account regressions | 51 suites, 655 tests passed as a subset of the final full run |
+| Full Jest | 233 suites, 3,234 tests, seven snapshots passed in 79.2 s; actual exit 0 |
+| Full ESLint | Zero errors, 60 existing warnings; exit 0 |
+| Isolated route generation/typecheck | Final source passed; exit 0 |
+| Isolated production build | Retained `ee009c1` evidence: first attempt exited 1 at the existing security reminder; unchanged retry exited 0 |
+| Native app cache/navigation and read-loop checks | Retained `ee009c1` evidence: passed with genuine cached restores and no visible/focused windows |
+
+The final full run first hit sandbox `listen EPERM` in the AuthKit contract
+stand-in server (232 suites passed, one could not load). The unchanged complete
+rerun with local loopback access passed. Typecheck ran in an isolated copy with
+all 692 TypeScript source files matching the checkout; the live development
+build was not touched. The new test passes with the approved adapter and fails
+when only its pagehide abort guard is removed in an isolated copy. Details and
+counts are in [final-review-verification.json](recording-reliability-pr2-bfcache/final-review-verification.json).
+No browser or production-build rerun is claimed for this test-only follow-up.
 
 The build's full passing retry is retained byte for byte as
 [build-passing-retry.log](recording-reliability-pr2-bfcache/build-passing-retry.log),
@@ -138,9 +154,12 @@ The plan's stale “stage 2 has not started” status is corrected. Prior stage 
 stage 2 and test-only evidence remains historical, with this report identifying
 the new source. Claude's holistic findings report the broader production
 WKWebView app suites passed; that is reviewer evidence, not a rerun claimed here.
-A real iPhone check remains required before merge, including interruption,
-return from background mid-recording, and a new recording during deletion.
+Hamza has removed the real iPhone check as a merge requirement for PR 2 and PR 3.
+iPhone support, including interruption, background return and recording during
+deletion, is deferred to separate dedicated work. iPhone has not been verified.
 Hosted policies/providers and physical Safari/iPhone behavior are not verified
 by local stubs or these background WKWebView runs.
 
-No PR has been opened. Wait for the fix check and Hamza before opening it.
+Hamza has authorized the push and PR after final checks. The final follow-up
+changes only the supplied regression test and documentation; no application code
+changes were needed. Do not merge without Hamza's decision.

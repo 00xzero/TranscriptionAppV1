@@ -42,8 +42,7 @@
     "production-webkit-stage2.json"
   ],
   "premergeGaps": [
-    "broader full-app WebKit regression matrix",
-    "real iPhone interruption and return from background mid-recording"
+    "broader full-app WebKit regression matrix"
   ],
   "hostedPoliciesOrProvidersVerified": false,
   "prOpened": false,
@@ -91,5 +90,10 @@
     "buildProof": "review-build-proof.json",
     "passingBuildLog": "build-passing-retry.log",
     "browserRunsRepeated": false
+  },
+  "deferredIphoneWork": {
+    "requiredForPr2OrPr3Merge": false,
+    "verified": false,
+    "scope": "Separate dedicated iPhone support work, including interruption and background return; deferred by Hamza after cache-fix approval at 9318346."
   }
 }

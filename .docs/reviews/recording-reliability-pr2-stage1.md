@@ -115,8 +115,10 @@ termination. It uses synthetic audio and upload/download capture stubs. The
 store is removed afterward; it never terminates a normal browser process or uses
 a personal profile. Its custom Safari user agent does not establish a Safari
 version. These owning-module checks **do not replace the full Next application
-in WebKit or a real iPhone check, including background return mid-recording**.
-Both remain required before PR 2 merges. Hosted policy/provider verification is
+in WebKit**. Full-app WebKit verification remains separate from these module
+checks; full-app WebKit coverage remains required. Hamza has since removed the
+real iPhone merge requirement for PR 2 and PR 3; iPhone support, including background return, is deferred to dedicated work
+and has not been verified. Hosted policy/provider verification is
 also outside these local stubs.
 
 ## Earlier follow-up to Claude's stage 1 review
@@ -185,9 +187,11 @@ Review item dispositions: item 1 fixed and verified; item 2's missing regression
 added and all nine deliberate breaks detected; item 3's batch-size/order comment
 restored, with optional friendly discard-copy changes deferred (error propagation
 is unchanged); item 4's final-source Chrome rerun completed and report corrected.
-**Full application testing in WebKit and a real iPhone check remain required
-before merging PR 2.** Desktop WebKit module checks do not satisfy the full-app
-or physical-device requirements. Stage 2 still waits for Hamza's direction.
+**Full application testing in WebKit remains required before merging PR 2;
+these module checks do not satisfy it.**
+Hamza has since removed the real iPhone merge requirement for PR 2 and PR 3;
+iPhone support and verification are deferred to separate dedicated work. Stage 2
+was subsequently implemented and approved; see the stage 2 and cache reports.
 
 ## Delivered behavior
 
@@ -388,9 +392,12 @@ listener registration and the approved first-commit cleanup boundary. Never poin
 these fault-injection harnesses at a normal browser profile or real backend.
 
 The full Next application in WebKit, real iPhone/native Safari interruption/device
-behavior and hosted RLS/Storage/provider policies were not verified here. Full-app WebKit and real iPhone checks, including return from the background
-mid-recording, remain requirements before PR 2 merges. Unit tests, desktop
-WebKit and native WKWebView module checks are not substitutes. Multi-hour live capture, broad native Blob/process-memory profiling
-and real provider audio quality remain unverified. No controller/mute/meter or
-subscription simplification from stage 2 has started. Keep stage 2 behind the
-implementation-review checkpoint; no PR has been opened.
+behavior and hosted RLS/Storage/provider policies were not verified here. Full-app
+WebKit verification remains required before merge; unit and native WKWebView
+module checks do not satisfy it.
+Hamza has removed the real iPhone merge requirement for PR 2 and PR 3; iPhone
+support, including background return, is deferred to dedicated work and remains
+unverified. Multi-hour live capture, broad native Blob/process-memory profiling
+and real provider audio quality remain unverified. This stage 1 record predates the
+subsequently approved stage 2 and cache follow-up; see their reports for current
+status and PR authorization.

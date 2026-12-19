@@ -5,18 +5,21 @@
   "jest": {
     "passed": true,
     "suites": 233,
-    "tests": 3233,
+    "tests": 3234,
     "snapshots": 7,
-    "seconds": 78.234
+    "seconds": 79.189,
+    "exitCode": 0,
+    "testRevision": "Final test-only follow-up after 9318346; see final-review-verification.json"
   },
   "focused": {
     "suites": 51,
-    "tests": 654,
-    "passed": true
+    "tests": 655,
+    "passed": true,
+    "derivedFromFullPassingRun": true
   },
   "adapterTests": {
-    "tests": 41,
-    "newLifecycleCases": 9,
+    "tests": 42,
+    "newLifecycleCases": 10,
     "passed": true
   },
   "changedFileLint": {
@@ -67,7 +70,33 @@
   "prOpened": false,
   "pushed": false,
   "remainingBeforeMerge": [
-    "real iPhone interruption/background return and new recording during deletion",
     "hosted policies/providers remain outside local verification"
-  ]
+  ],
+  "deferredIphoneWork": {
+    "requiredForPr2OrPr3Merge": false,
+    "verified": false,
+    "scope": "Separate dedicated iPhone support work, including interruption, background return and recording during deletion; deferred by Hamza after cache-fix approval at 9318346."
+  },
+  "originalCacheFixRun": {
+    "jest": {
+      "passed": true,
+      "suites": 233,
+      "tests": 3233,
+      "snapshots": 7,
+      "seconds": 78.234
+    },
+    "focused": {
+      "suites": 51,
+      "tests": 654,
+      "passed": true
+    },
+    "adapterTests": {
+      "tests": 41,
+      "newLifecycleCases": 9,
+      "passed": true
+    },
+    "deliveryState": "Historical pre-push/pre-PR evidence at ee009c1; see final follow-up for subsequent authorization."
+  },
+  "finalReviewFollowup": "final-review-verification.json",
+  "deliveryState": "Historical prOpened/pushed flags describe the original cache-fix verification; Hamza subsequently authorized push and PR after final checks."
 }

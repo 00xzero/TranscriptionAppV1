@@ -679,6 +679,30 @@ describe('IndexedDB transactions across page caching', () => {
     expect(attempts).toBe(4)
   })
 
+  test('a transaction that can no longer be aborted does not stop the others from being aborted', async () => {
+    const first = new PageAdapter()
+    const second = new PageAdapter()
+    await first.putSession(makeSession('s1'))
+    await first.putChunk('s1', 0, new Blob(['init']))
+    await second.listSessions()
+    const transaction = IDBDatabase.prototype.transaction
+    const aborted: number[] = []
+    let attempts = 0
+    jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      const attempt = ++attempts
+      tx.addEventListener('abort', () => { aborted.push(attempt) })
+      // The browser has finished this one, but its complete event is still queued.
+      if (attempt === 1) tx.abort = () => { throw new DOMException('Already finished', 'InvalidStateError') }
+      if (attempt === 2) queueMicrotask(() => hide(true))
+      return tx
+    })
+    const results = await Promise.all([first.readChunks('s1'), second.readChunks('s1')])
+    expect(results.map((chunks) => chunks.map((chunk) => chunk.size))).toEqual([[4], [4]])
+    expect(aborted).toEqual([2])
+    expect(attempts).toBe(3)
+  })
+
   test('settled transactions are no longer tracked for pagehide', async () => {
     const store = new PageAdapter()
     await store.putSession(makeSession('s1'))
