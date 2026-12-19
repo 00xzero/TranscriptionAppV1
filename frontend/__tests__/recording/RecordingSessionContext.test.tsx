@@ -1,4 +1,6 @@
 import React, { useLayoutEffect } from 'react'
+import { renderToString } from 'react-dom/server'
+import * as Auth from '@/lib/auth/AuthProvider'
 import { act, render, screen } from '@testing-library/react'
 import {
   RecordingSessionProvider,
@@ -48,6 +50,20 @@ describe('RecordingSessionContext', () => {
     dismissToastMock.mockReset()
     toastMock.mockReturnValue(dismissToastMock)
     mockPathname = '/transcripts'
+  })
+
+  test('SSR uses the idle snapshot without reading browser account markers', () => {
+    const stopped = jest.fn(() => { throw new Error('browser-only account marker read') })
+    const identity = { ...Auth.useAuth(), hasStopped: stopped }
+    const auth = jest.spyOn(Auth, 'useAuth').mockReturnValue(identity)
+    try {
+      __setSnapshotForTesting({ state: 'recording', microphoneMuted: true })
+      expect(renderToString(<RecordingSessionProvider><span>SSR child</span></RecordingSessionProvider>)).toContain('SSR child')
+      expect(stopped).not.toHaveBeenCalled()
+      expect(toastMock).not.toHaveBeenCalled()
+    } finally {
+      auth.mockRestore()
+    }
   })
 
   test('state and active/recovery subscriptions ignore bytes and ticks; provider ignores live byte counters', () => {
