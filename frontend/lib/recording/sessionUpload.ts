@@ -127,8 +127,15 @@ async function prepareFinalizedFile(recording: FinalizedRecording, signal?: Abor
     throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   }
   const file = await readPersistedRecordingFile(persistence, sessionId,
-    recording.file.name, recording.file.type, recording.expectedBytes)
+    recording.file.name, recording.file.type)
   check()
+  if (file.size !== recording.expectedBytes) {
+    // A readable, contiguous prefix can be recovered after reload, but must not
+    // replace the complete live recording for submission or export.
+    throw new Error(file.size < recording.expectedBytes
+      ? "Part of this recording couldn't be read. Reload this page to recover what was saved on this device."
+      : INCOMPLETE_RECORDING_MESSAGE)
+  }
   recording.file = file
   return file
 }

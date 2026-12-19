@@ -1308,12 +1308,54 @@ describe('recording session durability mirror', () => {
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     expect(remove).not.toHaveBeenCalled()
     expect((await persistence.getSession(original.sessionId))?.cleanupOnly).toBeUndefined()
-    await expect(exportFinalizedRecording()).rejects.toThrow('incomplete')
+    expect(getSnapshot().errorMessage).toContain('Reload this page to recover')
+    await retryFinalizedUpload()
+    expect(getSnapshot().errorMessage).toContain('Reload this page to recover')
+    await expect(exportFinalizedRecording()).rejects.toThrow('Reload this page to recover')
     expect(downloadRecording).not.toHaveBeenCalled()
     await persistence.putChunk(original.sessionId, 0, originalInit)
     mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold' })
     await retryFinalizedUpload()
     expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
+  })
+
+  test.each([
+    { cleanupOnly: 'started' as const },
+    { userId: 'different-owner' },
+    { uploadIntentId: 'different-intent' },
+  ])('backup reconstruction refuses incompatible row %j', async (patch) => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [row] = await persistence.listSessions()
+    await persistence.patchSession(row.sessionId, patch)
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const read = jest.spyOn(persistence, 'readChunks')
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(getSnapshot().errorMessage).not.toContain('Reload this page')
+    expect(read).not.toHaveBeenCalled()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    await expect(exportFinalizedRecording()).rejects.toThrow('incomplete')
+    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(await persistence.getSession(row.sessionId)).not.toBeNull()
+  })
+
+  test('unreadable backup never promises partial recovery by reload', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    jest.spyOn(persistence, 'readChunks').mockResolvedValue([])
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(getSnapshot().errorMessage).toContain('incomplete')
+    expect(getSnapshot().errorMessage).not.toContain('Reload this page')
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
   })
 
   test('backup reconstruction waits only a bounded time for queued writes', async () => {
