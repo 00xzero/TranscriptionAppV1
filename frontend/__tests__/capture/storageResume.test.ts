@@ -12,6 +12,7 @@ const clients: Array<{ options: Options; url: string; abort: jest.Mock }> = []
 const behavior = jest.fn()
 const info = jest.fn()
 const supabase = { storage: { from: () => ({ info }) } } as never
+let location: string
 let file: File
 let context: ReturnType<typeof createCaptureSubmission>
 const path = 'u/t/recording.webm'
@@ -32,13 +33,14 @@ function run(extra = {}) { return transferToStorage(supabase, path, file, { user
 
 beforeEach(() => {
   jest.useFakeTimers(); clients.length = 0; behavior.mockReset()
+  location = 'http://localhost:54321/storage/v1/upload/resumable/url-0'
   file = new File([new Uint8Array(7 * 1024 * 1024)], 'recording.webm', { type: 'audio/webm' })
   context = createCaptureSubmission('u', 'intent', file, 'recording')
   info.mockReset().mockResolvedValue({ data: { size: file.size }, error: null })
   jest.mocked(getAccessToken).mockReset().mockResolvedValue('owner-token')
   jest.mocked(Upload).mockImplementation(((_file: File, options: Options) => {
     const index = clients.length
-    const client = { options, url: 'http://localhost:54321/storage/v1/upload/resumable/url-' + index, abort: jest.fn(async () => {}) }
+    const client = { options, url: location, abort: jest.fn(async () => {}) }
     clients.push(client)
     return Object.assign(client, { start: () => {
       options.onUploadUrlAvailable?.()
@@ -149,4 +151,38 @@ test('account-change refusal is never retried and clears handle', async () => {
   behavior.mockImplementation(index => clients[index].options.onError?.(new AccountChangedError()))
   await expect(run()).rejects.toThrow('account changed')
   expect(clients).toHaveLength(1); expect(context.transfer).toBeUndefined()
+})
+
+
+test.each([
+  ['https://project.supabase.co/storage/v1/upload/resumable/fixture', true],
+  ['https://project.storage.supabase.co/storage/v1/upload/resumable/fixture', true],
+  ['https://other.supabase.co/storage/v1/upload/resumable/fixture', false],
+  ['https://project.supabase.co.evil.example/storage/v1/upload/resumable/fixture', false],
+  ['http://project.supabase.co/storage/v1/upload/resumable/fixture', false],
+  ['https://project.supabase.co/unrelated/fixture', false],
+])('hosted Location %s respects the project origin pair and path (accepted: %s)', async (url, accepted) => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://project.supabase.co'
+  location = url
+  behavior.mockImplementation(index => succeed(index))
+  if (accepted) await expect(run()).resolves.toBeUndefined()
+  else await expect(run()).rejects.toThrow('unexpected upload URL')
+})
+test('watchdog and HTTP retries share the same no-progress budget', async () => {
+  const failure = Object.assign(new Error('no progress'), { originalResponse: response(500, 0), originalRequest: request('PATCH'), causingError: null })
+  behavior.mockImplementationOnce(index => {
+    for (let n = 0; n < 3; n++) expect(clients[index].options.onShouldRetry?.(failure, n, {} as never)).toBe(true)
+  }).mockImplementationOnce(index => {
+    expect(clients[index].options.onShouldRetry?.(failure, 0, {} as never)).toBe(false)
+    fail(index, 500)
+  })
+  const observed = run().catch(error => error)
+  await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS + 5000)
+  expect(await observed).toHaveProperty('status', 500)
+  expect(clients).toHaveLength(2)
+})
+test('missing upload permits only one fresh restart per attempt', async () => {
+  behavior.mockImplementation(index => fail(index, 404))
+  await expect(run()).rejects.toHaveProperty('status', 404)
+  expect(clients).toHaveLength(2)
 })
