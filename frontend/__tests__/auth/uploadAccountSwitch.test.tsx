@@ -66,6 +66,11 @@ const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit): 
     if (response.ok && switchAfterCreate) switchToB()
     return response
   }
+  if (url.includes('/rest/v1/transcripts') && (!init?.method || init.method === 'GET')) {
+    if (url.includes('upload_intent_id=eq.') && !inserts.length) return json(null)
+    const inserted = inserts[0] as { user_id: string; upload_intent_id?: string } | undefined
+    return json(inserted ? { ...inserted, id: TRANSCRIPT, source_object_key: null, project_id: null } : null)
+  }
   if (url.includes('/rest/v1/transcripts') && init?.method === 'POST') {
     const row = JSON.parse(String(init.body))
     inserts.push(row)

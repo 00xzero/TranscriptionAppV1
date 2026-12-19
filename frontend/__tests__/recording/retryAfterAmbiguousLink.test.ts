@@ -58,6 +58,16 @@ function fakeSupabase() {
       }),
       select: (columns: string) => ({
         eq: (_col: string, id: string) => ({
+          abortSignal: () => ({ maybeSingle: async () => {
+            const row = server.transcripts.get(id)
+            // First read is the safety preflight; only reconciliation consumes the injected fault.
+            if (server.failNextRead > 0 && server.failNextLink === 0) {
+              server.failNextRead--
+              return { data: null, error: NETWORK_DROP }
+            }
+            return { data: row ? { id: row.id, user_id: 'user-123', upload_intent_id: row.uploadIntentId,
+              source_object_key: row.sourceObjectKey, project_id: null } : null, error: null }
+          } }),
           maybeSingle: async () => {
             if (server.failNextRead > 0) {
               server.failNextRead--
@@ -206,8 +216,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(screen()).toEqual({
       state: 'error',
       errorMessage:
-        'Failed to update transcript: TypeError: Failed to fetch; ' +
-        'reconciliation failed: TypeError: Failed to fetch',
+        'TypeError: Failed to fetch',
       canRetryUpload: true,
     })
     // Kept on purpose: the file in storage and a transcript row with no file linked.

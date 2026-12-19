@@ -73,3 +73,33 @@ describe('useCapture upload bytes', () => {
     expect(result.current.error).toBe('Upload failed: network died')
   })
 })
+
+test('same-tick file submissions cannot start two pipelines', async () => {
+  setTestAuth({ userId: 'user-1', ready: true })
+  let finish!: () => void
+  runCaptureUploadMock.mockReset().mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ kind: 'failure', message: 'retry' })
+  }))
+  const { result } = renderHook(() => useCapture())
+  const file = makeFile(200)
+  let first!: Promise<unknown>
+  let second!: Promise<unknown>
+  act(() => { first = result.current.upload(file, 'Talk', []); second = result.current.upload(file, 'Talk', []) })
+  expect(runCaptureUploadMock).toHaveBeenCalledTimes(1)
+  await act(async () => { finish(); await first; expect(await second).toBeNull() })
+})
+
+test('closing a failed file submission gives the same File a fresh intent on resubmit', async () => {
+  setTestAuth({ userId: 'user-1', ready: true })
+  runCaptureUploadMock.mockReset().mockResolvedValue({ kind: 'failure', message: 'network failed' })
+  const { result } = renderHook(() => useCapture())
+  const file = makeFile(200)
+  await act(async () => { await result.current.upload(file, 'Talk', []) })
+  const first = runCaptureUploadMock.mock.calls[0][3]
+  act(() => result.current.resetError())
+  await act(async () => { await result.current.upload(file, 'New title', []) })
+  const next = runCaptureUploadMock.mock.calls[1][3]
+  expect(next.uploadIntentId).not.toBe(first.uploadIntentId)
+  expect(next.submission).not.toBe(first.submission)
+  expect(first.submission?.abandoned).toBe(true)
+})

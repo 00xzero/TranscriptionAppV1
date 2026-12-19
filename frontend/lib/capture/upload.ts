@@ -6,7 +6,6 @@ import {
     isAccountChangedError,
 } from '@/lib/auth/account-boundary'
 import {
-  MEDIA_BUCKET,
   MAX_FILE_SIZE_BYTES as CONFIGURED_MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_DISPLAY,
 } from '@/infra/supabase/storage'
@@ -18,7 +17,10 @@ import {
     classifyProjectLinkWriteRejection,
     mapProjectWriteError,
 } from '@/lib/supabase/project-errors'
-import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
+import { createCaptureSubmission, cancelSubmissionTransfer, type CaptureSubmission } from './submission'
+import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
+import { getAccessToken } from '@/infra/workos/access-token'
+import { getMediaPath } from '@/infra/supabase/storage'
 import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
@@ -92,15 +94,11 @@ export interface CaptureUploadOptions {
     /** Bytes of the file in storage so far, while it uploads. */
     onUploadBytes?: (sentBytes: number, totalBytes: number) => void
     signal?: AbortSignal
-    /**
-     * Client-generated upload idempotency key (recording sessions only). When set:
-     * transcript create dedupes by (user_id, uploadIntentId), and `/start` is keyed
-     * with `start:<uploadIntentId>` so a recovery retry returns the canonical
-     * transcript + job instead of duplicating either. The storage path is then
-     * the same on every attempt, so the upload may replace a file an earlier
-     * attempt left there (it is only reached while no media is linked).
-     */
-    uploadIntentId?: string
+    /** Stable for this logical submission, including selected files. */
+    uploadIntentId: string
+    submission?: CaptureSubmission
+    /** Recovery title edits are applied with the first source link, not create. */
+    recoveredTitle?: string
   projectId?: string | null
     /** How the transcript is made; unset gives the default options. */
     transcriptionOptions?: TranscriptionOptions
@@ -155,72 +153,6 @@ function getMimeType(file: File): string {
     return 'application/octet-stream'
 }
 
-// An unknown answer counts as live: sweeping a live transcript would delete it.
-async function transcriptStillExists(
-    supabase: ReturnType<typeof createClientForUser>,
-    transcriptId: string
-): Promise<boolean> {
-    const { data, error } = await supabase
-        .from('transcripts')
-        .select('id')
-        .eq('id', transcriptId)
-        .maybeSingle()
-    return Boolean(error) || data !== null
-}
-
-async function rollbackPartialCapture(
-    supabase: ReturnType<typeof createClientForUser>,
-    transcriptId: string | null,
-    storagePath: string | null,
-    didUploadFile: boolean,
-    shouldDeleteTranscript: boolean,
-    userId: string
-): Promise<string | null> {
-    let uploadRemains = false
-    if (didUploadFile && storagePath) {
-        const { error: removeError } = await supabase.storage
-            .from(MEDIA_BUCKET)
-            .remove([storagePath])
-
-        if (removeError) {
-            console.error('[capture] Failed to remove uploaded media during rollback:', removeError)
-            uploadRemains = true
-        }
-    }
-
-    // The delete route also sweeps the transcript's folder, which catches an
-    // upload the removal above missed. A transcript this attempt reused (dedupe
-    // or recovery retry) is never deleted: a leftover upload stays in its folder
-    // until that transcript is deleted. Once it is already gone, only the sweep runs.
-    let transcriptRemains = false
-    const shouldSweep =
-        transcriptId !== null &&
-        (shouldDeleteTranscript ||
-            (uploadRemains && !(await transcriptStillExists(supabase, transcriptId))))
-    if (transcriptId && shouldSweep) {
-        try {
-            await deleteTranscriptRequest(transcriptId, userId)
-            uploadRemains = false
-        } catch (deleteError) {
-            console.error('[capture] Failed to delete transcript during rollback:', deleteError)
-            transcriptRemains = shouldDeleteTranscript
-        }
-    } else if (uploadRemains && transcriptId) {
-        console.warn('[capture] Leftover upload stays with its reused transcript:', storagePath)
-        uploadRemains = false
-    }
-
-    const cleanupFailures: string[] = []
-    if (uploadRemains) cleanupFailures.push('uploaded media')
-    if (transcriptRemains) cleanupFailures.push('transcript record')
-
-    if (cleanupFailures.length === 0) {
-        return null
-    }
-
-    return `Automatic cleanup failed for ${cleanupFailures.join(' and ')}. Please remove failed uploads from the Transcripts page.`
-}
-
 /**
  * Validate file type and size.
  * Returns error message or null if valid.
@@ -252,7 +184,7 @@ function validateFile(file: File): string | null {
  */
 async function dispatchStart(
     transcriptId: string,
-    uploadIntentId: string | undefined,
+    uploadIntentId: string,
     signal: AbortSignal | undefined,
     userId: string,
     onDispatch: () => void
@@ -260,9 +192,7 @@ async function dispatchStart(
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
     }
-    if (uploadIntentId) {
-        headers['x-idempotency-key'] = `start:${uploadIntentId}`
-    }
+    headers['x-idempotency-key'] = `start:${uploadIntentId}`
 
     return accountBoundFetch(`/api/transcripts/${transcriptId}/start`, {
         method: 'POST',
@@ -283,289 +213,177 @@ export async function runCaptureUpload(
     options: CaptureUploadOptions
 ): Promise<CaptureUploadResult> {
     const userId = options.userId
+    const context = options.submission ?? createCaptureSubmission(userId, options.uploadIntentId, file, 'recording')
+    if (!options.uploadIntentId || context.userId !== userId || context.uploadIntentId !== options.uploadIntentId ||
+        context.abandoned || context.active) {
+        return { kind: 'failure', message: 'This upload is no longer available or is already running.' }
+    }
+    if (context.file !== file && context.source === 'file') {
+        return { kind: 'failure', message: 'Select this file as a new submission before uploading.' }
+    }
+    if (context.file !== file) {
+        cancelSubmissionTransfer(context)
+        context.file = file
+    }
+    context.active = true
+    const controller = new AbortController()
+    context.controller = controller
+    const cancel = () => controller.abort()
+    options.signal?.addEventListener('abort', cancel, { once: true })
+    if (options.signal?.aborted) controller.abort()
+    let signal: AbortSignal | undefined = controller.signal
     const supabase = createClientForUser(userId)
-    let signal = options.signal
-    let transcriptId: string | null = null
-    let storagePath: string | null = null
-    let didUploadFile = false
+    let transcriptId = context.canonical?.id ?? null
+    let storagePath = context.canonical?.path ?? null
     let didLinkMediaToTranscript = false
     let didDispatchStartRequest = false
     let didReceiveStartResponse = false
-    let createdFreshTranscript = false
-    let shouldRollbackPartialCapture = true
-    let creationWarning: CreateTranscriptWarning | undefined
-
-    const canceledResult = (message = 'Upload canceled.'): CaptureUploadResult => ({
-        kind: 'failure',
-        message,
-    })
-    const isCanceled = () => signal?.aborted === true
-    const throwIfCanceled = () => {
-        if (isCanceled()) {
-            throw new DOMException('Upload canceled.', 'AbortError')
-        }
+    const check = () => {
+        signal?.throwIfAborted()
+        if (context.abandoned) throw new DOMException('Upload canceled.', 'AbortError')
     }
-    const closeRecordingCancelGate = () => {
-        throwIfCanceled()
-        if (options.uploadIntentId) signal = undefined
+    const readCanonical = (id: string) => withCaptureDeadline(async requestSignal => {
+        await getAccessToken(userId)
+        return supabase.from('transcripts').select('id,user_id,source_object_key,project_id,title,upload_intent_id')
+            .eq('id', id).abortSignal(requestSignal).maybeSingle()
+    }, signal)
+    const metadata = context.metadata ??= {
+        title, keyTerms: [...keyTerms], projectId: options.projectId,
+        transcriptionOptions: options.transcriptionOptions,
     }
-
-    if (isCanceled()) return canceledResult()
-
-    options.onProgress?.('creating')
-
     try {
-        throwIfCanceled()
+        check()
+        if (context.termination) {
+            await withCaptureDeadline(() => context.termination!, signal, 3000).catch(error => {
+                if (signal?.aborted) throw error
+            })
+            check()
+        }
         const validationError = validateFile(file)
-        if (validationError) {
-            return { kind: 'validation_error', message: validationError }
+        if (validationError) return { kind: 'validation_error', message: validationError }
+        options.onProgress?.('creating')
+        let linkedKey: string | null = null
+        if (!context.canonical) {
+            const createData = await withCaptureDeadline(async requestSignal => {
+                context.createMayExist = true
+                const response = await accountBoundFetch('/api/transcripts', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
+                    body: JSON.stringify({
+                        title: metadata.title || fitTranscriptTitle(file.name), filename: file.name,
+                        key_terms: metadata.keyTerms.length ? metadata.keyTerms : undefined,
+                        upload_intent_id: context.uploadIntentId,
+                        ...(metadata.projectId ? { project_id: metadata.projectId } : {}),
+                        ...(metadata.transcriptionOptions ? { transcription_options: metadata.transcriptionOptions } : {}),
+                    }),
+                }, userId)
+                const data = await response.json()
+                if (!response.ok) {
+                    context.createMayExist = false
+                    throw new Error(data.error || `Failed to create transcript (${response.status})`)
+                }
+                return data
+            }, signal, 60_000, false) // Preserve a response that confirms a save during accepted Cancel.
+            transcriptId = createData?.transcript?.id ?? null
+            storagePath = createData?.storagePath ?? null
+            if (!transcriptId || !storagePath || storagePath !== getMediaPath(userId, transcriptId, file.name)) {
+                throw new Error('Transcript creation returned an unexpected upload destination.')
+            }
+            const warning = CreateTranscriptWarningSchema.safeParse(createData.warning)
+            if (warning.success) context.warning = warning.data
+            context.canonical = { id: transcriptId, path: storagePath,
+                pageOwned: context.source === 'file' || createData.deduped !== true }
+            linkedKey = createData.sourceObjectKey ?? null
         }
-
-        console.log('[capture] Step 1: Creating transcript...')
-        const createRes = await accountBoundFetch('/api/transcripts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal,
-            body: JSON.stringify({
-                title: title || fitTranscriptTitle(file.name),
-                filename: file.name,
-                key_terms: keyTerms.length > 0 ? keyTerms : undefined,
-                upload_intent_id: options.uploadIntentId,
-                ...(options.projectId ? { project_id: options.projectId } : {}),
-                ...(options.transcriptionOptions ? { transcription_options: options.transcriptionOptions } : {}),
-            })
-        }, userId)
-
-        if (!createRes.ok) {
-            const errorData = await createRes.json().catch(() => ({}))
-            console.error('[capture] Transcript creation failed:', errorData)
-            throw new Error(errorData.error || `Failed to create transcript (${createRes.status})`)
+        transcriptId = context.canonical!.id
+        storagePath = context.canonical!.path
+        // Also recheck immediately before first transfer: another action may have linked it.
+        if (!linkedKey) {
+            const { data: row, error } = await readCanonical(transcriptId)
+            if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new Error(error.message) }
+            if (!row) {
+                cancelSubmissionTransfer(context)
+                context.canonical = undefined
+                context.createMayExist = false
+                context.linkingBegan = false
+                if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()
+                throw new Error('The transcript was removed. Retry explicitly to create a new transcript; your audio has been kept.')
+            }
+            if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId ||
+                storagePath !== getMediaPath(userId, transcriptId, file.name)) throw new AccountChangedError()
+            linkedKey = row.source_object_key
+            if (metadata.projectId && row.project_id === null) context.warning = 'project_missing'
         }
-
-        const createData = await createRes.json()
-        const parsedWarning = CreateTranscriptWarningSchema.safeParse(createData?.warning)
-        creationWarning = parsedWarning.success ? parsedWarning.data : undefined
-        transcriptId = createData?.transcript?.id ?? null
-        storagePath = createData?.storagePath ?? null
-        // On a recovery retry the canonical transcript may already have its media
-        // linked from a prior attempt; if so, skip re-uploading.
-        const alreadyLinkedKey: string | null = createData?.sourceObjectKey ?? null
-
-        if (!transcriptId || !storagePath) {
-            throw new Error('Transcript creation response was missing required fields')
-        }
-
-        if (storagePath.split('/')[0] !== userId ||
-            (alreadyLinkedKey && alreadyLinkedKey.split('/')[0] !== userId)) {
-            throw new AccountChangedError()
-        }
-
-        console.log('[capture] Transcript created:', transcriptId, 'storagePath:', storagePath, 'deduped:', createData?.deduped === true)
-        createdFreshTranscript = createData?.deduped !== true
-
-        if (alreadyLinkedKey) {
-            // Media was already uploaded + linked on a previous attempt. Skip the
-            // upload/link steps and mark them done so the catch-block classification
-            // (saved_needs_retry / saved_status_unknown) stays correct.
-            storagePath = alreadyLinkedKey
-            didUploadFile = true
+        if (linkedKey && linkedKey !== storagePath) throw new Error('This transcript already has different media. No audio was overwritten.')
+        if (linkedKey) {
             didLinkMediaToTranscript = true
-            // Honor a cancel accepted during create. A late response can
-            // confirm the saved media without starting transcription.
-            closeRecordingCancelGate()
-            console.log('[capture] Media already linked; skipping upload/link steps')
+            check() // Accepted Cancel during create must not dispatch start.
+            signal = undefined
         } else {
+            check()
             options.onProgress?.('uploading')
-            throwIfCanceled()
-            console.log('[capture] Step 2: Uploading file to storage...', {
-                storagePath,
-                fileSize: file.size,
-                fileType: file.type
-            })
-
-            const mimeType = getMimeType(file)
             options.onTransferPhase?.(file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES ? 'single_transfer' : 'uploading')
-            // Transfer bytes to storage: single-PUT for small files, resumable
-            // (TUS, 6 MB chunks) for large ones. The resumable path honours the
-            // AbortSignal; the single-PUT path still can't be aborted mid-flight,
-            // so the session continues to prevent discard while this runs.
             await transferToStorage(supabase, storagePath, file, {
-                userId,
-                contentType: mimeType,
-                upsert: Boolean(options.uploadIntentId),
-                signal,
-                onProgress: options.onUploadBytes,
+                userId, contentType: getMimeType(file), upsert: true, signal,
+                onProgress: options.onUploadBytes, context,
+                // Fresh TUS after expired/missing completion also rechecks the row.
+                beforeFreshTransfer: async () => {
+                    const { data: row, error } = await readCanonical(transcriptId!)
+                    if (error) throw new Error(error.message)
+                    if (!row || row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId || row.source_object_key !== null) {
+                        throw new Error('The upload destination changed. No audio was overwritten.')
+                    }
+                },
             })
-            didUploadFile = true
-            closeRecordingCancelGate()
+            check()
+            signal = undefined // Link/start own deadlines, no user cancellation beyond here.
+            context.linkingBegan = true
             options.onTransferPhase?.('linking')
-            // A lost PATCH may still commit after a reconciliation read. Keep
-            // intent-keyed media for retry until a definite rejection is known.
-            if (options.uploadIntentId) shouldRollbackPartialCapture = false
-            console.log('[capture] File uploaded successfully')
-
-            console.log('[capture] Updating transcript with source_object_key...')
-            const updateQuery = supabase
-                .from('transcripts')
-                .update({ source_object_key: storagePath })
-                .eq('id', transcriptId)
-                .select('id')
-            const updateWithSignal = signal
-                ? updateQuery.abortSignal(signal)
-                : updateQuery
-            const { data: linkedTranscript, error: updateError } = await updateWithSignal.single()
-
-            if (updateError || !linkedTranscript) {
-                if (isAccountChangedError(updateError)) throw new AccountChangedError()
-                console.error('[capture] Failed to update transcript source_object_key:', updateError)
-                const linkRejection = classifyProjectLinkWriteRejection(updateError)
-                const updateErrorMessage =
-                    updateError?.message ?? 'the transcript is no longer available'
-                if (linkRejection === 'deleting') {
-                    shouldRollbackPartialCapture = true
-                    throw new Error(mapProjectWriteError(updateError))
-                }
-                if (linkRejection === 'gone') {
-                    shouldRollbackPartialCapture = true
-                    throw new Error('Failed to update transcript: the transcript is no longer available')
-                }
-                if (!updateError && !linkedTranscript) {
-                    shouldRollbackPartialCapture = true
-                    throw new Error('Failed to update transcript: the transcript is no longer available')
-                }
-
-                const { data: reconciledTranscript, error: reconcileError } = await supabase
-                    .from('transcripts')
-                    .select('source_object_key')
-                    .eq('id', transcriptId)
-                    .maybeSingle()
-
-                if (reconcileError) {
-                    shouldRollbackPartialCapture = false
-                    throw new Error(
-                        `Failed to update transcript: ${updateErrorMessage}; ` +
-                        `reconciliation failed: ${reconcileError.message}`
-                    )
-                }
-
-                if (reconciledTranscript?.source_object_key === storagePath) {
-                    console.warn(
-                        `[capture] Media link response was ambiguous for ${transcriptId}; ` +
-                        'the committed row was recovered by reconciliation'
-                    )
-                } else {
-                    throw new Error(
-                        `Failed to update transcript: ${updateErrorMessage}`
-                    )
+            const { data: linked, error: linkError } = await withCaptureDeadline(requestSignal =>
+                supabase.from('transcripts').update({ source_object_key: storagePath,
+                    ...(options.recoveredTitle !== undefined ? { title: options.recoveredTitle } : {}) })
+                    .eq('id', transcriptId!).select('id').abortSignal(requestSignal).single()
+            ).catch(error => ({ data: null, error }))
+            if (linkError || !linked) {
+                if (isAccountChangedError(linkError)) throw new AccountChangedError()
+                const rejection = classifyProjectLinkWriteRejection(linkError)
+                if (rejection === 'deleting') throw new Error(mapProjectWriteError(linkError))
+                const { data: reconciled, error } = await readCanonical(transcriptId)
+                if (error || reconciled?.source_object_key !== storagePath) {
+                    throw new Error(linkError?.message || 'The media link could not be confirmed. Retry to check the same transcript.')
                 }
             }
             didLinkMediaToTranscript = true
-            console.log('[capture] Transcript updated with source_object_key')
         }
-
         options.onTransferPhase?.('starting')
         options.onProgress?.('starting')
-        throwIfCanceled()
-        const startRes = await dispatchStart(transcriptId, options.uploadIntentId, signal, userId, () => {
-            didDispatchStartRequest = true
+        await withCaptureDeadline(async requestSignal => {
+            const response = await dispatchStart(transcriptId!, context.uploadIntentId, requestSignal, userId,
+                () => { didDispatchStartRequest = true })
+            didReceiveStartResponse = true
+            const data = await response.json()
+            if (!response.ok) throw new Error(data.error || `Failed to start transcription (${response.status})`)
         })
-        didReceiveStartResponse = true
-        throwIfCanceled()
-
-        if (!startRes.ok) {
-            const errorData = await startRes.json().catch(() => ({}))
-            throw new Error(errorData.error || `Failed to start transcription (${startRes.status})`)
-        }
-
         options.onProgress?.('done')
-        return {
-            kind: 'success',
-            transcriptId,
-            outcome: 'started',
-            warning: creationWarning,
-        }
-    } catch (err) {
-        if (isAccountChangedError(err)) {
-            // Any committed write stays with its original owner. A definite
-            // account refusal before start does not invalidate a known link.
-            if (options.uploadIntentId && transcriptId && didLinkMediaToTranscript) {
-                return {
-                    kind: 'success',
-                    transcriptId,
-                    outcome: 'saved_needs_retry',
-                    warning: creationWarning,
-                }
-            }
-            return { kind: 'failure', message: ACCOUNT_CHANGED_MESSAGE }
-        }
-        const wasCanceled =
-            isCanceled() ||
-            (err instanceof DOMException && err.name === 'AbortError') ||
-            ((err as { name?: string })?.name === 'AbortError')
-        let message = wasCanceled ? 'Upload canceled.' : err instanceof Error ? err.message : 'An unexpected error occurred'
-
-        if (
-            wasCanceled &&
-            !options.uploadIntentId &&
-            transcriptId &&
-            didLinkMediaToTranscript &&
-            !didDispatchStartRequest &&
-            createdFreshTranscript &&
-            shouldRollbackPartialCapture
-        ) {
-            const rollbackMessage = await rollbackPartialCapture(
-                supabase,
-                transcriptId,
-                storagePath,
-                didUploadFile,
-                createdFreshTranscript,
-                userId
-            )
-            if (rollbackMessage) {
-                message = `${message} ${rollbackMessage}`
-            }
-            return canceledResult(message)
-        }
-
+        return { kind: 'success', transcriptId, outcome: 'started', warning: context.warning }
+    } catch (error) {
+        if (!context.canonical && !context.createMayExist) context.metadata = undefined
+        const accountChanged = isAccountChangedError(error)
+        const canceled = !(error instanceof CaptureTimeoutError) &&
+            (signal?.aborted || (error as { name?: string })?.name === 'AbortError')
+        const message = accountChanged ? ACCOUNT_CHANGED_MESSAGE : canceled ? 'Upload canceled.' :
+            error instanceof Error ? error.message : 'Could not upload the audio.'
         if (transcriptId && didLinkMediaToTranscript) {
-            if (didDispatchStartRequest && !didReceiveStartResponse) {
-                message = `${message} Your file was uploaded and saved, but transcription state is unknown because the network request did not complete. Check Transcripts before retrying.`
-                return {
-                    kind: 'success',
-                    transcriptId,
-                    outcome: 'saved_status_unknown',
-                    message,
-                    warning: creationWarning,
-                }
-            }
-
-            message = `${message} Your file was uploaded and saved. Retry transcription from the Transcripts page.`
-            return {
-                kind: 'success',
-                transcriptId,
-                outcome: 'saved_needs_retry',
-                message,
-                warning: creationWarning,
-            }
+            const outcome = didDispatchStartRequest && !didReceiveStartResponse ? 'saved_status_unknown' : 'saved_needs_retry'
+            return { kind: 'success', transcriptId, outcome, warning: context.warning,
+                message: `${message} Your audio was saved. ${outcome === 'saved_status_unknown'
+                    ? 'Transcription status is unknown; check Transcripts before retrying.'
+                    : 'Retry transcription from the Transcripts page.'}` }
         }
-
-        if (transcriptId && shouldRollbackPartialCapture) {
-            const rollbackMessage = await rollbackPartialCapture(
-                supabase,
-                transcriptId,
-                storagePath,
-                didUploadFile,
-                createdFreshTranscript,
-                userId
-            )
-            if (rollbackMessage) {
-                message = `${message} ${rollbackMessage}`
-            }
-        }
-
-        if (wasCanceled) return canceledResult(message)
-
         return { kind: 'failure', message }
+    } finally {
+        options.signal?.removeEventListener('abort', cancel)
+        context.active = false
+        if (context.controller === controller) context.controller = undefined
     }
 }
 
