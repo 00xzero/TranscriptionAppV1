@@ -62,7 +62,7 @@ test('URL is memory-only and automatic retry cannot fall back to POST', async ()
 })
 test('user Retry resumes exact File by URL without endpoint, HEAD chooses accepted offset', async () => {
   behavior.mockImplementationOnce(index => fail(index, 500)).mockImplementationOnce(index => succeed(index, 'HEAD'))
-  await expect(run()).rejects.toThrow('injected')
+  await expect(run()).rejects.toThrow('Your audio is kept')
   const saved = context.transfer?.url
   await run()
   expect(clients[1].options.uploadUrl).toBe(saved)
@@ -100,7 +100,7 @@ test('complete HEAD visibility delay resolves exact size without another transfe
 test.each(['refusal', 'size'])('complete HEAD %s cannot link/resolve transfer', async kind => {
   info.mockResolvedValue(kind === 'size' ? { data: { size: file.size - 1 }, error: null } : { data: null, error: { message: 'forbidden' } })
   behavior.mockImplementation(index => succeed(index, 'HEAD'))
-  await expect(run()).rejects.toThrow(kind === 'size' ? 'size differs' : 'forbidden')
+  await expect(run()).rejects.toThrow(kind === 'size' ? 'size differs' : 'Could not confirm the saved audio')
   expect(clients).toHaveLength(1)
 })
 test('a stalled object info is bounded independently', async () => {
