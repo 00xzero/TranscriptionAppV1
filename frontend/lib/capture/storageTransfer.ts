@@ -280,10 +280,18 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
           void confirmed.then(() => finish(), error => finish(error))
         },
       })
+      // Cancel reaches this from both the abort signal and the submission: one
+      // termination, shared, so row cleanup waits for it to finish.
+      let termination: Promise<void> | undefined
       h.terminate = () => {
         h.url = undefined
-        const termination = upload.abort(true).catch(() => {})
-        return withCaptureDeadline(() => termination, undefined, 3000).catch(() => {})
+        if (!termination) {
+          // The client keeps a URL we refused: never send it a request (or the token).
+          const ownUrl = upload.url !== null && isProjectUploadUrl(upload.url, endpoint)
+          const aborted = upload.abort(ownUrl).catch(() => {})
+          termination = withCaptureDeadline(() => aborted, undefined, 3000).catch(() => {})
+        }
+        return termination
       }
       if (opts.signal?.aborted) { cancel(); return }
       opts.signal?.addEventListener('abort', cancel, { once: true })

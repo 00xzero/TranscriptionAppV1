@@ -53,7 +53,11 @@ beforeEach(() => {
   fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValue(response(200, { jobId: 'j1' }))
   global.fetch = fetchMock
 })
-afterEach(() => jest.useRealTimers())
+afterEach(() => {
+  jest.useRealTimers()
+  // Drops a test's own override, so a failed offline test can't leave later ones offline.
+  Reflect.deleteProperty(navigator, 'onLine')
+})
 
 test('required intent keys both create and start; own unlinked object may be replaced', async () => {
   expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
@@ -69,6 +73,16 @@ test('retry retains canonical row and warning without replaying create', async (
   expect(deleteRequest).not.toHaveBeenCalled()
   expect(await run()).toMatchObject({ kind: 'success', warning: 'project_missing' })
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transcripts')).toHaveLength(1)
+})
+test('a removed transcript takes its project_missing warning with it', async () => {
+  fetchMock.mockReset().mockResolvedValueOnce(createResponse({ warning: 'project_missing' }))
+  row = null
+  expect(await run({ projectId: 'deleted-project' })).toMatchObject({ kind: 'failure' })
+  row = { id: 'p1', user_id: 'u', upload_intent_id: 'intent-1', source_object_key: null, project_id: 'valid-project', title: 'Title' }
+  fetchMock.mockResolvedValueOnce(createResponse()).mockResolvedValue(response(200, { jobId: 'j1' }))
+  const result = await run({ projectId: 'valid-project' })
+  expect(result).toMatchObject({ kind: 'success', outcome: 'started' })
+  expect(result).toHaveProperty('warning', undefined)
 })
 test('lost create response replays same intent while ID is unknown', async () => {
   fetchMock.mockReset().mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(createResponse({ deduped: true })).mockResolvedValue(response(200, {}))
@@ -438,7 +452,6 @@ test.each(['recording', 'account', 'offline', 'deadline'] as const)('dispatched 
   expect(requestSignal.aborted).toBe(true)
   expect(deleteRequest).not.toHaveBeenCalled()
   expect(upload).not.toHaveBeenCalled()
-  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
 })
 
 test.each([false, true])('offline start keeps saved guidance without requesting reupload (dispatched: %s)', async dispatched => {
@@ -454,7 +467,6 @@ test.each([false, true])('offline start keeps saved guidance without requesting 
       Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
     }
   } })
-  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   expect(result).toMatchObject({ kind: 'success', outcome: dispatched ? 'saved_status_unknown' : 'saved_needs_retry' })
   expect(result.message).toContain("You're offline. Your audio was saved.")
   expect(result.message).not.toContain('retry the upload')

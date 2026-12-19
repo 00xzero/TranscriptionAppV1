@@ -43,3 +43,8 @@ test('accepted Cancel still observes a late create result when requested', async
   pending.resolve('known row')
   expect(await result).toBe('known row')
 })
+test('a rejection without a reason still rejects, and an empty result still resolves', async () => {
+  const settled = (work: () => Promise<unknown>) => withCaptureConnection(work).then(() => 'resolved', () => 'rejected')
+  expect(await settled(() => Promise.reject())).toBe('rejected')
+  expect(await settled(() => Promise.resolve())).toBe('resolved')
+})
