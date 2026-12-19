@@ -28,6 +28,9 @@ export function createMicLevelMonitor() {
     publish(0)
   }
   const start = (nextStream: MediaStream) => {
+    // Acquisition can finish after the meter tab unmounted. Keep its graph off
+    // until a mounted leaf subscribes and reconnects the still-owned stream.
+    if (listeners.size === 0) return
     if (stream === nextStream && analyser) return
     stop()
     const AudioContextCtor = getAudioContextConstructor()

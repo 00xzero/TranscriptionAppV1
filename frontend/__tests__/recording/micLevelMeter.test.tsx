@@ -109,3 +109,24 @@ test('unmount rejects late acquisition and stops the untransferred tracks', asyn
   expect(getFakeTrack(stream).stop).toHaveBeenCalledTimes(1)
   expect(contexts).toHaveLength(0)
 })
+
+
+test('acquisition finishing after the meter leaf unmounts cannot restart its graph', async () => {
+  const pending = Promise.withResolvers<MediaStream>()
+  const stream = createFakeStream()
+  jest.mocked(navigator.mediaDevices.getUserMedia).mockReturnValue(pending.promise)
+  const { rerender, unmount } = render(<Owner />)
+  let request: ReturnType<MicTestApi['request']>
+  act(() => { request = api.request() })
+  rerender(<Owner meter={false} />)
+  await act(async () => { pending.resolve(stream); await request })
+  expect(contexts).toHaveLength(0)
+  expect(frames.size).toBe(0)
+  expect(getFakeTrack(stream).stop).not.toHaveBeenCalled()
+  rerender(<Owner />)
+  tick(32)
+  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '35')
+  expect(contexts).toHaveLength(1)
+  unmount()
+  expect(getFakeTrack(stream).stop).toHaveBeenCalledTimes(1)
+})
