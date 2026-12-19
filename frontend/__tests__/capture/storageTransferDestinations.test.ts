@@ -92,7 +92,7 @@ afterEach(async () => {
   server.closeAllConnections()
   await new Promise<void>(resolve => server.close(() => resolve()))
 })
-const run = () => runCaptureUpload(file, 'Title', [], { userId: 'u', uploadIntentId: context.uploadIntentId, submission: context })
+const run = (extra = {}) => runCaptureUpload(file, 'Title', [], { userId: 'u', uploadIntentId: context.uploadIntentId, submission: context, ...extra })
 
 test('503 hides real-client request details; explicit Retry keeps URL and resumes at accepted offset', async () => {
   failPatches = true
@@ -183,4 +183,42 @@ test('abandoning an active transfer terminates it once, before its row is delete
   abandonCaptureSubmission(context)
   await pending; await deleted.promise
   expect(events).toEqual(['terminate', 'terminated', 'row'])
+})
+test('recording Cancel settles before DELETE, while Retry waits then starts fresh', async () => {
+  const patchBegan = Promise.withResolvers<void>()
+  const deleteBegan = Promise.withResolvers<void>()
+  const finishDelete = Promise.withResolvers<void>()
+  let deletes = 0
+  onPatch = () => patchBegan.resolve()
+  onDelete = respond => {
+    deletes++; deleteBegan.resolve()
+    void finishDelete.promise.then(respond)
+  }
+  const controller = new AbortController()
+  const pending = run({ signal: controller.signal })
+  await patchBegan.promise
+  controller.abort()
+  await deleteBegan.promise
+  let terminationSettled = false
+  const termination = context.termination!
+  void termination.then(() => { terminationSettled = true })
+  try {
+    expect(await pending).toMatchObject({ kind: 'failure', message: 'Upload canceled.' })
+    expect(terminationSettled).toBe(false)
+    expect(context.transfer).toBeUndefined()
+    expect(deletes).toBe(1)
+    expect(deleteRequest).not.toHaveBeenCalled()
+    const originalIntent = context.uploadIntentId
+    onPatch = undefined
+    const beforePosts = posts
+    const retry = run()
+    await new Promise(resolve => setImmediate(resolve))
+    expect(posts).toBe(beforePosts)
+    finishDelete.resolve()
+    expect(await retry).toMatchObject({ kind: 'success', outcome: 'started' })
+    expect(posts).toBe(beforePosts + 1)
+    expect(context.uploadIntentId).toBe(originalIntent)
+    expect(creates).toBe(1)
+    expect(deletes).toBe(1)
+  } finally { finishDelete.resolve(); await termination }
 })

@@ -1,3 +1,4 @@
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -250,6 +251,17 @@ describe('Recording page', () => {
       expect(screen.queryByText(/Reconnect to retry/)).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Retry upload' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Download recording' })).not.toBeInTheDocument()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
+  test('an offline upload failure shows one offline message', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', canRetryUpload: true, errorMessage: CAPTURE_OFFLINE_MESSAGE })
+      render(<RecordingNewPage />)
+      expect(screen.getAllByText(/offline/i)).toHaveLength(1)
+      expect(screen.getByText(CAPTURE_OFFLINE_MESSAGE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
     } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
   })
 

@@ -254,3 +254,26 @@ test('offline during watchdog backoff retains the URL and waits for explicit Ret
     expect(clients[2].options.uploadUrl).toBe(url)
   } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
 })
+
+
+test('active TUS Cancel settles while its shared termination is still pending', async () => {
+  const deleted = Promise.withResolvers<void>()
+  const controller = new AbortController()
+  const settled = jest.fn()
+  const pending = run({ signal: controller.signal }).catch(error => { settled(error); return error })
+  await flush()
+  clients[0].abort.mockImplementation(async terminate => { if (terminate) await deleted.promise })
+  try {
+    controller.abort()
+    await flush()
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }))
+    expect(await pending).toHaveProperty('name', 'AbortError')
+    expect(context.transfer).toBeUndefined()
+    let terminated = false
+    void context.termination!.then(() => { terminated = true })
+    await flush()
+    expect(terminated).toBe(false)
+    expect(clients[0].abort).toHaveBeenCalledTimes(1)
+    expect(clients[0].abort).toHaveBeenCalledWith(true)
+  } finally { deleted.resolve(); await context.termination }
+})

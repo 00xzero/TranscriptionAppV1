@@ -166,7 +166,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       if (options.context?.transfer === current) options.context.transfer = undefined
       const termination = current.terminate()
       if (options.context) options.context.termination = termination
-      await termination
+      // Cancel settles now; the next attempt and row cleanup own the wait.
     }
   }
 
