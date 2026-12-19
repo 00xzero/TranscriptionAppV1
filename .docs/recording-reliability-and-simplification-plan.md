@@ -639,10 +639,12 @@ byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
 
-**Status.** Detailed planning is authorized from integration after PR #164.
-Use `codex/recording-reliability-pr3` for the eventual implementation branch,
-created from the latest integration tip and targeting integration. Branch
-creation and implementation await Hamza's instruction after plan review.
+**Status.** Stage 1 was authorized after PR #164 and is implemented on
+`codex/recording-reliability-pr3`, created from integration and targeting
+integration. The approved planning and review history is retained below.
+Stage 1 is implemented locally; see the
+[stage 1 review report](reviews/recording-reliability-pr3-stage1.md).
+Stop for review before stage 2.
 
 Claude reviewed the [detailed PR 3 plan](reviews/recording-reliability-pr3-plan.md)
 as ready with amendments, then approved its recheck with the recording Cancel
@@ -652,7 +654,8 @@ review is needed. These amendments supersede PR 3's earlier offline deadline, ca
 canonical retry assumptions. Delivery uses two implementation-review stages in
 one PR: real local Storage contract checks first, then canonical submissions,
 resume, retained Files and timeouts; stage 2 covers offline state, file controls
-and prompt read cancellation. No implementation is authorized yet.
+and prompt read cancellation. Stage 2 remains unstarted pending review and
+Hamza's subsequent instruction.
 
 Do not start any WebKit run, including headless Playwright WebKit or a background
 WKWebView host, without first asking Hamza and explaining why. Prefer real Safari

@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-19T18:00:37.529Z",
+  "storage": "v1.80.2",
+  "backend": "file",
+  "providerRequests": 0,
+  "scenarios": [
+    {
+      "case": "real browser explicit Retry after interrupted PATCH",
+      "sameUrl": true,
+      "requests": [
+        {
+          "method": "POST",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "HEAD",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "HEAD",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "HEAD",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "HEAD",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "HEAD",
+          "offset": null
+        },
+        {
+          "method": "PATCH",
+          "offset": "6291456"
+        },
+        {
+          "method": "PATCH",
+          "offset": "12582912"
+        }
+      ],
+      "complete": [
+        12582931,
+        12582931
+      ]
+    },
+    {
+      "case": "injected final PATCH 500, real complete HEAD, injected missing object info",
+      "posts": 2,
+      "missingChecks": 4,
+      "sequence": [
+        "POST",
+        "PATCH",
+        "PATCH",
+        "HEAD",
+        "POST",
+        "PATCH",
+        "PATCH"
+      ],
+      "complete": [
+        12582931,
+        12582931
+      ],
+      "provenance": "server commits real bytes; final error and missing info responses injected, not a native onUploadFinish failure"
+    }
+  ],
+  "chrome": "159.0.8154.108",
+  "objects": 1
+}

@@ -1,0 +1,9 @@
+
+> meeting-transcription-frontend@0.1.0 test:ci
+> jest --runInBand --silent --runTestsByPath __tests__/recording/uploadIdempotency.test.ts
+
+
+Test Suites: 1 passed, 1 total
+Tests:       29 passed, 29 total
+Snapshots:   0 total
+Time:        1.47 s

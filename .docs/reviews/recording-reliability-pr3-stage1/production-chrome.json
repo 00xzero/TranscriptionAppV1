@@ -1,0 +1,105 @@
+{
+  "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+  "scenarios": {
+    "liveRetry": {
+      "stableObject": true,
+      "download": true,
+      "cancelDisabled": [
+        "single transfer",
+        "link",
+        "start"
+      ]
+    },
+    "twoTabsAndChaining": {
+      "separateClaims": true,
+      "retainedLivePresence": true,
+      "download": true,
+      "notices": [
+        "unknown chained",
+        "needs retry off route"
+      ]
+    },
+    "cancellation": {
+      "preparation": true,
+      "create": true,
+      "tus": true,
+      "createFeedback": "We couldn't load your projectsThe project list is temporarily unavailable. Try loading it again.Try againGo home"
+    },
+    "accountSwitch": {
+      "hiddenDialog": true,
+      "preservedAudio": true,
+      "noLinkOrStart": true
+    },
+    "frozenRecorder": {
+      "ms": 59.30000001192093,
+      "bytes": 0,
+      "stopped": true,
+      "releasedPresenceAndClaim": true,
+      "noUpload": true
+    },
+    "liveCleanup-queue": {
+      "ms": 3661,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "liveCleanup-marker": {
+      "ms": 3658,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": "started",
+      "abortedDelete": false
+    },
+    "liveCleanup-delete": {
+      "ms": 653,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "recoveryResumesAfterStall": {
+      "finishedWithinDeadline": true,
+      "nextDialogAfterRelease": true,
+      "previousOutcomePreserved": true,
+      "noExtraStart": true
+    },
+    "delayedProbeAccountGuard": {
+      "noOldModal": true,
+      "noNewClaim": true,
+      "originalAccountRecoversNext": true
+    },
+    "probeCleanup-marked": {
+      "elapsed": 175,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "probeCleanup-expired": {
+      "elapsed": 160,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "stalledStartProbe": {
+      "boundedMessage": true,
+      "noMicStartedWhileBlocked": true,
+      "retryStarts": true
+    },
+    "liveOffRoute-refused": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "liveOffRoute-unknown": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "autoStop": {
+      "warning": true,
+      "libraryRedirect": true,
+      "stopToastCount": 1
+    }
+  },
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

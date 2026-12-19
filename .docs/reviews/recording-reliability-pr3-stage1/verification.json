@@ -1,0 +1,91 @@
+{
+  "applicationSource": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "stage": 1,
+  "stage2Started": false,
+  "checks": {
+    "fullJest": {
+      "exitCode": 0,
+      "artifact": "full-jest-final-source.log",
+      "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+      "suites": 235,
+      "tests": 3265,
+      "snapshots": 7,
+      "durationSeconds": 84.586
+    },
+    "build": {
+      "exitCode": 0,
+      "artifact": "build-final-source.log",
+      "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82"
+    },
+    "typecheck": {
+      "exitCode": 0,
+      "artifact": "typecheck-final-source.log",
+      "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82"
+    },
+    "lint": {
+      "exitCode": 0,
+      "artifact": "lint-final-source.log",
+      "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+      "errors": 0,
+      "warnings": 1,
+      "warning": "pre-existing useCaptureForm set-state-in-effect"
+    },
+    "productionChrome": {
+      "exitCode": 0,
+      "artifact": "production-chrome-final-source.log",
+      "source": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+      "scenarios": 16,
+      "backend": "simulated"
+    },
+    "focused": {
+      "exitCode": 0,
+      "source": "4a4071c",
+      "suites": 51,
+      "tests": 661,
+      "artifact": "regressions-final.log",
+      "note": "Before final deadline-only correction; full final-source suite includes the new cases."
+    }
+  },
+  "sourceCopyProof": "source-proof.json",
+  "localStorage": {
+    "artifact": "local-storage.json",
+    "storage": "v1.80.2",
+    "backend": "file",
+    "auth": "locally signed disposable WorkOS-shaped subjects; real local RLS, not real WorkOS verification",
+    "fixtureIdentitiesRemaining": 0,
+    "servicesRestoredToStopped": true
+  },
+  "realBrowserStorage": {
+    "artifact": "browser-storage.json",
+    "transportSource": "bccd807",
+    "chrome": "159.0.8154.108",
+    "cases": 2,
+    "completionGap": "final PATCH error and missing object-info observations injected; native onUploadFinish failure not independently reproduced"
+  },
+  "limits": [
+    "No hosted Storage/provider verification; hosted interrupted >6 MiB upload remains separately authorized follow-up.",
+    "No WebKit/WKWebView/Safari/iPhone run; WebKit requires prior permission.",
+    "Local file backend has no hosted S3-style expiration; 404/410 injected in unit tests.",
+    "No stage 2 offline/file-unload/phase-controls/prompt local-read cancellation implementation.",
+    "Existing Next security reminder stopped first changed-source build; unchanged retry exited 0. Dependency upgrade deferred.",
+    "Existing Jest listener-limit and delayed-exit warnings remain."
+  ],
+  "artifactSha256": {
+    "typecheck-final-source.log": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6",
+    "browser-storage.json": "328c0d6334732c4272b56ed6936b3e04de70d039ed1cc3a0e56929ed15a76329",
+    "production-chrome-final-source.log": "c08bfafeae5523cc00dbcebc1e5ec6a3b4446e6d7d47a394a4c76851b15b54f2",
+    "lint-final-source.log": "bbd393febc07b2b487ccf9ebd844e02e2c6cd043a0be4f29b7bd983e9908acd4",
+    "full-jest-final-source.log": "348d4f5a8c9b2bd9e79e211a238beaec26bc62e2c9805cf6351d3fc946f77a02",
+    "deadline-edge-tests.log": "ff4dfcd0fa0cfa4975c4728621beb8de561b52e142e65729e5d2f238f1d0f2e3",
+    "build-final-source.log": "f967ae8f16093a23682273ffd5261c69dc333224c15d9a4c0bfb33649a88c9e3",
+    "browser-storage.cjs": "27096e53ffe47d500495323d90ea490674e78a8b3e3a211cbb6282a1977c33e3",
+    "build-release-attempt.log": "e9b496ddff33b8ab33273167152250cdac472d9772e36fea218abe19506740b1",
+    "source-proof.json": "51e3af18da407a1626aa726e8e89e18d96fe9944f4a2033bfc724cc35583c130",
+    "regressions-final.log": "51c500e1ee475a50192f55d91a68c199404ddbf74f670c9ee2fd720997293855",
+    "production-chrome.json": "b1279f353dd38cd2534d6250436edde621313a562d36e76cccc45ed8b7ec64d1",
+    "local-storage.json": "f86dee3f3a00c1558aa6ffa6ed9a58a65af98f4c9a93d07380e388f9383578b3",
+    "local-storage.cjs": "d690cef05337cdadfaa752cf8aba8c320b95671e9034c1c281a65ebbb82666c1"
+  }
+}

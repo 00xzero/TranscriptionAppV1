@@ -1,0 +1,32 @@
+const fs=require('node:fs'),http=require('node:http'),assert=require('node:assert/strict');
+const {randomUUID,createHmac}=require('node:crypto');
+const root=process.argv[2],{Client}=require(root+'/frontend/node_modules/pg');
+const esbuild=require('/tmp/pr2-stage1/app/frontend/node_modules/esbuild');
+const {chromium}=require('/tmp/pr163-webkit-check/node_modules/playwright');
+const s=JSON.parse(fs.readFileSync('/tmp/pr3-stage1/local-status.json'));
+const id=randomUUID(),sub='user_pr3_browser_'+id.replaceAll('-',''),tid=randomUUID();
+const db=new Client({connectionString:s.DB_URL});const path=id+'/'+tid+'/browser.webm';
+const a=Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})).toString('base64url'),b=Buffer.from(JSON.stringify({role:'authenticated',sub,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600})).toString('base64url');
+const token=a+'.'+b+'.'+createHmac('sha256',s.JWT_SECRET).update(a+'.'+b).digest('base64url');
+let browser,server;const output={date:new Date().toISOString(),storage:'v1.80.2',backend:'file',providerRequests:0,scenarios:[]};
+(async()=>{
+ await db.connect();await db.query('insert into public.app_users(id,workos_user_id) values($1,$2)',[id,sub]);
+ fs.writeFileSync('/tmp/pr3-stage1/entry.ts',`import {transferToStorage} from ${JSON.stringify(root+'/frontend/lib/capture/storageTransfer')};\nimport {createCaptureSubmission} from ${JSON.stringify(root+'/frontend/lib/capture/submission')};\nimport {createClientForUser} from ${JSON.stringify(root+'/frontend/infra/supabase/client')};\nimport {setAccessTokenGetter} from ${JSON.stringify(root+'/frontend/infra/workos/access-token')};\nObject.assign(window,{pr3:{transferToStorage,createCaptureSubmission,createClientForUser,setAccessTokenGetter}});`);
+ await esbuild.build({entryPoints:['/tmp/pr3-stage1/entry.ts'],bundle:true,platform:'browser',format:'iife',banner:{js:'var process = {env: {}};'},outfile:'/tmp/pr3-stage1/browser.js',tsconfig:root+'/frontend/tsconfig.json',define:{'process.env.NEXT_PUBLIC_SUPABASE_URL':JSON.stringify(s.API_URL),'process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY':JSON.stringify(s.ANON_KEY),'process.env.NODE_ENV':'"production"'}});
+ server=http.createServer((req,res)=>{res.setHeader('content-type',req.url==='/bundle.js'?'text/javascript':'text/html');res.end(req.url==='/bundle.js'?fs.readFileSync('/tmp/pr3-stage1/browser.js'):'<!doctype html><script src="/bundle.js"></script>')});await new Promise(r=>server.listen(39373,'127.0.0.1',r));
+ browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});const page=await browser.newPage();
+ page.on('pageerror',e=>console.error('PAGE ERROR',e.message));await page.goto('http://127.0.0.1:39373');
+ await page.evaluate(({token,id,path})=>{const {pr3}=window;pr3.setAccessTokenGetter(async()=>token);pr3.file=new File([new Uint8Array(12*1024*1024+19)],'browser.webm',{type:'audio/webm'});pr3.ctx=pr3.createCaptureSubmission(id,'browser-intent',pr3.file,'recording');pr3.client=pr3.createClientForUser(id);pr3.path=path;pr3.progress=[];pr3.run=()=>pr3.transferToStorage(pr3.client,path,pr3.file,{userId:id,contentType:'audio/webm',upsert:true,context:pr3.ctx,onProgress:(n,t)=>pr3.progress.push([n,t])});},{token,id,path});
+ const requests=[];let block=true;await page.route('**/storage/v1/upload/resumable**',async route=>{const req=route.request();const method=req.method();requests.push({method,offset:req.headers()['upload-offset']??null});if(block&&method==='PATCH')return route.abort('failed');return route.continue()});
+ let result=await page.evaluate(async()=>{try{await window.pr3.run();return 'unexpected success'}catch(e){return e.message}});assert.match(result,/Upload failed/);const url=await page.evaluate(()=>window.pr3.ctx.transfer.url);block=false;
+ await page.evaluate(()=>window.pr3.run());const accepts=requests.filter(x=>x.method==='PATCH');assert(accepts.some(x=>x.offset==='6291456'));assert(requests.some(x=>x.method==='HEAD'));output.scenarios.push({case:'real browser explicit Retry after interrupted PATCH',sameUrl:!!url,requests,complete:await page.evaluate(()=>window.pr3.progress.at(-1))});
+ await page.unroute('**/storage/v1/upload/resumable**');
+ // Inject final response loss/500, complete HEAD and absent object-info observations.
+ let injected=false,missing=0,posts=0;const sequence=[];
+ await page.route('**/storage/v1/upload/resumable**',async route=>{const req=route.request(),method=req.method();sequence.push(method);if(method==='POST')posts++;if(!injected&&method==='PATCH'&&req.headers()['upload-offset']==='12582912'){const r=await route.fetch();injected=true;return route.fulfill({response:r,status:500,body:'injected final response failure'})}return route.continue()});
+ await page.route('**/storage/v1/object/info/**',async route=>{if(injected&&missing++<4){return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({statusCode:'404',error:'NoSuchKey',message:'Object not found'})})}return route.continue()});
+ await page.evaluate(()=>{window.pr3.ctx=window.pr3.createCaptureSubmission(window.pr3.ctx.userId,'gap-intent',window.pr3.file,'recording');window.pr3.progress=[]});
+ await page.evaluate(()=>window.pr3.run());assert.equal(posts,2);assert(sequence.includes('HEAD'));output.scenarios.push({case:'injected final PATCH 500, real complete HEAD, injected missing object info',posts,missingChecks:missing,sequence,complete:await page.evaluate(()=>window.pr3.progress.at(-1)),provenance:'server commits real bytes; final error and missing info responses injected, not a native onUploadFinish failure'});
+ output.chrome=await browser.version();output.objects=(await db.query('select count(*)::int n from storage.objects where bucket_id=$1 and name=$2',['media',path])).rows[0].n;assert.equal(output.objects,1);
+ fs.writeFileSync('/tmp/pr3-stage1/browser-storage.json',JSON.stringify(output,null,2));console.log(JSON.stringify(output,null,2));
+})().finally(async()=>{await browser?.close();server?.close();await fetch(s.API_URL+'/storage/v1/object/media',{method:'DELETE',headers:{apikey:s.ANON_KEY,authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({prefixes:[path]})}).catch(()=>{});await db.query('delete from public.app_users where id=$1',[id]);await db.end()}).catch(e=>{console.error(e.stack);process.exitCode=1});

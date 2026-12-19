@@ -4,15 +4,18 @@
 and warning-retention clarification below, now incorporated. Hamza has accepted
 all five product decisions, including no offline timer. No further full plan
 review is needed.
-Planning and documentation are authorized; implementation has not started and
-requires Hamza's subsequent instruction. Plan approval alone is not authorization
-to implement. Two implementation-review stages, one PR.
+Hamza subsequently authorized stage 1, beginning with real local Storage checks.
+Stage 1 is implemented on `codex/recording-reliability-pr3`; see the
+[stage 1 review report](recording-reliability-pr3-stage1.md). Stop for review before
+stage 2. The plan below records the approved scope, not authorization to continue
+past that boundary. Two implementation-review stages, one PR.
 
 ## Source and delivery boundaries
 
 Reviewed shared checkout: `codex/recording-reliability-and-simplification` at
 `d82a9365743aab602366a5a552d55b99b77a6924`, one commit ahead of origin. Preserve
-that local plan-status commit and this uncommitted plan. PR #164 merged at
+that local plan-status commit. The reviewed plan was subsequently committed at
+`c6c1873` before stage 1 implementation. PR #164 merged at
 `b5afe5d8693f203d9e2e1335578dc44c45abc0e0`, source tip `ba45de7`, final application
 changes `a00e4a5`. No application changes, branches, commits, pushes, service
 mutations or paid reviews were performed for this planning work.
@@ -555,5 +558,6 @@ advisories, bitrate work, unrelated navigation changes and dedicated iPhone supp
 remain separate. Same-page explicit abandonment via the existing delete route is
 in scope; it does not introduce a server-wide orphan sweeper.
 
-Hamza's next instruction authorizes implementation, if desired. Until then,
-changes remain documentation-only. Feature changelog once at final integration.
+Stage 1 implementation is authorized and recorded in its review report. Stage 2
+remains unstarted pending Hamza's instruction after stage 1 review. No PR/push is
+implied by this local review handoff. Feature changelog once at final integration.
