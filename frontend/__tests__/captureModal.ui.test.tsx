@@ -275,6 +275,8 @@ describe('CaptureModal', () => {
     mockCaptureFormState.hasSubmission = true
     mockCaptureFormState.fieldsLocked = true
     renderModal()
+    // Radix registers the outside-pointer listener on its next timer turn.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.pointerDown(document.body)
     expect(mockCloseCaptureModal).not.toHaveBeenCalled()

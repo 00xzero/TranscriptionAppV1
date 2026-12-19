@@ -1,3 +1,4 @@
+import { randomUuid } from '@/lib/ids'
 import { CaptureOfflineError, withCaptureConnection, throwIfCaptureOffline } from './connection'
 import { createClientForUser } from '@/infra/supabase/client'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
@@ -271,7 +272,7 @@ export async function runCaptureUpload(
         context.warning = undefined
         context.createMayExist = false
         context.linkingBegan = false
-        if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()
+        if (context.source === 'file') context.uploadIntentId = randomUuid()
     }
     const sweepGoneCanonical = async (): Promise<never> => {
         // A confirmed gone row cannot acquire a late link. Sweep only its old

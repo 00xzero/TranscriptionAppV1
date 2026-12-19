@@ -11,6 +11,7 @@ type BrowserSupabaseClient = ReturnType<typeof createClient>
 export const RESUMABLE_UPLOAD_THRESHOLD_BYTES = 6 * 1024 * 1024
 const TUS_CHUNK_SIZE_BYTES = 6 * 1024 * 1024
 const RETRY_DELAYS = [0, 1000, 3000, 5000]
+const STORAGE_LIMIT_MESSAGE = 'Upload failed: this file is larger than storage accepts.'
 export const CAPTURE_TRANSFER_FAILED_MESSAGE = 'The upload failed. Your audio is kept. Retry the upload.'
 export const TUS_INACTIVITY_MS = 120_000
 
@@ -83,11 +84,14 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, file, {
         contentType: options.contentType, upsert: options.upsert,
       })
-      if (error) throw new Error(`Upload failed: ${error.message}`)
+      if (error) throw error
     } catch (error) {
       if (isAccountChangedError(error)) throw error
       throwIfCaptureOffline()
-      throw error
+      const status = error && typeof error === 'object'
+        ? 'status' in error ? Number(error.status) : 'statusCode' in error ? Number(error.statusCode) : undefined
+        : undefined
+      throw new TransferError(status === 413 ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status)
     }
     if (!options.signal?.aborted) options.onProgress?.(file.size, file.size)
     return
@@ -120,38 +124,49 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   }
   let restarts = 0
   let highWater = 0
-  for (;;) {
-    options.signal?.throwIfAborted()
-    try {
-      if (!await withCaptureConnection(() => getAccessToken(options.userId), options.signal)) throw new Error('Upload failed: no active session for resumable upload')
+  try {
+    for (;;) {
       options.signal?.throwIfAborted()
-      await runTusAttempt(current, anonKey, options, consumeRetry,
-        offset => { acceptedOffset = Math.max(acceptedOffset, offset) }, (sent, total) => {
-        if (sent > highWater) { highWater = sent; options.onProgress?.(sent, total) }
-      })
-      options.signal?.throwIfAborted()
-      if (options.context?.transfer === current) options.context.transfer = undefined
-      options.onProgress?.(file.size, file.size)
-      return
-    } catch (error) {
-      if (options.signal?.aborted || isAccountChangedError(error)) {
+      try {
+        if (!await withCaptureConnection(() => getAccessToken(options.userId), options.signal)) throw new Error('Upload failed: no active session for resumable upload')
+        options.signal?.throwIfAborted()
+        await runTusAttempt(current, anonKey, options, consumeRetry,
+          offset => { acceptedOffset = Math.max(acceptedOffset, offset) }, (sent, total) => {
+          if (sent > highWater) { highWater = sent; options.onProgress?.(sent, total) }
+        })
+        options.signal?.throwIfAborted()
         if (options.context?.transfer === current) options.context.transfer = undefined
+        options.onProgress?.(file.size, file.size)
+        return
+      } catch (error) {
+        if (options.signal?.aborted || isAccountChangedError(error)) {
+          if (options.context?.transfer === current) options.context.transfer = undefined
+          throw error
+        }
+        const missing = error instanceof TransferError && (error.status === 404 || error.status === 410)
+        if (missing && restarts++ === 0) {
+          current.url = undefined
+          acceptedOffset = 0
+          offsetAtLastRetry = 0
+          await options.beforeFreshTransfer?.()
+          continue
+        }
+        if (error instanceof CaptureTimeoutError && consumeRetry()) {
+          const delay = RETRY_DELAYS[retries - 1]
+          await wait(delay, options.signal)
+          continue // New client uses retained URL, forcing HEAD without endpoint.
+        }
         throw error
       }
-      const missing = error instanceof TransferError && (error.status === 404 || error.status === 410)
-      if (missing && restarts++ === 0) {
-        current.url = undefined
-        acceptedOffset = 0
-        offsetAtLastRetry = 0
-        await options.beforeFreshTransfer?.()
-        continue
-      }
-      if (error instanceof CaptureTimeoutError && consumeRetry()) {
-        const delay = RETRY_DELAYS[retries - 1]
-        await wait(delay, options.signal)
-        continue // New client uses retained URL, forcing HEAD without endpoint.
-      }
-      throw error
+    }
+  } finally {
+    // Caller Cancel can interrupt token preflight or backoff, before any new
+    // client owns the abort listener. Retire only this transfer; offline keeps it.
+    if (options.signal?.aborted) {
+      if (options.context?.transfer === current) options.context.transfer = undefined
+      const termination = current.terminate()
+      if (options.context) options.context.termination = termination
+      await termination
     }
   }
 
@@ -269,7 +284,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         onError: error => {
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined)
           finish(destinationRefusal(error) ?? (isAccountChangedError(error) ? new AccountChangedError() : isCaptureOffline() ? new CaptureOfflineError() : new TransferError(status === 413
-            ? 'Upload failed: this file is larger than storage accepts.' : CAPTURE_TRANSFER_FAILED_MESSAGE, status)))
+            ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status)))
         },
         onSuccess: () => {
           if (settled || verifying) return

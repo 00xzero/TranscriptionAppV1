@@ -184,3 +184,36 @@ describe('file submission ownership and controls', () => {
     expect(unloadBlocked()).toBe(false)
   })
 })
+
+
+test('file submission uses the UUID fallback without blocking another attempt', async () => {
+  resetTestAuth(); setTestAuth({ userId: 'user-1', ready: true })
+  runCaptureUploadMock.mockReset().mockResolvedValue({ kind: 'failure', message: 'Retry' })
+  const original = crypto.randomUUID
+  const { result } = renderHook(() => useCapture())
+  const file = makeFile(200)
+  try {
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
+    await act(async () => { await result.current.upload(file, 'Title', []) })
+    await act(async () => { await result.current.upload(file, 'Title', []) })
+    expect(runCaptureUploadMock).toHaveBeenCalledTimes(2)
+    expect(runCaptureUploadMock.mock.calls[0][3].uploadIntentId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(runCaptureUploadMock.mock.calls[1][3].uploadIntentId).toBe(runCaptureUploadMock.mock.calls[0][3].uploadIntentId)
+  } finally { Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: original }) }
+})
+
+test('submission setup failure leaves the single-flight slot available', async () => {
+  resetTestAuth(); setTestAuth({ userId: 'user-1', ready: true })
+  runCaptureUploadMock.mockReset().mockResolvedValue({ kind: 'failure', message: 'Retry' })
+  const original = crypto.randomUUID
+  const { result } = renderHook(() => useCapture())
+  const file = makeFile(200)
+  try {
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => { throw new Error('Unavailable') } })
+    await act(async () => { expect(await result.current.upload(file, 'Title', [])).toBeNull() })
+    expect(result.current.error).toBe('Could not prepare this upload. Try again.')
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: original })
+    await act(async () => { await result.current.upload(file, 'Title', []) })
+    expect(runCaptureUploadMock).toHaveBeenCalledTimes(1)
+  } finally { Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: original }) }
+})

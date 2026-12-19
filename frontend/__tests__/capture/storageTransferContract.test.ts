@@ -28,6 +28,7 @@ async function exercise(failures: number, advance: boolean) {
       } else if (req.method === 'PATCH') {
         patches++
         const position = Number(req.headers['upload-offset'])
+        expect(position).toBe(offset)
         if (!advance || !failed.has(position)) {
           failed.add(position); errors++; res.writeHead(500)
         } else {
