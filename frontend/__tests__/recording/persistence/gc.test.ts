@@ -7,6 +7,8 @@ import {
 import type { PersistedSession } from '@/lib/recording/persistence/types'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
+afterEach(() => jest.useRealTimers())
+
 function makeSession(
   sessionId: string,
   createdAt: number

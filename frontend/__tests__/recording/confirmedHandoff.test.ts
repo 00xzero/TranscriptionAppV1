@@ -1,6 +1,8 @@
 import { cleanUpConfirmedHandoff } from '@/lib/recording/confirmedHandoff'
 import { InMemorySessionPersistence } from '@/lib/recording/persistence'
 
+afterEach(() => jest.useRealTimers())
+
 test('confirmed handoff continues at readiness before the three-second cap', async () => {
   jest.useFakeTimers()
   const store = new InMemorySessionPersistence()
