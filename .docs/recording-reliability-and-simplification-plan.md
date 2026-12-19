@@ -6,7 +6,9 @@
 and implementation reports record their verification. PR 3 stage 1 is implemented
 and approved. the maintainer authorized stage 2; its implementation and validation are
 complete and awaiting review. See the stage 2 report.
-The first stage 2 commit separately resolved both recheck leftovers.
+The first stage 2 commit separately resolved both recheck leftovers. Claude
+accepted the design/A/B; six stage 2 corrections are now in `5a01bca`, awaiting
+the short recheck.
 
 ## Delivery
 
