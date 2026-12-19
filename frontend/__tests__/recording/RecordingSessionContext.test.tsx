@@ -1,12 +1,16 @@
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import {
   RecordingSessionProvider,
   useRecordingActions,
+  useRecordingState,
+  useRecordingActive,
+  useRecordingRecoveryPending,
 } from '@/lib/recording/RecordingSessionContext'
 import { __resetForTesting, __setSnapshotForTesting } from '@/lib/recording/session'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
+import { useRemotePresence } from '@/lib/recording/useRemotePresence'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 const toastMock = jest.fn()
@@ -20,7 +24,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 
 jest.mock('@/lib/recording/useRemotePresence', () => ({
-  useRemotePresence: () => ({ kind: 'none' }),
+  useRemotePresence: jest.fn(() => ({ kind: 'none' })),
 }))
 
 jest.mock('@/components/ui/toaster', () => ({
@@ -44,6 +48,25 @@ describe('RecordingSessionContext', () => {
     dismissToastMock.mockReset()
     toastMock.mockReturnValue(dismissToastMock)
     mockPathname = '/transcripts'
+  })
+
+  test('state and active/recovery subscriptions ignore bytes and ticks; provider ignores live byte counters', () => {
+    const counts = { state: 0, active: 0, recovery: 0 }
+    function State() { const value = useRecordingState(); useLayoutEffect(() => { counts.state++ }); return <output>{value}</output> }
+    function Active() { const value = useRecordingActive(); useLayoutEffect(() => { counts.active++ }); return <output>{String(value)}</output> }
+    function Recovery() { const value = useRecordingRecoveryPending(); useLayoutEffect(() => { counts.recovery++ }); return <output>{String(value)}</output> }
+    render(<RecordingSessionProvider><State /><Active /><Recovery /></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000 }) })
+    const before = { ...counts }
+    const providerRenders = jest.mocked(useRemotePresence).mock.calls.length
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 8192 }) })
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 16384 }) })
+    expect(counts).toEqual(before)
+    expect(jest.mocked(useRemotePresence).mock.calls.length).toBe(providerRenders)
+    act(() => { __setSnapshotForTesting({ state: 'paused' }) })
+    expect(counts).toEqual({ ...before, state: before.state + 1 })
+    act(() => { __setSnapshotForTesting({ state: 'recoverable' }) })
+    expect(counts).toEqual({ state: before.state + 2, active: before.active + 1, recovery: before.recovery + 1 })
   })
 
   test('useRecordingActions exposes only production recording actions', () => {
