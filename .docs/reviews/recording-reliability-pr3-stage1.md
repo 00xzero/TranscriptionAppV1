@@ -1,17 +1,81 @@
 # Recording reliability PR 3 — stage 1 review
 
-**Status:** Stage 1 implemented locally on `codex/recording-reliability-pr3`,
-targeting `codex/recording-reliability-and-simplification`. Stop here for Hamza
-and Claude's review before stage 2. No push or PR has been made. No stage 2
+**Status:** Claude accepted the design but did not approve the initial stage 1
+implementation. Review corrections are implemented locally and await the requested
+short recheck. Branch `codex/recording-reliability-pr3` still targets
+`codex/recording-reliability-and-simplification`. Stage 2 remains unstarted. No push or PR has been made. No stage 2
 implementation, paid review, dependency upgrade or feature changelog entry.
 
 Hamza authorized stage 1 beginning with real local Storage checks. The approved
 [detailed plan](recording-reliability-pr3-plan.md) and its two review corrections
 remain the scope. The local integration plan-status commit `d82a936` is preserved.
 
-## Source and implementation
+## Stage 1 review corrections — awaiting short recheck
 
-Final application source: `dd6a42b` (full SHA in verification artifacts).
+Claude reviewed `c6c1873..dd6a42b`, verified the original full Jest/typecheck and
+artifact/source hashes, and requested findings 1–7 plus evidence 8–10. All are
+accepted and addressed. Claude did not rerun lint/build/Chrome/Storage; results
+below are new Codex checks, not attributed to Claude.
+
+Correction source: `63618d4b8a461dce71afbc43c9ceda63993d893c`. Review changes since the previous
+handoff with `git diff 4664812..63618d4`. Implementation commits:
+
+- `e226662`: accepted-progress retry budgets, known hosted Location origin pair,
+  real installed-client TCP contract tests and watchdog/origin regressions.
+- `63618d4`: gone-row sweep, recovery abandonment ordering, response handling,
+  prepared media, edited-title handling and session/account-bound regressions.
+
+| Finding | Disposition and coverage |
+| --- | --- |
+| 1. Deleted during transfer leaves an orphan | Failed link followed by a successful by-ID absence read calls the existing delete route under the original account, even with sticky linkingBegan. Clear canonical state and show the removed-transcript message; sweep failure adds cleanup uncertainty. Read errors retain everything. Single-PUT and TUS disappearance, sweep failures and failed absence-read tests cover this. |
+| 2. Lifetime retry budget | Replenish only when the server-accepted offset advances beyond the last retry's offset. HTTP errors and watchdogs share four retries without progress; fresh restart stays limited to one. The unmocked installed client over loopback TCP completes with five and eight separated chunk failures and stops after four retries without progress. |
+| 3. Failed Discard poisons Save | Abandon recovery context only after local deletion readiness commits. Never reuse an abandoned submission. A real-session failed Save → failed first Discard batch → successful Save keeps intent/claim and sends no remote delete. |
+| 4. Non-JSON and raw errors | Create/start refusal uses status-based fallback when JSON parsing fails. A 2xx start is started without reading its body, superseding the earlier stalled-success-body rule. Canonical/link reads use friendly messages; wrapped account refusals retain non-retryable account classification. |
+| 5. Server-prepared linked media | Treat the original path or same-owner/same-transcript UUID job `.m4a` path on this intent's canonical row as saved media. Send no bytes and replay the original start key. Other keys remain conflicts. Every observed linked key makes the no-delete flag sticky, including conflicts. |
+| 6. Hosted Location origins | Permit only this project's API and direct Storage origins, with the same upload-path boundary; custom/local configurations remain restricted to their configured origin. Tests cover both allowed hosts and different-project, deceptive-host, protocol and path refusals. The later hosted check must record the actual Location hostname. |
+| 7. Unedited title undoes rename | RecoveryModal passes whether title differs from its initially displayed value. Only an actual edit is considered for linking, and it is omitted if equal to the canonical row title. Unedited Save preserves external rename; title/edit, equal-title and unedited UI/session tests cover it. |
+| 8. Session Cancel/immediate Retry | Real session plus real capture pipeline tests cover live and recovered Cancel, then immediate Retry/Save using the same row, intent and claim during transfer, with no delete request. TUS transport is controlled in these tests; protocol behavior has separate real-client coverage. |
+| 9. Successful title/link under RLS | Disposable authenticated local PATCH linked the source and changed title together; authenticated readback confirmed both, under actual RLS/column grants. HTTP 200 for each. No provider request. |
+| 10. Missing Chrome scenario and scope | Restore unreadableChunkDoesNotBlockStart from the independent Codex PR 2 harness. Both the original 16 and restored 17 scenario sets cover recording/recovery, not file-upload capture UI. Production file-upload UI coverage remains due with stage 2 controls; the separate browser Storage harness is transport-only. |
+
+| Correction-source validation | Result |
+| --- | --- |
+| Full Jest | 236 suites, 3,296 tests, seven snapshots; exit 0, 91.96 s |
+| Route generation/typecheck | Source-matched isolated copy passed; exit 0 |
+| Changed-file lint | Zero errors, one existing RecoveryModal effect warning; exit 0 |
+| Isolated production build | Passing unchanged retry, exit 0; existing security reminder retained |
+| Production Chrome | All 17 recording/recovery scenarios passed, including unreadableChunkDoesNotBlockStart; exit 0 |
+| Real local Storage/RLS | Eleven contract cases passed, including the requested successful title/source link and authenticated readback |
+
+All 750 tracked frontend files other than environment templates matched the isolated
+copy. The earlier focused run passed 52 suites/694 tests before the final wrapped
+account-error regression; the final full suite includes that regression. The
+original 16-case run used the older Codex harness and omitted PR 2's final
+unreadable-row addition; that omission is corrected by this 17-case run.
+Raw logs retain terminal whitespace; hashes are for their unmodified bytes.
+
+See [recheck verification](recording-reliability-pr3-stage1/recheck-1/verification.json)
+for final-source exits, counts and hashes. The source-matched isolated build uses
+dummy settings. The real-client loopback server is a protocol stand-in, not
+Supabase or hosted S3; actual local Storage/RLS evidence is separately labelled.
+Old artifacts below remain the original `dd6a42b` record and are not restamped.
+
+Local services were started from their stopped state without resets, migrations
+or app configuration changes. Disposable identities were verified absent after
+checks, and services stopped again with volumes retained. No WebKit/WKWebView or
+shared-note script was run. Hosted S3/Location behavior remains unverified; the
+future hosted interrupted >6 MiB upload must include its returned Location host.
+Existing Next security reminders and Jest listener/delayed-exit warnings remain
+separate from these fixes. No dependency upgrade or final feature changelog.
+
+Stop for Claude's short recheck and Hamza's instruction. Do not start stage 2 or
+publish the branch as part of this correction handoff.
+
+## Original stage 1 implementation record
+
+### Original source and implementation
+
+Original application source: `dd6a42b` (full SHA in verification artifacts).
 
 | Commit | Change |
 | --- | --- |
@@ -117,7 +181,7 @@ Fixture identities were verified absent afterward. Local Supabase services were
 stopped again with their existing volumes retained. Docker Desktop was left
 running; no unrelated application was quit.
 
-## Verification
+## Original verification at dd6a42b
 
 Reproduction harnesses and credential-free results are retained under
 [the artifact directory](recording-reliability-pr3-stage1/). The local harnesses
@@ -181,7 +245,7 @@ was launched. Any later WebKit execution, including headless, requires Hamza's
 prior permission with reasons. Physical iPhone/Safari, hosted Storage/providers,
 native interruption and multi-hour capture are not verified by these checks.
 
-## Review boundary
+## Original review boundary
 
 Review the stage 1 application range `c6c1873..dd6a42b`, along with this report and
 artifacts. No server schema or dependency changes. Preserve the integration

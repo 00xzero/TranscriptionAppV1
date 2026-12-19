@@ -5,7 +5,8 @@ and warning-retention clarification below, now incorporated. Hamza has accepted
 all five product decisions, including no offline timer. No further full plan
 review is needed.
 Hamza subsequently authorized stage 1, beginning with real local Storage checks.
-Stage 1 is implemented on `codex/recording-reliability-pr3`; see the
+Stage 1 review corrections are implemented on `codex/recording-reliability-pr3`
+and await Claude's short recheck; stage 1 is not approved yet. See the
 [stage 1 review report](recording-reliability-pr3-stage1.md). Stop for review before
 stage 2. The plan below records the approved scope, not authorization to continue
 past that boundary. Two implementation-review stages, one PR.

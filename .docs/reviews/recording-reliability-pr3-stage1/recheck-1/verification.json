@@ -1,0 +1,96 @@
+{
+  "applicationSource": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+  "previousReviewSource": "dd6a42b5e5c40f0acfcc43655d24869be0ad0e82",
+  "correctionRange": "4664812..63618d4b8a461dce71afbc43c9ceda63993d893c",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "stage": 1,
+  "stage2Started": false,
+  "approval": "awaiting Claude short recheck and Hamza instruction",
+  "checks": {
+    "fullJest": {
+      "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+      "exitCode": 0,
+      "artifact": "full-jest-final.log",
+      "suites": 236,
+      "tests": 3296,
+      "snapshots": 7,
+      "durationSeconds": 91.96
+    },
+    "build": {
+      "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+      "exitCode": 0,
+      "artifact": "build-passing.log"
+    },
+    "typecheck": {
+      "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+      "exitCode": 0,
+      "artifact": "typecheck-final-source.log"
+    },
+    "lint": {
+      "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+      "exitCode": 0,
+      "artifact": "lint-final.log",
+      "errors": 0,
+      "warnings": 1,
+      "warning": "pre-existing RecoveryModal set-state-in-effect"
+    },
+    "productionChrome": {
+      "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+      "exitCode": 0,
+      "artifact": "production-chrome.log",
+      "scenarios": 17,
+      "backend": "synthetic auth/backend responses; actual browser recording/recovery APIs",
+      "fileUploadCaptureUIScenarios": 0
+    },
+    "realClient": {
+      "installedClientMocked": false,
+      "protocolBackend": "loopback TCP stand-in, not Supabase",
+      "cases": [
+        "five separated failures complete",
+        "eight separated failures complete",
+        "four retries without accepted progress stop"
+      ],
+      "includedInFullJest": true
+    }
+  },
+  "sourceCopyProof": "source-proof.json",
+  "localStorage": {
+    "artifact": "local-storage.json",
+    "cases": 11,
+    "storage": "v1.80.2",
+    "backend": "file",
+    "successfulTitleAndSourceLink": {
+      "patchStatus": 200,
+      "authenticatedReadbackStatus": 200,
+      "actualRlsAndColumnGrants": true
+    },
+    "fixtureIdentitiesRemaining": 0,
+    "servicesRestoredToStopped": true,
+    "providerRequests": 0
+  },
+  "limits": [
+    "Real installed TUS client test uses Node HTTP adapter and protocol stand-in; separate local Storage check uses actual RLS/grants.",
+    "No hosted S3/Location behavior verified; later hosted >6 MiB interruption must record returned Location host.",
+    "Both prior 16 and restored 17 production Chrome scenarios cover recording/recovery only. File-upload capture UI coverage remains stage 2.",
+    "No WebKit/WKWebView/Safari/iPhone run or shared-note script execution.",
+    "Existing Next security reminder and Jest listener/delayed-exit warnings remain; no dependency upgrade."
+  ],
+  "artifactSha256": {
+    "typecheck-final-source.log": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6",
+    "contract-tests.log": "84f30d00e7a04b748209f43f49458eb8dc62ffdb008953618c9942bcf3d47617",
+    "production-chrome.log": "7ee0d25ef63b0bb9777c4229ffa4ef833b0a911d3db4e536a3c246568bcb9fb9",
+    "full-jest-final.log": "72ef560cbc701b9eb90c5952ea98ec2ce73b0c812c5193d8afa95a5c36efef2f",
+    "session-tests.log": "a067842b0879b392328f0828bea722396e980e8a82a534724118c81c92313b7e",
+    "build-security-reminder.log": "65914abd1a844c73c80f45f0f324ea11a6b6ea6f1f3bf8b3f2cb8e24b46dcf39",
+    "lint-final.log": "41148aca1c4017db60afd9f5cd8c1780c5abafd5b1604a8b0f1e7175b5283568",
+    "build-passing.log": "15f65e7908356870cf598f35f047eb835344989eb43ffd3ad98a8d655e035aba",
+    "account-copy-tests.log": "a2d4956946c68b62af1b89081980666d41f78c0b9363e79a241d349103f65713",
+    "regressions.log": "5551fb477a97ef08b0fec860e76334aebd70a8c3bdd5e30321a670619989708f",
+    "production-chrome-harness.mjs": "9d5432964de7d215022d4f2b7ae25873625df92b5b8d19196a660828e570628e",
+    "source-proof.json": "0b9bce8181b355536f173cc89797d5e2609a758376343d577a9d3d911ce9cc41",
+    "production-chrome.json": "cc45a8953f98805c328753c298f8a7101517d1c361bff947c811aa4afde18dcb",
+    "local-storage.json": "7c2480059524ca1f06f547f6470786b36e83c7f056003e714be96858054ccae8",
+    "local-storage.cjs": "f5b2270586e5de7b98f2165b5abb61d6ea6d14082d4496d4985337df66b09a37"
+  }
+}

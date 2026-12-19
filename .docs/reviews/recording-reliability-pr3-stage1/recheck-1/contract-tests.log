@@ -1,0 +1,9 @@
+
+> meeting-transcription-frontend@0.1.0 test:ci
+> jest --runInBand --silent --runTestsByPath __tests__/capture/storageTransferContract.test.ts __tests__/recording/uploadIdempotency.test.ts __tests__/recording/recoveryModal.test.tsx
+
+
+Test Suites: 3 passed, 3 total
+Tests:       56 passed, 56 total
+Snapshots:   0 total
+Time:        10.903 s

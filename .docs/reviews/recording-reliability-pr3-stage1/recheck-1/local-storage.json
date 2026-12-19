@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-19T18:52:14.104Z",
+  "storage": "v1.80.2",
+  "backend": "file",
+  "auth": "locally signed fixture tokens with WorkOS-shaped subjects, real current_user_id/RLS; not hosted WorkOS",
+  "providerRequests": 0,
+  "cases": [
+    {
+      "case": "accepted first chunk and interrupted between requests",
+      "status": 200,
+      "offset": 6291456
+    },
+    {
+      "case": "foreign-owner HEAD versus PATCH",
+      "head": 200,
+      "patch": 403
+    },
+    {
+      "case": "accepted chunk response ignored",
+      "offset": 12582912
+    },
+    {
+      "case": "complete HEAD plus object info and exact downloaded bytes",
+      "head": 200,
+      "offset": 12582931,
+      "size": 12582931
+    },
+    {
+      "case": "foreign object-info access",
+      "status": 400
+    },
+    {
+      "case": "own unlinked object upsert",
+      "size": 11
+    },
+    {
+      "case": "socket interrupted mid-PATCH then resumed from server offset",
+      "offset": 6291456,
+      "finalBytes": 12582931
+    },
+    {
+      "case": "partial termination",
+      "delete": 204,
+      "headAfter": 404
+    },
+    {
+      "case": "missing object info",
+      "status": 400
+    },
+    {
+      "case": "project deletion rejects source link",
+      "status": 400,
+      "code": "PJ002"
+    },
+    {
+      "case": "successful source link and changed recovery title under actual authenticated RLS/grants",
+      "patchStatus": 200,
+      "readStatus": 200,
+      "titleConfirmed": true,
+      "sourceConfirmed": true
+    }
+  ],
+  "limits": [
+    "404/410 expiry and final PATCH 500/complete HEAD to be fault-injected in client tests",
+    "linked-row byte refusal is application policy, Storage owner upsert alone permits writes",
+    "local file backend differs from hosted S3"
+  ]
+}

@@ -642,7 +642,8 @@ byte completeness and preserve device backup on failed reconstruction.
 **Status.** Stage 1 was authorized after PR #164 and is implemented on
 `codex/recording-reliability-pr3`, created from integration and targeting
 integration. The approved planning and review history is retained below.
-Stage 1 is implemented locally; see the
+Stage 1 review corrections are implemented locally and await Claude's short
+recheck; implementation approval is still pending. See the
 [stage 1 review report](reviews/recording-reliability-pr3-stage1.md).
 Stop for review before stage 2.
 

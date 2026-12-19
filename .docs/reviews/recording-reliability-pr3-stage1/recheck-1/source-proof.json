@@ -1,0 +1,19 @@
+{
+  "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
+  "filesMatched": 750,
+  "environmentFilesExcluded": true,
+  "allOtherTrackedFrontendFilesMatch": true,
+  "changedSourceSha256": {
+    "frontend/__tests__/capture/storageResume.test.ts": "85394b4a630fe0061e35580d59f0c7ef07a8dd45a3cebc5ae45f01b596b71dad",
+    "frontend/__tests__/capture/storageTransferContract.test.ts": "335bb375c8ff2e81c24872fc64fc68a6c19d16d8a67f847b51723fb2f11bef65",
+    "frontend/__tests__/recording/recoveryModal.test.tsx": "afd8513a70708848a390b09f7ba7376a71bbf73c82bccdb6731b52e1ec2fae42",
+    "frontend/__tests__/recording/retryAfterAmbiguousLink.test.ts": "ebcee3ff04c66bc170e9f9fef6b1ac5a100c7274f0b828cb48f0005b4ae3b571",
+    "frontend/__tests__/recording/session.test.ts": "f11712a9a1a4e5ae2b430855a57295d198affbf67c1eac377a9cd20139429a8c",
+    "frontend/__tests__/recording/uploadIdempotency.test.ts": "9e49bd145993ae53a198ddb3b7a2870970a4855c6d3d9ed3709aa2d8f4dbcd48",
+    "frontend/components/RecordingSession/RecoveryModal.tsx": "3fb3ede3af8989fe894edc1d85842a560615ae5c03de53ba40f40484a28ccfee",
+    "frontend/lib/capture/storageTransfer.ts": "f4f100ce1ecd9f2daf52e32ea022c512e0b5a84ddcc99bbfa1496db5154ebd7e",
+    "frontend/lib/capture/upload.ts": "7fa78f4c144fc63a959ceccf7f04f50fba21fbdff4659d3304346517a6c4e95a",
+    "frontend/lib/recording/sessionRecovery.ts": "8366989efb5ebdfbdd92f48736190ad09219438be1ea28bce5dd7313f2aff43c",
+    "frontend/lib/recording/sessionUpload.ts": "280da1ef7572280ee56d2c4227069acf5fb8815415f27030bddfdc952f58d8a0"
+  }
+}
