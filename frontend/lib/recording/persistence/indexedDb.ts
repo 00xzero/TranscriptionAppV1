@@ -1,3 +1,4 @@
+import { cancelableRead } from '../readCancellation'
 import { createDeletionProgress } from './deletion'
 import {
   PersistedSessionSchema,
@@ -122,8 +123,11 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     work: (tx: IDBTransaction) => Promise<T> | T,
     signal?: AbortSignal
   ): Promise<T> {
-    return this.withDb(async (db) => {
+    let ownTransaction: IDBTransaction | undefined
+    const execute = () => this.withDb(async (db) => {
+      signal?.throwIfAborted()
       const tx = db.transaction(stores, mode)
+      ownTransaction = tx
       const done = txDone(tx)
       openTransactions.add(tx)
       void done.catch(() => {}).then(() => openTransactions.delete(tx))
@@ -137,6 +141,10 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
         throw error
       }
     }, signal)
+    if (mode === 'readonly' && signal) {
+      return cancelableRead(execute, signal, () => { ownTransaction?.abort() })
+    }
+    return execute()
   }
 
   async putSession(record: PersistedSession, signal?: AbortSignal): Promise<void> {
@@ -153,9 +161,9 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     }, signal)
   }
 
-  async getSession(sessionId: string): Promise<PersistedSessionRead | null> {
+  async getSession(sessionId: string, signal?: AbortSignal): Promise<PersistedSessionRead | null> {
     const raw = await this.transaction(SESSIONS_STORE, 'readonly', (tx) =>
-      promisifyRequest(tx.objectStore(SESSIONS_STORE).get(sessionId)))
+      promisifyRequest(tx.objectStore(SESSIONS_STORE).get(sessionId)), signal)
     const parsed = PersistedSessionSchema.safeParse(raw)
     return parsed.success ? parsed.data : null
   }
@@ -230,9 +238,9 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     }, signal)
   }
 
-  async listChunkSeqs(sessionId: string): Promise<number[]> {
+  async listChunkSeqs(sessionId: string, signal?: AbortSignal): Promise<number[]> {
     const keys = await this.transaction(CHUNKS_STORE, 'readonly', (tx) =>
-      promisifyRequest(tx.objectStore(CHUNKS_STORE).getAllKeys(chunkRange(sessionId))))
+      promisifyRequest(tx.objectStore(CHUNKS_STORE).getAllKeys(chunkRange(sessionId))), signal)
     return chunkSeqs(sessionId, keys)
   }
 
@@ -253,8 +261,8 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     }))
   }
 
-  async readChunks(sessionId: string): Promise<Blob[]> {
+  async readChunks(sessionId: string, signal?: AbortSignal): Promise<Blob[]> {
     return this.transaction(CHUNKS_STORE, 'readonly', (tx) =>
-      promisifyRequest(tx.objectStore(CHUNKS_STORE).getAll(chunkRange(sessionId))))
+      promisifyRequest(tx.objectStore(CHUNKS_STORE).getAll(chunkRange(sessionId))), signal)
   }
 }

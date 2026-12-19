@@ -37,7 +37,8 @@ export class InMemorySessionPersistence implements SessionPersistence {
     this.sessions.set(sessionId, { ...existing, ...stripUndefined(patch) })
   }
 
-  async getSession(sessionId: string): Promise<PersistedSessionRead | null> {
+  async getSession(sessionId: string, signal?: AbortSignal): Promise<PersistedSessionRead | null> {
+    signal?.throwIfAborted()
     const found = this.sessions.get(sessionId)
     return found ? PersistedSessionSchema.parse(found) : null
   }
@@ -63,7 +64,8 @@ export class InMemorySessionPersistence implements SessionPersistence {
     bucket.set(seq, blob)
   }
 
-  async listChunkSeqs(sessionId: string): Promise<number[]> {
+  async listChunkSeqs(sessionId: string, signal?: AbortSignal): Promise<number[]> {
+    signal?.throwIfAborted()
     const bucket = this.chunks.get(sessionId)
     if (!bucket) return []
     return Array.from(bucket.keys()).sort((a, b) => a - b)
@@ -79,7 +81,8 @@ export class InMemorySessionPersistence implements SessionPersistence {
     return { count: bucket.size, totalBytes }
   }
 
-  async readChunks(sessionId: string): Promise<Blob[]> {
+  async readChunks(sessionId: string, signal?: AbortSignal): Promise<Blob[]> {
+    signal?.throwIfAborted()
     const bucket = this.chunks.get(sessionId)
     if (!bucket) return []
     return Array.from(bucket.keys())

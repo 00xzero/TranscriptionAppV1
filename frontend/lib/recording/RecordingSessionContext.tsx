@@ -1,5 +1,7 @@
 "use client"
 
+import { cancelRecordingPreparationForAccountChange } from './sessionUpload'
+
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import {
@@ -189,6 +191,7 @@ export function RecordingSessionProvider({
 
   useEffect(() => {
     if (identity.accountChange) {
+      cancelRecordingPreparationForAccountChange()
       closeRecoveryForAccountChange()
       releaseFrozenLiveRecording()
     }
