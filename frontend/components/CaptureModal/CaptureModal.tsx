@@ -1,5 +1,6 @@
 "use client"
 
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
@@ -407,7 +408,7 @@ export default function CaptureModal() {
               </div>
             )}
             <TabsContent value="upload">
-              {online === false && <p role="status" className="mb-3 text-xs text-muted">You’re offline. Reconnect to retry the upload.</p>}
+              {online === false && displayError !== CAPTURE_OFFLINE_MESSAGE && <p role="status" className="mb-3 text-xs text-muted">{CAPTURE_OFFLINE_MESSAGE}</p>}
               {phaseMessage && <p role="status" className="mb-3 text-xs text-muted">{phaseMessage}</p>}
               <UploadAudioPanel
                 selectedFile={selectedFile}

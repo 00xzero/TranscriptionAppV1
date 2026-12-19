@@ -1,4 +1,4 @@
-import { withCaptureConnection, throwIfCaptureOffline } from './connection'
+import { CaptureOfflineError, withCaptureConnection, throwIfCaptureOffline } from './connection'
 import { createClientForUser } from '@/infra/supabase/client'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import {
@@ -303,9 +303,21 @@ export async function runCaptureUpload(
         options.onProgress?.('creating')
         let linkedKey: string | null = null
         if (!context.canonical) {
+            const createController = new AbortController()
+            const cancelSignal = signal
+            const earlierCreateMayExist = context.createMayExist
+            let createDispatched = false
+            const cancelCreate = () => {
+                // Explicit file abandonment detaches the UI, but a dispatched
+                // create must answer so its own row can be cleaned up. Keep the
+                // request's offline handling and independent 60s deadline intact.
+                if (context.source !== 'file' || !context.cleanupRequested || !createDispatched) {
+                    createController.abort()
+                }
+            }
+            cancelSignal?.addEventListener('abort', cancelCreate, { once: true })
+            if (cancelSignal?.aborted) cancelCreate()
             const createData = await withCaptureConnection(async requestSignal => {
-                context.createMayExist = true
-                options.onSubmissionChange?.()
                 const response = await accountBoundFetch('/api/transcripts', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: requestSignal,
                     body: JSON.stringify({
@@ -315,19 +327,26 @@ export async function runCaptureUpload(
                         ...(metadata.projectId ? { project_id: metadata.projectId } : {}),
                         ...(metadata.transcriptionOptions ? { transcription_options: metadata.transcriptionOptions } : {}),
                     }),
-                }, userId)
+                }, userId, () => {
+                    createDispatched = true
+                    context.createMayExist = true
+                    options.onSubmissionChange?.()
+                })
                 const data = await response.json().catch(() => ({}))
                 if (!response.ok) {
                     // Server/timeout responses can follow a committed insert. Only
-                    // definite pre-write refusals unlock submitted metadata.
-                    if ([400, 401, 403, 404, 413, 422].includes(response.status)) context.createMayExist = false
+                    // definite pre-write refusals unlock submitted metadata,
+                    // and cannot disprove an earlier ambiguous insert.
+                    if (!earlierCreateMayExist && [400, 401, 403, 404, 413, 422].includes(response.status)) context.createMayExist = false
                     throw new Error(data?.error || `Failed to create transcript (${response.status})`)
                 }
                 if (!data?.transcript?.id || !data?.storagePath) {
                     throw new Error(`Failed to create transcript (${response.status})`)
                 }
                 return data
-            }, signal, 60_000, false) // Preserve a response that confirms a save during accepted Cancel.
+            }, createController.signal, 60_000, false).finally(() => {
+                cancelSignal?.removeEventListener('abort', cancelCreate)
+            }) // Recording Cancel still aborts its transport and observes a late response.
             transcriptId = createData?.transcript?.id ?? null
             storagePath = createData?.storagePath ?? null
             if (!transcriptId || !storagePath || storagePath !== getMediaPath(userId, transcriptId, file.name)) {
@@ -427,7 +446,7 @@ export async function runCaptureUpload(
             const outcome = didDispatchStartRequest && (!didReceiveStartResponse || error instanceof CaptureTimeoutError)
                 ? 'saved_status_unknown' : 'saved_needs_retry'
             return { kind: 'success', transcriptId, outcome, warning: context.warning,
-                message: `${message} Your audio was saved. ${outcome === 'saved_status_unknown'
+                message: `${error instanceof CaptureOfflineError ? "You're offline." : message} Your audio was saved. ${outcome === 'saved_status_unknown'
                     ? 'Transcription status is unknown; check Transcripts before retrying.'
                     : 'Retry transcription from the Transcripts page.'}` }
         }

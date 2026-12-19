@@ -100,6 +100,19 @@ describe('transferToStorage', () => {
     ).rejects.toThrow('Upload failed: boom')
   })
 
+  test.each(['result', 'rejection'] as const)('single PUT %s while offline uses the offline error', async failure => {
+    putUploadMock.mockImplementationOnce(async () => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+      if (failure === 'rejection') throw new TypeError('Failed to fetch')
+      return { error: { message: 'Failed to fetch' } }
+    })
+    try {
+      await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+        userId: 'u', contentType: 'audio/webm', upsert: true,
+      })).rejects.toMatchObject({ name: 'CaptureOfflineError', message: "You're offline. Reconnect, then retry the upload." })
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
   test('large file (> threshold) uses the resumable path with Supabase config', async () => {
     const file = makeFile(RESUMABLE_UPLOAD_THRESHOLD_BYTES + 1)
 

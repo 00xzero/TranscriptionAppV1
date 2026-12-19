@@ -18,6 +18,7 @@ export function useCapture() {
   const submissionRef = useRef<CaptureSubmission | null>(null)
   const inFlight = useRef<object | null>(null)
   const generation = useRef(0)
+  const phaseRef = useRef<FilePhase>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<'idle' | 'creating' | 'uploading' | 'starting' | 'done'>('idle')
@@ -37,6 +38,7 @@ export function useCapture() {
       submission.transfer = undefined
     }
     generation.current++
+    phaseRef.current = null
     submissionRef.current = null
     inFlight.current = null
   }, [userId, accountChange])
@@ -44,6 +46,7 @@ export function useCapture() {
   const reset = useCallback(() => {
     if (submissionRef.current) abandonCaptureSubmission(submissionRef.current)
     generation.current++
+    phaseRef.current = null
     submissionRef.current = null
     inFlight.current = null
     setHasSubmission(false)
@@ -58,8 +61,8 @@ export function useCapture() {
     if (!inFlight.current) reset()
   }, [reset])
   const cancel = useCallback(() => {
-    if (canCancelRecordingUpload(phase)) reset()
-  }, [phase, reset])
+    if (canCancelRecordingUpload(phaseRef.current)) reset()
+  }, [reset])
 
   const upload = useCallback(async (file: File, title: string, keyTerms: string[], projectId?: string | null,
     transcriptionOptions?: TranscriptionOptions): Promise<(CaptureUploadSuccess & { isCurrent: () => boolean }) | null> => {
@@ -86,6 +89,7 @@ export function useCapture() {
     }
     setError(null)
     setIsUploading(true)
+    phaseRef.current = 'creating'
     setPhase('creating')
     setProgress('creating')
     setUploadBytes(null)
@@ -99,7 +103,11 @@ export function useCapture() {
           setProgress(stage)
           if (stage === 'uploading') setUploadBytes({ sent: 0, total: file.size })
         },
-        onTransferPhase: next => { if (current()) setPhase(next) },
+        onTransferPhase: next => {
+          if (!current()) return
+          phaseRef.current = next
+          setPhase(next)
+        },
         onUploadBytes: (sent, total) => { if (current()) setUploadBytes({ sent, total }) },
       })
       if (!current()) return null
@@ -123,6 +131,7 @@ export function useCapture() {
       if (inFlight.current === attempt) {
         inFlight.current = null
         setIsUploading(false)
+        phaseRef.current = null
         setPhase(null)
         setUploadBytes(null)
       }

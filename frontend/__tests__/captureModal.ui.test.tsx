@@ -63,6 +63,8 @@ const mockModalState = {
   },
 }
 const mockCaptureFormState = {
+  online: true,
+  displayError: null as string | null,
   isUploading: false,
   hasSubmission: false,
   fieldsLocked: false,
@@ -125,7 +127,8 @@ jest.mock('../components/CaptureModal/useCaptureForm', () => ({
     cancel: mockCancelUpload,
     handleSubmit: jest.fn(),
     canSubmit: false,
-    displayError: null,
+    online: mockCaptureFormState.online,
+    displayError: mockCaptureFormState.displayError,
     maxFileSizeLabel: '100 MB',
     buttonText: 'Begin Transcription',
   }),
@@ -173,6 +176,8 @@ function resetModalTestState(): void {
   setTestAuth({ userId: 'user-1', ready: true })
   mockModalState.isCaptureModalOpen = true
   mockModalState.captureModalIntent = null
+  mockCaptureFormState.online = true
+  mockCaptureFormState.displayError = null
   mockCaptureFormState.isUploading = false
   mockCaptureFormState.hasSubmission = false
   mockCaptureFormState.fieldsLocked = false
@@ -257,6 +262,13 @@ describe('CaptureModal', () => {
       clearIntervalIfRunning()
       jest.useRealTimers()
     }
+  })
+
+  test('the file offline failure is shown once', () => {
+    mockCaptureFormState.online = false
+    mockCaptureFormState.displayError = "You're offline. Reconnect, then retry the upload."
+    renderModal()
+    expect(screen.getAllByText("You're offline. Reconnect, then retry the upload.")).toHaveLength(1)
   })
 
   test('failed submission blocks Escape/outside, locks metadata and allows deliberate X abandonment', async () => {

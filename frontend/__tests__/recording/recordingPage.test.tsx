@@ -241,6 +241,18 @@ describe('Recording page', () => {
     )
   })
 
+  test('offline empty recording keeps the actual error without Retry or Download guidance', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', errorMessage: 'No audio was captured.', canRetryUpload: false })
+      render(<RecordingNewPage />)
+      expect(screen.getByText('No audio was captured.')).toBeInTheDocument()
+      expect(screen.queryByText(/Reconnect to retry/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Retry upload' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Download recording' })).not.toBeInTheDocument()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
   test('error state shows the message and Return to library CTA', () => {
     act(() => {
       mockRecordingSession({

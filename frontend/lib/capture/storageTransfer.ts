@@ -59,10 +59,16 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   options.signal?.throwIfAborted()
   throwIfCaptureOffline()
   if (file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES) {
-    const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, file, {
-      contentType: options.contentType, upsert: options.upsert,
-    })
-    if (error) throw new Error(`Upload failed: ${error.message}`)
+    try {
+      const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, file, {
+        contentType: options.contentType, upsert: options.upsert,
+      })
+      if (error) throw new Error(`Upload failed: ${error.message}`)
+    } catch (error) {
+      if (isAccountChangedError(error)) throw error
+      throwIfCaptureOffline()
+      throw error
+    }
     if (!options.signal?.aborted) options.onProgress?.(file.size, file.size)
     return
   }
