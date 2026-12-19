@@ -108,7 +108,7 @@ export interface SessionPersistence {
   // A write signal can prevent a transaction from starting while waiting for the database.
   putSession(record: PersistedSession, signal?: AbortSignal): Promise<void>
   patchSession(sessionId: string, patch: PersistedSessionPatch, signal?: AbortSignal): Promise<void>
-  getSession(sessionId: string): Promise<PersistedSessionRead | null>
+  getSession(sessionId: string, signal?: AbortSignal): Promise<PersistedSessionRead | null>
   listSessions(): Promise<PersistedSessionRead[]>
   /** A signal/guard may prevent deletion from starting; accepted deletion runs to completion. */
   deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void>
@@ -117,7 +117,7 @@ export interface SessionPersistence {
   /** First destructive transaction committed; deleteSession still means full completion. */
   deletionReady?(sessionId: string): Promise<void> | undefined
   putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void>
-  listChunkSeqs(sessionId: string): Promise<number[]>
+  listChunkSeqs(sessionId: string, signal?: AbortSignal): Promise<number[]>
   /**
    * Metadata-only chunk summary: how many chunks exist and their total byte
    * size, without materializing any Blob body into memory. Used by the recovery
@@ -126,5 +126,5 @@ export interface SessionPersistence {
    */
   chunkStats(sessionId: string): Promise<{ count: number; totalBytes: number }>
   /** Returns the session's chunks ordered by ascending seq. */
-  readChunks(sessionId: string): Promise<Blob[]>
+  readChunks(sessionId: string, signal?: AbortSignal): Promise<Blob[]>
 }
