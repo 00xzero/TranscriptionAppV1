@@ -1,0 +1,53 @@
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx
+   85:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:85:5
+  83 |
+  84 |   useEffect(() => {
+> 85 |     setCodecSupported(selectCodec() != null)
+     |     ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  86 |   }, [])
+  87 |
+  88 |   useEffect(() => {                                                                                                  react-hooks/set-state-in-effect
+   98:9  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:98:9
+   96 |       restoreOnExternalCloseRef.current = true
+   97 |       if (captureModalIntent?.initialTab) {
+>  98 |         setActiveTab(captureModalIntent.initialTab)
+      |         ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+   99 |       }
+  100 |       captureFocus()
+  101 |     }        react-hooks/set-state-in-effect
+  118:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:118:7
+  116 |       recordingStartAbortRef.current = null
+  117 |       micTest.release()
+> 118 |       setRecordSubmitError(null)
+      |       ^^^^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  119 |       setStartingRecording(false)
+  120 |       setPreparingMicrophone(false)
+  121 |     }  react-hooks/set-state-in-effect
+
+✖ 3 problems (0 errors, 3 warnings)
+

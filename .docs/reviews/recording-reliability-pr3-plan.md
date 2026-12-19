@@ -9,8 +9,8 @@ Stage 1 review corrections are implemented on `codex/recording-reliability-pr3`
 and Claude approved recheck `4664812..63618d4` at documentation tip `f6a6377`.
 Hamza subsequently authorized stage 2. Both leftovers were fixed first in
 `633ec59`; offline/file controls are in `2ba29ea`, and prompt read cancellation
-is in `f84207a`. Stage 2 implementation and validation are complete, awaiting
-review. See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
+is in `f84207a`. Claude accepted the design/A/B and requested six corrections,
+now implemented in `5a01bca`. Stage 2 awaits the short recheck. See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
 [stage 2 report](recording-reliability-pr3-stage2.md). Stop for review here; no
 push or PR is part of this handoff. Two implementation-review stages, one PR.
 
@@ -355,7 +355,8 @@ retention persists while the page/submission remains, while active work settles.
 Files: `useCapture.ts`, `useCaptureForm.ts`, `CaptureModal.tsx`,
 `CaptureFooter.tsx`, `UploadAudioPanel.tsx`, recording upload status components.
 
-Use a synchronous ref/controller single-flight guard. Lock fields once a
+Use a synchronous ref/controller single-flight guard and an authoritative phase
+ref updated before rendering; Cancel reads that ref. Lock fields once a
 transcript may exist (including dispatched create with unknown result). Definite
 create refusal leaves fields editable. File title/options/project stay frozen
 across ambiguous create and canonical retry; the recovery-title link amendment
@@ -369,6 +370,14 @@ click cannot dismiss it. Cancel is enabled for preparation/create/TUS, disabled
 for single PUT/link/start/confirmed-save settlement. After failure, Escape and
 outside click do nothing; X deliberately abandons, triggering stage 1 policy.
 File removal/replacement also abandons. Explain noncancelable phases.
+
+Explicit abandonment of a file's already-dispatched create detaches UI immediately
+but lets that request settle under its existing 60-second deadline, so a late
+page-owned unlinked row can be cleaned up. Recording Cancel, offline and normal
+account-change/unmount still abort their create transport. Set createMayExist
+only on actual dispatch, preserving earlier ambiguity across preflight failure.
+Offline abandonment cleanup is one attempt; it is not retried on reconnect and
+can leave an empty transcript. This limit remains outside this PR's fixes.
 
 Keep unload protection while active or retained Retry/offline state exists, until
 success or deliberate abandonment. Preserve existing app navigation/sign-out

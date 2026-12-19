@@ -1,0 +1,148 @@
+{
+  "source": "5a01bca14d70b14107fa5b3ab8904d7b2d924ae2",
+  "review_range": "4f92482..5a01bca",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "findings": {
+    "1": "fixed synchronous authoritative phase; real pipeline stale callback tests",
+    "2": "fixed detached dispatched file create within existing deadline; abort-aware fetch and Chrome delayed committed create",
+    "3": "fixed nonretryable recording error offline",
+    "4": "fixed linked-media offline start guidance for both saved outcomes",
+    "5": "fixed dispatch-only createMayExist, preserving earlier ambiguity",
+    "6": "fixed offline PUT errors and duplicate UI copy",
+    "7": "accepted one-shot offline abandonment cleanup limit; no reconnect retry"
+  },
+  "checks": {
+    "targeted": {
+      "exit": 0,
+      "suites": 5,
+      "tests": 181,
+      "log": "targeted-final.log"
+    },
+    "jest_full": {
+      "exit": 0,
+      "suites": 237,
+      "tests": 3348,
+      "snapshots": 7,
+      "seconds": 93.078,
+      "log": "jest-full.log"
+    },
+    "typecheck": {
+      "exit": 0,
+      "log": "typecheck-final.log"
+    },
+    "lint_changed": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 3,
+      "log": "lint-changed.log"
+    },
+    "lint_full": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 60,
+      "log": "lint-full.log"
+    },
+    "build_first": {
+      "exit": 1,
+      "reason": "Existing Next dependency security advisory stop",
+      "log": "build-1.log"
+    },
+    "build_unchanged_retry": {
+      "exit": 0,
+      "log": "build-2.log"
+    },
+    "production_chrome": {
+      "exit": 0,
+      "scenarios": 24,
+      "recording": 17,
+      "file": 7,
+      "log": "browser.log",
+      "results": "browser-results.json"
+    }
+  },
+  "runtime": {
+    "node": "24.12.0",
+    "npm": "11.7.0",
+    "next": "16.4.4",
+    "chrome": "Chrome/159.0.8154.108"
+  },
+  "production_copy": {
+    "tracked_frontend_files_matching": 754,
+    "environment_templates_excluded": true,
+    "proof": "source-proof.json"
+  },
+  "limits": [
+    "Chrome backend/auth/database/Storage/start are disposable stand-ins, not local Supabase or hosted providers.",
+    "Stage 1 local Storage/RLS evidence was not rerun; hosted interrupted >6 MiB upload with actual Location host remains separate.",
+    "No WebKit/WKWebView, real Safari/iPhone, shared Claude-note scripts, dependency changes or paid reviews.",
+    "Offline abandonment cleanup is attempted once, not repeated on reconnect; empty transcript can remain.",
+    "Existing Next advisory and full-Jest listener/delayed-exit warnings retained."
+  ],
+  "artifacts": {
+    "browser-results.json": {
+      "bytes": 3977,
+      "sha256": "49da7c6a059c2df0baadda44587ea936ed8403a5a8900336aab69912225c4eb6"
+    },
+    "browser.log": {
+      "bytes": 2789,
+      "sha256": "153b523ccc9845dd7d93e53adfecc3ad80e0ab2f5f9f895e338654fe5f22bb6d"
+    },
+    "browser.mjs": {
+      "bytes": 47208,
+      "sha256": "e17672a019725e5476488f121fad7c2598b8784ec6736f5f5eb0156991d1ebc1"
+    },
+    "build-1.log": {
+      "bytes": 2579,
+      "sha256": "a3b40753b71a367f81971931c3e4dad71b347e4917cad91a8d7b82b4c475eb02"
+    },
+    "build-2.log": {
+      "bytes": 1843,
+      "sha256": "3fa38e777f1fb8063e9aff96d92afff3a1a41c707ee0762e0ec378304274bf04"
+    },
+    "file-create-refused-editable.png": {
+      "bytes": 121624,
+      "sha256": "b2e102314ed004de5800cee4a5ba1c426f7287746a076b05a829c547398845d6"
+    },
+    "file-offline-retained.png": {
+      "bytes": 125628,
+      "sha256": "1a5ea9bd10ebdfea2e5d22cba64ab9bfdd4a14f9e236cb6c66e50d562099328d"
+    },
+    "jest-full.log": {
+      "bytes": 3061,
+      "sha256": "252b71760ad8dc7b2b1b47846361d9ef317756b2f0b746080d1c4ad606f85c2c"
+    },
+    "lint-changed.log": {
+      "bytes": 3806,
+      "sha256": "10897c29a6d29a88e587f40b653609c692fda2ef4350c39cdf441c1c766a95ac"
+    },
+    "lint-full.log": {
+      "bytes": 71221,
+      "sha256": "368646ed51ec2ba6bc8f476ee925f5097ba6bede3b8497205810f262e83a1adb"
+    },
+    "pr2-stage1-autostop-library.png": {
+      "bytes": 77351,
+      "sha256": "369f4c01eddcb79f9ddda11cd5eaec1c3b295eb7321cd068dff4871f86023d32"
+    },
+    "pr2-stage1-chained-recovery.png": {
+      "bytes": 125283,
+      "sha256": "79994c63c61217244bbd1c581c9a53abf1e63bd0a00e52db3e0c1439d7667860"
+    },
+    "pr2-stage1-recovery-resumed.png": {
+      "bytes": 126885,
+      "sha256": "27f1713f8b8dc7c007b562508c69d10dbf5e2e789f1d7497a64e80997cd8046b"
+    },
+    "source-proof.json": {
+      "bytes": 90453,
+      "sha256": "e96788c94b1e37ab1c369b9e4c43d69bdb1e8fed3ee043f6a2cafa02779dc709"
+    },
+    "targeted-final.log": {
+      "bytes": 421,
+      "sha256": "bc063bc55786e2859410580da97034370959eb63a9543d4703cdf1b51121d717"
+    },
+    "typecheck-final.log": {
+      "bytes": 141,
+      "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
+    }
+  }
+}

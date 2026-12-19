@@ -1,7 +1,9 @@
 # Recording reliability PR 3 — stage 2 review
 
-**Status:** stage 2 implementation and validation are complete after Hamza's
-explicit authorization. Awaiting review; implementation stops at this boundary.
+**Status:** Claude accepted the design and leftovers A/B, but withheld stage 2
+approval pending six corrections. All six are implemented in `5a01bca`; current
+validation is recorded below. Awaiting Claude's short recheck. Implementation
+stops at this review boundary.
 No push, PR, paid review, dependency upgrade or feature changelog entry.
 
 Branch: `codex/recording-reliability-pr3`, targeting
@@ -12,8 +14,9 @@ integration status commit `d82a936` is preserved in the branch ancestry.
 
 ## Source and review range
 
-Final application source: `f84207a9ebfa96a63f9a65b744a1847fc3fc59ad`.
-Review application changes with `git diff a004535..f84207a` (or use `f6a6377` as
+Final application source: `5a01bca14d70b14107fa5b3ab8904d7b2d924ae2`.
+Review the corrections with `git diff 4f92482..5a01bca`. The entire stage 2
+application range is `git diff a004535..5a01bca` (or use `f6a6377` as
 the earlier stage 1 documentation boundary; `a004535` only records approval).
 
 | Ordered commit | Change |
@@ -21,12 +24,56 @@ the earlier stage 1 documentation boundary; `a004535` only records approval).
 | `633ec59` | A/B first, separately: confirmed-gone canonical sweep on Retry; restored recovery title relative to create |
 | `2ba29ea` | Offline retention without a timer or auto-resume; file controls, unload warning, callback ownership and late-create abandonment |
 | `f84207a` | Immediate caller cancellation for preparation reads and backup waiting; preserve shared connections, writes, deletion and claims |
+| `5a01bca` | Six stage 2 review fixes: synchronous Cancel phase, abort-aware late-create cleanup, dispatch-only ambiguity and accurate offline guidance |
 
 No application changes followed this source during final validation. All **754
 tracked frontend files**, excluding environment templates, matched the disposable
-production copy byte for byte. The [source proof](recording-reliability-pr3-stage2/source-proof.json)
+production copy byte for byte. The [current source proof](recording-reliability-pr3-stage2/recheck-1/source-proof.json)
 contains their SHA-256 values. Dummy isolated configuration is not source or
 hosted-service evidence.
+
+## Stage 2 review corrections — short recheck requested
+
+Claude reviewed `a004535..f84207a`, accepting the design and A/B while requiring
+findings 1–6. On a clean `4f92482` copy Claude reported rerunning 237 suites /
+3,332 tests / seven snapshots, typecheck and full lint (zero errors, 60 warnings).
+His reproductions used simulated services in Jest. He read the production build
+and 23 Chrome results; he did not rerun local Storage. These are reviewer-reported
+baseline checks, separate from the new Codex executions below.
+
+| Finding | Disposition and regression coverage in `5a01bca` |
+| --- | --- |
+| 1. Cancel reads rendered phase | `useCapture` maintains `phaseRef` synchronously at creation/transfer transitions and disposal. The stable Cancel callback reads the ref. Real `runCaptureUpload`/hook tests invoke a Cancel captured during creating from inside PUT and link, before their new render; upload completes with no abandonment/delete. |
+| 2. Aborted file create hides committed row | A dispatched create uses a separate cancellation bridge. Explicit file abandonment immediately detaches UI but lets that request settle within its existing independent 60-second deadline; its late page-owned, unlinked canonical row is cleaned once under the original account. An abort-honoring fetch regression replaces the earlier signal-ignoring test. Additional tests preserve transport abort on recording Cancel, account invalidation, offline and deadline, including deadline after file abandonment. Production Chrome adds delayed committed create → Cancel → editable UI → one correct-ID delete, no transfer/link/start. |
+| 3. Empty recording error hidden offline | The live page substitutes offline Retry/Download guidance only when `canRetryUpload`. An offline `No audio was captured.` test preserves the original error without Retry or Download. |
+| 4. Saved start error asks for reupload | Offline start failures use saved-media guidance, without asking to retry the upload. Tests cover both `saved_needs_retry` before dispatch and `saved_status_unknown` after dispatch; outcome/key/link behavior is unchanged. |
+| 5. Token preflight locks fields | Set `createMayExist` and publish only from `accountBoundFetch.onDispatch`. Preflight failures send zero fetches and leave a new submission editable. Earlier ambiguity remains sticky, including across a later refusal; tests cover both context and real-hook behavior. |
+| 6. Offline PUT says Failed to fetch / duplicate copy | Returned and thrown PUT failures while offline become `CaptureOfflineError`; account-change errors retain priority. CaptureModal omits its extra offline status when the same message is already the file error. Tests cover both PUT failure forms and exactly one offline message. |
+| 7. Offline abandonment cleanup | Accepted limit, no fix in this PR: cleanup is attempted once under the original account and is not queued/repeated on reconnect. An empty transcript can remain after abandoning offline. Unknown create results that outlast the existing deadline can likewise remain unknown; no new create replay or cleanup worker is introduced. |
+
+Current-source verification and artifacts:
+
+| Check | Result |
+| --- | --- |
+| Focused corrections | Five suites / 181 tests; exit 0 |
+| Full Jest | 237 suites / 3,348 tests / seven snapshots; exit 0, 93.078 s |
+| Route generation/typecheck | Exit 0 |
+| Changed-file lint | Zero errors, three existing CaptureModal effect warnings; exit 0 |
+| Full lint | Zero errors, 60 existing warnings; exit 0 |
+| Source-matched production build | First attempt existing advisory stop (exit 1); unchanged retry passed (exit 0) |
+| Production Chrome | All 24 scenarios passed: 17 recording/recovery and seven file; exit 0 |
+
+The [recheck evidence](recording-reliability-pr3-stage2/recheck-1/verification.json)
+records exact source, actual exits and artifact hashes. The browser still uses
+actual Chrome/MediaRecorder/IndexedDB/installed TUS with disposable auth, API,
+database and Storage stand-ins. No real local Storage or hosted check was rerun.
+The delayed-create Chrome case commits the fixture row before withholding the
+real fetch response, checks the exact deleted canonical ID, and confirms UI is
+editable before response completion. The [current offline UI capture](recording-reliability-pr3-stage2/recheck-1/file-offline-retained.png)
+shows a single offline message. Browser fixture shutdown now clears pending
+interception callbacks; this run has no late fixture timeout.
+No provider, WebKit/WKWebView or shared Claude-note script was run. The original
+handoff evidence below remains at `f84207a`; it is not restamped to this source.
 
 ## Review leftovers A and B
 
@@ -61,7 +108,7 @@ those regressions again.
 | Single PUT/link/start | Cancel disabled, with phase explanation; saved outcomes retain existing reconciliation/deadline rules |
 | Failed file submission | Escape/outside blocked; X, Cancel, removal or replacement explicitly abandon; unload warning persists until success or abandonment |
 | File Cancel then same File resubmission | Old submission ends immediately; editable controls, fresh intent/destination, independent of old background cleanup |
-| Late create response after explicit file Cancel | A newly confirmed page-owned unlinked row is cleaned once under its original owner; linked/uncertain rows remain protected |
+| Late create response after explicit file Cancel | A dispatched request stays within its own 60-second deadline after UI detachment; a newly confirmed page-owned unlinked row is cleaned once under its original owner; linked/uncertain rows remain protected |
 | Account stop | Invalidate file callbacks/handles, suppress late preferences/close/warnings/navigation; no rebinding to another account |
 | Cancel live/recovered preparation | Caller settles without waiting for native read/onabort; audio, persisted intent and claim remain for Retry |
 | Next Save before old read settles | A new action may start; old completion/rejection cannot cache a File, upload or clear the new controller/claim |
@@ -73,7 +120,8 @@ retry origin/offset guards, disabled fingerprint persistence, accepted-progress
 budget, one fresh restart, completion-info verification and token ownership remain.
 Single PUT's exception and TUS/create/link/start deadline policy are unchanged.
 
-`useCapture.ts` owns synchronous single-flight and per-attempt/submission guards.
+`useCapture.ts` owns synchronous single-flight, an authoritative phase ref and
+per-attempt/submission guards.
 `useCaptureForm`, `CaptureModal` and `CaptureFooter` expose the controls and lock
 fields once a transcript may exist. Removal/replacement starts a new logical
 file submission, including invalid replacement. Native unload protection covers
@@ -96,9 +144,9 @@ cleanup-only markers, first-commit readiness, parent-last deletion in five-chunk
 batches, accepted deletion past the caller deadline and persisted-page-only
 transaction abort remain intact.
 
-## Validation
+## Original handoff validation at `f84207a`
 
-| Check at final source | Result |
+| Check at original handoff source | Result |
 | --- | --- |
 | Full Jest, actual checkout | 237 suites / 3,332 tests / seven snapshots; exit 0, 101.11 s |
 | Route generation and typecheck, source-matched copy | Exit 0 |
@@ -127,7 +175,7 @@ disposable interception callback, not a pending application submission.
 Raw logs preserve their original bytes, including terminal whitespace. See
 [verification and artifact hashes](recording-reliability-pr3-stage2/verification.json).
 
-## Browser evidence and limits
+## Original browser handoff and shared limits
 
 Headless **Chrome 159.0.8154.108**, optimized production Next.js 16.4.4, Node
 24.12.0. The browser uses actual MediaRecorder/IndexedDB, real installed TUS/XHR,
