@@ -644,6 +644,20 @@ Use `codex/recording-reliability-pr3` for the eventual implementation branch,
 created from the latest integration tip and targeting integration. Branch
 creation and implementation await the maintainer's instruction after plan review.
 
+Claude reviewed the detailed PR 3 plan
+as ready with amendments, then approved its recheck with the recording Cancel
+correction and project-warning clarification now incorporated. the maintainer accepted
+all five product decisions, including no offline timer; no further full plan
+review is needed. These amendments supersede PR 3's earlier offline deadline, cancellation and
+canonical retry assumptions. Delivery uses two implementation-review stages in
+one PR: real local Storage contract checks first, then canonical submissions,
+resume, retained Files and timeouts; stage 2 covers offline state, file controls
+and prompt read cancellation. No implementation is authorized yet.
+
+Do not start any WebKit run, including headless Playwright WebKit or a background
+WKWebView host, without first asking the maintainer and explaining why. Prefer real Safari
+when suitable; never quit it. Do not execute shared Claude-note scripts.
+
 iPhone support and real-device verification are deferred to separate dedicated
 work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
 
@@ -660,26 +674,69 @@ follow-up; preserve late-upload guards and retained audio when reviewing it.
    source replacement. Keep the prepared recovered `File` through a
    same-page transfer retry so it matches the handle. Reload uses existing
    recording recovery and a fresh transfer if media is still unlinked. An
-   expired or missing URL also restarts cleanly.
+   expired or missing URL (404/410 only) permits a fresh transfer after canonical
+   reconciliation. Disable automatic HEAD-to-create fallback as soon as a URL is
+   available, and resume without an endpoint. Do not retry AccountChangedError.
+   A complete HEAD is not proof the Storage object committed: verify object
+   info and exact size with a short bounded recheck before linking or reporting
+   completion, on automatic and explicit Retry alike. Definite missing object
+   permits bounded fresh transfer to the same own-row unlinked path; retain local
+   audio. Info read errors/mismatches never authorize link or local cleanup.
 2. Handle bounded backoff and connection loss in `storageTransfer.ts` and
    `upload.ts`. If the browser reports offline, retain the prepared upload
-   in a cancelable waiting state with a deadline. On reconnect, enable
-   explicit Retry of that attempt. Keep Retry available when the wait
-   expires. Clean up timers/listeners on cancel, disposal and account
+   in retained offline state without an offline timer or pending unbounded wait.
+   On reconnect, enable explicit Retry; never auto-resume. Clean up
+   timers/listeners on cancel, disposal and account
    change. A network interruption keeps the canonical transcript and
    resumable transfer. The existing rollback would delete a fresh row and
    change the path on Retry. Explicit cancel terminates the partial upload
-   where supported. Verify interrupted PATCH, expired URL, response loss
-   and destination conflicts against local Supabase Storage.
+   where supported. Use a 120-second TUS inactivity watchdog (raw progress or
+   response), abort(false), then HEAD/resume within the retry budget; do not set
+   xhr.timeout. Create/link/start use 60-second deadlines distinguished from
+   Cancel: link timeout reconciles, dispatched start timeout is status unknown.
+   Small single PUT keeps no app timeout or in-flight cancel. Verify interrupted
+   PATCH, response loss and own-row unlinked overwrite against local Storage.
+   The local file backend does not reproduce hosted S3 expiry/partial chunks:
+   inject 404/410, test authorization refusal on PATCH, and retain a later
+   separately authorized hosted >6 MiB interruption check.
 3. In `useCapture.ts`, `useCaptureForm.ts` and `CaptureModal.tsx`, add
    file-upload unload protection and phase-aware cancel. Retain a stable
    intent for a logical submission across retries and reset it for a new
-   selection or a deliberate new submission. Treat the already-created
-   transcript as canonical if a retry follows an ambiguous create. Explicit
-   cancellation never deletes a reused transcript or media with a potentially
-   accepted start. Share transport with recording without adding IndexedDB
-   storage for selected files. Split client-safe Storage constants/path helpers
-   from provider proxy code if needed for this boundary.
+   selection or a deliberate new submission. Make uploadIntentId required in
+   runCaptureUpload and remove no-intent branches. While canonical ID is unknown,
+   replay create with the same intent. Once known, Retry reads by ID with the
+   account-bound client and skips create. Read error retains state. Creation
+   warnings such as project_missing remain in the submission context
+   (or are derived from the row read) and reach the user on successful Retry.
+   Confirmed absence stops/clears canonical state, with a new file intent or the original
+   recording intent available for the next explicit Retry. No server extension.
+   Upsert only to this submission's own row/path after reading its source as
+   null just before transfer; never send bytes to a linked row. Rebuilt recording
+   Files invalidate resume URLs but may replace their own unlinked object.
+   An edited recovered title is included in the link update when reusing an
+   unlinked row, including after reload; canonical options/project stay intact.
+   Recording Cancel (live or recovered) aborts, best-effort bounds termination
+   and clears the resume URL, but keeps the canonical row, known ID, persisted
+   intent, audio and claim; Retry reads by ID when known. Never delete that row
+   on Cancel. Recording Discard can delete the page-owned row in background only
+   if linking never began; remote cleanup must not block discard/new recording.
+   File Cancel, failed-dialog X and file removal/replacement immediately end the
+   old submission and make fields editable. Abort, bound termination waiting and
+   then delete its eligible page-owned row in background only before linking.
+   The next file submit uses a new intent even for the same File, independently
+   of pending old deletion. Old cleanup cannot affect the new submission. Page-local
+   file dedup does not remove that ownership; reload/unknown ownership and any
+   uncertain link retain the row. Preserve media with a potentially accepted
+   start. Lock file fields when a row may exist; definite create refusal remains
+   editable. Active work stops only via phase-allowed Cancel upload; failed
+   Escape/outside click do nothing, X abandons. Keep unload protection while Retry
+   state exists. Share transport without IndexedDB storage for selected files.
+4. For pending preparation/recovery reads, including saveRecovered, settle the
+   caller immediately on its cancellation signal, best-effort abort that read's
+   transaction, ignore late results and do not await a stalled onabort. Do not
+   reset the shared connection or block new Save on the old action's settlement.
+   Keep generation/claim guards, pending writes, accepted deletion, first-commit
+   cleanup, malformed-value retention and persisted-only pagehide abort intact.
 
 | Reuse | Extension |
 | --- | --- |
@@ -689,10 +746,15 @@ follow-up; preserve late-upload guards and retained audio when reviewing it.
 
 **Acceptance.** A synthetic large transfer resumes at the server's accepted
 offset after interruption. Cancel, concurrent retry, missing/expired URL,
-wrong owner, changed source, offline timeout and reconnect are exercised. Progress stays bounded and only
+wrong owner, changed source, offline retention/reconnect, API/TUS timeouts and
+prompt read cancellation are exercised. Progress stays bounded and only
 reports completion after storage acceptance. Verify no duplicate transcript or
-active job, no overwrite of a different recording, and no deletion of linked
+active job, no bytes sent to a linked row or another submission's path, and no deletion of linked
 media after an ambiguous start. Exercise both small and resumable uploads.
+Recording Cancel then immediate Retry must use the same row with no delete
+request. File Cancel then immediate resubmit of the same File must use a new
+intent while old delete is pending. Verify project_missing still reaches the
+user after successful known-ID Retry.
 
 ## Follow-ups and final integration
 
