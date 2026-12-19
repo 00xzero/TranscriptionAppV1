@@ -88,7 +88,7 @@ describe('transferToStorage', () => {
     expect(UploadMock).not.toHaveBeenCalled()
   })
 
-  test('single-PUT error is surfaced as a thrown Error', async () => {
+  test('single-PUT error uses safe retained-audio guidance', async () => {
     putUploadMock.mockResolvedValueOnce({ error: { message: 'boom' } })
 
     await expect(
@@ -97,7 +97,7 @@ describe('transferToStorage', () => {
         contentType: 'audio/webm',
         upsert: false,
       })
-    ).rejects.toThrow('Upload failed: boom')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
   })
 
   test.each(['result', 'rejection'] as const)('single PUT %s while offline uses the offline error', async failure => {
@@ -111,6 +111,32 @@ describe('transferToStorage', () => {
         userId: 'u', contentType: 'audio/webm', upsert: true,
       })).rejects.toMatchObject({ name: 'CaptureOfflineError', message: "You're offline. Reconnect, then retry the upload." })
     } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
+  test.each(['result', 'rejection'] as const)('online single PUT %s hides SDK request details', async failure => {
+    const detail = 'request https://example.invalid/private-upload?token=private-token'
+    if (failure === 'result') putUploadMock.mockResolvedValueOnce({ error: { message: detail } })
+    else putUploadMock.mockRejectedValueOnce(new Error(detail))
+    const error = await transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    }).catch(error => error)
+    expect(error.message).toBe('The upload failed. Your audio is kept. Retry the upload.')
+    expect(error.message).not.toMatch(/https?:|private-token/)
+  })
+
+  test.each(['status', 'statusCode'] as const)('single PUT preserves the size-limit message from %s', async field => {
+    putUploadMock.mockResolvedValueOnce({ error: { message: 'internal size details', [field]: '413' } })
+    await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    })).rejects.toThrow('Upload failed: this file is larger than storage accepts.')
+  })
+
+  test.each(['result', 'rejection'] as const)('single PUT %s preserves the account boundary error', async failure => {
+    if (failure === 'result') putUploadMock.mockResolvedValueOnce({ error: new AccountChangedError() })
+    else putUploadMock.mockRejectedValueOnce(new AccountChangedError())
+    await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    })).rejects.toBeInstanceOf(AccountChangedError)
   })
 
   test('large file (> threshold) uses the resumable path with Supabase config', async () => {
@@ -314,7 +340,7 @@ describe('transferToStorage', () => {
         upsert: false,
         onProgress,
       })
-    ).rejects.toThrow('Upload failed: boom')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
     expect(onProgress).not.toHaveBeenCalled()
   })
 

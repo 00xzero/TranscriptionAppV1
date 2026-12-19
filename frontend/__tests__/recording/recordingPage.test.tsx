@@ -253,6 +253,19 @@ describe('Recording page', () => {
     } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
   })
 
+  test('offline keeps incomplete-recording recovery instructions and shows connectivity separately', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', canRetryUpload: true,
+        errorMessage: "Part of this recording couldn't be read. Reload this page to recover what was saved on this device." })
+      render(<RecordingNewPage />)
+      expect(screen.getByText(/Reload this page to recover/)).toBeInTheDocument()
+      expect(screen.getByText('You’re offline. Reconnect to retry the upload.')).toHaveAttribute('role', 'status')
+      expect(screen.queryByText(/Download is still available/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
   test('error state shows the message and Return to library CTA', () => {
     act(() => {
       mockRecordingSession({

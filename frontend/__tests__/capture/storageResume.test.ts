@@ -204,3 +204,53 @@ test('offline suspends TUS without termination; online waits for explicit Retry 
   expect(clients[1].options.uploadUrl).toBe(url)
   expect(jest.mocked(Upload).mock.calls.at(-1)?.[0]).toBe(file)
 })
+
+
+test('Cancel during watchdog backoff retires the URL through shared termination', async () => {
+  const controller = new AbortController()
+  const pending = run({ signal: controller.signal }).catch(error => error)
+  await flush()
+  await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
+  expect(clients).toHaveLength(2)
+  await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
+  expect(clients).toHaveLength(2) // Waiting for the second retry's one-second backoff.
+  controller.abort()
+  expect(await pending).toHaveProperty('name', 'AbortError')
+  expect(context.transfer).toBeUndefined()
+  expect(clients[1].abort.mock.calls.filter(([terminate]) => terminate)).toHaveLength(1)
+  await context.termination
+})
+
+test('Cancel during retained-URL token preflight terminates the old client once', async () => {
+  behavior.mockImplementationOnce(index => fail(index, 503))
+  await expect(run()).rejects.toThrow()
+  jest.mocked(getAccessToken).mockImplementationOnce(() => new Promise(() => {}))
+  const controller = new AbortController()
+  const pending = run({ signal: controller.signal }).catch(error => error)
+  await flush(); controller.abort()
+  expect(await pending).toHaveProperty('name', 'AbortError')
+  expect(context.transfer).toBeUndefined()
+  expect(clients[0].abort).toHaveBeenCalledTimes(1)
+  expect(clients[0].abort).toHaveBeenCalledWith(true)
+  await context.termination
+})
+
+test('offline during watchdog backoff retains the URL and waits for explicit Retry', async () => {
+  const pending = run().catch(error => error)
+  await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS * 2)
+  const url = context.transfer?.url
+  try {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    window.dispatchEvent(new Event('offline'))
+    expect(await pending).toHaveProperty('name', 'CaptureOfflineError')
+    expect(context.transfer?.url).toBe(url)
+    expect(clients[1].abort).not.toHaveBeenCalledWith(true)
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    window.dispatchEvent(new Event('online'))
+    await jest.advanceTimersByTimeAsync(10_000)
+    expect(clients).toHaveLength(2)
+    behavior.mockImplementation(index => succeed(index, 'HEAD'))
+    await run()
+    expect(clients[2].options.uploadUrl).toBe(url)
+  } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+})

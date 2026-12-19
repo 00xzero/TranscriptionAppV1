@@ -291,8 +291,9 @@ export default function RecordingNewPage() {
         <RecordingStatusLayout title={title}>
           {stopBanner}
           <div className="rounded-md border border-ember-red/40 bg-ember-red/10 p-4 text-sm text-ink dark:text-paper">
-            {!online && snapshot.canRetryUpload ? 'You’re offline. Reconnect to retry the upload. Download is still available.' : snapshot.errorMessage ?? 'Something went wrong with the recording.'}
+            {snapshot.errorMessage ?? 'Something went wrong with the recording.'}
           </div>
+          {!online && snapshot.canRetryUpload && <p role="status" className="text-sm text-muted">You’re offline. Reconnect to retry the upload.</p>}
           {downloadError && <p role="alert" className="text-sm text-ember-red">{downloadError}</p>}
           <div className="flex flex-wrap gap-3">
             {snapshot.canRetryUpload && (

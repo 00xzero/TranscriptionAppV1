@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { runCaptureUpload, validateFile, type CaptureUploadSuccess, type CaptureTransferPhase, type UploadBytes } from './upload'
 import { abandonCaptureSubmission, createCaptureSubmission, type CaptureSubmission } from './submission'
+import { randomUuid } from '@/lib/ids'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useBeforeUnloadGuard } from '@/lib/recording/useBeforeUnloadGuard'
 import { canCancelRecordingUpload } from '@/lib/recording/uploadProgress'
@@ -71,15 +72,22 @@ export function useCapture() {
       setError(accountChange ? ACCOUNT_CHANGED_MESSAGE : 'Sign in before uploading audio.')
       return null
     }
+    let submission = submissionRef.current
+    try {
+      if (!submission || submission.file !== file || submission.userId !== userId) {
+        const next = createCaptureSubmission(userId, randomUuid(), file, 'file')
+        if (submission) abandonCaptureSubmission(submission)
+        submission = next
+        submissionRef.current = submission
+      }
+    } catch {
+      setError('Could not prepare this upload. Try again.')
+      return null
+    }
+    // Submission setup must succeed before taking the single-flight slot.
     const attempt = {}
     const attemptGeneration = ++generation.current
     inFlight.current = attempt
-    let submission = submissionRef.current
-    if (!submission || submission.file !== file || submission.userId !== userId) {
-      if (submission) abandonCaptureSubmission(submission)
-      submission = createCaptureSubmission(userId, crypto.randomUUID(), file, 'file')
-      submissionRef.current = submission
-    }
     const current = () => submissionRef.current === submission && inFlight.current === attempt &&
       !submission.abandoned && !hasStopped?.()
     const publish = () => {

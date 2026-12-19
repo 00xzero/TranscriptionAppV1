@@ -86,9 +86,9 @@ test('a removed transcript takes its project_missing warning with it', async () 
 })
 test('lost create response replays same intent while ID is unknown', async () => {
   fetchMock.mockReset().mockRejectedValueOnce(new Error('lost')).mockResolvedValueOnce(createResponse({ deduped: true })).mockResolvedValue(response(200, {}))
-  await run()
+  expect(await run()).toMatchObject({ kind: 'failure' })
   expect(context.canonical).toBeUndefined()
-  await run()
+  expect(await run()).toMatchObject({ kind: 'success', transcriptId: 'p1', outcome: 'started' })
   expect(fetchMock.mock.calls.slice(0, 2).map(([, init]) => JSON.parse(init.body).upload_intent_id)).toEqual(['intent-1', 'intent-1'])
 })
 test('known-ID read failure retains identity and does not create or send bytes', async () => {
@@ -429,7 +429,7 @@ test('a definite new create refusal cannot disprove an earlier ambiguous insert'
   expect(context.metadata).toBeDefined()
 })
 
-test.each(['recording', 'account', 'offline', 'deadline'] as const)('dispatched create still aborts on %s after file-detachment change', async reason => {
+test.each(['recording', 'caller signal', 'offline', 'deadline'] as const)('dispatched create still aborts on %s after file-detachment change', async reason => {
   jest.useFakeTimers()
   let requestSignal!: AbortSignal
   fetchMock.mockReset().mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
@@ -549,4 +549,19 @@ test('unmount during an active PUT with a known canonical row keeps the row and 
   expect(deleteRequest).not.toHaveBeenCalled()
   expect(update).not.toHaveBeenCalled()
   expect(row!.source_object_key).toBeNull()
+})
+
+
+test('gone-row file intent rotation also supports the UUID fallback', async () => {
+  context.source = 'file'
+  context.canonical = { id: 'p1', path: 'u/p1/rec.webm', pageOwned: true }
+  read.mockResolvedValueOnce({ data: null, error: null })
+  const original = crypto.randomUUID
+  try {
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
+    expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('The transcript was removed.') })
+    expect(context.uploadIntentId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(context.uploadIntentId).not.toBe('intent-1')
+    expect(fetchMock).not.toHaveBeenCalled()
+  } finally { Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: original }) }
 })
