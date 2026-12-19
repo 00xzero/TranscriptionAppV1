@@ -21,8 +21,6 @@ import {
   getLiveRecorderFromStore,
 } from './sessionRuntime'
 import {
-  clearIntervalIfRunning,
-  clearMockLifecycleTimeouts,
   clearSessionActivity,
   setSnapshot,
   startIntervalIfNeeded,
@@ -258,8 +256,7 @@ const TRANSITION_EFFECTS = {
   discard: { before: [beginDiscardCleanup], after: [publishPresence] },
   markError: {
     before: [
-      clearIntervalIfRunning,
-      clearMockLifecycleTimeouts,
+      clearSessionActivity,
       releaseOwnershipIfNonRetryable,
       disposeLiveController,
     ],
