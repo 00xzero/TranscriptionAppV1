@@ -445,8 +445,9 @@ in `58141db`. See the [updated stage 1 implementation and verification report](r
 for native fault results, final-source Chrome regressions and remaining
 full-app WebKit/real-iPhone gates. Hamza approved stage 1 at `1960aa6` and
 then authorized stage 2. Its implementation and evidence are in the
-[stage 2 report](reviews/recording-reliability-pr2-stage2.md); stop for Claude's
-review before opening a PR.
+[stage 2 report](reviews/recording-reliability-pr2-stage2.md). Claude approved
+the app code at `b36028d`; test-only review follow-up is `3039b58`, with report
+corrections and mutation evidence linked there. Wait for Hamza before opening a PR.
 
 ### Stage 2 — Teardown, mute and mic meter
 

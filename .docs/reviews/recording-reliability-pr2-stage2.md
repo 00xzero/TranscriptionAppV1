@@ -4,7 +4,81 @@ Stage 1 was approved at `1960aa6`, including the two Safari follow-ups. Hamza
 then authorized the partial-recovery message fix, stage 2 plan steps 6–8 and this
 report on `codex/recording-reliability-pr2`. Application source for final checks is
 `5e17162` (review diff: `1960aa6..HEAD`). No PR, push, dependency upgrade, migration or development-service
-change. Stop here for Claude's review; PR 3 remains outside this work.
+change. Stage 2 was approved at `b36028d`; the test-only follow-up below
+addresses that review. Wait for Hamza before opening a PR. PR 3 remains outside
+this work.
+
+## Approved review follow-up
+
+Claude approved stage 2 at `b36028d` without app-code changes. Test-only commit
+`3039b58` adds nine cases and repairs the existing SSR test; the follow-up review
+range is `b36028d..HEAD`. All application code remains identical to `5e17162`.
+The original browser/render measurements below retain their original provenance;
+no browser run is claimed for these test-only changes. The optional Close button
+was not added.
+
+The original SSR regression was inert: spying on the `import * as Auth` namespace
+copy did not intercept the provider's module, so zero spy calls could still pass.
+The earlier claim that this test prevented render-time account-marker reads is
+withdrawn. It now spies on `require('@/lib/auth/AuthProvider')`, asserts that the
+provider called that spy, and installs the throwing `hasStopped` callback on the
+actual dependency. Restoring a render-time read fails that exact test.
+
+Earlier “interruption” coverage checked recorder disposal, release ordering and
+synthetic track-loss salvage; it did not prove durable data survives
+`clearInterruptedSessionRuntime`. Reload recovery is a different path and cannot
+prove that in-page teardown branch. The new direct `markInterrupted` test uses
+the real write queue with map-backed persistence: sequence zero is already saved,
+sequence one is held in flight, then interruption detaches capture. The existing
+row/chunk remains while blocked; after release, both chunks and the updated
+12,288-byte row survive, become recoverable and are never deleted or uploaded.
+This verifies application teardown policy, not a physical-device interruption.
+
+Additional tests cover an already-muted track without a `mute` event, two muted
+tracks where the first unmute must retain the warning, and active-toast dismissal
+on `accountChange`, `hasStopped`, provider unmount and a changed `startedAt`.
+The two account guards are tested independently so one cannot hide removal of
+the other. The actual closed CaptureModal is tested against both real interval
+ticks and byte notifications: its microphone hook is instrumented with a
+call-through module mock, asserted to be reached, and counted after mount effects
+settle. The underlying hook implementation still runs.
+
+Nine deliberate breaks in an isolated copy fail ten targeted cases. The four
+changed suites pass all 190 cases before the breaks and again after source
+restoration. Each mutant reaches a test assertion rather than failing module
+loading/compilation. Only the temporary copy was mutated; tracked app source was
+never edited. Exact changes and failure messages are retained in
+[review-mutations.json](recording-reliability-pr2-stage2/review-mutations.json).
+
+| Deliberate break | Targeted test fails |
+| --- | --- |
+| Restore `hasStopped()` during rendering | Corrected SSR regression |
+| Delete the queue's session during interrupted teardown | Row/chunks/pending-write preservation |
+| Omit already-muted-track handling | Initial-mute debounce |
+| Clear mute when either track unmutes | Two-track warning retention |
+| Remove the toast's account-change guard | Independent account-change dismissal |
+| Remove the toast's stopped-page guard | Independent `hasStopped` dismissal |
+| Omit capture-toast unmount cleanup | Active-toast unmount dismissal |
+| Ignore a changed recording start | Old notice dismissal/new notice cleanup |
+| Subscribe CaptureModal to the full snapshot | Both tick and byte render tests |
+
+The retained `/tmp/pr2-stage2/build-final.log` ends at the security-reminder
+**exit 1**, so it does not support the earlier passing-build claim. That claim is
+corrected here. A fresh build of the unchanged app with test revision `3039b58`
+was run in isolation: attempt 1 exited 1 at the reminder; the identical retry
+exited **0**. The complete passing retry is retained as
+[build-passing-retry.log](recording-reliability-pr2-stage2/build-passing-retry.log),
+with actual process exit codes and checksums in
+[review-build-proof.json](recording-reliability-pr2-stage2/review-build-proof.json).
+The log is retained byte for byte, including its terminal progress-line endings.
+Success is not inferred from an earlier compilation message or a shell's trailing
+command. No upgrade, warning suppression or source workaround was applied.
+
+Review-follow-up checks: 190 focused tests, changed-file lint (zero warnings) and
+isolated route-generation/typecheck passed. The full suite at `3039b58` passed 233 suites, 3,224 tests and seven snapshots
+in 78.4 seconds; the app source is unchanged. Results and artifact provenance
+are recorded in the verification table and JSON below. The broader WebKit matrix and real iPhone
+background/interruption checks remain required before merging.
 
 ## Changes and review dispositions
 
@@ -58,8 +132,9 @@ between other routes. Navigating to the recording page dismisses the toast in
 favor of the banner; terminal/account-stop/unmount paths dismiss it too. The
 production build caught an account-stop check reading `document` during SSR;
 that check now runs only in an effect, with a ref preserving notice identity.
-An SSR regression uses a throwing browser-only callback and verifies it is never
-called while rendering.
+The corrected SSR regression described above now verifies the provider uses
+the throwing callback and never calls it while rendering; its original
+namespace-spy version did not establish that guarantee.
 
 The mic acquisition/device/prewarm/transfer lifecycle stays in `useMicTest`.
 A stable `micLevelMonitor` retains the existing peak calculation and updates only
@@ -136,30 +211,31 @@ from these render counts.
 
 | Check | Final result |
 | --- | --- |
-| Full Jest | 233 suites, 3,215 tests, seven snapshots passed on `5e17162` (serial rerun, 79.9 s) |
-| Full ESLint | Zero errors, 60 existing warnings; no new warning suppression |
+| Full Jest | Review follow-up `3039b58`: 233 suites, 3,224 tests, seven snapshots passed; app code unchanged |
+| ESLint | Original full run: zero errors, 60 existing warnings; review follow-up: all four changed test files clean |
 | Typecheck | Passed, including isolated production route generation |
-| Isolated production build | Passed on final source |
+| Isolated production build | Review revalidation: unchanged app, attempt 1 exit 1; retained retry exit 0 |
 | Production speech/subscription comparison | Passed; raw before/after reports retained |
 | Full production Chrome regression | All scenarios passed on final source |
 | Production Chrome export/discard UI regression | All three scenarios passed on final source |
 | Stage 2 Chrome mute/partial-recovery UI | Passed on final source |
 | Stage 2 production WebKit app paths | Passed: mute across routes, Stop/Download, canonical Retry and reload recovery Save/Download |
 
-One earlier full run on the same source passed 3,211 tests but hit the existing
+During the original stage 2 verification, one full run passed 3,211 tests but hit the existing
 five-second timeout in four tests: `editor/renderCost`, `people/personDialog`,
 `projects/projectPeopleDialog` and `speakerPopoverLabels`. The complete suite
 was rerun alone after build/browser work finished and passed all 3,215 tests,
 without source changes, timeout changes or skipped tests. The timing failures
-are recorded in [verification.json](recording-reliability-pr2-stage2/verification.json);
+are retained under `originalStage2Jest` in [verification.json](recording-reliability-pr2-stage2/verification.json);
 the cause was not established. The full suite retains the baseline listener-limit
 and delayed-exit warnings.
-The isolated build was retried unchanged after the existing Next dependency
-security reminder stopped an attempt. No dependency upgrade or suppression is
-part of this work. One earlier build exposed the SSR defect described above;
-only the corrected final-source build is recorded as passing.
+The original build-evidence claim is corrected in the approved-review section
+above; only the newly retained retry supplies a verified exit-0 build log. The
+app-code SSR fix remains unchanged, and the corrected test now detects its
+removal. No dependency upgrade or warning suppression is part of this work.
 
-Coverage includes failed start, interruption, instant live discard and its first
+Coverage includes failed start, explicit in-page runtime interruption (now
+including retained rows/chunks and pending-write completion), instant live discard and its first
 commit, later background deletion failure, quiet-cleanup caps, confirmed handoff,
 retryable upload, frozen-account boundaries and stale completion; the independent
 byte total and stage 1 reconstruction guards remain covered. New mute tests cover
@@ -168,14 +244,19 @@ unmute with an independent stale cause, pause/resume, finalization, disposed
 callbacks and route-aware notice deduplication. New meter tests cover leaf-only
 level commits, transfer without track stop, graph cleanup/remount/replacement and
 late acquisition after unmount. Production build plus SSR test verify that
-selective subscriptions preserve server rendering.
+selective subscriptions preserve server rendering; see the repaired spy and
+its deliberately broken counterpart above.
 
 ## Artifacts and limits
 
 Raw reports are in [recording-reliability-pr2-stage2/](recording-reliability-pr2-stage2/);
 [verification.json](recording-reliability-pr2-stage2/verification.json) records
-the final source, check results, timeout attempt and remaining gates:
+the unchanged app source, original stage 2 checks, test-only review follow-up,
+corrected build proof, timeout attempt and remaining gates:
 
+- [Review mutation checks](recording-reliability-pr2-stage2/review-mutations.json),
+  [build attempt/exit proof](recording-reliability-pr2-stage2/review-build-proof.json)
+  and the [complete passing retry log](recording-reliability-pr2-stage2/build-passing-retry.log).
 - [Speech baseline](recording-reliability-pr2-stage2/speech-before.json) and
   [final-source comparison](recording-reliability-pr2-stage2/speech-after.json).
 - [Full final-source Chrome regression](recording-reliability-pr2-stage2/production-chrome-regressions.json)
@@ -211,7 +292,8 @@ Screenshots:
 - [WebKit recording page](recording-reliability-pr2-stage2/webkit-muted-recording.png)
   and [Library](recording-reliability-pr2-stage2/webkit-muted-library.png).
 
-Temporary harnesses/logs are under `/tmp/pr2-stage2`; production app scripts and
+Temporary review test/mutation/build logs are under `/tmp/pr2-stage2-review`;
+the original stage 2 harnesses/logs are under `/tmp/pr2-stage2`. Production app scripts and
 isolated build are under `/tmp/pr2-stage1/app/frontend`. Run
 `browser-stage2-render.mjs` with `SOURCE_COMMIT` and `SAMPLE_NAME`,
 `browser-stage2-ui.mjs` with `SOURCE_COMMIT` and `SCREENSHOT_DIR`, and
@@ -235,4 +317,6 @@ stage 1 long-fixture and native storage-process evidence is preserved in the
 as a stage 2 full-app run. Hosted RLS/Storage/provider behavior, multi-hour native
 capture and native process-memory profiling remain unverified.
 
-No PR has been opened. Stage 2 stops here for Claude's review.
+Stage 2 was approved at `b36028d`. The requested test-only follow-up and report
+corrections are recorded here. No PR has been opened; wait for Hamza before
+opening it.

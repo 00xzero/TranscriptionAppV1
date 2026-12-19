@@ -1,0 +1,213 @@
+{
+  "applicationCommit": "5e17162826ff772d840c896beb6313749d1548be",
+  "isolatedRoot": "/tmp/pr2-stage2-review/frontend",
+  "baseline": {
+    "suites": 4,
+    "tests": 190,
+    "passed": true
+  },
+  "mutations": [
+    {
+      "id": "ssr-render-marker",
+      "file": "lib/recording/RecordingSessionContext.tsx",
+      "changes": [
+        {
+          "from": "  const { accountChange, hasStopped } = identity",
+          "to": "  const { accountChange, hasStopped } = identity\n  hasStopped?.() // deliberate restoration of the render-time bug"
+        }
+      ],
+      "testFile": "__tests__/recording/RecordingSessionContext.test.tsx",
+      "testPattern": "SSR uses the idle snapshot",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "RecordingSessionContext SSR uses the idle snapshot without reading browser account markers",
+          "message": "Error: browser-only account marker read\n    at /private/tmp/pr2-stage2-review/frontend/__tests__/recording/RecordingSessionContext.test.tsx:55:43\n    at /Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-mock/build/index.js:370:39\n    at /Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-mock/build/index.js:377:13\n    at mockConstructor (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-mock/build/index.js:116:19)\n    at hasStopped (/private/tmp/pr2-stage2-review/frontend/lib/recording/RecordingSessionContext.tsx:78:3)\n    at Object.react_stack_bottom_frame (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/react-dom/cjs/react-dom-server-legacy.node.development.js:10371:18)\n    at renderWithHooks (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/react-dom/cjs/react-dom-server-legacy.node.development.js:5361:19)\n    at renderElement (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/react-dom/cjs/react-dom-server-legacy.node.development.js:5796:23)\n    at retryNode (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/react-dom/cjs/react-dom-server-legacy.node.development.js:6783:21)\n    at"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "interruption-deletes",
+      "file": "lib/recording/sessionRuntime.ts",
+      "changes": [
+        {
+          "from": "  detachSessionPersistence(store)\n  disposeController(store)\n  clearFinalizedRecording(store)",
+          "to": "  void store.runtime.writeQueue?.closeAndDeleteUntilReady().catch(() => {})\n  detachSessionPersistence(store)\n  disposeController(store)\n  clearFinalizedRecording(store)"
+        }
+      ],
+      "testFile": "__tests__/recording/session.test.ts",
+      "testPattern": "markInterrupted retains the session and existing chunks",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "recording session durability mirror markInterrupted retains the session and existing chunks while pending writes finish",
+          "message": "Error: expect(jest.fn()).not.toHaveBeenCalled()\n\nExpected number of calls: 0\nReceived number of calls: 1\n\n1: \"b40a03ae-0f9e-475b-a073-e6bd8a92e3b0\", undefined, undefined\n    at Object.toHaveBeenCalled (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/session.test.ts:2254:24)"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "initial-muted-track",
+      "file": "lib/recording/recorderController.ts",
+      "changes": [
+        {
+          "from": "    if (track.muted) handleMute()",
+          "to": "    // deliberately ignore a track already muted at attachment"
+        }
+      ],
+      "testFile": "__tests__/recording/captureHealth.test.ts",
+      "testPattern": "a track already muted at start warns",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "capture-health watchdog a track already muted at start warns after the debounce without a mute event",
+          "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"Your microphone is temporarily unavailable. New audio may not be recorded until it becomes available again.\"\nReceived: null\n    at Object.toBe (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/captureHealth.test.ts:207:45)"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "unmute-one-of-two",
+      "file": "lib/recording/recorderController.ts",
+      "changes": [
+        {
+          "from": "if (!state.disposed && mutedTracks.size === 0) state.callbacks.onTrackUnmuted?.()",
+          "to": "if (!state.disposed) state.callbacks.onTrackUnmuted?.()"
+        }
+      ],
+      "testFile": "__tests__/recording/captureHealth.test.ts",
+      "testPattern": "two muted tracks keep the warning",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "capture-health watchdog two muted tracks keep the warning until both unmute",
+          "message": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"Your microphone is temporarily unavailable. New audio may not be recorded until it becomes available again.\"\nReceived: null\n    at Object.toBe (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/captureHealth.test.ts:228:45)"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "toast-account-change",
+      "file": "lib/recording/RecordingSessionContext.tsx",
+      "changes": [
+        {
+          "from": "const wanted = pathname !== '/recording/new' && !accountChange && !hasStopped?.() && healthWarning",
+          "to": "const wanted = pathname !== '/recording/new' && !hasStopped?.() && healthWarning"
+        }
+      ],
+      "testFile": "__tests__/recording/RecordingSessionContext.test.tsx",
+      "testPattern": "dismisses the active capture toast on accountChange independently",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "RecordingSessionContext dismisses the active capture toast on accountChange independently",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 1\nReceived number of calls: 0\n    at toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/RecordingSessionContext.test.tsx:187:32)\n    at Object.<anonymous> (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-each/build/index.js:80:140)\n    at Promise.finally.completed (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)\n    at new Promise (<anonymous>)\n    at callAsyncCircusFn (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)\n    at _callCircusTest (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)\n    at _runTestInContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)\n    at runTestWithContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:996:5)\n    at _runTestsForDescribeBlockOnce (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapt"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "toast-has-stopped",
+      "file": "lib/recording/RecordingSessionContext.tsx",
+      "changes": [
+        {
+          "from": "const wanted = pathname !== '/recording/new' && !accountChange && !hasStopped?.() && healthWarning",
+          "to": "const wanted = pathname !== '/recording/new' && !accountChange && healthWarning"
+        }
+      ],
+      "testFile": "__tests__/recording/RecordingSessionContext.test.tsx",
+      "testPattern": "dismisses the active capture toast on hasStopped independently",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "RecordingSessionContext dismisses the active capture toast on hasStopped independently",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 1\nReceived number of calls: 0\n    at toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/RecordingSessionContext.test.tsx:187:32)\n    at Object.<anonymous> (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-each/build/index.js:80:140)\n    at Promise.finally.completed (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)\n    at new Promise (<anonymous>)\n    at callAsyncCircusFn (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)\n    at _callCircusTest (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)\n    at _runTestInContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)\n    at runTestWithContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:996:5)\n    at _runTestsForDescribeBlockOnce (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapt"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "toast-unmount",
+      "file": "lib/recording/RecordingSessionContext.tsx",
+      "changes": [
+        {
+          "from": "  useEffect(() => () => { captureToastRef.current?.dismiss(); captureToastRef.current = null }, [])",
+          "to": "  useEffect(() => () => {}, [])"
+        }
+      ],
+      "testFile": "__tests__/recording/RecordingSessionContext.test.tsx",
+      "testPattern": "dismisses an active capture toast on provider unmount",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "RecordingSessionContext dismisses an active capture toast on provider unmount",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 1\nReceived number of calls: 0\n    at Object.toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/RecordingSessionContext.test.tsx:200:30)\n    at Promise.finally.completed (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)\n    at new Promise (<anonymous>)\n    at callAsyncCircusFn (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)\n    at _callCircusTest (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)\n    at _runTestInContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)\n    at runTestWithContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:996:5)\n    at _runTestsForDescribeBlockOnce (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)\n    at _runTestsForDescribeBlock (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "toast-new-start",
+      "file": "lib/recording/RecordingSessionContext.tsx",
+      "changes": [
+        {
+          "from": " || current.startedAt !== startedAt",
+          "to": ""
+        }
+      ],
+      "testFile": "__tests__/recording/RecordingSessionContext.test.tsx",
+      "testPattern": "replaces the capture toast when startedAt changes",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "RecordingSessionContext replaces the capture toast when startedAt changes and cleans up the replacement",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 1\nReceived number of calls: 0\n    at Object.toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/recording/RecordingSessionContext.test.tsx:211:19)\n    at Promise.finally.completed (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1834:28)\n    at new Promise (<anonymous>)\n    at callAsyncCircusFn (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1774:10)\n    at _callCircusTest (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1167:40)\n    at _runTestInContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1103:3)\n    at runTestWithContext (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:996:5)\n    at _runTestsForDescribeBlockOnce (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/jest-circus/build/jestAdapterInit.js:1008:11)\n    at _runTestsForDescribeBlock (/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/node_modules/"
+        }
+      ],
+      "caught": true
+    },
+    {
+      "id": "modal-full-snapshot",
+      "file": "components/CaptureModal/CaptureModal.tsx",
+      "changes": [
+        {
+          "from": "  useRecordingActive,",
+          "to": "  useRecordingSession,"
+        },
+        {
+          "from": "  const recordingActive = useRecordingActive()",
+          "to": "  const recordingActive = useRecordingSession().state === 'recording'"
+        }
+      ],
+      "testFile": "__tests__/captureModal.ui.test.tsx",
+      "testPattern": "closed CaptureModal ignores",
+      "exitCode": 1,
+      "failedTests": [
+        {
+          "name": "CaptureModal closed CaptureModal ignores ticks without re-rendering",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 2\nReceived number of calls: 3\n    at toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/captureModal.ui.test.tsx:242:19)"
+        },
+        {
+          "name": "CaptureModal closed CaptureModal ignores bytes without re-rendering",
+          "message": "Error: expect(jest.fn()).toHaveBeenCalledTimes(expected)\n\nExpected number of calls: 2\nReceived number of calls: 4\n    at toHaveBeenCalledTimes (/private/tmp/pr2-stage2-review/frontend/__tests__/captureModal.ui.test.tsx:242:19)"
+        }
+      ],
+      "caught": true
+    }
+  ],
+  "restoredSourceHashes": {
+    "lib/recording/RecordingSessionContext.tsx": "4e5bf5d649b8e4f91fedf2809a7aad97067d3aa0cf86ee43da4073e6193fbbc0",
+    "lib/recording/sessionRuntime.ts": "bbd39f565957c5084d2d4327e5e6610660d284d34d1c7a949c90c2d794065ebd",
+    "lib/recording/recorderController.ts": "59a64e35a131730a07fc188775fe0527f71678f3fac4c50f2d924a7efe4133d0",
+    "components/CaptureModal/CaptureModal.tsx": "bab77f9379c7b2675c5186051473f55881f92af4d157b3297755afad74d28511"
+  },
+  "applicationSourcesRestored": true,
+  "testRevision": "3039b58d6357ad91a4795070a7b0a6922ebc2b4f",
+  "restoredChecks": {
+    "suites": 4,
+    "tests": 190,
+    "passed": true
+  },
+  "workspaceApplicationCodeChanged": false
+}

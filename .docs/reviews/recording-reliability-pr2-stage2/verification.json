@@ -5,6 +5,53 @@
   "jest": {
     "passed": true,
     "suites": 233,
+    "tests": 3224,
+    "snapshots": 7,
+    "seconds": 78.416,
+    "testRevision": "3039b58d6357ad91a4795070a7b0a6922ebc2b4f",
+    "applicationCodeChanged": false
+  },
+  "eslint": {
+    "errors": 0,
+    "warnings": 60,
+    "newWarnings": 0
+  },
+  "typecheck": {
+    "passed": true,
+    "isolatedRouteGeneration": true
+  },
+  "productionBuild": {
+    "passed": true,
+    "isolated": true,
+    "applicationCommit": "5e17162826ff772d840c896beb6313749d1548be",
+    "testRevision": "3039b58d6357ad91a4795070a7b0a6922ebc2b4f",
+    "attemptExitCodes": [
+      1,
+      0
+    ],
+    "proof": "review-build-proof.json",
+    "passingLog": "build-passing-retry.log",
+    "originalB360ClaimCorrected": true
+  },
+  "browserReports": [
+    "speech-before.json",
+    "speech-after.json",
+    "production-chrome-regressions.json",
+    "production-chrome-export-ui.json",
+    "production-chrome-stage2-ui.json",
+    "production-webkit-stage2.json"
+  ],
+  "premergeGaps": [
+    "broader full-app WebKit regression matrix",
+    "real iPhone interruption and return from background mid-recording"
+  ],
+  "hostedPoliciesOrProvidersVerified": false,
+  "prOpened": false,
+  "pushed": false,
+  "reviewTestCommit": "3039b58d6357ad91a4795070a7b0a6922ebc2b4f",
+  "originalStage2Jest": {
+    "passed": true,
+    "suites": 233,
     "tests": 3215,
     "snapshots": 7,
     "seconds": 79.871,
@@ -24,32 +71,25 @@
       ]
     }
   },
-  "eslint": {
-    "errors": 0,
-    "warnings": 60,
-    "newWarnings": 0
-  },
-  "typecheck": {
-    "passed": true,
-    "isolatedRouteGeneration": true
-  },
-  "productionBuild": {
-    "passed": true,
-    "isolated": true
-  },
-  "browserReports": [
-    "speech-before.json",
-    "speech-after.json",
-    "production-chrome-regressions.json",
-    "production-chrome-export-ui.json",
-    "production-chrome-stage2-ui.json",
-    "production-webkit-stage2.json"
-  ],
-  "premergeGaps": [
-    "broader full-app WebKit regression matrix",
-    "real iPhone interruption and return from background mid-recording"
-  ],
-  "hostedPoliciesOrProvidersVerified": false,
-  "prOpened": false,
-  "pushed": false
+  "reviewFollowup": {
+    "approvedApplicationAt": "b36028dcac533fc60f615a036c94a4294fbe802b",
+    "applicationCodeChanged": false,
+    "newTestCases": 9,
+    "repairedExistingSsrTest": true,
+    "focusedSuites": 4,
+    "focusedTests": 190,
+    "beforeAndAfterMutationRunsPassed": true,
+    "deliberateBreaks": 9,
+    "targetedFailures": 10,
+    "mutations": "review-mutations.json",
+    "changedFileLint": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "isolatedTypecheckPassed": true,
+    "originalBuildClaimSupportedByRetainedLog": false,
+    "buildProof": "review-build-proof.json",
+    "passingBuildLog": "build-passing-retry.log",
+    "browserRunsRepeated": false
+  }
 }

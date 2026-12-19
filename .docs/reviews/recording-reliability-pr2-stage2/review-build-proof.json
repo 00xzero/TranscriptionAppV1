@@ -1,0 +1,25 @@
+{
+  "applicationCommit": "5e17162826ff772d840c896beb6313749d1548be",
+  "testRevision": "3039b58d6357ad91a4795070a7b0a6922ebc2b4f",
+  "isolatedRoot": "/tmp/pr2-stage1/app/frontend",
+  "attempts": [
+    {
+      "attempt": 1,
+      "exitCode": 1,
+      "log": "/tmp/pr2-stage2-review/build-review-attempt-1.log",
+      "sha256": "10c2df28306e903419719be9045adb78365e39441f7af3061c51e37b338b8495",
+      "securityReminderExit": true
+    },
+    {
+      "attempt": 2,
+      "exitCode": 0,
+      "log": "/tmp/pr2-stage2-review/build-review-attempt-2.log",
+      "sha256": "5294633fffe44a33b0549aa7fc927c798ce8b390a6710d16481da9adbe809097",
+      "securityReminderExit": false
+    }
+  ],
+  "passed": true,
+  "passingLog": "/tmp/pr2-stage2-review/build-review-attempt-2.log",
+  "retainedPassingLog": "build-passing-retry.log",
+  "previousB360BuildClaimSupportedByRetainedLog": false
+}
