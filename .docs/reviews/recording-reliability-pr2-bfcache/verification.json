@@ -1,0 +1,73 @@
+{
+  "applicationCommit": "ee009c1194c689397c1587b3577e796ad147c913",
+  "reviewBase": "1b88b387ef7faed67e1c9a832798cef017e462d4",
+  "branch": "codex/recording-reliability-pr2",
+  "jest": {
+    "passed": true,
+    "suites": 233,
+    "tests": 3233,
+    "snapshots": 7,
+    "seconds": 78.234
+  },
+  "focused": {
+    "suites": 51,
+    "tests": 654,
+    "passed": true
+  },
+  "adapterTests": {
+    "tests": 41,
+    "newLifecycleCases": 9,
+    "passed": true
+  },
+  "changedFileLint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "isolatedTypecheck": {
+    "passed": true
+  },
+  "productionBuild": {
+    "passed": true,
+    "attemptExitCodes": [
+      1,
+      0
+    ],
+    "proof": "build-proof.json",
+    "passingLog": "build-passing-retry.log"
+  },
+  "mutations": {
+    "deliberateBreaks": 5,
+    "targetedFailures": 14,
+    "sourceRestored": true,
+    "report": "mutations.json"
+  },
+  "native": {
+    "fullApp": {
+      "baseline": "native-app-baseline.json",
+      "candidate": "native-app-candidate.json",
+      "baselineStorageResponse": "no answer within 2501 ms",
+      "candidateStorageResponseMs": 78,
+      "fixtureChunks": 7200,
+      "cachedBackVerified": true
+    },
+    "readLoop": {
+      "report": "native-read-navigation.json",
+      "baselineWriteResponse": "no answer within 2502 ms",
+      "candidateWriteResponseMs": 37,
+      "cachedBackVerified": true
+    },
+    "visibleOrFocusedWindows": false,
+    "sharedNotesScriptsRun": false
+  },
+  "playwrightCacheProbe": {
+    "cached": false,
+    "usableAsBfcacheVerification": false,
+    "report": "playwright-cache-probe.json"
+  },
+  "prOpened": false,
+  "pushed": false,
+  "remainingBeforeMerge": [
+    "real iPhone interruption/background return and new recording during deletion",
+    "hosted policies/providers remain outside local verification"
+  ]
+}

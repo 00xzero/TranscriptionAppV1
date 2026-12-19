@@ -2,17 +2,23 @@
 
 Stage 1 was approved at `1960aa6`, including the two Safari follow-ups. Hamza
 then authorized the partial-recovery message fix, stage 2 plan steps 6–8 and this
-report on `codex/recording-reliability-pr2`. Application source for final checks is
-`5e17162` (review diff: `1960aa6..HEAD`). No PR, push, dependency upgrade, migration or development-service
+report on `codex/recording-reliability-pr2`. Application source for the original stage 2 checks is
+`5e17162` (original implementation-review diff: `1960aa6..b36028d`). No PR, push, dependency upgrade, migration or development-service
 change. Stage 2 was approved at `b36028d`; the test-only follow-up below
 addresses that review. Wait for Hamza before opening a PR. PR 3 remains outside
 this work.
+
+The later holistic review at `1b88b38` approved everything except a cached-page
+IndexedDB lock. The subsequent app fix and current verification are recorded in
+the [cache follow-up report](recording-reliability-pr2-bfcache.md). The results
+below remain the historical stage 2 and test-only review evidence.
 
 ## Approved review follow-up
 
 Claude approved stage 2 at `b36028d` without app-code changes. Test-only commit
 `3039b58` adds nine cases and repairs the existing SSR test; the follow-up review
-range is `b36028d..HEAD`. All application code remains identical to `5e17162`.
+range was `b36028d..1b88b38`. During that test-only follow-up, all application
+code remained identical to `5e17162`; the later cache fix has separate provenance.
 The original browser/render measurements below retain their original provenance;
 no browser run is claimed for these test-only changes. The optional Close button
 was not added.

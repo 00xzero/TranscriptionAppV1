@@ -1,0 +1,55 @@
+{
+  "isolatedRoot": "/tmp/pr2-bfcache/check/frontend",
+  "mutations": [
+    {
+      "id": "old-adapter",
+      "pattern": "IndexedDB transactions across page caching",
+      "failedTests": [
+        "IndexedDB transactions across page caching pagehide persisted=true during a delete preserves ascending commits and removes the parent last",
+        "IndexedDB transactions across page caching pagehide persisted=true during a live queued chunk write retains the audio without downgrade",
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries readChunks",
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries listChunkSeqs",
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries chunkStats",
+        "IndexedDB transactions across page caching persisted pagehide aborts every open adapter transaction, not only the latest one"
+      ],
+      "caught": true
+    },
+    {
+      "id": "abort-normal-pagehide",
+      "pattern": "pagehide persisted=false",
+      "failedTests": [
+        "IndexedDB transactions across page caching pagehide persisted=false during a delete preserves ascending commits and removes the parent last",
+        "IndexedDB transactions across page caching pagehide persisted=false during a live queued chunk write retains the audio without downgrade"
+      ],
+      "caught": true
+    },
+    {
+      "id": "ignore-reads",
+      "pattern": "persisted pagehide aborts",
+      "failedTests": [
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries readChunks",
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries listChunkSeqs",
+        "IndexedDB transactions across page caching persisted pagehide aborts and retries chunkStats",
+        "IndexedDB transactions across page caching persisted pagehide aborts every open adapter transaction, not only the latest one"
+      ],
+      "caught": true
+    },
+    {
+      "id": "retain-settled-transactions",
+      "pattern": "settled transactions are no longer tracked",
+      "failedTests": [
+        "IndexedDB transactions across page caching settled transactions are no longer tracked for pagehide"
+      ],
+      "caught": true
+    },
+    {
+      "id": "abort-only-one",
+      "pattern": "persisted pagehide aborts every open adapter transaction",
+      "failedTests": [
+        "IndexedDB transactions across page caching persisted pagehide aborts every open adapter transaction, not only the latest one"
+      ],
+      "caught": true
+    }
+  ],
+  "sourceRestored": true
+}

@@ -146,17 +146,22 @@ Verify the degraded lock fallback separately.
 
 ## PR 2 — Local durability and long-session behavior
 
-**Status.** Stage 1 has been implemented under Hamza's subsequent authorization
-and is stopped for implementation review. See the
-[stage 1 results](reviews/recording-reliability-pr2-stage1.md). Stage 2 has not
-started. The approved decisions below remain the scope; no further plan review
-is needed. Stage 2 waits for review and Hamza's direction to continue.
+**Status.** Both stages are implemented and reviewed. Stage 1 was approved at
+`1960aa6`, stage 2 at `b36028d`, and the test-only follow-up at `1b88b38` received
+holistic approval except for one WebKit back/forward-cache fix before the PR.
+That fix is implemented in `ee009c1` and stops for a check; see the
+[cache follow-up report](reviews/recording-reliability-pr2-bfcache.md), alongside
+the [stage 1](reviews/recording-reliability-pr2-stage1.md) and
+[stage 2](reviews/recording-reliability-pr2-stage2.md) records. No further plan
+review is needed. Wait for the fix check and Hamza's authorization before opening
+the PR. Real iPhone verification, including return from background mid-recording,
+remains required before merging.
 
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
-commit `0885c5c`). When authorized, recheck the shared checkout and start
-`codex/recording-reliability-pr2` from the latest integration tip, targeting
-`codex/recording-reliability-and-simplification`, not `main`. Use two sequential implementation-review stages on this branch:
+commit `0885c5c`). Implementation uses `codex/recording-reliability-pr2`, targeting
+`codex/recording-reliability-and-simplification`. Delivery retains the two
+sequential implementation-review stages on this branch:
 recovery/expiry/discard/reconnect first, then teardown/mute/mic meter. Open one
 PR only after both stages are complete and reviewed holistically, as Hamza
 requested. PR 3 starts from integration after PR 2 merges.

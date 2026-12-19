@@ -1,0 +1,83 @@
+{
+  "commit": "1b88b387ef7faed67e1c9a832798cef017e462d4",
+  "phase": "baseline",
+  "scenarios": {
+    "cachedNavigation": {
+      "fixtureChunks": 7200,
+      "hidden": {
+        "id": "0.54fa861623c6",
+        "persisted": true,
+        "active": 1,
+        "stores": [
+          {
+            "names": [
+              "chunks"
+            ],
+            "mode": "readwrite"
+          }
+        ],
+        "committedChunks": 10
+      },
+      "answer": null,
+      "error": "eval timed out",
+      "responseMs": 2501,
+      "restored": {
+        "id": "0.54fa861623c6",
+        "shows": [
+          {
+            "persisted": false
+          },
+          {
+            "persisted": true
+          }
+        ],
+        "aborts": 0
+      },
+      "storageResponsive": false
+    }
+  },
+  "headless": true,
+  "nativeInfo": {
+    "hasKeyWindow": false,
+    "windows": 0,
+    "visibleWindows": 0,
+    "storeId": "5AD3F050-6939-4406-AAB6-CD64174F11D5",
+    "os": "Version 27.0.1 (Build 26A434)"
+  },
+  "returnHide": {
+    "id": "0.28c4d0a1e5e148",
+    "persisted": true,
+    "active": 2,
+    "stores": [
+      {
+        "names": [
+          "chunks"
+        ],
+        "mode": "readonly"
+      },
+      {
+        "names": [
+          "chunks",
+          "sessions"
+        ],
+        "mode": "readonly"
+      }
+    ],
+    "committedChunks": 0
+  },
+  "finalNativeInfo": {
+    "os": "Version 27.0.1 (Build 26A434)",
+    "hasKeyWindow": false,
+    "storeId": "5AD3F050-6939-4406-AAB6-CD64174F11D5",
+    "windows": 1,
+    "visibleWindows": 0
+  },
+  "passed": true,
+  "cleanup": {
+    "stdout": "CLOSING_TEST_STORE 5AD3F050-6939-4406-AAB6-CD64174F11D5\nSTORE_CLEANUP_ERROR Error Domain=WKWebSiteDataStore Code=1 \"Data store is in use\" UserInfo={NSLocalizedDescription=Data store is in use}\n",
+    "stderr": "",
+    "cleanupCode": 0
+  },
+  "visibleWindowsExpected": 0,
+  "note": "Background WKWebView; no application-created or visible windows. WebKit allocates an internal hidden window; nativeInfo/finalNativeInfo are the actual checks."
+}

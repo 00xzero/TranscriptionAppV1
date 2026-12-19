@@ -1,0 +1,24 @@
+{
+  "applicationCommit": "ee009c1194c689397c1587b3577e796ad147c913",
+  "testRevision": "ee009c1194c689397c1587b3577e796ad147c913",
+  "isolatedRoot": "/tmp/pr2-stage1/app/frontend",
+  "attempts": [
+    {
+      "attempt": 1,
+      "exitCode": 1,
+      "log": "/tmp/pr2-bfcache/build-review-attempt-1.log",
+      "sha256": "2992314a49b96731fe0d6fc001c2dd8065c390a6600e4918252b35941c3021d2",
+      "securityReminderExit": true
+    },
+    {
+      "attempt": 2,
+      "exitCode": 0,
+      "log": "/tmp/pr2-bfcache/build-review-attempt-2.log",
+      "sha256": "a8449526d8fc9688bc0d920dbb3ebbe1f52f5b2db0469468f870833a14f51652",
+      "securityReminderExit": false
+    }
+  ],
+  "passed": true,
+  "passingLog": "/tmp/pr2-bfcache/build-review-attempt-2.log",
+  "retainedPassingLog": "build-passing-retry.log"
+}

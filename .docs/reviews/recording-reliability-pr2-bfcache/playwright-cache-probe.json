@@ -1,0 +1,13 @@
+{
+  "browser": "27.2",
+  "hidden": {
+    "persisted": false
+  },
+  "shown": [
+    {
+      "type": "pageshow",
+      "persisted": false
+    }
+  ],
+  "cached": false
+}
