@@ -61,7 +61,13 @@ describe('RecoveryModal', () => {
     const input = screen.getByLabelText(/recovered recording title/i)
     fireEvent.change(input, { target: { value: 'Edited title' } })
     fireEvent.click(screen.getByRole('button', { name: /save & transcribe/i }))
-    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('Edited title', 's1'))
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('Edited title', 's1', true))
+  })
+
+  test('unedited Save reports no title edit', async () => {
+    render(<RecoveryModal info={makeInfo()} />)
+    fireEvent.click(screen.getByRole('button', { name: /save & transcribe/i }))
+    await waitFor(() => expect(mockSave).toHaveBeenCalledWith('My recovered title', 's1', false))
   })
 
   test('requires confirmation before discarding the exact row', async () => {

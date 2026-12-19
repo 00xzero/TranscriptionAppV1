@@ -1,3 +1,7 @@
+import { Upload } from 'tus-js-client'
+import { store } from '@/lib/recording/sessionStore'
+import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
+jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
 /**
  * A stopped recording whose upload landed but whose link to the transcript was
  * lost (and could not be checked) must be savable by Retry upload, not only by
@@ -101,6 +105,8 @@ jest.mock('@/lib/transcripts/delete-client', () => ({
 
 import {
   __resetForTesting,
+  cancelRecordingUpload,
+  discardRecovered,
   attachAndStart,
   getSnapshot,
   recordChunk,
@@ -207,6 +213,121 @@ describe('Retry upload after an ambiguous media link failure', () => {
     jest.restoreAllMocks()
   })
 
+  function installLargeTransfer(complete: boolean, onStart: () => void = () => {}) {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
+    jest.mocked(Upload).mockImplementation(((file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
+      options, url: 'http://localhost:54321/storage/v1/upload/resumable/fixture',
+      abort: jest.fn(async () => {}),
+      start: () => {
+        onStart()
+        options.onUploadUrlAvailable?.()
+        if (complete) {
+          server.objects.set(options.metadata!.objectName, file.size)
+          options.onAfterResponse?.({ getMethod: () => 'PATCH' } as never,
+            { getStatus: () => 204, getHeader: () => String(file.size) } as never)
+          options.onSuccess?.({} as never)
+        }
+      },
+    })) as never)
+  }
+  async function beginLargeLive() {
+    await attachAndStart({ stream: createFakeStream(), codec: { mime: 'audio/webm', extension: 'webm' },
+      title: 'Large capture', keyTerms: [], transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
+      projectId: null, deviceId: null, maxBytes: 16 * 1024 * 1024 })
+    recordChunk(new Blob([new Uint8Array(7 * 1024 * 1024)]))
+    const startedAt = getSnapshot().startedAt!
+    jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3000)
+    const stopped = stopAndFinalize()
+    dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 512)
+    dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 0)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(getSnapshot().uploadPhase).toBe('uploading')
+    return { stopped }
+  }
+  async function recoverLargeWithoutCanonical() {
+    installLargeTransfer(false)
+    const { stopped } = await beginLargeLive()
+    cancelRecordingUpload(); await stopped
+    const [saved] = await persistence.listSessions()
+    __resetForTesting()
+    setIdentity({ userId: 'user-123', ready: true })
+    __setPersistenceForTesting(persistence)
+    __setSessionLockForTesting(new FakeSessionLock())
+    server.transcripts.clear()
+    expect(await runRecoveryProbe()).toBe(true)
+    return saved.sessionId
+  }
+  test('live Cancel then immediate Retry retains canonical row, persisted intent and claim without delete', async () => {
+    jest.mocked(deleteTranscriptRequest).mockClear()
+    installLargeTransfer(false)
+    const { stopped } = await beginLargeLive()
+    const claim = store.runtime.sessionClaim
+    const context = store.runtime.uploadSubmission!
+    const canonical = context.canonical
+    const intent = context.uploadIntentId
+    cancelRecordingUpload(); await stopped
+    expect(store.runtime.sessionClaim).toBe(claim)
+    expect(context.canonical).toBe(canonical)
+    expect(context.uploadIntentId).toBe(intent)
+    expect(context.transfer).toBeUndefined()
+    installLargeTransfer(true, () => {
+      expect(store.runtime.sessionClaim).toBe(claim)
+      expect(store.runtime.uploadSubmission?.canonical).toBe(canonical)
+      expect(store.runtime.uploadSubmission?.uploadIntentId).toBe(intent)
+    })
+    await retryFinalizedUpload()
+    expect(getSnapshot().state).toBe('submitted')
+    expect(server.transcripts.size).toBe(1)
+    expect(server.transcripts.has(canonical!.id)).toBe(true)
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+  })
+  test('recovered Cancel then immediate Save retains canonical row, intent and claim without delete', async () => {
+    const id = await recoverLargeWithoutCanonical()
+    jest.mocked(deleteTranscriptRequest).mockClear()
+    const saving = saveRecovered('Recovered', id)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    const claim = store.runtime.recoveryClaim
+    const context = store.runtime.uploadSubmission!
+    const canonical = context.canonical
+    const intent = context.uploadIntentId
+    cancelRecordingUpload(id)
+    expect(await saving).toMatchObject({ ok: false, message: 'Upload canceled.' })
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    expect(context.canonical).toBe(canonical)
+    expect(context.uploadIntentId).toBe(intent)
+    expect(context.transfer).toBeUndefined()
+    installLargeTransfer(true, () => {
+      expect(store.runtime.recoveryClaim).toBe(claim)
+      expect(store.runtime.uploadSubmission?.canonical).toBe(canonical)
+      expect(store.runtime.uploadSubmission?.uploadIntentId).toBe(intent)
+    })
+    expect(await saveRecovered('Recovered', id)).toEqual({ ok: true })
+    expect(server.transcripts.size).toBe(1)
+    expect(server.transcripts.has(canonical!.id)).toBe(true)
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+  })
+  test('failed Save, failed first Discard batch, then Save succeeds with the same intent and no remote delete', async () => {
+    const id = await recoverLargeWithoutCanonical()
+    jest.mocked(deleteTranscriptRequest).mockClear()
+    const saving = saveRecovered('Recovered', id)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    cancelRecordingUpload(id)
+    expect(await saving).toMatchObject({ ok: false })
+    const context = store.runtime.uploadSubmission!
+    const intent = context.uploadIntentId
+    const claim = store.runtime.recoveryClaim
+    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('first batch failed'))
+    await expect(discardRecovered(id)).rejects.toThrow('first batch failed')
+    expect(context.abandoned).toBe(false)
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    installLargeTransfer(true)
+    expect(await saveRecovered('Recovered', id)).toEqual({ ok: true })
+    expect([...server.transcripts.values()][0].uploadIntentId).toBe(intent)
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+  })
+
   test('the network drops after the upload; Retry upload then saves the recording', async () => {
     // First attempt: the file reaches storage, then the link and its check both fail.
     server.failNextLink = 1
@@ -216,7 +337,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(screen()).toEqual({
       state: 'error',
       errorMessage:
-        'TypeError: Failed to fetch',
+        'The media link could not be confirmed. Retry to check the same transcript.',
       canRetryUpload: true,
     })
     // Kept on purpose: the file in storage and a transcript row with no file linked.

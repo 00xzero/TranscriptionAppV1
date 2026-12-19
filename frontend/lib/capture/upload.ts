@@ -20,6 +20,7 @@ import {
 import { createCaptureSubmission, cancelSubmissionTransfer, type CaptureSubmission } from './submission'
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
+import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { getMediaPath } from '@/infra/supabase/storage'
 import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
@@ -178,6 +179,18 @@ function validateFile(file: File): string | null {
     return `Unsupported file type. Please upload MP3, WAV, M4A, AAC, FLAC, MP4, MOV, WebM, OGG, or AVI.`
 }
 
+const TRANSCRIPT_REMOVED_MESSAGE =
+    'The transcript was removed. Retry explicitly to create a new transcript; your audio has been kept.'
+const CHECK_TRANSCRIPT_MESSAGE = 'Could not check the transcript. Try again; your audio has been kept.'
+const LINK_UNCONFIRMED_MESSAGE = 'The media link could not be confirmed. Retry to check the same transcript.'
+
+/** The server may replace the original with its job's prepared M4A. */
+function isOwnLinkedMedia(key: string, originalPath: string, userId: string, transcriptId: string): boolean {
+    const prefix = `${userId}/${transcriptId}/`
+    return key === originalPath || (key.startsWith(prefix) &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.m4a$/i.test(key.slice(prefix.length)))
+}
+
 /**
  * A capture intent always replays the same start key. An errored job needs
  * a new, explicit Transcribe action in the library.
@@ -235,6 +248,7 @@ export async function runCaptureUpload(
     const supabase = createClientForUser(userId)
     let transcriptId = context.canonical?.id ?? null
     let storagePath = context.canonical?.path ?? null
+    let canonicalTitle: string | undefined
     let didLinkMediaToTranscript = false
     let didDispatchStartRequest = false
     let didReceiveStartResponse = false
@@ -244,9 +258,22 @@ export async function runCaptureUpload(
     }
     const readCanonical = (id: string) => withCaptureDeadline(async requestSignal => {
         await getAccessToken(userId)
-        return supabase.from('transcripts').select('id,user_id,source_object_key,project_id,title,upload_intent_id')
+        const result = await supabase.from('transcripts').select('id,user_id,source_object_key,project_id,title,upload_intent_id')
             .eq('id', id).abortSignal(requestSignal).maybeSingle()
+        if (isAccountChangedError(result.error)) throw new AccountChangedError()
+        return result
     }, signal)
+    const clearCanonical = () => {
+        cancelSubmissionTransfer(context)
+        context.canonical = undefined
+        context.createMayExist = false
+        context.linkingBegan = false
+        if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()
+    }
+    const observeLink = (key: string | null) => {
+        if (key) context.linkingBegan = true
+        return key
+    }
     const metadata = context.metadata ??= {
         title, keyTerms: [...keyTerms], projectId: options.projectId,
         transcriptionOptions: options.transcriptionOptions,
@@ -276,12 +303,15 @@ export async function runCaptureUpload(
                         ...(metadata.transcriptionOptions ? { transcription_options: metadata.transcriptionOptions } : {}),
                     }),
                 }, userId)
-                const data = await response.json()
+                const data = await response.json().catch(() => ({}))
                 if (!response.ok) {
                     // Server/timeout responses can follow a committed insert. Only
                     // definite pre-write refusals unlock submitted metadata.
                     if ([400, 401, 403, 404, 413, 422].includes(response.status)) context.createMayExist = false
-                    throw new Error(data.error || `Failed to create transcript (${response.status})`)
+                    throw new Error(data?.error || `Failed to create transcript (${response.status})`)
+                }
+                if (!data?.transcript?.id || !data?.storagePath) {
+                    throw new Error(`Failed to create transcript (${response.status})`)
                 }
                 return data
             }, signal, 60_000, false) // Preserve a response that confirms a save during accepted Cancel.
@@ -294,28 +324,25 @@ export async function runCaptureUpload(
             if (warning.success) context.warning = warning.data
             context.canonical = { id: transcriptId, path: storagePath,
                 pageOwned: context.source === 'file' || createData.deduped !== true }
-            linkedKey = createData.sourceObjectKey ?? null
+            linkedKey = observeLink(createData.sourceObjectKey ?? null)
         }
         transcriptId = context.canonical!.id
         storagePath = context.canonical!.path
         // Also recheck immediately before first transfer: another action may have linked it.
         if (!linkedKey) {
             const { data: row, error } = await readCanonical(transcriptId)
-            if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new Error(error.message) }
+            if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new Error(CHECK_TRANSCRIPT_MESSAGE) }
             if (!row) {
-                cancelSubmissionTransfer(context)
-                context.canonical = undefined
-                context.createMayExist = false
-                context.linkingBegan = false
-                if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()
-                throw new Error('The transcript was removed. Retry explicitly to create a new transcript; your audio has been kept.')
+                clearCanonical()
+                throw new Error(TRANSCRIPT_REMOVED_MESSAGE)
             }
             if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId ||
                 storagePath !== getMediaPath(userId, transcriptId, file.name)) throw new AccountChangedError()
-            linkedKey = row.source_object_key
+            linkedKey = observeLink(row.source_object_key)
+            canonicalTitle = row.title
             if (metadata.projectId && row.project_id === null) context.warning = 'project_missing'
         }
-        if (linkedKey && linkedKey !== storagePath) throw new Error('This transcript already has different media. No audio was overwritten.')
+        if (linkedKey && !isOwnLinkedMedia(linkedKey, storagePath, userId, transcriptId)) throw new Error('This transcript already has different media. No audio was overwritten.')
         if (linkedKey) {
             didLinkMediaToTranscript = true
             check() // Accepted Cancel during create must not dispatch start.
@@ -330,7 +357,8 @@ export async function runCaptureUpload(
                 // Fresh TUS after expired/missing completion also rechecks the row.
                 beforeFreshTransfer: async () => {
                     const { data: row, error } = await readCanonical(transcriptId!)
-                    if (error) throw new Error(error.message)
+                    if (error) throw new Error(CHECK_TRANSCRIPT_MESSAGE)
+                    observeLink(row?.source_object_key ?? null)
                     if (!row || row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId || row.source_object_key !== null) {
                         throw new Error('The upload destination changed. No audio was overwritten.')
                     }
@@ -342,7 +370,8 @@ export async function runCaptureUpload(
             options.onTransferPhase?.('linking')
             const { data: linked, error: linkError } = await withCaptureDeadline(requestSignal =>
                 supabase.from('transcripts').update({ source_object_key: storagePath,
-                    ...(options.recoveredTitle !== undefined ? { title: options.recoveredTitle } : {}) })
+                    ...(options.recoveredTitle !== undefined && options.recoveredTitle !== canonicalTitle
+                        ? { title: options.recoveredTitle } : {}) })
                     .eq('id', transcriptId!).select('id').abortSignal(requestSignal).single()
             ).catch(error => ({ data: null, error }))
             if (linkError || !linked) {
@@ -350,8 +379,22 @@ export async function runCaptureUpload(
                 const rejection = classifyProjectLinkWriteRejection(linkError)
                 if (rejection === 'deleting') throw new Error(mapProjectWriteError(linkError))
                 const { data: reconciled, error } = await readCanonical(transcriptId)
-                if (error || reconciled?.source_object_key !== storagePath) {
-                    throw new Error(linkError?.message || 'The media link could not be confirmed. Retry to check the same transcript.')
+                if (error) throw new Error(linkError instanceof CaptureTimeoutError
+                    ? `${linkError.message} ${LINK_UNCONFIRMED_MESSAGE}` : LINK_UNCONFIRMED_MESSAGE)
+                if (!reconciled) {
+                    // A definite gone row cannot acquire a late link. Sweep its old
+                    // folder even if this submission did not originally create it.
+                    let swept = true
+                    try { await withCaptureDeadline(() => deleteTranscriptRequest(transcriptId!, userId)) }
+                    catch { swept = false }
+                    clearCanonical()
+                    throw new Error(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
+                }
+                observeLink(reconciled.source_object_key)
+                if (!reconciled.source_object_key ||
+                    !isOwnLinkedMedia(reconciled.source_object_key, storagePath, userId, transcriptId)) {
+                    throw new Error(linkError instanceof CaptureTimeoutError
+                        ? `${linkError.message} ${LINK_UNCONFIRMED_MESSAGE}` : LINK_UNCONFIRMED_MESSAGE)
                 }
             }
             didLinkMediaToTranscript = true
@@ -362,8 +405,11 @@ export async function runCaptureUpload(
             const response = await dispatchStart(transcriptId!, context.uploadIntentId, requestSignal, userId,
                 () => { didDispatchStartRequest = true })
             didReceiveStartResponse = true
-            const data = await response.json()
-            if (!response.ok) throw new Error(data.error || `Failed to start transcription (${response.status})`)
+            // Success is established by the HTTP status; its body is not needed.
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}))
+                throw new Error(data?.error || `Failed to start transcription (${response.status})`)
+            }
         })
         options.onProgress?.('done')
         return { kind: 'success', transcriptId, outcome: 'started', warning: context.warning }

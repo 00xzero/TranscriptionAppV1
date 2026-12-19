@@ -227,7 +227,7 @@ export interface SaveRecoveredResult {
   message?: string
 }
 
-export async function saveRecovered(editedTitle: string, expectedSessionId?: string): Promise<SaveRecoveredResult> {
+export async function saveRecovered(editedTitle: string, expectedSessionId?: string, titleEdited?: boolean): Promise<SaveRecoveredResult> {
   let action: RecoveryAction | undefined
   let controller: AbortController | null = null
   try {
@@ -257,7 +257,8 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
       keyTerms: info.keyTerms,
       projectId: info.projectId,
       transcriptionOptions: info.transcriptionOptions,
-    }, userId, info.uploadIntentId, controller)
+    }, userId, info.uploadIntentId, controller,
+      (titleEdited ?? editedTitle.trim() !== (info.title ?? info.generatedTitle ?? '').trim()) ? title : undefined)
 
     if (result.kind !== 'success') return { ok: false, message: result.message }
     setRecordingUploadPhase(controller, 'settling')
@@ -295,8 +296,8 @@ export async function discardRecovered(expectedSessionId?: string): Promise<void
   const action = beginRecoveryAction(expectedSessionId)
   try {
     const submission = store.runtime.uploadSubmission
-    if (submission) abandonCaptureSubmission(submission)
     await startSessionDeletion(action.persistence, action.claim.sessionId, () => canContinueRecovery(action)).ready
+    if (submission) abandonCaptureSubmission(submission)
     const chainedToNext = await releaseAndChain(action)
     if (!chainedToNext) setSnapshot({ ...IDLE_SNAPSHOT })
   } finally {
