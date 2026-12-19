@@ -1,0 +1,44 @@
+{
+  "base": "f6828091ace051b5c7e87b7ad78c242c52a372a2",
+  "applicationCommit": "a00e4a5e00ec03d88404fea59a31f14d3e74cdb0",
+  "beforeExitCode": 1,
+  "afterExitCode": 0,
+  "cases": [
+    {
+      "name": "an unreadable null chunk retains its row and lets recovery offer the next recording",
+      "before": "failed",
+      "failure": "Error: Recording recovery did not settle",
+      "after": "passed"
+    },
+    {
+      "name": "an unreadable string chunk retains its row and lets recovery offer the next recording",
+      "before": "failed",
+      "failure": "Error: expect(received).not.toBeNull()",
+      "after": "passed"
+    },
+    {
+      "name": "an unreadable ArrayBuffer chunk retains its row and lets recovery offer the next recording",
+      "before": "failed",
+      "failure": "Error: expect(received).not.toBeNull()",
+      "after": "passed"
+    },
+    {
+      "name": "a new recording starts while an unreadable null chunk remains saved",
+      "before": "failed",
+      "failure": "Error: Recording recovery did not settle",
+      "after": "passed"
+    },
+    {
+      "name": "negative keys cannot leave recoverable audio after readiness and a later failure (confirmed handoff: false)",
+      "before": "failed",
+      "failure": "Error: expect(received).toEqual(expected) // deep equality",
+      "after": "passed"
+    },
+    {
+      "name": "negative keys cannot leave recoverable audio after readiness and a later failure (confirmed handoff: true)",
+      "before": "failed",
+      "failure": "Error: expect(received).toEqual(expected) // deep equality",
+      "after": "passed"
+    }
+  ]
+}

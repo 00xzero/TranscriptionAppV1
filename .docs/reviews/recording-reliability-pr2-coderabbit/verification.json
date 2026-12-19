@@ -1,0 +1,95 @@
+{
+  "applicationCommit": "a00e4a5e00ec03d88404fea59a31f14d3e74cdb0",
+  "reviewBase": "f6828091ace051b5c7e87b7ad78c242c52a372a2",
+  "selectedFindings": {
+    "reportedSeverity": "Minor",
+    "fixed": [
+      "Non-Blob fallback scan hangs or deletes unreadable rows",
+      "Readiness can leave init after deleting malformed earlier keys"
+    ],
+    "timerTeardownFiles": 3,
+    "projectFallbackChanged": false,
+    "cancellationChanged": false
+  },
+  "targeted": {
+    "suites": 5,
+    "tests": 123,
+    "passed": true,
+    "exitCode": 0
+  },
+  "newTests": {
+    "cases": 6,
+    "failedBefore": 6,
+    "passedAfter": 6,
+    "runtimeErrorSuitesBefore": 0,
+    "report": "test-before-after.json"
+  },
+  "fullJest": {
+    "suites": 234,
+    "tests": 3240,
+    "snapshots": 7,
+    "seconds": 80.181,
+    "passed": true,
+    "exitCode": 0,
+    "command": "npm run test:ci -- --json --outputFile=/tmp/pr2-coderabbit-fixes/full-jest.json",
+    "loopbackAccessForAuthKitContract": true
+  },
+  "typecheck": {
+    "passed": true,
+    "exitCode": 0,
+    "isolatedRouteGeneration": true,
+    "sourceFilesComparedBeforeBuild": 693,
+    "sourceMatched": true,
+    "command": "npm run typecheck"
+  },
+  "lint": {
+    "passed": true,
+    "exitCode": 0,
+    "errors": 0,
+    "existingWarnings": 60,
+    "command": "npm run lint"
+  },
+  "build": {
+    "passed": true,
+    "attemptExitCodes": [
+      1,
+      0
+    ],
+    "proof": "build-proof.json",
+    "passingLog": "build-passing.log"
+  },
+  "productionChrome": {
+    "passed": true,
+    "exitCode": 0,
+    "scenarios": 17,
+    "browser": "Chrome/159.0.8154.108",
+    "headless": true,
+    "realRecorderStartWithNullChunk": true,
+    "report": "production-chrome.json"
+  },
+  "realAdapterBrowsers": {
+    "passed": true,
+    "exitCode": 0,
+    "engines": [
+      {
+        "name": "Chrome",
+        "version": "159.0.8154.108"
+      },
+      {
+        "name": "WebKit",
+        "version": "27.2"
+      }
+    ],
+    "report": "adapter-browser.json"
+  },
+  "limits": [
+    "Fake IndexedDB and recorder/lock fakes in unit regressions",
+    "Local service stubs in production Chrome; hosted policies/providers not verified",
+    "Headless WebKit adapter checks do not repeat the full WebKit app matrix or native BFCache check",
+    "No iPhone verification; separate work outside PR 2 and PR 3 merge requirements"
+  ],
+  "cancellationHistoryCorrection": "WebKit read stalls were reproduced before ee009c1. Independent cancellation remains deferred to PR 3 review; existing late-upload guards remain.",
+  "sharedNotesScriptsRun": false,
+  "logsRoot": "/tmp/pr2-coderabbit-fixes",
+  "delivery": "Push after checks to PR #164, stop for Claude quick check, do not merge."
+}

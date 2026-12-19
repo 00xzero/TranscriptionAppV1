@@ -159,6 +159,13 @@ remains Hamza's decision. Real iPhone verification is no longer a merge requirem
 for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
 not been verified.
 
+PR #164 is open into integration. The subsequent CodeRabbit follow-up implements
+two approved adapter fixes in `a00e4a5`: unreadable chunk scans retain audio and
+settle recovery/Start, and deletion readiness removes the init chunk even when
+malformed keys sort first. See the [follow-up report](reviews/recording-reliability-pr2-coderabbit.md).
+The requested checks passed and are recorded there. Stop for Claude's quick
+check before merging.
+
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
 commit `0885c5c`). Implementation uses `codex/recording-reliability-pr2`, targeting
@@ -628,6 +635,11 @@ byte completeness and preserve device backup on failed reconstruction.
 
 iPhone support and real-device verification are deferred to separate dedicated
 work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
+
+Carry cancellation during stalled local backup/recovery reads into PR 3 review.
+WebKit read stalls were reproduced before the `ee009c1` cache fix; they were not
+merely hypothetical. Cancellation behavior is unchanged in the PR 2 CodeRabbit
+follow-up; preserve late-upload guards and retained audio when reviewing it.
 
 1. In `frontend/lib/capture/storageTransfer.ts`, resume TUS from the
    server's accepted offset for the exact same prepared `File` on user Retry.

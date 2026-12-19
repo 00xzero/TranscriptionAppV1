@@ -1,0 +1,25 @@
+{
+  "applicationCommit": "a00e4a5e00ec03d88404fea59a31f14d3e74cdb0",
+  "testRevision": "a00e4a5e00ec03d88404fea59a31f14d3e74cdb0",
+  "isolatedRoot": "/tmp/pr2-coderabbit-fixes/frontend",
+  "attempts": [
+    {
+      "attempt": 1,
+      "exitCode": 1,
+      "log": "/tmp/pr2-coderabbit-fixes/build-review-attempt-1.log",
+      "sha256": "471fc0614d12f35b8f9941722754be15197c206eaf93dad670b0eddaf535c7d4",
+      "securityReminderExit": false,
+      "failure": "Turbopack could not resolve dependencies symlinked outside its workspace; replaced symlink with an unchanged local dependency copy."
+    },
+    {
+      "attempt": 2,
+      "exitCode": 0,
+      "log": "/tmp/pr2-coderabbit-fixes/build-review-attempt-2.log",
+      "sha256": "f72880c7c135feaac3b6678ae3fec12beafdfcd7247a9c5d7691bf54682fe304",
+      "securityReminderExit": false
+    }
+  ],
+  "passed": true,
+  "passingLog": "/tmp/pr2-coderabbit-fixes/build-review-attempt-2.log",
+  "retainedPassingLog": "build-passing.log"
+}

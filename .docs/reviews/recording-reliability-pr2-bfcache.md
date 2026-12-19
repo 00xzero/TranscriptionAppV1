@@ -8,6 +8,11 @@ full checks, push and a PR into `codex/recording-reliability-and-simplification`
 No further review is needed if only that test and documentation change. Merging
 remains Hamza's decision.
 
+The later [CodeRabbit follow-up](recording-reliability-pr2-coderabbit.md) records
+two small adapter fixes after `f682809` and their current-source checks. Results
+below retain the cache-fix and test-only follow-up provenance; they are not
+restamped as the CodeRabbit follow-up's browser results.
+
 ## Fix and invariants
 
 WebKit can freeze a page in its back/forward cache while a transaction remains
