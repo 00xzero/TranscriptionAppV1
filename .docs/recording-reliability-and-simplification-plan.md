@@ -149,13 +149,15 @@ Verify the degraded lock fallback separately.
 **Status.** Both stages are implemented and reviewed. Stage 1 was approved at
 `1960aa6`, stage 2 at `b36028d`, and the test-only follow-up at `1b88b38` received
 holistic approval except for one WebKit back/forward-cache fix before the PR.
-That fix is implemented in `ee009c1` and stops for a check; see the
+That fix is implemented in `ee009c1` and approved at `9318346`; see the
 cache follow-up report, alongside
 the stage 1 and
 stage 2 records. No further plan
-review is needed. Wait for the fix check and the maintainer's authorization before opening
-the PR. Real iPhone verification, including return from background mid-recording,
-remains required before merging.
+review is needed for the final test-only follow-up and documentation. the maintainer has
+authorized the final checks, push and PR into the integration branch; merging
+remains the maintainer's decision. Real iPhone verification is no longer a merge requirement
+for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
+not been verified.
 
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
@@ -448,11 +450,14 @@ pre-existing WebKit storage-process failures. They do not authorize stage 2:
 Implemented in `0599609` and `b55e7ef`, with cancelable preparation corrected
 in `58141db`. See the updated stage 1 implementation and verification report
 for native fault results, final-source Chrome regressions and remaining
-full-app WebKit/real-iPhone gates. the maintainer approved stage 1 at `1960aa6` and
+full-app WebKit verification. iPhone support and verification are deferred to
+separate dedicated work, outside PR 2 and PR 3 merge requirements.
+the maintainer approved stage 1 at `1960aa6` and
 then authorized stage 2. Its implementation and evidence are in the
 stage 2 report. Claude approved
 the app code at `b36028d`; test-only review follow-up is `3039b58`, with report
-corrections and mutation evidence linked there. Wait for the maintainer before opening a PR.
+corrections and mutation evidence linked there. The final cache fix is approved;
+the maintainer has authorized opening the PR after the final test/docs follow-up and checks.
 
 ### Stage 2 — Teardown, mute and mic meter
 
@@ -461,7 +466,8 @@ Implemented after the maintainer's authorization: the partial-recovery message f
 corrections are `3b53bd5` (SSR), `952342f` (single graph per acquisition) and
 `5e17162` (late acquisition after meter unmount).
 See the stage 2 implementation and verification report.
-No PR or stage 3 work is authorized by completion of these steps.
+the maintainer has authorized the PR after final checks. PR 3 implementation remains
+separately authorized work after PR 2 merges into integration.
 
 6. **`refactor(recording): consolidate live runtime teardown`**
 
@@ -505,8 +511,9 @@ No PR or stage 3 work is authorized by completion of these steps.
    Track end, inactive recorder and recorder error retain salvage/empty-floor
    rules. Stop, bytes and duration retain single-flight finalization/final drain.
    Dispose clears listeners/timers. Preserve the watchdog's targeted flush; do
-   not restore a pre-stop flush. Verify controlled interruptions and a real
-   iPhone interruption/resumption, not only dispatched synthetic events.
+   not restore a pre-stop flush. Verify controlled interruptions and distinguish
+   native browser evidence from dispatched synthetic events. Real iPhone
+   interruption/resumption is deferred to separate dedicated iPhone work.
 
 8. **`perf(recording): isolate microphone levels and recording subscriptions`**
 
@@ -555,7 +562,7 @@ separate from newly observed results.
 | Reload/probe | Reload or second tab mid-delete, first-commit cleanup wait, next dialog latency, missing-prefix exclusion and next-probe retry after later failure |
 | Speech meter | Same WAV/flags/three-second production window, modal/meter committed-render counts |
 | Subscriptions/memory | Closed modal/provider commits; existing clocks accurate; retained-reference fallback and byte verification, chunk bytes, JS heap and native footprint where measurable, finalization peak |
-| Mute | Track muted/readyState, recorder state, chunks after mute, warning/unmute, route changes and real iPhone interruption |
+| Mute | Track muted/readyState, recorder state, chunks after mute, warning/unmute and route changes; real iPhone interruption deferred |
 
 Require materially improved WebKit recovery without normal Blob scans, preserved
 exact-count/revalidation semantics, and new-recording backup keeping up during
@@ -580,15 +587,16 @@ cost visible and do not infer native Blob memory from JS heap.
 | Production Chrome with backend stubs | Real IndexedDB/Blob/Web Locks/recorders, speech/render comparison, long fixtures, batch-five throughput/write lag, downloads, reconnect and injected upload outcomes |
 | Production WebKit with backend stubs | Same long recovery/deletion and concurrent backup checks; first commit versus completion, reload mid-delete, prefix exclusion, next dialog, available WebM/MP4 and Stop's final tail |
 | Two actual tabs | Another tab during discard before/after first commit, recovery ownership, missing-prefix Save protection, account change before acceptance/during background cleanup, degraded fallback separately |
-| Real iPhone | New recording during background deletion, discard/reload recovery and microphone interruption/resumption with across-route warning; record exact iOS/browser/device and any unavailable coverage |
+| Real iPhone (deferred; not a PR 2 or PR 3 merge gate) | Separate dedicated iPhone support work will cover new recording during deletion, discard/reload recovery, microphone interruption/resumption and background return; no iPhone verification is claimed here |
 | Separately authorized hosted environment | Existing owner/foreign-owner policies, Storage and intent behavior where affected; local stubs do not establish hosted RLS or provider correctness |
 
 Synthetic mute events/fake IndexedDB prove application policy, not native
 interruption behavior or timing. Chunk-count fixtures do not prove hours of live
 capture. Keep providers mocked for fault injection. Preserve truncation detection,
 matching presence, cleanup-only markers, intent-keyed canonical retry and account
-boundaries. Unavailable real iPhone/hosted checks must be reported as gaps, not
-silently replaced by desktop WebKit or stubs.
+boundaries. Hosted checks remain explicitly outside local-stub verification.
+iPhone coverage is deferred to separate dedicated work, not a PR 2 or PR 3 merge
+gate; desktop WebKit and stubs must not be described as iPhone verification.
 
 Run changed-file lint, typecheck and targeted suites per logical change. At stage
 1 review include recovery/expiry/discard/reconnect tests and browser evidence;
@@ -617,6 +625,9 @@ profiling justification before adding scope. Retain audio references, verify the
 byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
+
+iPhone support and real-device verification are deferred to separate dedicated
+work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
 
 1. In `frontend/lib/capture/storageTransfer.ts`, resume TUS from the
    server's accepted offset for the exact same prepared `File` on user Retry.
