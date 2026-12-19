@@ -1,3 +1,8 @@
+import { act, renderHook } from '@testing-library/react'
+import { useCapture } from '@/lib/capture/useCapture'
+import { setTestAuth } from '@/__tests__/helpers/auth'
+
+jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 import { Upload } from 'tus-js-client'
 jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
 import { runCaptureUpload } from '@/lib/capture/upload'
@@ -34,6 +39,7 @@ async function flush() { for (let i = 0; i < 25; i++) await Promise.resolve() }
 
 beforeEach(() => {
   jest.clearAllMocks()
+  setTestAuth({ userId: 'u', ready: true })
   file = new File([new Uint8Array(16)], 'rec.webm', { type: 'audio/webm' })
   context = createCaptureSubmission('u', 'intent-1', file, 'recording')
   row = { id: 'p1', user_id: 'u', upload_intent_id: 'intent-1', source_object_key: null, project_id: null, title: 'Title' }
@@ -323,9 +329,16 @@ test.each([false, true])('retry confirms gone row after failed absence read, swe
 test('Cancel during create sweeps a late unlinked page-owned file row exactly once', async () => {
   context.source = 'file'
   const created = Promise.withResolvers<ReturnType<typeof createResponse>>()
-  fetchMock.mockReset().mockReturnValueOnce(created.promise)
+  let requestSignal!: AbortSignal
+  fetchMock.mockReset().mockImplementationOnce((_url, init) => new Promise((resolve, reject) => {
+    requestSignal = init.signal
+    const abort = () => reject(new DOMException('aborted', 'AbortError'))
+    requestSignal.addEventListener('abort', abort, { once: true })
+    created.promise.then(value => { requestSignal.removeEventListener('abort', abort); resolve(value) }, reject)
+  }))
   const pending = run(); await flush()
   abandonCaptureSubmission(context)
+  expect(requestSignal.aborted).toBe(false)
   expect(deleteRequest).not.toHaveBeenCalled()
   created.resolve(createResponse()); await pending; await flush()
   expect(upload).not.toHaveBeenCalled()
@@ -350,4 +363,107 @@ test('offline settles create ambiguity, retains intent, and explicit Retry repla
   expect(context.canonical).toBeUndefined()
   expect(await run()).toMatchObject({ kind: 'success' })
   expect(fetchMock.mock.calls.slice(0, 2).map(([, options]) => JSON.parse(options.body).upload_intent_id)).toEqual(['intent-1', 'intent-1'])
+})
+
+
+test.each(['single_transfer', 'linking'] as const)('real pipeline refuses creating-era Cancel after entering %s before render', async phase => {
+  const created = Promise.withResolvers<ReturnType<typeof createResponse>>()
+  fetchMock.mockReset().mockImplementationOnce((_url, init) => {
+    row!.upload_intent_id = JSON.parse(init.body).upload_intent_id
+    return created.promise
+  }).mockResolvedValue(response(200, {}))
+  const { result } = renderHook(() => useCapture())
+  let pending!: ReturnType<typeof result.current.upload>
+  act(() => { pending = result.current.upload(file, 'Title', []) })
+  const creatingCancel = result.current.cancel
+  expect(result.current.phase).toBe('creating')
+  if (phase === 'single_transfer') upload.mockImplementationOnce(async () => {
+    creatingCancel()
+    expect(deleteRequest).not.toHaveBeenCalled()
+    return { error: null }
+  })
+  else link.mockImplementationOnce(async patch => {
+    creatingCancel()
+    Object.assign(row!, patch)
+    return { data: { id: row!.id }, error: null }
+  })
+  await act(async () => {
+    created.resolve(createResponse())
+    expect(await pending).toMatchObject({ transcriptId: 'p1', outcome: 'started' })
+  })
+  expect(deleteRequest).not.toHaveBeenCalled()
+  expect(row!.source_object_key).toBe('u/p1/rec.webm')
+  expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/start'))).toHaveLength(1)
+})
+
+test.each([false, true])('token preflight failure sends nothing and preserves prior ambiguity: %s', async ambiguous => {
+  context.createMayExist = ambiguous
+  jest.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
+  expect(await run()).toMatchObject({ kind: 'failure', message: 'Token unavailable' })
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(context.createMayExist).toBe(ambiguous)
+  expect(Boolean(context.metadata)).toBe(ambiguous)
+})
+
+test('a definite new create refusal cannot disprove an earlier ambiguous insert', async () => {
+  context.createMayExist = true
+  fetchMock.mockReset().mockResolvedValueOnce(response(403, { error: 'Forbidden' }))
+  await run()
+  expect(context.createMayExist).toBe(true)
+  expect(context.metadata).toBeDefined()
+})
+
+test.each(['recording', 'account', 'offline', 'deadline'] as const)('dispatched create still aborts on %s after file-detachment change', async reason => {
+  jest.useFakeTimers()
+  let requestSignal!: AbortSignal
+  fetchMock.mockReset().mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+    requestSignal = init.signal
+    requestSignal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+  }))
+  context.source = reason === 'recording' ? 'recording' : 'file'
+  const cancel = new AbortController()
+  const pending = run({ signal: cancel.signal }); await flush()
+  expect(requestSignal.aborted).toBe(false)
+  if (reason === 'deadline') {
+    abandonCaptureSubmission(context)
+    expect(requestSignal.aborted).toBe(false)
+    await jest.advanceTimersByTimeAsync(60_000)
+  } else if (reason === 'offline') {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    window.dispatchEvent(new Event('offline'))
+  } else cancel.abort()
+  expect(await pending).toMatchObject({ kind: 'failure' })
+  expect(requestSignal.aborted).toBe(true)
+  expect(deleteRequest).not.toHaveBeenCalled()
+  expect(upload).not.toHaveBeenCalled()
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+})
+
+test.each([false, true])('offline start keeps saved guidance without requesting reupload (dispatched: %s)', async dispatched => {
+  if (dispatched) {
+    fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+      window.dispatchEvent(new Event('offline'))
+    }))
+  }
+  const result = await run({ onTransferPhase: (phase: string) => {
+    if (!dispatched && phase === 'starting') {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    }
+  } })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  expect(result).toMatchObject({ kind: 'success', outcome: dispatched ? 'saved_status_unknown' : 'saved_needs_retry' })
+  expect(result.message).toContain("You're offline. Your audio was saved.")
+  expect(result.message).not.toContain('retry the upload')
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+
+
+test('real hook keeps fields editable after token preflight refuses without dispatch', async () => {
+  jest.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
+  const { result } = renderHook(() => useCapture())
+  await act(async () => { expect(await result.current.upload(file, 'Title', [])).toBeNull() })
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(result.current).toMatchObject({ fieldsLocked: false, hasRetry: true, error: 'Token unavailable' })
 })
