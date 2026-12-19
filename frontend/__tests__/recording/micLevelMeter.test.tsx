@@ -57,6 +57,7 @@ test('level changes commit the meter without rendering its owner; transfer close
   jest.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValue(stream)
   const { unmount } = render(<Owner />)
   await act(async () => { await api.request() })
+  expect(contexts).toHaveLength(1)
   const before = ownerRenders
   tick(32)
   expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '35')
