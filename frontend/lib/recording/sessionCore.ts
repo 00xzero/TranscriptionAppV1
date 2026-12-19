@@ -175,6 +175,8 @@ function buildTransitionSnapshot(
     state: target,
     ...(target !== 'recording' ? { lastResumeAt: null } : {}),
     ...(target !== 'uploading' ? { uploadBytes: null } : {}),
+    ...(target !== 'recording' && target !== 'paused'
+      ? { microphoneMuted: false, captureHealthWarning: null } : {}),
     ...(foldsElapsedTime
       ? { pausedAccumulatedMs: snap.pausedAccumulatedMs + foldedMs }
       : {}),

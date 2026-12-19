@@ -36,6 +36,7 @@ import RecoveryModal from '@/components/RecordingSession/RecoveryModal'
 import { toast } from '@/components/ui/toaster'
 import { PROJECT_MISSING_WARNING_MESSAGE, showCaptureWarning } from '@/lib/capture/warnings'
 import { captureOutcomeNextStep } from '@/lib/capture/outcomeMessages'
+import { captureWarning } from './captureWarning'
 import { AUTO_STOP_MESSAGES, DURATION_WARNING_MESSAGE } from './durationBudget'
 export { RecordingAlreadyActiveError } from './session'
 
@@ -104,6 +105,15 @@ export function RecordingSessionProvider({
       toast({ title: 'Recording is nearing the time limit', description: DURATION_WARNING_MESSAGE })
     }
   }, [pathname, identity.accountChange, startedAt, state, durationWarning, autoStopReason])
+
+  const healthWarning = captureWarning(snapshot)
+  const recordingPageStopped = Boolean(hasStopped?.())
+  useEffect(() => {
+    if (pathname === '/recording/new' || accountChange || recordingPageStopped || !healthWarning) return
+    // Keep one current notice off-route; mute masks stale capture, including
+    // the final WebKit chunk after mute. Navigation/unmute/teardown dismiss it.
+    return toast({ title: healthWarning, durationMs: Infinity })
+  }, [pathname, accountChange, recordingPageStopped, healthWarning])
 
   useEffect(() => {
     const result = snapshot.submissionResult

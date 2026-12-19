@@ -104,6 +104,29 @@ describe('RecordingSessionContext', () => {
     })
   })
 
+  test('shows one off-route warning through chunks and stale ticks, then dismisses on navigation/unmute', () => {
+    const { rerender, unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(toastMock.mock.calls[0][0]).toMatchObject({ durationMs: Infinity, title: expect.stringContaining('microphone') })
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 9000, captureHealthWarning: 'Stale audio' }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(dismissToastMock).not.toHaveBeenCalled()
+    mockPathname = '/recording/new'
+    rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    expect(dismissToastMock).toHaveBeenCalledTimes(1)
+    mockPathname = '/projects'
+    rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    expect(toastMock).toHaveBeenCalledTimes(2)
+    act(() => { __setSnapshotForTesting({ microphoneMuted: false }) })
+    expect(dismissToastMock).toHaveBeenCalledTimes(2)
+    expect(toastMock).toHaveBeenCalledTimes(3)
+    expect(toastMock.mock.calls[2][0].title).toBe('Stale audio')
+    act(() => { __setSnapshotForTesting({ captureHealthWarning: null }) })
+    expect(dismissToastMock).toHaveBeenCalledTimes(3)
+    unmount()
+  })
+
   test('announces the time limit and automatic stop once per recording off the recording page', () => {
     mockPathname = '/recording/new'
     const { rerender } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)

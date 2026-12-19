@@ -1,5 +1,6 @@
 import {
   createRecorderController,
+  type RecorderController,
 } from './recorderController'
 import {
   abortUpload,
@@ -193,12 +194,19 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
 
   try {
     if (!isRecordingAccountCurrent(userId)) throw new RecordingIdentityRequiredError()
-    const controller = createRecorderController(params.stream, params.codec.mime, {
-      onChunk: (blob) => recordChunk(blob),
-      onError: (reason) => handleRecorderFailure(reason),
-      onTrackEnded: () => handleRecorderFailure('Microphone disconnected.'),
-      onTrackMutedSustained: () =>
-        handleRecorderFailure('Microphone went quiet for too long.'),
+    let controller: RecorderController | null = null
+    const current = () => controller !== null && store.runtime.controller === controller &&
+      store.runtime.sessionId === sessionId && store.runtime.sessionClaim === claim
+    const setMuted = (microphoneMuted: boolean) => {
+      if (!current() || (store.snapshot.state !== 'recording' && store.snapshot.state !== 'paused')) return
+      if (store.snapshot.microphoneMuted !== microphoneMuted) setSnapshot({ ...store.snapshot, microphoneMuted })
+    }
+    controller = createRecorderController(params.stream, params.codec.mime, {
+      onChunk: (blob) => { if (current()) recordChunk(blob) },
+      onError: (reason) => { if (current()) handleRecorderFailure(reason) },
+      onTrackEnded: () => { if (current()) handleRecorderFailure('Microphone disconnected.') },
+      onTrackMutedSustained: () => setMuted(true),
+      onTrackUnmuted: () => setMuted(false),
     })
 
     store.runtime.controller = controller

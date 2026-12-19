@@ -18,6 +18,7 @@ import {
   installMediaRecorderMock,
 } from '@/__mocks__/MediaRecorder'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
+import { captureWarning, MICROPHONE_MUTED_WARNING } from '@/lib/recording/captureWarning'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 const CODEC = { mime: 'audio/webm', extension: 'webm' as const }
@@ -128,6 +129,68 @@ describe('capture-health watchdog', () => {
 
     expect(getSnapshot().state).toBe('discarded')
     expect(runCaptureUpload).not.toHaveBeenCalled()
+  })
+
+  test('one mute warning survives the WebKit trailing chunk, stale capture and pause/resume', async () => {
+    const stream = createFakeStream()
+    await attach(stream)
+    const track = getFakeTrack(stream)
+    jest.useFakeTimers()
+    try {
+      track.dispatchEvent(new Event('mute'))
+      recordChunk(new Blob([new Uint8Array(8192)]))
+      jest.advanceTimersByTime(2999)
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      jest.advanceTimersByTime(1)
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      recordChunk(new Blob([new Uint8Array(128)]))
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      const staleAt = Date.now() + STALE_MS + 100
+      checkCaptureHealth(staleAt)
+      checkCaptureHealth(staleAt)
+      expect(getSnapshot().captureHealthWarning).not.toBeNull()
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      track.dispatchEvent(new Event('unmute'))
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      expect(captureWarning(getSnapshot())).toMatch(/not received new audio/)
+      recordChunk(new Blob([new Uint8Array(128)]))
+      expect(captureWarning(getSnapshot())).toBeNull()
+      track.dispatchEvent(new Event('mute'))
+      jest.advanceTimersByTime(3000)
+      pause()
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      resume()
+      expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
+      finalize()
+      expect(captureWarning(getSnapshot())).toBeNull()
+      track.dispatchEvent(new Event('unmute'))
+      expect(getSnapshot().state).toBe('finalizing')
+      expect(runCaptureUpload).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test('brief and disposed-track mute timers never warn', async () => {
+    const stream = createFakeStream()
+    await attach(stream)
+    const track = getFakeTrack(stream)
+    jest.useFakeTimers()
+    try {
+      track.dispatchEvent(new Event('mute'))
+      jest.advanceTimersByTime(2999)
+      track.dispatchEvent(new Event('unmute'))
+      jest.advanceTimersByTime(3000)
+      expect(getSnapshot().microphoneMuted).toBe(false)
+      track.dispatchEvent(new Event('mute'))
+      __resetForTesting()
+      jest.advanceTimersByTime(3000)
+      track.dispatchEvent(new Event('unmute'))
+      expect(getSnapshot().state).toBe('idle')
+      expect(captureWarning(getSnapshot())).toBeNull()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   test('long pause then resume does not instantly warn', async () => {

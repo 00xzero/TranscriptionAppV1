@@ -1,5 +1,6 @@
 "use client"
 
+import { captureWarning } from '@/lib/recording/captureWarning'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -178,14 +179,15 @@ export default function RecordingNewPage() {
   ) : null
 
   // Passive capture-health warning when audio stops flowing while still recording.
-  const captureHealthBanner = snapshot.captureHealthWarning ? (
+  const healthWarning = captureWarning(snapshot)
+  const captureHealthBanner = healthWarning ? (
     <div
       role="status"
       aria-live="polite"
       data-testid="capture-health-warning"
       className="rounded-md border border-ember-red/40 bg-ember-red/10 px-4 py-2 text-sm text-ink dark:text-paper"
     >
-      {snapshot.captureHealthWarning}
+      {healthWarning}
     </div>
   ) : null
 
