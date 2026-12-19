@@ -22,6 +22,8 @@ import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
 import { probeRecoverableSessions, type RecoveryProbeResult } from '@/lib/recording/recovery'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
+afterEach(() => jest.useRealTimers())
+
 const USER = 'user-1'
 const NOW = 10_000
 

@@ -206,6 +206,8 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
       const count = await this.transaction(CHUNKS_STORE, 'readwrite', async (tx) => {
         const chunks = tx.objectStore(CHUNKS_STORE)
         const keys = await promisifyRequest(chunks.getAllKeys(chunkRange(sessionId), DELETE_BATCH_SIZE))
+        // Damaged keys can sort before the init chunk; readiness means it is gone.
+        if (keys.length > 0 && indexedDB.cmp(keys[0], [sessionId, 0]) < 0) chunks.delete([sessionId, 0])
         for (const key of keys) chunks.delete(key)
         return keys.length
       })
@@ -242,8 +244,9 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
       req.onsuccess = () => {
         const cursor = req.result
         if (!cursor) { resolve({ count, totalBytes }); return }
+        if (!(cursor.value instanceof Blob)) { reject(new Error('Unreadable recording chunk')); return }
         count++
-        totalBytes += (cursor.value as Blob).size
+        totalBytes += cursor.value.size
         cursor.continue()
       }
       req.onerror = () => reject(req.error)
