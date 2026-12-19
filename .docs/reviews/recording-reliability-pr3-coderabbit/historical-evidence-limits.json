@@ -1,0 +1,80 @@
+{
+  "policy": "Historical files/hashes unchanged; qualify these fields rather than claiming later assertions ran then. Current canonical results are in this folder.",
+  "qualified_fields": [
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage1/browser-storage.json",
+      "field": "scenarios.0.sameUrl",
+      "qualification": "In this historical artifact, !!url proves retention, not equality of the explicit Retry HEAD URL."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-files-1-results.json",
+      "field": "scenarios.fileReplacement.priorRowCleanup",
+      "qualification": "Historical scenario used a delete count without proving the exact replaced ID was removed."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-files-1-results.json",
+      "field": "scenarios.fileNoncancelablePhases.nativeUnloadProtected",
+      "qualification": "Historical scenario asserted release after success, not guard prevention during every active phase."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-files-1-results.json",
+      "field": "scenarios.fileOfflineExplicitTusRetry.headCompletionInfoChecked",
+      "qualification": "Historical scenario observed HEAD and successful continuation, not guaranteed complete HEAD plus info before link/start."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-3-results.json",
+      "field": "scenarios.fileReplacement.priorRowCleanup",
+      "qualification": "Historical scenario used a delete count without proving the exact replaced ID was removed."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-3-results.json",
+      "field": "scenarios.fileNoncancelablePhases.nativeUnloadProtected",
+      "qualification": "Historical scenario asserted release after success, not guard prevention during every active phase."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-final-results.json",
+      "field": "scenarios.fileReplacement.priorRowCleanup",
+      "qualification": "Historical scenario used a delete count without proving the exact replaced ID was removed."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-final-results.json",
+      "field": "scenarios.fileNoncancelablePhases.nativeUnloadProtected",
+      "qualification": "Historical scenario asserted release after success, not guard prevention during every active phase."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/browser-final-results.json",
+      "field": "scenarios.fileOfflineExplicitTusRetry.headCompletionInfoChecked",
+      "qualification": "Historical scenario observed HEAD and successful continuation, not guaranteed complete HEAD plus info before link/start."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/recheck-1/browser-results.json",
+      "field": "scenarios.fileReplacement.priorRowCleanup",
+      "qualification": "Historical scenario used a delete count without proving the exact replaced ID was removed."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/recheck-1/browser-results.json",
+      "field": "scenarios.fileNoncancelablePhases.nativeUnloadProtected",
+      "qualification": "Historical scenario asserted release after success, not guard prevention during every active phase."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-stage2/recheck-1/browser-results.json",
+      "field": "scenarios.fileOfflineExplicitTusRetry.headCompletionInfoChecked",
+      "qualification": "Historical scenario observed HEAD and successful continuation, not guaranteed complete HEAD plus info before link/start."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-holistic/browser-results.json",
+      "field": "scenarios.fileReplacement.priorRowCleanup",
+      "qualification": "Historical scenario used a delete count without proving the exact replaced ID was removed."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-holistic/browser-results.json",
+      "field": "scenarios.fileNoncancelablePhases.nativeUnloadProtected",
+      "qualification": "Historical scenario asserted release after success, not guard prevention during every active phase."
+    },
+    {
+      "artifact": ".docs/reviews/recording-reliability-pr3-holistic/browser-results.json",
+      "field": "scenarios.fileOfflineExplicitTusRetry.headCompletionInfoChecked",
+      "qualification": "Historical scenario observed HEAD and successful continuation, not guaranteed complete HEAD plus info before link/start."
+    }
+  ]
+}

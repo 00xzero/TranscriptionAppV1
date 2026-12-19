@@ -1,0 +1,30 @@
+▲ Next.js 16.4.4
+- Local:         http://127.0.0.1:39263
+- Network:       http://127.0.0.1:39263
+✓ Ready in 117ms
+✓ Running next.config.mjs took 10ms
+liveRetry {"stableObject":true,"download":true,"cancelDisabled":["single transfer","link","start"]}
+twoTabsAndChaining {"separateClaims":true,"retainedLivePresence":true,"download":true,"notices":["unknown chained","needs retry off route"]}
+cancellation {"preparation":true,"create":true,"tus":true,"createFeedback":"Upload canceled."}
+accountSwitch {"hiddenDialog":true,"preservedAudio":true,"noLinkOrStart":true}
+frozenRecorder {"ms":54.8999999910593,"bytes":0,"stopped":true,"releasedPresenceAndClaim":true,"noUpload":true}
+liveCleanup-queue {"ms":3658,"releasedClaims":true,"unloadCleared":true,"marker":null,"abortedDelete":false}
+liveCleanup-marker {"ms":3667,"releasedClaims":true,"unloadCleared":true,"marker":"started","abortedDelete":false}
+liveCleanup-delete {"ms":654,"releasedClaims":true,"unloadCleared":true,"marker":null,"abortedDelete":false}
+recoveryResumesAfterStall {"finishedWithinDeadline":true,"nextDialogAfterRelease":true,"previousOutcomePreserved":true,"noExtraStart":true}
+delayedProbeAccountGuard {"noOldModal":true,"noNewClaim":true,"originalAccountRecoversNext":true}
+probeCleanup-marked {"elapsed":160,"abortedDelete":false,"nextRecoveryShown":true}
+probeCleanup-expired {"elapsed":161,"abortedDelete":false,"nextRecoveryShown":true}
+stalledStartProbe {"boundedMessage":true,"noMicStartedWhileBlocked":true,"retryStarts":true}
+liveOffRoute-refused {"stayedInLibrary":true,"outcomeNotice":true,"singleStart":true}
+liveOffRoute-unknown {"stayedInLibrary":true,"outcomeNotice":true,"singleStart":true}
+autoStop {"warning":true,"libraryRedirect":true,"stopToastCount":1}
+unreadableChunkDoesNotBlockStart {"realMediaRecorder":true,"nullChunkRowRetained":true,"noNetworkSubmission":true,"liveDiscard":true}
+fileCreateRefusalAndDismissal {"editable":true,"escapeOutsideBlocked":true,"xAbandons":true,"unloadRetainedUntilX":true}
+fileCancelDuringDelayedCreate {"committedRow":"15","oneDelete":true,"immediateEditableUI":true,"noTransferLinkStart":true,"realFetchResponseRetained":true}
+fileReplacement {"priorRowCleanup":true,"fieldsEditable":true,"unloadReleased":true}
+fileNoncancelablePhases {"phases":["single PUT","link","start"],"nativeUnloadProtected":true,"successReleases":true}
+fileOfflineExplicitTusRetry {"realInstalledClient":true,"realChromeOfflineEvent":true,"noAutomaticResume":true,"sameCreateAndURL":true,"literalResumeUrlCompared":true,"headCompletionInfoChecked":true,"infoBeforeLinkAndStart":true}
+fileCancelImmediateSameFile {"newIntent":true,"oldDeletePendingAtResubmit":true,"editableImmediately":true,"success":true}
+fileAccountSwitch {"stoppedPage":true,"noLateLinkStartDeleteOrNavigation":true,"originalOwnerRetained":true}
+ALL SCENARIOS PASSED

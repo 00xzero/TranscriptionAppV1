@@ -1,0 +1,165 @@
+{
+  "source": "9250a8a8fc2cc1040ae85624e1d6d5b298d2fb84",
+  "reviewed_published_head": "0bb315a41d452318d43845c44be9146bc5266fe8",
+  "review_range": "0bb315a..9250a8a",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "status": "Local fixes complete; stop for review before push. No new CodeRabbit review.",
+  "checks": {
+    "focused": {
+      "exit": 0,
+      "suites": 6,
+      "tests": 227,
+      "log": "targeted-final.log"
+    },
+    "jest_full": {
+      "exit": 0,
+      "suites": 238,
+      "tests": 3379,
+      "snapshots": 7,
+      "seconds": 107.093,
+      "log": "jest-full.log",
+      "includes_installed_TUS_TCP": true
+    },
+    "typecheck": {
+      "exit": 0,
+      "log": "typecheck-final.log"
+    },
+    "lint_changed": {
+      "exit": 0,
+      "errors": 0,
+      "warnings": 0,
+      "log": "lint-changed.log"
+    },
+    "lint_full": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 60,
+      "log": "lint-full.log"
+    },
+    "build_first": {
+      "exit": 1,
+      "reason": "Existing Next security advisory stop",
+      "log": "build-1.log"
+    },
+    "build_unchanged_retry": {
+      "exit": 0,
+      "log": "build-2.log"
+    },
+    "production_chrome": {
+      "exit": 0,
+      "scenarios": 24,
+      "recording": 17,
+      "file": 7,
+      "log": "browser.log",
+      "results": "browser-results.json",
+      "backend": "disposable auth/API/database/Storage/start stand-ins"
+    }
+  },
+  "runtime": {
+    "node": "24.12.0",
+    "npm": "11.7.0",
+    "next": "16.4.4",
+    "chrome": "Chrome/159.0.8154.108"
+  },
+  "production_copy": {
+    "tracked_frontend_files_matching": 755,
+    "environment_templates_excluded": true,
+    "proof": "source-proof.json"
+  },
+  "communications": {
+    "description_cancel_wording_corrected": true,
+    "published_head_unchanged": true,
+    "review_replies_posted": 0,
+    "summary_comments_posted": 0,
+    "reason": "Automatic approval review rejected posting local implementation details without explicit external-reply authorization. Drafts in pr-replies.json.",
+    "threads_resolved": 0
+  },
+  "redactions": {
+    "lint-full.log": "Home prefix replaced with <HOME>; hash refers to redacted bytes.",
+    "lint-changed.log": "Same prefix policy; no diagnostics."
+  },
+  "deferred": [
+    "Gone-row sweep Cancel delay; retain cleanup ownership.",
+    "Cleared/concurrent/previously-linked recovery title cases.",
+    "Retained-offset retry-baseline edge.",
+    "DELETE after termination wait deadline.",
+    "SDK object-info AbortSignal limitation.",
+    "Hosted interrupted upload >6 MiB with actual Location host; real Safari/iPhone; Next upgrade; integration CLAUDE.md and feature changelog."
+  ],
+  "historical_evidence": "historical-evidence-limits.json",
+  "artifacts": {
+    "browser-results.json": {
+      "bytes": 4053,
+      "sha256": "938e4720561af28ac6344d838e1a2d9b411b909fa4bc05aa703d3780603d2b43"
+    },
+    "browser.log": {
+      "bytes": 2851,
+      "sha256": "e24726ce6b401666343bea9ae17320bde5dccf0434cd515f7e4084fe45c378f7"
+    },
+    "browser.mjs": {
+      "bytes": 49513,
+      "sha256": "777de6d10f4f89dee27a73ddf9458869aecba37bf4e8b56d6561465f39d0e695"
+    },
+    "build-1.log": {
+      "bytes": 2579,
+      "sha256": "11bcdd45440e254dd57a3da9e831676a5ad54427e674b9486f0f78edf4cd81c8"
+    },
+    "build-2.log": {
+      "bytes": 1842,
+      "sha256": "6b03495e64619181e6e0bd8c162278c04daeca75c84d85fc418f389e24784d50"
+    },
+    "file-create-refused-editable.png": {
+      "bytes": 107291,
+      "sha256": "602e687652eb7eb46f5fdc8b9e3391dbba181d7beb9581482964cd62c7b81bc8"
+    },
+    "file-offline-retained.png": {
+      "bytes": 110436,
+      "sha256": "269dfbadb7907995c17a37bac85b20bfb3f24d10325ca535824de7e0230b71e4"
+    },
+    "historical-evidence-limits.json": {
+      "bytes": 4756,
+      "sha256": "4b3ee1c1f389f7e4e20f79665eedecc189f6b9b3e8a47456f15353b585f8fd9e"
+    },
+    "jest-full.log": {
+      "bytes": 3062,
+      "sha256": "453d489a7d4dcb444ef4c9c683a99b3f51c54771d8f79a6b4250d4f7bfe2ca93"
+    },
+    "lint-changed.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "lint-full.log": {
+      "bytes": 70297,
+      "sha256": "61acc8f73f0c67e0d98de8c0f9a8e2bf5001496a39b9695d34aec208e6e6c280"
+    },
+    "pr-replies.json": {
+      "bytes": 5427,
+      "sha256": "ad6d344d9124e1996cb843184756b4a3b222e41e122babf14836d142d5b1fa87"
+    },
+    "pr2-stage1-autostop-library.png": {
+      "bytes": 76498,
+      "sha256": "7b753931b47ba40ed0343a40a0f30cf44118a164a79f3a1073e602cbfdedecfe"
+    },
+    "pr2-stage1-chained-recovery.png": {
+      "bytes": 125317,
+      "sha256": "c88e7fb0da3b9e3d39302bd469aec83fe66399480e890c2b2749ab27b3eec166"
+    },
+    "pr2-stage1-recovery-resumed.png": {
+      "bytes": 126909,
+      "sha256": "023e8e137d8eaa0f2f1d752516d690492d2e2d237b9786c4b886811c54746180"
+    },
+    "source-proof.json": {
+      "bytes": 90591,
+      "sha256": "fba6c90f67ca41836e8f3888e772d4cf162c6a6e0ecb5083f42e5ef1d6fff706"
+    },
+    "targeted-final.log": {
+      "bytes": 461,
+      "sha256": "98debd0cb9e81bed05db11feb23d2d122788adaf57e3733ee9084f406cb9c008"
+    },
+    "typecheck-final.log": {
+      "bytes": 141,
+      "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
+    }
+  }
+}

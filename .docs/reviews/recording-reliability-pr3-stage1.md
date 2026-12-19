@@ -297,3 +297,18 @@ work. No automatic offline resume or new offline timer was added.
 
 Await Hamza's instruction after review. Do not proceed to stage 2, push, open the
 PR or add the final feature changelog as part of this handoff.
+
+## Evidence clarification after PR #165 review
+
+Historical browser artifacts remain at their recorded sources. The stage 1
+`sameUrl: !!url` field proves URL retention, rather than an observed comparison
+of the next HEAD URL. Historical file scenarios' `nativeUnloadProtected`,
+`headCompletionInfoChecked` and `priorRowCleanup` booleans were broader than
+their assertions: they did not independently assert each active-phase unload
+guard, observe info after a completed HEAD, or prove deletion of the exact
+replaced row. Those specific browser claims are qualified here, without changing
+old results or hashes. Unit/TCP/local Storage checks remain separate evidence.
+The new canonical harness in the [PR review report](recording-reliability-pr3-coderabbit.md)
+uses monotonic IDs, exact target/offset and event-order assertions, and is rerun
+at the current application source. Do not execute archived scripts to infer
+stronger historical evidence.
