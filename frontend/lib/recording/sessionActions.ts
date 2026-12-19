@@ -4,6 +4,7 @@ import {
 import {
   abortUpload,
   clearFinalizedRecording,
+  clearFailedStartRuntime,
   createRuntime,
   disposeController,
 } from './sessionRuntime'
@@ -231,18 +232,7 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
     // Recorder construction/startup are the last synchronous failure points. If
     // either throws, leave the singleton as idle as it was before this attempt
     // and release the lock we just took.
-    disposeController(store)
-    store.runtime.deviceId = null
-    store.runtime.codecMime = null
-    store.runtime.maxBytes = 0
-    store.runtime.maxActiveMs = null
-    store.runtime.sessionId = null
-    store.runtime.userId = null
-    store.runtime.uploadIntentId = null
-    store.runtime.nextChunkSeq = 0
-    store.runtime.lastChunkReceivedAt = null
-    store.runtime.flushRequested = false
-    store.runtime.writeQueue = null
+    clearFailedStartRuntime(store)
     await claim.release().catch(() => {})
     await releaseOwnerLockQuietly()
     store.runtime.sessionClaim = null

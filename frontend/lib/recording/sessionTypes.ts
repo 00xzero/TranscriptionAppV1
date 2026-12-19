@@ -103,13 +103,17 @@ export interface FinalizedRecording {
   projectId: string | null
 }
 
-export interface Runtime {
-  /** Fixed when the recording or recovered session is claimed. */
-  userId: string | null
+export interface LiveCaptureRuntime {
   controller: RecorderController | null
   chunks: Blob[]
   bytesSoFar: number
   acceptingChunks: boolean
+}
+
+export interface Runtime extends LiveCaptureRuntime {
+  /** Fixed when the recording or recovered session is claimed. */
+  userId: string | null
+  /** Shared by finalization, Retry and Download; separate from live capture. */
   stopInProgress: boolean
   uploadAbortController: AbortController | null
   deviceId: string | null
