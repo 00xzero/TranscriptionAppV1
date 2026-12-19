@@ -250,6 +250,9 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
     if (!canContinueRecovery(action)) throw new Error('Sign in to the original account before saving.')
     const title = editedTitle.trim() || info.title || info.generatedTitle ||
       `Recording — ${new Date(info.createdAt).toISOString()}`
+    const submission = store.runtime.uploadSubmission
+    const changedSinceCreate = submission?.userId === userId && submission.uploadIntentId === info.uploadIntentId &&
+      submission.metadata !== undefined && title !== submission.metadata.title
     const result = await runRecordingSubmission({
       file,
       expectedBytes: file.size,
@@ -258,7 +261,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
       projectId: info.projectId,
       transcriptionOptions: info.transcriptionOptions,
     }, userId, info.uploadIntentId, controller,
-      (titleEdited ?? editedTitle.trim() !== (info.title ?? info.generatedTitle ?? '').trim()) ? title : undefined)
+      ((titleEdited ?? editedTitle.trim() !== (info.title ?? info.generatedTitle ?? '').trim()) || changedSinceCreate) ? title : undefined)
 
     if (result.kind !== 'success') return { ok: false, message: result.message }
     setRecordingUploadPhase(controller, 'settling')

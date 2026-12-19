@@ -298,3 +298,24 @@ test('a wrapped account refusal during TUS row recheck is not retried or hidden 
   expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('account changed') })
   expect(deleteRequest).not.toHaveBeenCalled()
 })
+
+
+test.each([false, true])('retry confirms gone row after failed absence read, sweeps old folder (failure: %s)', async failed => {
+  upload.mockImplementationOnce(async () => { row = null; return { error: null } })
+  link.mockResolvedValueOnce({ data: null, error: { code: 'PGRST116', message: 'no row' } })
+  const original = row
+  read.mockResolvedValueOnce({ data: original, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: 'absence read failed' } })
+  expect(await run()).toMatchObject({ kind: 'failure' })
+  expect(context.canonical?.id).toBe('p1')
+  expect(context.linkingBegan).toBe(true)
+  expect(deleteRequest).not.toHaveBeenCalled()
+  if (failed) deleteRequest.mockRejectedValueOnce(new Error('sweep failed'))
+  const retried = await run()
+  expect(retried).toMatchObject({ kind: 'failure', message: expect.stringContaining('The transcript was removed.') })
+  if (failed) expect(retried.message).toContain('cleanup could not be confirmed')
+  expect(deleteRequest).toHaveBeenCalledWith('p1', 'u')
+  expect(context.canonical).toBeUndefined()
+  expect(context.uploadIntentId).toBe('intent-1')
+  expect(fetchMock.mock.calls.filter(([url]) => url === '/api/transcripts')).toHaveLength(1)
+})

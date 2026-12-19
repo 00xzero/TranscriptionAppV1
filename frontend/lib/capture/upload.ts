@@ -270,6 +270,15 @@ export async function runCaptureUpload(
         context.linkingBegan = false
         if (context.source === 'file') context.uploadIntentId = crypto.randomUUID()
     }
+    const sweepGoneCanonical = async (): Promise<never> => {
+        // A confirmed gone row cannot acquire a late link. Sweep only its old
+        // folder under the original owner, then clear for the next explicit Retry.
+        let swept = true
+        try { await withCaptureDeadline(() => deleteTranscriptRequest(transcriptId!, userId)) }
+        catch { swept = false }
+        clearCanonical()
+        throw new Error(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
+    }
     const observeLink = (key: string | null) => {
         if (key) context.linkingBegan = true
         return key
@@ -332,10 +341,7 @@ export async function runCaptureUpload(
         if (!linkedKey) {
             const { data: row, error } = await readCanonical(transcriptId)
             if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new Error(CHECK_TRANSCRIPT_MESSAGE) }
-            if (!row) {
-                clearCanonical()
-                throw new Error(TRANSCRIPT_REMOVED_MESSAGE)
-            }
+            if (!row) return await sweepGoneCanonical()
             if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId ||
                 storagePath !== getMediaPath(userId, transcriptId, file.name)) throw new AccountChangedError()
             linkedKey = observeLink(row.source_object_key)
@@ -381,15 +387,7 @@ export async function runCaptureUpload(
                 const { data: reconciled, error } = await readCanonical(transcriptId)
                 if (error) throw new Error(linkError instanceof CaptureTimeoutError
                     ? `${linkError.message} ${LINK_UNCONFIRMED_MESSAGE}` : LINK_UNCONFIRMED_MESSAGE)
-                if (!reconciled) {
-                    // A definite gone row cannot acquire a late link. Sweep its old
-                    // folder even if this submission did not originally create it.
-                    let swept = true
-                    try { await withCaptureDeadline(() => deleteTranscriptRequest(transcriptId!, userId)) }
-                    catch { swept = false }
-                    clearCanonical()
-                    throw new Error(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
-                }
+                if (!reconciled) return await sweepGoneCanonical()
                 observeLink(reconciled.source_object_key)
                 if (!reconciled.source_object_key ||
                     !isOwnLinkedMedia(reconciled.source_object_key, storagePath, userId, transcriptId)) {
