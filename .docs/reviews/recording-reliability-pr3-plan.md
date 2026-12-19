@@ -15,8 +15,9 @@ of `d82a936..6abdf40`; its two small follow-ups are in `5800b67`. See the
 [holistic follow-up report](recording-reliability-pr3-holistic.md). See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
 [stage 2 report](recording-reliability-pr3-stage2.md). PR #165 is now open against
 the integration branch. Its CodeRabbit follow-up is recorded in the
-[PR review report](recording-reliability-pr3-coderabbit.md); current local changes
-stop for Hamza's review before pushing. Two implementation-review stages, one PR.
+[PR review report](recording-reliability-pr3-coderabbit.md); final corrections are
+verified and Hamza has authorized normal push and the prepared review replies.
+Two implementation-review stages, one PR.
 
 ## Source and delivery boundaries
 
@@ -613,7 +614,9 @@ in scope; it does not introduce a server-wide orphan sweeper.
 Stages 1 and 2 are implemented and approved, including the separate A/B commit.
 [PR #165](https://github.com/00xzero/TranscriptionAppV1/pull/165) targets the
 integration branch. The accepted CodeRabbit runtime fixes and test/doc cleanup
-are implemented locally; stop for review before pushing them. Deferred edge
+are verified, including Claude's two final corrections in `d1bfc0b`. Hamza has
+authorized pushing without force and posting the prepared review replies; no
+thread resolution, new review request or merge. Deferred edge
 cases and evidence limits are recorded in the PR review report. At final
 integration update root `CLAUDE.md`'s upload/recording sections and add the single
 feature changelog entry. Neither integration edit is part of this follow-up.

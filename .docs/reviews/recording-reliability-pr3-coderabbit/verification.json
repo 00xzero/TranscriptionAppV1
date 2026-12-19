@@ -1,59 +1,58 @@
 {
-  "source": "9250a8a8fc2cc1040ae85624e1d6d5b298d2fb84",
+  "source": "d1bfc0b6034116add287480f4166deda7ec7a252",
   "reviewed_published_head": "0bb315a41d452318d43845c44be9146bc5266fe8",
-  "review_range": "0bb315a..9250a8a",
+  "review_range": "0bb315a..d1bfc0b",
   "branch": "codex/recording-reliability-pr3",
   "target": "codex/recording-reliability-and-simplification",
-  "status": "Local fixes complete; stop for review before push. No new CodeRabbit review.",
+  "status": "Final corrections verified. Hamza authorized normal push and all ten inline replies plus one summary; publication next.",
   "checks": {
     "focused": {
       "exit": 0,
       "suites": 6,
-      "tests": 227,
-      "log": "targeted-final.log"
+      "tests": 287,
+      "log": "recheck-1/focused.log"
+    },
+    "real_client": {
+      "exit": 0,
+      "suites": 2,
+      "tests": 12,
+      "log": "recheck-1/real-client-final.log"
     },
     "jest_full": {
       "exit": 0,
       "suites": 238,
-      "tests": 3379,
+      "tests": 3382,
       "snapshots": 7,
-      "seconds": 107.093,
-      "log": "jest-full.log",
-      "includes_installed_TUS_TCP": true
+      "seconds": 100.921,
+      "log": "recheck-1/jest-full.log"
     },
     "typecheck": {
       "exit": 0,
-      "log": "typecheck-final.log"
-    },
-    "lint_changed": {
-      "exit": 0,
-      "errors": 0,
-      "warnings": 0,
-      "log": "lint-changed.log"
+      "log": "recheck-1/typecheck-final.log"
     },
     "lint_full": {
       "exit": 0,
       "errors": 0,
       "existing_warnings": 60,
-      "log": "lint-full.log"
+      "log": "recheck-1/lint-full.log"
     },
     "build_first": {
       "exit": 1,
       "reason": "Existing Next security advisory stop",
-      "log": "build-1.log"
+      "log": "recheck-1/build-1.log"
     },
     "build_unchanged_retry": {
       "exit": 0,
-      "log": "build-2.log"
+      "log": "recheck-1/build-2.log"
     },
     "production_chrome": {
       "exit": 0,
       "scenarios": 24,
       "recording": 17,
       "file": 7,
-      "log": "browser.log",
-      "results": "browser-results.json",
-      "backend": "disposable auth/API/database/Storage/start stand-ins"
+      "log": "recheck-1/browser.log",
+      "results": "recheck-1/browser-results.json",
+      "backend": "disposable simulated auth/API/database/Storage/start services"
     }
   },
   "runtime": {
@@ -65,19 +64,18 @@
   "production_copy": {
     "tracked_frontend_files_matching": 755,
     "environment_templates_excluded": true,
-    "proof": "source-proof.json"
+    "proof": "recheck-1/source-proof.json"
   },
   "communications": {
-    "description_cancel_wording_corrected": true,
-    "published_head_unchanged": true,
+    "explicit_push_and_reply_authorization": true,
     "review_replies_posted": 0,
     "summary_comments_posted": 0,
-    "reason": "Automatic approval review rejected posting local implementation details without explicit external-reply authorization. Drafts in pr-replies.json.",
-    "threads_resolved": 0
+    "threads_resolved": 0,
+    "review_requested": false,
+    "merged": false
   },
   "redactions": {
-    "lint-full.log": "Home prefix replaced with <HOME>; hash refers to redacted bytes.",
-    "lint-changed.log": "Same prefix policy; no diagnostics."
+    "recheck-1/lint-full.log": "Home prefix replaced with <HOME>; hash refers to redacted bytes."
   },
   "deferred": [
     "Gone-row sweep Cancel delay; retain cleanup ownership.",
@@ -89,77 +87,74 @@
   ],
   "historical_evidence": "historical-evidence-limits.json",
   "artifacts": {
-    "browser-results.json": {
-      "bytes": 4053,
-      "sha256": "938e4720561af28ac6344d838e1a2d9b411b909fa4bc05aa703d3780603d2b43"
+    "recheck-1/browser-results.json": {
+      "bytes": 4054,
+      "sha256": "3131a442ea64c1d069c51d74cf826c138000e71d56f18ab40327826a0af94cf1"
     },
-    "browser.log": {
-      "bytes": 2851,
-      "sha256": "e24726ce6b401666343bea9ae17320bde5dccf0434cd515f7e4084fe45c378f7"
+    "recheck-1/browser.log": {
+      "bytes": 2850,
+      "sha256": "e0f284ade808a5025379b94ba0902d87bf39be2ef52dcc76c5bb2271a7e540e6"
     },
-    "browser.mjs": {
+    "recheck-1/browser.mjs": {
       "bytes": 49513,
-      "sha256": "777de6d10f4f89dee27a73ddf9458869aecba37bf4e8b56d6561465f39d0e695"
+      "sha256": "7c9fbf07d2ac6690bdd199156dff11864d19edf80741d218fd4ec48806775a52"
     },
-    "build-1.log": {
-      "bytes": 2579,
-      "sha256": "11bcdd45440e254dd57a3da9e831676a5ad54427e674b9486f0f78edf4cd81c8"
+    "recheck-1/build-1.log": {
+      "bytes": 2581,
+      "sha256": "9aa0685a2530789adfe75d91e3f2c41dfb1210103bada1287965f2fcaebd02f2"
     },
-    "build-2.log": {
+    "recheck-1/build-2.log": {
       "bytes": 1842,
-      "sha256": "6b03495e64619181e6e0bd8c162278c04daeca75c84d85fc418f389e24784d50"
+      "sha256": "7e69e72f1f35e2bf81b6df9f8533876582b626b6b61c030d9ce6080ec5be2894"
     },
-    "file-create-refused-editable.png": {
-      "bytes": 107291,
-      "sha256": "602e687652eb7eb46f5fdc8b9e3391dbba181d7beb9581482964cd62c7b81bc8"
+    "recheck-1/file-create-refused-editable.png": {
+      "bytes": 107315,
+      "sha256": "18679492ea24c79e37e64c685398ec553db5abfe6d90f43e8d0782a89419322f"
     },
-    "file-offline-retained.png": {
+    "recheck-1/file-offline-retained.png": {
       "bytes": 110436,
       "sha256": "269dfbadb7907995c17a37bac85b20bfb3f24d10325ca535824de7e0230b71e4"
     },
-    "historical-evidence-limits.json": {
-      "bytes": 4756,
-      "sha256": "4b3ee1c1f389f7e4e20f79665eedecc189f6b9b3e8a47456f15353b585f8fd9e"
+    "recheck-1/focused.log": {
+      "bytes": 472,
+      "sha256": "802bd99ddff57cc81e5a5b4ccf804ffdaa26f065f98d98d653856acb9347337c"
     },
-    "jest-full.log": {
+    "recheck-1/jest-full.log": {
       "bytes": 3062,
-      "sha256": "453d489a7d4dcb444ef4c9c683a99b3f51c54771d8f79a6b4250d4f7bfe2ca93"
+      "sha256": "8110d1397941b81e431972d2c7024ed9761a8307e7750344c96c64140ce1c345"
     },
-    "lint-changed.log": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "lint-full.log": {
+    "recheck-1/lint-full.log": {
       "bytes": 70297,
       "sha256": "61acc8f73f0c67e0d98de8c0f9a8e2bf5001496a39b9695d34aec208e6e6c280"
     },
-    "pr-replies.json": {
-      "bytes": 5427,
-      "sha256": "ad6d344d9124e1996cb843184756b4a3b222e41e122babf14836d142d5b1fa87"
+    "recheck-1/pr2-stage1-autostop-library.png": {
+      "bytes": 76093,
+      "sha256": "bf2cdfec2576dff4ef028cab90a1882819901337c8a611100879e583d37c4deb"
     },
-    "pr2-stage1-autostop-library.png": {
-      "bytes": 76498,
-      "sha256": "7b753931b47ba40ed0343a40a0f30cf44118a164a79f3a1073e602cbfdedecfe"
+    "recheck-1/pr2-stage1-chained-recovery.png": {
+      "bytes": 125249,
+      "sha256": "f8b8761aeb8269caab8de08076d85b04f03ed737c9416a925f75524e81dc6d2b"
     },
-    "pr2-stage1-chained-recovery.png": {
-      "bytes": 125317,
-      "sha256": "c88e7fb0da3b9e3d39302bd469aec83fe66399480e890c2b2749ab27b3eec166"
-    },
-    "pr2-stage1-recovery-resumed.png": {
+    "recheck-1/pr2-stage1-recovery-resumed.png": {
       "bytes": 126909,
-      "sha256": "023e8e137d8eaa0f2f1d752516d690492d2e2d237b9786c4b886811c54746180"
+      "sha256": "c5d482d4adb0c6404f27895c5277fb36180b4385d48d7a5f319968113f402d5b"
     },
-    "source-proof.json": {
+    "recheck-1/real-client-final.log": {
+      "bytes": 322,
+      "sha256": "d7b229f9807744c9c4960991d98674e5b06c2d8154cddd344e8f8af18e65e05b"
+    },
+    "recheck-1/source-proof.json": {
       "bytes": 90591,
-      "sha256": "fba6c90f67ca41836e8f3888e772d4cf162c6a6e0ecb5083f42e5ef1d6fff706"
+      "sha256": "db4c79324e6789efc69694db881be41580f474a724a4d5e009545dde0f433d06"
     },
-    "targeted-final.log": {
-      "bytes": 461,
-      "sha256": "98debd0cb9e81bed05db11feb23d2d122788adaf57e3733ee9084f406cb9c008"
-    },
-    "typecheck-final.log": {
+    "recheck-1/typecheck-final.log": {
       "bytes": 141,
       "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
     }
+  },
+  "previous_evidence": {
+    "commit": "0f73869",
+    "source": "9250a8a",
+    "policy": "Original logs/results and qualifications remain unchanged at their recorded source. Current checks are in recheck-1."
   }
 }

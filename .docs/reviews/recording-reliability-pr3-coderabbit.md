@@ -1,8 +1,9 @@
 # PR 3 — hosted CodeRabbit review follow-up
 
-**Status:** the four accepted runtime issues and focused test/doc cleanup are
-implemented locally in `9250a8a`. Validation below passes. Stop for Hamza's review
-before pushing. PR #165's published application head remains `0bb315a`.
+**Status:** Claude confirmed the four runtime fixes at `9250a8a` / `0f73869`.
+The two requested corrections are in `d1bfc0b`, and final validation below passes.
+Hamza explicitly authorized a normal push and the ten inline replies plus one
+summary comment. Publication follows verification; no merge or review request.
 
 This follows the [hosted PR review](https://github.com/00xzero/TranscriptionAppV1/pull/165#pullrequestreview-6426790158),
 which raised ten inline issues, thirteen summary notes and one architecture
@@ -13,29 +14,31 @@ rare edges. Stage 1 and stage 2 approvals remain recorded at their own sources.
 Branch `codex/recording-reliability-pr3` targets
 `codex/recording-reliability-and-simplification`, not main. This follow-up adds
 no migrations, providers, service resets, dependency upgrades or feature changelog.
-No new CodeRabbit review or WebKit/WKWebView run was started.
+No CodeRabbit review was requested and no WebKit/WKWebView run was started.
 
 ## Source and runtime fixes
 
-Application source: `9250a8a8fc2cc1040ae85624e1d6d5b298d2fb84`.
-Review range: `0bb315a..9250a8a`. All 755 tracked frontend files, excluding
+Final application source: `d1bfc0b6034116add287480f4166deda7ec7a252`.
+Review range: `0bb315a..d1bfc0b`. The four original fixes are in `9250a8a`;
+`d1bfc0b` contains prompt Cancel settlement and offline-message deduplication.
+All 755 tracked frontend files, excluding
 environment templates, matched the disposable production copy byte for byte.
-[Source proof](recording-reliability-pr3-coderabbit/source-proof.json) and
+[Source proof](recording-reliability-pr3-coderabbit/recheck-1/source-proof.json) and
 [verification](recording-reliability-pr3-coderabbit/verification.json) record
 source, actual exits, artifact hashes and limits.
 
 | Hosted comment | Disposition and coverage |
 | --- | --- |
 | [UUID fallback / stuck inFlight](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250689) | Fixed. `useCapture` and gone-row intent rotation use existing `randomUuid`. Submission setup succeeds before taking the single-flight slot; failure leaves it available with friendly guidance. Tests cover missing randomUUID, repeated upload, setup failure and rotation. This preserves synchronous single-flight and original intent through Retry. |
-| [Cancel outside active TUS client](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250682) | Fixed. Caller-abort retirement encloses the entire retry loop, including token preflight and backoff. It clears only the matching handle, stores the shared bounded termination and awaits it. Existing one-termination and rejected-URL protections are retained. Regressions cover both Cancel gaps and prove offline backoff retains its URL with no automatic resume. Recording row/ID/intent/audio/claim stay retained. |
-| [Offline hides reload guidance](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250669) | Fixed. The original recording error always remains visible. Connectivity is a separate status; Retry stays disabled offline, without promising Download will succeed. Regression covers incomplete backing data with canRetryUpload=true. |
+| [Cancel outside active TUS client](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250682) | Fixed. Caller-abort retirement encloses the entire retry loop, including token preflight and backoff. It clears only the matching handle, stores the shared bounded termination, and settles Cancel immediately while termination finishes in the background. The next attempt and row cleanup await that shared promise. Existing one-termination and rejected-URL protections are retained. Regressions cover both Cancel gaps and prove offline backoff retains its URL with no automatic resume. New adapter and installed-client regressions prove Cancel settles with DELETE pending, one DELETE is sent, and Retry waits before a fresh upload. Recording row/ID/intent/audio/claim stay retained. |
+| [Offline hides reload guidance](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250669) | Fixed. The original recording error always remains visible. Connectivity is a separate status only when the error is not already CAPTURE_OFFLINE_MESSAGE; an offline failure shows exactly one message. Retry stays disabled offline, without promising Download will succeed. Regression covers incomplete backing data with canRetryUpload=true. |
 | [Online single-PUT raw errors](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250678) | Fixed. SDK result errors and rejected PUTs use safe retained-audio Retry guidance after preserving account and offline errors. Numeric/string status and statusCode 413 retain size-limit guidance. Added result/rejection, size and account regressions. Single PUT still has no app timeout or in-flight cancellation. |
 
 ## Cheap cleanup
 
 | Comment | Disposition |
 | --- | --- |
-| [Stale final plan action](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250664) | Corrected: stages/A/B complete, PR open, current fixes local, stop before push. Integration changelog and root CLAUDE.md updates remain deferred. |
+| [Stale final plan action](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250664) | Corrected: stages/A/B complete, PR open, current fixes verified and publication authorized. Integration changelog and root CLAUDE.md updates remain deferred. |
 | [Footer Cancel / description conflict](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250673) | Keep approved runtime policy: X/Cancel/removal/replacement abandon a failed file submission; Escape/outside do not. Corrected only the conflicting sentence in the hosted PR description. No branch push was involved. |
 | [Fixture IDs](https://github.com/00xzero/TranscriptionAppV1/pull/165#discussion_r4990250666) | New canonical harness uses monotonic transcript/upload IDs, preserving an existing ID for a deduped intent. Archived fixtures remain at their original sources. |
 | Summary: old sameUrl is only !!url | Historical claim is qualified in stage reports and the evidence-limits sidecar. The new harness compares the actual resumed HEAD URL with the retained fixture Location, logging only the comparison result. No local Storage rerun is implied. |
@@ -49,7 +52,7 @@ source, actual exits, artifact hashes and limits.
 | Summary: report filename | Canonical runner requires an explicit unique PR3_REVIEW_OUTPUT before starting resources. Archived file-only/final artifacts are not retroactively rewritten. |
 | Summary: exact replacement cleanup | Capture the replaced intent and ID; assert that exact delete target and disappearance of that old row in the stand-in before reporting cleanup. |
 
-The new [canonical browser harness](recording-reliability-pr3-coderabbit/browser.mjs)
+The final source-stamped [canonical browser harness](recording-reliability-pr3-coderabbit/recheck-1/browser.mjs)
 is the current runner. Its stronger assertions do not retroactively prove
 historical claims. The [evidence-limit inventory](recording-reliability-pr3-coderabbit/historical-evidence-limits.json)
 and notes in stage 1, stage 2 and holistic reports qualify earlier URL-retention,
@@ -76,12 +79,17 @@ GC/rate limiting and duration-refusal library download remain separate.
 
 ## Validation
 
+Claude independently reported a clean-copy recheck of `9250a8a` / `0f73869`:
+238 suites / 3,379 tests, typecheck, full lint, build and 24 Chrome scenarios.
+Those are reviewer-reported results. The table below is this run at `d1bfc0b`;
+its [artifacts](recording-reliability-pr3-coderabbit/recheck-1/) preserve actual
+exits, source proof and hashes separately from the earlier run.
+
 | Check at application source | Result |
 | --- | --- |
-| Focused capture/UI/session | Six suites / 227 tests; exit 0 |
-| Full Jest | 238 suites / 3,379 tests / seven snapshots; exit 0, 107.093 s |
+| Focused capture/UI/session | Six suites / 287 tests; exit 0; installed-client checks separately: two suites / 12 tests |
+| Full Jest | 238 suites / 3,382 tests / seven snapshots; exit 0, 100.921 s |
 | Route generation/typecheck | Exit 0 |
-| Changed-file lint | Zero errors/warnings; exit 0 |
 | Full lint | Zero errors, 60 existing warnings; exit 0 |
 | Isolated production build | Existing Next advisory stopped first attempt (exit 1); unchanged retry passed (exit 0) |
 | Production Chrome | All 24 scenarios passed: 17 recording/recovery and seven file; exit 0 |
@@ -102,15 +110,14 @@ final validation. Disposable Chrome/fixture services were shut down.
 
 ## PR communication and review boundary
 
-The hosted PR description now accurately states the existing footer Cancel
-policy. Automated approval review rejected posting the prepared inline replies
-because it did not recognize explicit authorization to publish local implementation
-status. No review replies or summary comment were posted, and no threads were
-resolved. The [reply drafts](recording-reliability-pr3-coderabbit/pr-replies.json)
-cover every inline issue and the summary-only/architecture observations, and
-clearly label the code fixes as local and pending review.
+The hosted PR description accurately states the existing footer Cancel policy.
+The earlier automatic approval rejection prevented replies; none were posted at
+that point. Hamza has now explicitly authorized pushing without force, confirming
+the PR head, updating the reply drafts, then posting each of the ten inline replies
+and one summary covering the thirteen additional notes and architecture finding.
+Publication results will be recorded after those actions. Do not resolve threads,
+request another review or merge. Any new CodeRabbit feedback returns to Hamza
+before code changes.
 
-Stop here for Hamza's review before pushing. Posting the prepared replies also
-awaits explicit approval following that automatic rejection. At final integration,
-update root CLAUDE.md upload/recording sections and add the one feature changelog
-entry; neither is done here.
+At final integration, update root CLAUDE.md upload/recording sections and add the
+one feature changelog entry; neither is done here.

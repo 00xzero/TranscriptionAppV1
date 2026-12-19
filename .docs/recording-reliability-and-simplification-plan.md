@@ -9,8 +9,10 @@ reported no blocking bug and requested two small follow-ups, now in `5800b67`.
 See the [stage 2 report](reviews/recording-reliability-pr3-stage2.md) and
 [holistic follow-up](reviews/recording-reliability-pr3-holistic.md). Claude then
 opened [PR #165](https://github.com/00xzero/TranscriptionAppV1/pull/165) against
-integration. The accepted CodeRabbit follow-up is local and awaits Hamza's review
-before pushing; see its [report](reviews/recording-reliability-pr3-coderabbit.md).
+integration. The accepted CodeRabbit follow-up and Claude's final corrections
+are verified at `d1bfc0b`. Hamza authorized normal push and the prepared review
+replies, without resolving threads, requesting review or merging; see its
+[report](reviews/recording-reliability-pr3-coderabbit.md).
 
 ## Delivery
 
