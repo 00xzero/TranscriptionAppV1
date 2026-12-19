@@ -201,6 +201,22 @@ describe('AccountChangedScreen', () => {
     click.mockRestore()
   })
 
+  test('a stale stopped-account download button never exports a lost File or reads backup', () => {
+    mockRecordingState = 'error'
+    mockDurable = false
+    mockMemoryFile = new File(['audio'], 'recording.webm')
+    const createObjectURL = jest.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() })
+    freezeAs('switched')
+    render(<AccountChangedScreen />)
+    const button = screen.getByRole('button', { name: 'Download recording' })
+    mockMemoryFile = null
+    fireEvent.click(button)
+    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('can no longer be read')
+    expect(screen.queryByRole('button', { name: 'Downloaded' })).not.toBeInTheDocument()
+  })
+
   test('a live recording on such a device says to stop it, then download it', () => {
     mockRecordingState = 'recording'
     mockDurable = false

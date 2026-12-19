@@ -1,3 +1,4 @@
+import MicLevelMeter from './MicLevelMeter'
 import { useMemo } from 'react'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -68,7 +69,6 @@ export default function RecordAudioPanel({
     void micTest.request()
   }
 
-  const meterValue = Math.max(0, Math.min(100, micTest.level))
   const micControlsDisabled =
     isUploading || recordingActive || codecSupported === false
 
@@ -127,19 +127,7 @@ export default function RecordAudioPanel({
                 : 'Test microphone'}
           </Button>
           <div className="flex-1 ml-3">
-            <div
-              role="meter"
-              aria-label="Microphone input level"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={meterValue}
-              className="h-1.5 w-full overflow-hidden rounded-full bg-subtle-hover"
-            >
-              <div
-                className="h-full bg-trust-blue/60 transition-[width] duration-75"
-                style={{ width: `${meterValue}%` }}
-              />
-            </div>
+            <MicLevelMeter monitor={micTest.meter} stream={micTest.requesting ? null : micTest.stream} connect={micTest.connectMeter} />
           </div>
         </div>
 

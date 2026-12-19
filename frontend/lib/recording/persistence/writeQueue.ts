@@ -1,3 +1,4 @@
+import { startSessionDeletion, createDeletionProgress } from './deletion'
 import type {
   PersistedSession,
   PersistedSessionPatch,
@@ -32,6 +33,7 @@ export class SessionWriteQueue {
   private draining = false
   private accepting = true
   private closing = false
+  private deleteProgress: ReturnType<typeof createDeletionProgress> | null = null
   private armed = true
   private sessionEnqueued = false
   private failureReason: string | null = null
@@ -92,14 +94,23 @@ export class SessionWriteQueue {
    * writes first so the session stays recoverable if deletion is refused.
    */
   async closeAndDelete(canDelete?: () => boolean): Promise<void> {
+    if (this.closing) return this.whenSettled()
     this.accepting = false
     this.closing = true
+    this.deleteProgress = createDeletionProgress()
+    void this.deleteProgress.promise.catch(() => {})
     const deletion = { kind: 'delete', canDelete } as const
     // A guarded discard may be refused after the account switches. Drain its
     // pending writes so the original account can still recover that audio.
     this.ops = canDelete ? [...this.ops, deletion] : [deletion]
     this.kick()
     await this.whenSettled()
+  }
+
+  /** Close/drain old writes, but foreground teardown waits only for safe deletion progress. */
+  closeAndDeleteUntilReady(canDelete?: () => boolean): Promise<void> {
+    void this.closeAndDelete(canDelete)
+    return this.deleteProgress!.promise
   }
 
   /** Stop accepting writes and drain without deleting the recovery copy. */
@@ -169,15 +180,17 @@ export class SessionWriteQueue {
         return this.persistence.putChunk(this.sessionId, op.seq, op.blob, signal)
       case 'metadata':
         return this.persistence.patchSession(this.sessionId, op.patch, signal)
-      case 'delete':
-        return op.canDelete
-          ? this.persistence.deleteSession(this.sessionId, op.canDelete)
-          : this.persistence.deleteSession(this.sessionId)
+      case 'delete': {
+        const deletion = startSessionDeletion(this.persistence, this.sessionId, op.canDelete)
+        void deletion.ready.then(this.deleteProgress!.resolve, this.deleteProgress!.reject)
+        return deletion.completion
+      }
     }
   }
 
   private async handleFailure(op: QueueOp, err: unknown): Promise<void> {
     if (op.kind === 'delete') {
+      this.deleteProgress?.reject(err)
       // Terminal delete failed; leave residue for GC. Never recurse.
       return
     }

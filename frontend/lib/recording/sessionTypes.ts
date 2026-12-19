@@ -38,6 +38,8 @@ export interface RecoverableInfo {
   createdAt: number
   /** Number of other valid orphans waiting (for "1 of N" display). */
   remainingCount: number
+  /** Audio is readable, but its saved options, format or marker prohibit upload. */
+  exportOnly?: boolean
   /**
    * True when the recovered audio likely lost a meaningful tail — persistence
    * downgraded mid-capture, or the recorder received >30s more audio than was
@@ -77,6 +79,8 @@ export interface SessionSnapshot {
    * when capture resumes. Distinct from durability — this is about live audio flow.
    */
   captureHealthWarning: string | null
+  /** Sustained track mute; independent of chunk arrival or the stale watchdog. */
+  microphoneMuted: boolean
   // Populated only in the `recoverable` state; null otherwise.
   recoverable: RecoverableInfo | null
   submissionResult: (Pick<CaptureUploadSuccess, 'transcriptId' | 'outcome' | 'warning'> & {
@@ -92,6 +96,8 @@ export interface SessionSnapshot {
 }
 
 export interface FinalizedRecording {
+  /** Independent of browser-managed Blob handles, which may become unreadable. */
+  expectedBytes: number
   file: File
   title: string
   keyTerms: string[]
@@ -99,13 +105,17 @@ export interface FinalizedRecording {
   projectId: string | null
 }
 
-export interface Runtime {
-  /** Fixed when the recording or recovered session is claimed. */
-  userId: string | null
+export interface LiveCaptureRuntime {
   controller: RecorderController | null
   chunks: Blob[]
   bytesSoFar: number
   acceptingChunks: boolean
+}
+
+export interface Runtime extends LiveCaptureRuntime {
+  /** Fixed when the recording or recovered session is claimed. */
+  userId: string | null
+  /** Shared by finalization, Retry and Download; separate from live capture. */
   stopInProgress: boolean
   uploadAbortController: AbortController | null
   deviceId: string | null
@@ -160,6 +170,7 @@ export const IDLE_SNAPSHOT: SessionSnapshot = Object.freeze({
   canRetryUpload: false,
   durable: true,
   captureHealthWarning: null,
+  microphoneMuted: false,
   recoverable: null,
   submissionResult: null,
   uploadBytes: null,

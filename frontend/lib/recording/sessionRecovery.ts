@@ -1,3 +1,4 @@
+import { readPersistedRecordingFile } from './recordingFile'
 /**
  * Recovery + interruption orchestration: surfaces orphaned recordings as the
  * blocking `recoverable` state, and drives the save/discard (with defensive
@@ -7,7 +8,7 @@
  */
 
 import { getSessionLock, type SessionClaim } from './lock'
-import { getPersistence, type SessionWriteQueue } from './persistence'
+import { getPersistence, startSessionDeletion, type SessionWriteQueue } from './persistence'
 import { probeRecoverableSessions } from './recovery'
 import {
   dispatch,
@@ -25,7 +26,7 @@ import {
   setRecordingUploadPhase,
 } from './sessionUpload'
 import { cleanUpConfirmedHandoff } from './confirmedHandoff'
-import { isValidRecordingIntent, recordingMediaFilename } from './recordingIntent'
+import { isValidRecordingIntent, isKnownRecordingCodec, recordingMediaFilename } from './recordingIntent'
 import { clearPresenceForSession } from './presence'
 
 export function markInterrupted(message?: string): void {
@@ -88,6 +89,7 @@ function isRecoveryEligibleState(): boolean {
   return (
     state === 'idle' ||
     state === 'interrupted' ||
+    state === 'discarded' ||
     state === 'recoverable' ||
     (state === 'submitted' && uploadPhase === null)
   )
@@ -187,11 +189,10 @@ async function finishRecoveryAction(action: RecoveryAction): Promise<void> {
 }
 
 async function readRecoveredFile({ info, persistence }: RecoveryAction): Promise<File> {
-  const chunks = await persistence.readChunks(info.sessionId)
-  if (chunks.length === 0) throw new Error('The recovered audio is empty.')
-  return new File(chunks, recordingMediaFilename(info.uploadIntentId, info.codecExtension), {
-    type: (info.codecMime ?? 'audio/webm').split(';')[0],
-  })
+  const knownCodec = isKnownRecordingCodec(info.codecMime)
+  return readPersistedRecordingFile(persistence, info.sessionId, knownCodec
+    ? recordingMediaFilename(info.uploadIntentId, info.codecMime!.toLowerCase().startsWith('audio/mp4') ? 'mp4' : 'webm')
+    : 'recording.bin', knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream')
 }
 
 export async function exportRecovered(expectedSessionId: string): Promise<void> {
@@ -225,7 +226,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
   try {
     action = beginRecoveryAction(expectedSessionId)
     const { info, userId } = action
-    if (!isValidRecordingIntent(info.uploadIntentId)) {
+    if (info.exportOnly || !isValidRecordingIntent(info.uploadIntentId) || !isKnownRecordingCodec(info.codecMime)) {
       throw new Error('This recovered recording is available for download only.')
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -234,12 +235,17 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 
     controller = beginRecordingSubmission('preparing')
     if (!controller) throw new Error('A recording upload is already running.')
+    const current = await action.persistence.getSession(info.sessionId)
+    if (!current || current.userId !== userId || current.cleanupOnly || current.transcriptionOptions === null) {
+      throw new Error('This recovered recording is no longer available for upload.')
+    }
     const file = await readRecoveredFile(action)
     if (!canContinueRecovery(action)) throw new Error('Sign in to the original account before saving.')
     const title = editedTitle.trim() || info.title || info.generatedTitle ||
       `Recording — ${new Date(info.createdAt).toISOString()}`
     const result = await runRecordingSubmission({
       file,
+      expectedBytes: file.size,
       title,
       keyTerms: info.keyTerms,
       projectId: info.projectId,
@@ -281,7 +287,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 export async function discardRecovered(expectedSessionId?: string): Promise<void> {
   const action = beginRecoveryAction(expectedSessionId)
   try {
-    await action.persistence.deleteSession(action.claim.sessionId, () => canContinueRecovery(action))
+    await startSessionDeletion(action.persistence, action.claim.sessionId, () => canContinueRecovery(action)).ready
     const chainedToNext = await releaseAndChain(action)
     if (!chainedToNext) setSnapshot({ ...IDLE_SNAPSHOT })
   } finally {

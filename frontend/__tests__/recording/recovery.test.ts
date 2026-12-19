@@ -22,6 +22,8 @@ import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
 import { probeRecoverableSessions, type RecoveryProbeResult } from '@/lib/recording/recovery'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
+afterEach(() => jest.useRealTimers())
+
 const USER = 'user-1'
 const NOW = 10_000
 
@@ -117,10 +119,55 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     expect(await lock.isHeld('s1')).toBe(true)
   })
 
+  test.each([
+    ['invalid options', { transcriptionOptions: { engine: 'retired' } }],
+    ['unknown codec', { codecMime: 'audio/future', codecExtension: 'future' }],
+    ['unknown marker', { cleanupOnly: 'future-outcome' }],
+  ])('retains %s audio for export without enabling upload', async (_label, overrides) => {
+    await seed(persistence, { ...baseSession(), ...overrides } as unknown as PersistedSession, [0, 1])
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.exportOnly).toBe(true)
+    expect(await persistence.getSession('s1')).not.toBeNull()
+    await result?.claim.release()
+  })
+
+  test('unknown codec never makes a missing prefix exportable', async () => {
+    await seed(persistence, { ...baseSession(), codecMime: 'audio/future' }, [1, 2])
+    expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
+    expect(await persistence.getSession('s1')).toBeNull()
+  })
+
+  test('both probe passes use keys and saved bytes without scanning Blob values', async () => {
+    await seed(persistence, baseSession(), [0, 1])
+    const keys = jest.spyOn(persistence, 'listChunkSeqs')
+    const stats = jest.spyOn(persistence, 'chunkStats')
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.bytesSoFar).toBe(8192)
+    expect(keys).toHaveBeenCalledTimes(2)
+    expect(stats).not.toHaveBeenCalled()
+    await result?.claim.release()
+  })
+
+  test('rechecks prefix loss after claim rather than trusting the first pass', async () => {
+    await seed(persistence, baseSession(), [0, 1])
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([1])
+    expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
+    expect(await lock.isHeld('s1')).toBe(false)
+  })
+
+  test.each([0, NaN, undefined])('falls back to real bytes for saved size %p', async (bytesSoFar) => {
+    await seed(persistence, { ...baseSession(), bytesSoFar } as unknown as PersistedSession, [0, 1])
+    const stats = jest.spyOn(persistence, 'chunkStats')
+    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    expect(result?.info.bytesSoFar).toBe(8192)
+    expect(stats).toHaveBeenCalledTimes(2)
+    await result?.claim.release()
+  })
+
   test('silently deletes a below-floor orphan and returns null', async () => {
     await seed(
       persistence,
-      baseSession({ sessionId: 's1', bytesSoFar: 8192 }),
+      baseSession({ sessionId: 's1', bytesSoFar: 0 }),
       [0, 1],
       100
     )
@@ -240,20 +287,55 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
   })
 
   test('sweeps an expired orphan before probing (single list pass)', async () => {
-    const EIGHT_DAYS = 8 * 24 * 60 * 60 * 1000
     await seed(
       persistence,
-      baseSession({ sessionId: 'stale', createdAt: NOW - EIGHT_DAYS }),
+      baseSession({ sessionId: 'stale', createdAt: 1 }),
       [0, 1]
     )
 
-    const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
+    const result = await probeRecoverableSessions(persistence, lock, USER, SESSION_MAX_AGE_MS + 1)
 
     expect(result).toBeNull()
     // GC sweep deleted the row and its chunks.
     expect(await persistence.getSession('stale')).toBeNull()
     expect(await persistence.listChunkSeqs('stale')).toEqual([])
   })
+})
+
+test('quiet cleanup continues at readiness before the three-second cap', async () => {
+  jest.useFakeTimers()
+  const persistence = new InMemorySessionPersistence()
+  await seed(persistence, baseSession({ sessionId: 'saved', createdAt: 2000, cleanupOnly: 'started' }), [0, 1])
+  await seed(persistence, baseSession({ sessionId: 'pending' }), [0, 1])
+  const began = Promise.withResolvers<void>()
+  const first = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const remove = persistence.deleteSession.bind(persistence)
+  jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+    began.resolve()
+    await finish.promise
+    await remove(...args)
+  })
+  Object.assign(persistence, { deletionReady: () => first.promise })
+  let result: RecoveryProbeResult | null = null
+  const probe = probeRecoverableSessions(persistence, new FakeSessionLock(), USER, NOW).then((found) => {
+    result = found
+    return found
+  })
+  try {
+    await began.promise
+    first.resolve()
+    // Flush async work without advancing anywhere near the cleanup deadline.
+    await jest.advanceTimersByTimeAsync(0)
+    expect(result).toMatchObject({ info: { sessionId: 'pending' } })
+    expect(await persistence.getSession('saved')).not.toBeNull()
+    expect(jest.getTimerCount()).toBe(0)
+  } finally {
+    finish.resolve()
+    await probe
+    await (result as RecoveryProbeResult | null)?.claim.release()
+    jest.useRealTimers()
+  }
 })
 
 test.each([

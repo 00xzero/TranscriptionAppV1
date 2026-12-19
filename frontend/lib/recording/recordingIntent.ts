@@ -8,3 +8,8 @@ export function recordingMediaFilename(intent: string | null, codecExtension: st
   const stem = isValidRecordingIntent(intent) ? `recording-${intent}` : 'recording'
   return `${stem}.${codecExtension ?? 'webm'}`
 }
+
+/** Recognition is independent of this browser's ability to record the format. */
+export function isKnownRecordingCodec(mime: string | null): boolean {
+  return mime !== null && /^(audio\/webm(?:;codecs=opus)?|audio\/mp4)$/i.test(mime.trim())
+}

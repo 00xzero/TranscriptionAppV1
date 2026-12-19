@@ -36,6 +36,7 @@ import RecoveryModal from '@/components/RecordingSession/RecoveryModal'
 import { toast } from '@/components/ui/toaster'
 import { PROJECT_MISSING_WARNING_MESSAGE, showCaptureWarning } from '@/lib/capture/warnings'
 import { captureOutcomeNextStep } from '@/lib/capture/outcomeMessages'
+import { captureWarning } from './captureWarning'
 import { AUTO_STOP_MESSAGES, DURATION_WARNING_MESSAGE } from './durationBudget'
 export { RecordingAlreadyActiveError } from './session'
 
@@ -74,21 +75,30 @@ export function RecordingSessionProvider({
 }) {
   const identity = useAuth()
   const { accountChange, hasStopped } = identity
-  const snapshot = useRecordingSession()
+  const state = useRecordingState()
+  const active = useRecordingActive()
+  const uploadPhase = useRecordingSelector((snapshot) => snapshot.uploadPhase)
+  const uploadBytes = useRecordingSelector((snapshot) => snapshot.uploadBytes)
+  const recoveryInfo = useRecordingSelector((snapshot) => snapshot.recoverable)
+  const submissionResult = useRecordingSelector((snapshot) => snapshot.submissionResult)
+  const startedAt = useRecordingSelector((snapshot) => snapshot.startedAt)
+  const durationWarning = useRecordingSelector((snapshot) => snapshot.durationWarning)
+  const autoStopReason = useRecordingSelector((snapshot) => snapshot.autoStopReason)
+  const healthWarning = useRecordingSelector(captureWarning)
   const pathname = usePathname()
   const warnedDurationRef = useRef<number | null>(null)
   const noticedAutoStopRef = useRef<number | null>(null)
   const probedUserRef = useRef<string | null>(null)
   const warnedTranscriptIdRef = useRef<string | null>(null)
   const submissionToastRef = useRef<{ transcriptId: string; dismiss: () => void } | null>(null)
+  const captureToastRef = useRef<{ warning: string; startedAt: number | null; dismiss: () => void } | null>(null)
   const ownerLossHandledSessionRef = useRef<string | null>(null)
   const [ownerLossRetryTick, setOwnerLossRetryTick] = useState(0)
 
   // App-level unload guard: warns on refresh/close/quit while a recording is active
   // (through upload completion), on every route — not just `/recording/new`.
-  useBeforeUnloadGuard(isRecordingSessionActive(snapshot) || snapshot.uploadPhase !== null)
+  useBeforeUnloadGuard(active || uploadPhase !== null)
 
-  const { startedAt, state, durationWarning, autoStopReason } = snapshot
   useEffect(() => {
     if (pathname === '/recording/new' || identity.accountChange || startedAt === null) return
 
@@ -106,13 +116,29 @@ export function RecordingSessionProvider({
   }, [pathname, identity.accountChange, startedAt, state, durationWarning, autoStopReason])
 
   useEffect(() => {
-    const result = snapshot.submissionResult
+    // Account-marker reads belong in the effect: hasStopped can touch document
+    // and freeze the account, so it must never run during SSR or rendering.
+    const wanted = pathname !== '/recording/new' && !accountChange && !hasStopped?.() && healthWarning
+    const current = captureToastRef.current
+    if (current && (!wanted || current.warning !== healthWarning || current.startedAt !== startedAt)) {
+      current.dismiss()
+      captureToastRef.current = null
+    }
+    if (wanted && !captureToastRef.current) {
+      captureToastRef.current = { warning: wanted, startedAt,
+        dismiss: toast({ title: wanted, durationMs: Infinity }) }
+    }
+  }, [pathname, accountChange, hasStopped, healthWarning, startedAt])
+  useEffect(() => () => { captureToastRef.current?.dismiss(); captureToastRef.current = null }, [])
+
+  useEffect(() => {
+    const result = submissionResult
     if (accountChange || hasStopped?.()) {
       submissionToastRef.current?.dismiss()
       submissionToastRef.current = null
       return
     }
-    if (snapshot.state === 'recoverable' && result) {
+    if (state === 'recoverable' && result) {
       // A delayed cleanup can surface the next recovery after a toast appeared.
       // Its inline notice now owns this outcome, so remove the matching toast.
       if (submissionToastRef.current?.transcriptId === result.transcriptId) {
@@ -123,7 +149,7 @@ export function RecordingSessionProvider({
       return
     }
     if (
-      snapshot.state !== 'submitted' ||
+      state !== 'submitted' ||
       !result ||
       warnedTranscriptIdRef.current === result.transcriptId
     ) {
@@ -140,13 +166,13 @@ export function RecordingSessionProvider({
     } else {
       showCaptureWarning(result.warning)
     }
-  }, [accountChange, hasStopped, pathname, snapshot.state, snapshot.submissionResult])
+  }, [accountChange, hasStopped, pathname, state, submissionResult])
 
   // Phase 4: derive same-browser remote-presence status once, here, and share it
   // via context. `localActive` suppresses remote state when this tab is itself the
   // (resolving) owner of an active or recoverable recording.
   const localActive =
-    isRecordingSessionActive(snapshot) || snapshot.state === 'recoverable'
+    active || state === 'recoverable'
   const remoteStatus = useRemotePresence(localActive)
 
   // Push the authenticated identity into the recording seam (keeps lib/recording
@@ -244,8 +270,8 @@ export function RecordingSessionProvider({
   }, [identity.ready, identity.userId, identity.accountChange])
 
   const recoverable =
-    snapshot.state === 'recoverable' && identity.ready && identity.userId && !identity.accountChange
-      ? snapshot.recoverable
+    state === 'recoverable' && identity.ready && identity.userId && !identity.accountChange
+      ? recoveryInfo
       : null
 
   return (
@@ -255,9 +281,9 @@ export function RecordingSessionProvider({
         <RecoveryModal
           key={recoverable.sessionId}
           info={recoverable}
-          previousSave={snapshot.submissionResult}
-          uploadPhase={snapshot.uploadPhase}
-          uploadBytes={snapshot.uploadBytes}
+          previousSave={submissionResult}
+          uploadPhase={uploadPhase}
+          uploadBytes={uploadBytes}
         />
       )}
     </RemotePresenceProvider>
@@ -268,8 +294,21 @@ export function useRecordingSession(): SessionSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
 
+/** Select primitives or existing references; never allocate a snapshot here. */
+function useRecordingSelector<T>(selector: (snapshot: SessionSnapshot) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(getSnapshot()), () => selector(getServerSnapshot()))
+}
+
 export function useRecordingState(): RecordingState {
-  return useRecordingSession().state
+  return useRecordingSelector((snapshot) => snapshot.state)
+}
+
+export function useRecordingActive(): boolean {
+  return useRecordingSelector(isRecordingSessionActive)
+}
+
+export function useRecordingRecoveryPending(): boolean {
+  return useRecordingSelector((snapshot) => snapshot.state === 'recoverable')
 }
 
 export function useRecordingActions(): RecordingActions {

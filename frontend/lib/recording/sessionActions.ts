@@ -1,9 +1,11 @@
 import {
   createRecorderController,
+  type RecorderController,
 } from './recorderController'
 import {
   abortUpload,
   clearFinalizedRecording,
+  clearFailedStartRuntime,
   createRuntime,
   disposeController,
 } from './sessionRuntime'
@@ -192,12 +194,19 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
 
   try {
     if (!isRecordingAccountCurrent(userId)) throw new RecordingIdentityRequiredError()
-    const controller = createRecorderController(params.stream, params.codec.mime, {
-      onChunk: (blob) => recordChunk(blob),
-      onError: (reason) => handleRecorderFailure(reason),
-      onTrackEnded: () => handleRecorderFailure('Microphone disconnected.'),
-      onTrackMutedSustained: () =>
-        handleRecorderFailure('Microphone went quiet for too long.'),
+    let controller: RecorderController | null = null
+    const current = () => controller !== null && store.runtime.controller === controller &&
+      store.runtime.sessionId === sessionId && store.runtime.sessionClaim === claim
+    const setMuted = (microphoneMuted: boolean) => {
+      if (!current() || (store.snapshot.state !== 'recording' && store.snapshot.state !== 'paused')) return
+      if (store.snapshot.microphoneMuted !== microphoneMuted) setSnapshot({ ...store.snapshot, microphoneMuted })
+    }
+    controller = createRecorderController(params.stream, params.codec.mime, {
+      onChunk: (blob) => { if (current()) recordChunk(blob) },
+      onError: (reason) => { if (current()) handleRecorderFailure(reason) },
+      onTrackEnded: () => { if (current()) handleRecorderFailure('Microphone disconnected.') },
+      onTrackMutedSustained: () => setMuted(true),
+      onTrackUnmuted: () => setMuted(false),
     })
 
     store.runtime.controller = controller
@@ -231,18 +240,7 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
     // Recorder construction/startup are the last synchronous failure points. If
     // either throws, leave the singleton as idle as it was before this attempt
     // and release the lock we just took.
-    disposeController(store)
-    store.runtime.deviceId = null
-    store.runtime.codecMime = null
-    store.runtime.maxBytes = 0
-    store.runtime.maxActiveMs = null
-    store.runtime.sessionId = null
-    store.runtime.userId = null
-    store.runtime.uploadIntentId = null
-    store.runtime.nextChunkSeq = 0
-    store.runtime.lastChunkReceivedAt = null
-    store.runtime.flushRequested = false
-    store.runtime.writeQueue = null
+    clearFailedStartRuntime(store)
     await claim.release().catch(() => {})
     await releaseOwnerLockQuietly()
     store.runtime.sessionClaim = null
@@ -346,6 +344,7 @@ export async function stopAndFinalize(): Promise<void> {
   }
 
   const normalizedMime = (store.runtime.codecMime ?? 'audio/webm').split(';')[0]
+  const expectedBytes = store.runtime.bytesSoFar
   const blob = new Blob(store.runtime.chunks, { type: normalizedMime })
   const filename = recordingMediaFilename(
     store.runtime.uploadIntentId,
@@ -357,7 +356,9 @@ export async function stopAndFinalize(): Promise<void> {
     store.snapshot.generatedTitle ??
     `Recording — ${new Date().toISOString()}`
 
-  store.runtime.finalizedRecording = {
+  const recording = store.runtime.finalizedRecording = {
+    // Capture before resetting the live counter; the Blob may already be short.
+    expectedBytes,
     file,
     title: persistedTitle,
     keyTerms: store.snapshot.keyTerms,
@@ -371,7 +372,7 @@ export async function stopAndFinalize(): Promise<void> {
   try {
     await submitFinalizedRecording()
   } finally {
-    store.runtime.stopInProgress = false
+    if (store.runtime.finalizedRecording === recording) store.runtime.stopInProgress = false
   }
 }
 

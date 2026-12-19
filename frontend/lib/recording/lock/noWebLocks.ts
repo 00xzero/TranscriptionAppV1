@@ -41,9 +41,9 @@ export class NoWebLocksSessionLock implements SessionLock {
       const row = await this.persistence.getSession(sessionId)
       if (!row) return false
       const last = row.lastChunkReceivedAt ?? row.startedAt ?? row.createdAt
-      return this.now() - last < this.staleMs
+      return last === null || this.now() - last < this.staleMs
     } catch {
-      return false
+      return true
     }
   }
 }
