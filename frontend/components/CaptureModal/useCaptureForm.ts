@@ -76,6 +76,7 @@ export function useCaptureForm({
   // the file (removed, or replaced by one that fails validation) empties it. An
   // edit only lasts as long as the file it was made for.
   const handleFileSelect = useCallback((file: File) => {
+    resetError() // A new selection abandons the old logical file submission.
     const validationError = validateFile(file)
     setTitleSubmitBlocked(false)
     if (validationError) {
@@ -89,7 +90,7 @@ export function useCaptureForm({
       // asked to shorten it on submit, rather than having it cut for them.
       setTitle(file.name.replace(/\.[^/.]+$/, ''))
     }
-  }, [])
+  }, [resetError])
 
   const clearFile = useCallback(() => {
     setSelectedFile(null)

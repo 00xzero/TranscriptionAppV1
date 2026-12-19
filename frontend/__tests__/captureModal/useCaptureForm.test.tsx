@@ -71,6 +71,19 @@ describe('useCaptureForm', () => {
     mockUseProjectsData.mockReturnValue(projectProviderData(loadedProjects))
   })
 
+  test('replacing a selected file retires prior retry state, including an invalid replacement', () => {
+    const { result } = renderHook(() => useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn() }))
+    const file = new File(['audio'], 'first.wav', { type: 'audio/wav' })
+    act(() => result.current.handleFileSelect(file))
+    resetErrorMock.mockClear()
+    act(() => result.current.handleFileSelect(file))
+    expect(resetErrorMock).toHaveBeenCalledTimes(1)
+    jest.mocked(validateFile).mockReturnValueOnce('unsupported')
+    act(() => result.current.handleFileSelect(new File(['bad'], 'replacement.txt')))
+    expect(resetErrorMock).toHaveBeenCalledTimes(2)
+    expect(result.current.selectedFile).toBeNull()
+  })
+
   test('routes non-started upload outcomes through guarded navigation', async () => {
     uploadMock.mockResolvedValue({
       outcome: 'saved_needs_retry',
