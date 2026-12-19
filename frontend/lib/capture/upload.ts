@@ -23,7 +23,7 @@ import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { getMediaPath } from '@/infra/supabase/storage'
-import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage } from './storageTransfer'
+import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage, TransferDestinationError } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import type { CaptureUploadOutcome } from '@/contracts/capture'
@@ -387,11 +387,16 @@ export async function runCaptureUpload(
                 beforeFreshTransfer: async () => {
                     const { data: row, error } = await readCanonical(transcriptId!)
                     if (error) throw new Error(CHECK_TRANSCRIPT_MESSAGE)
-                    observeLink(row?.source_object_key ?? null)
-                    if (!row || row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId || row.source_object_key !== null) {
-                        throw new Error('The upload destination changed. No audio was overwritten.')
+                    if (!row) throw new TransferDestinationError('gone')
+                    observeLink(row.source_object_key)
+                    if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId) {
+                        throw new TransferDestinationError('changed')
                     }
+                    if (row.source_object_key !== null) throw new TransferDestinationError('linked')
                 },
+            }).catch(async error => {
+                if (error instanceof TransferDestinationError && error.reason === 'gone') return await sweepGoneCanonical()
+                throw error
             })
             check()
             throwIfCaptureOffline()

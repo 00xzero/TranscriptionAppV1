@@ -3,7 +3,7 @@ import { Upload, type HttpRequest, type HttpResponse } from 'tus-js-client'
 import type { createClient } from '@/infra/supabase/client'
 import { MEDIA_BUCKET, isMissingStorageObjectError } from '@/infra/supabase/storage'
 import { getAccessToken } from '@/infra/workos/access-token'
-import { isAccountChangedError } from '@/lib/auth/account-boundary'
+import { AccountChangedError, isAccountChangedError } from '@/lib/auth/account-boundary'
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import type { CaptureSubmission } from './submission'
 
@@ -11,6 +11,7 @@ type BrowserSupabaseClient = ReturnType<typeof createClient>
 export const RESUMABLE_UPLOAD_THRESHOLD_BYTES = 6 * 1024 * 1024
 const TUS_CHUNK_SIZE_BYTES = 6 * 1024 * 1024
 const RETRY_DELAYS = [0, 1000, 3000, 5000]
+export const CAPTURE_TRANSFER_FAILED_MESSAGE = 'The upload failed. Your audio is kept. Retry the upload.'
 export const TUS_INACTIVITY_MS = 120_000
 
 export interface TransferHandle {
@@ -33,6 +34,25 @@ export interface TransferOptions {
   onProgress?: (sentBytes: number, totalBytes: number) => void
   context?: CaptureSubmission
   beforeFreshTransfer?: () => Promise<void>
+}
+
+/** A confirmed destination refusal must bypass TUS's network retry policy. */
+export class TransferDestinationError extends Error {
+  constructor(readonly reason: 'gone' | 'linked' | 'changed') {
+    super(reason === 'gone' ? 'The transcript was removed.' : reason === 'linked'
+      ? 'This transcript already has saved media. No audio was overwritten.'
+      : 'The upload destination changed. No audio was overwritten.')
+    this.name = 'TransferDestinationError'
+  }
+}
+
+function destinationRefusal(error: unknown): TransferDestinationError | undefined {
+  const seen = new Set<unknown>()
+  while (error && typeof error === 'object' && !seen.has(error)) {
+    if (error instanceof TransferDestinationError) return error
+    seen.add(error)
+    error = 'causingError' in error ? error.causingError : undefined
+  }
 }
 
 class TransferError extends Error {
@@ -147,7 +167,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         if (data?.size !== file.size) throw new TransferError('The saved object size differs from this recording. No media was linked.')
         return
       }
-      if (!isMissingStorageObjectError(error)) throw new TransferError(`Could not confirm the saved audio: ${error.message}`)
+      if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.')
     }
     // TUS can report complete after onUploadFinish failed to commit Storage metadata.
     throw new TransferError('The completed upload has no saved object.', 404)
@@ -237,7 +257,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
           }
         },
         onShouldRetry: error => {
-          if (settled || opts.signal?.aborted || isAccountChangedError(error) || isCaptureOffline()) return false
+          if (settled || opts.signal?.aborted || destinationRefusal(error) || isAccountChangedError(error) || isCaptureOffline()) return false
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined) ?? 0
           return (status === 0 || status >= 500 || status === 409 || status === 423) && canRetry()
         },
@@ -248,8 +268,8 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         },
         onError: error => {
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined)
-          finish(isAccountChangedError(error) ? error : isCaptureOffline() ? new CaptureOfflineError() : new TransferError(status === 413
-            ? 'Upload failed: this file is larger than storage accepts.' : `Upload failed: ${error.message}`, status))
+          finish(destinationRefusal(error) ?? (isAccountChangedError(error) ? new AccountChangedError() : isCaptureOffline() ? new CaptureOfflineError() : new TransferError(status === 413
+            ? 'Upload failed: this file is larger than storage accepts.' : CAPTURE_TRANSFER_FAILED_MESSAGE, status)))
         },
         onSuccess: () => {
           if (settled || verifying) return

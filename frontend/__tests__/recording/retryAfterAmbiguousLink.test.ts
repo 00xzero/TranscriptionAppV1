@@ -108,6 +108,8 @@ import {
   __resetForTesting,
   cancelRecordingUpload,
   discardRecovered,
+  discard,
+  subscribe,
   attachAndStart,
   getSnapshot,
   recordChunk,
@@ -186,6 +188,17 @@ async function recordAndStop(): Promise<void> {
   await stopping
 }
 
+function waitForUploading(): Promise<void> {
+  if (getSnapshot().uploadPhase === 'uploading') return Promise.resolve()
+  return new Promise(resolve => {
+    const unsubscribe = subscribe(() => {
+      if (getSnapshot().uploadPhase !== 'uploading') return
+      unsubscribe()
+      resolve()
+    })
+  })
+}
+
 function screen() {
   const s = getSnapshot()
   return s.state === 'error'
@@ -243,7 +256,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
     const stopped = stopAndFinalize()
     dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 512)
     dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 0)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await waitForUploading()
     expect(getSnapshot().uploadPhase).toBe('uploading')
     return { stopped }
   }
@@ -284,11 +297,46 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(server.transcripts.has(canonical!.id)).toBe(true)
     expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
   })
+  test('live Discard after Cancel deletes its own unlinked row exactly once', async () => {
+    jest.mocked(deleteTranscriptRequest).mockClear()
+    const deleted = Promise.withResolvers<void>()
+    jest.mocked(deleteTranscriptRequest).mockImplementationOnce(async () => { deleted.resolve() })
+    installLargeTransfer(false)
+    const { stopped } = await beginLargeLive()
+    const canonical = store.runtime.uploadSubmission!.canonical!
+    cancelRecordingUpload(); await stopped
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(discard()).toBe(true)
+    await deleted.promise
+    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
+    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledWith(canonical.id, 'user-123')
+    discard()
+    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
+  })
+
+  test('live Discard preserves the canonical row after an uncertain link', async () => {
+    jest.mocked(deleteTranscriptRequest).mockClear()
+    installLargeTransfer(false)
+    const { stopped } = await beginLargeLive()
+    cancelRecordingUpload(); await stopped
+    installLargeTransfer(true)
+    server.failNextLink = 1; server.failNextRead = 1
+    await retryFinalizedUpload()
+    const context = store.runtime.uploadSubmission!
+    expect(context.linkingBegan).toBe(true)
+    const canonical = context.canonical!
+    cancelRecordingUpload()
+    expect(discard()).toBe(true)
+    expect(context.cleanupStarted).not.toBe(true)
+    expect(server.transcripts.has(canonical.id)).toBe(true)
+    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+  })
+
   test('recovered Cancel then immediate Save retains canonical row, intent and claim without delete', async () => {
     const id = await recoverLargeWithoutCanonical()
     jest.mocked(deleteTranscriptRequest).mockClear()
     const saving = saveRecovered('Recovered', id)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await waitForUploading()
     const claim = store.runtime.recoveryClaim
     const context = store.runtime.uploadSubmission!
     const canonical = context.canonical
@@ -313,7 +361,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
     const id = await recoverLargeWithoutCanonical()
     jest.mocked(deleteTranscriptRequest).mockClear()
     const saving = saveRecovered('Recovered', id)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await waitForUploading()
     cancelRecordingUpload(id)
     expect(await saving).toMatchObject({ ok: false })
     const context = store.runtime.uploadSubmission!
@@ -333,7 +381,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
   test('restoring original recovery title after creating with an edit links the restored title', async () => {
     const id = await recoverLargeWithoutCanonical()
     const saving = saveRecovered('Edited X', id, true)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await waitForUploading()
     cancelRecordingUpload(id)
     expect(await saving).toMatchObject({ ok: false })
     expect([...server.transcripts.values()][0].title).toBe('Edited X')
@@ -344,7 +392,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
   test('untouched recovery title still preserves an external canonical rename', async () => {
     const id = await recoverLargeWithoutCanonical()
     const saving = saveRecovered('Large capture', id, false)
-    await new Promise(resolve => setTimeout(resolve, 0))
+    await waitForUploading()
     cancelRecordingUpload(id)
     expect(await saving).toMatchObject({ ok: false })
     ;[...server.transcripts.values()][0].title = 'External rename'

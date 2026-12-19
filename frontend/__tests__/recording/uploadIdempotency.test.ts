@@ -1,3 +1,5 @@
+import { TEXT_LIMITS } from '@/contracts/limits'
+import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 import { act, renderHook } from '@testing-library/react'
 import { useCapture } from '@/lib/capture/useCapture'
 import { setTestAuth } from '@/__tests__/helpers/auth'
@@ -466,4 +468,73 @@ test('real hook keeps fields editable after token preflight refuses without disp
   await act(async () => { expect(await result.current.upload(file, 'Title', [])).toBeNull() })
   expect(fetchMock).not.toHaveBeenCalled()
   expect(result.current).toMatchObject({ fieldsLocked: false, hasRetry: true, error: 'Token unavailable' })
+})
+
+
+test('create preserves project, key terms, engine options and shortened filename fallback title', async () => {
+  file = new File(['audio'], 'a'.repeat(TEXT_LIMITS.transcriptTitle + 30) + '.webm', { type: 'audio/webm' })
+  context = createCaptureSubmission('u', 'intent-1', file, 'file')
+  // Stop after create; this test verifies the public request body, not a destination fixture.
+  fetchMock.mockReset().mockResolvedValueOnce(response(503, {}))
+  const options = { ...DEFAULT_TRANSCRIPTION_OPTIONS, language: 'fr' as const, mask_profanity: true }
+  await runCaptureUpload(file, '', ['alpha', 'beta'], { userId: 'u', uploadIntentId: 'intent-1', submission: context,
+    projectId: 'project-1', transcriptionOptions: options })
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
+    project_id: 'project-1', key_terms: ['alpha', 'beta'], transcription_options: options,
+    title: 'a'.repeat(TEXT_LIMITS.transcriptTitle - 1) + '…',
+  })
+})
+
+test.each(['refused', 'unknown'] as const)('project_missing survives saved outcome %s', async mode => {
+  fetchMock.mockReset().mockResolvedValueOnce(createResponse({ warning: 'project_missing' }))
+  if (mode === 'refused') fetchMock.mockResolvedValueOnce(response(503, {}))
+  else fetchMock.mockRejectedValueOnce(new Error('response lost'))
+  expect(await run()).toMatchObject({ kind: 'success', warning: 'project_missing',
+    outcome: mode === 'refused' ? 'saved_needs_retry' : 'saved_status_unknown' })
+})
+
+test.each([false, true])('unmount with file submission never deletes (active: %s)', async active => {
+  let requestSignal!: AbortSignal
+  if (active) fetchMock.mockReset().mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+    requestSignal = init.signal
+    requestSignal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+  }))
+  else {
+    fetchMock.mockReset().mockImplementationOnce((_url, init) => {
+      row!.upload_intent_id = JSON.parse(init.body).upload_intent_id
+      return Promise.resolve(createResponse())
+    })
+    upload.mockResolvedValueOnce({ error: { message: 'network failed' } })
+  }
+  const { result, unmount } = renderHook(() => useCapture())
+  let pending!: ReturnType<typeof result.current.upload>
+  await act(async () => {
+    pending = result.current.upload(file, 'Title', [])
+    if (!active) await pending
+    else await flush()
+  })
+  if (!active) expect(result.current.hasRetry).toBe(true)
+  unmount()
+  if (active) { expect(requestSignal.aborted).toBe(true); await pending }
+  await flush()
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+
+
+test('unmount during an active PUT with a known canonical row keeps the row and never links or deletes', async () => {
+  const put = Promise.withResolvers<{ error: null }>()
+  upload.mockImplementationOnce(() => put.promise)
+  fetchMock.mockReset().mockImplementationOnce((_url, init) => {
+    row!.upload_intent_id = JSON.parse(init.body).upload_intent_id
+    return Promise.resolve(createResponse())
+  })
+  const { result, unmount } = renderHook(() => useCapture())
+  let pending!: ReturnType<typeof result.current.upload>
+  await act(async () => { pending = result.current.upload(file, 'Title', []); await flush() })
+  expect(result.current.phase).toBe('single_transfer')
+  unmount()
+  put.resolve({ error: null }); await pending; await flush()
+  expect(deleteRequest).not.toHaveBeenCalled()
+  expect(update).not.toHaveBeenCalled()
+  expect(row!.source_object_key).toBeNull()
 })

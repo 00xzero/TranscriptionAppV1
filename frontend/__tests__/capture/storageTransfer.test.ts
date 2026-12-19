@@ -234,7 +234,7 @@ describe('transferToStorage', () => {
     )
   })
 
-  test('resumable onError rejects with the wrapped message', async () => {
+  test('resumable onError hides raw request details and keeps retry guidance', async () => {
     onStart = () => {
       queueMicrotask(() => capturedOptions.onError(new Error('network died')))
     }
@@ -245,7 +245,7 @@ describe('transferToStorage', () => {
         contentType: 'audio/webm',
         upsert: false,
       })
-    ).rejects.toThrow('Upload failed: network died')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
   })
 
   test('a file over the storage size limit says so plainly', async () => {
