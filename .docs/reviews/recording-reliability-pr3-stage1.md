@@ -1,21 +1,51 @@
 # Recording reliability PR 3 — stage 1 review
 
-**Status:** Claude accepted the design but did not approve the initial stage 1
-implementation. Review corrections are implemented locally and await the requested
-short recheck. Branch `codex/recording-reliability-pr3` still targets
-`codex/recording-reliability-and-simplification`. Stage 2 remains unstarted. No push or PR has been made. No stage 2
-implementation, paid review, dependency upgrade or feature changelog entry.
+**Status:** Claude approved stage 1 on recheck of `4664812..63618d4`,
+documentation tip `f6a6377`. Findings 1–7 are fixed and evidence 8–10 is accepted.
+Branch `codex/recording-reliability-pr3` still targets
+`codex/recording-reliability-and-simplification`. Stage 2 remains unstarted and
+requires Hamza's explicit go-ahead. No push or PR, paid review, dependency upgrade
+or feature changelog entry.
 
 Hamza authorized stage 1 beginning with real local Storage checks. The approved
 [detailed plan](recording-reliability-pr3-plan.md) and its two review corrections
 remain the scope. The local integration plan-status commit `d82a936` is preserved.
 
-## Stage 1 review corrections — awaiting short recheck
+## Stage 1 review corrections — approved on recheck
+
+Claude's recheck **approved** stage 1. On a clean `f6a6377` copy, Claude reran
+Jest (236 suites/3,296 tests/seven snapshots), TypeScript and lint of the capture/
+recording folders (zero errors, two existing warnings). Build, 17 production
+Chrome scenarios and 11 local Storage cases were read-only evidence review, not
+new Claude executions. This is reviewer-reported verification, separate from the
+Codex runs and hashes below.
+
+Claude reproduced two leftovers and explicitly assigned them to the **first
+separate commit in stage 2**, after Hamza authorizes that stage:
+
+- **A — Retry confirms a gone row after an earlier failed absence read.** A row
+  can disappear during upload; bytes complete, linking returns PGRST116, and the
+  absence read fails. The next Retry confirms absence before transfer, but
+  currently clears canonical state without sweeping the original object folder.
+  Share the post-link sweep-then-clear helper with the known-ID absent branch,
+  under the original account. Test that exact sequence and sweep failure.
+- **B — Restoring the original recovered title after creating with an edit.** If
+  Save creates title X and fails, restoring original O makes titleEdited false;
+  linking currently leaves X. Also treat the submitted title as edited when it
+  differs from this submission's create title (`submission.metadata.title`).
+  Retain the canonical-title comparison and preserve an external rename for a
+  genuinely untouched title. Test the restoration and external-rename cases.
+
+Neither leftover is implemented in this documentation update. Production Chrome
+file-upload UI coverage remains due with stage 2 controls. A later separately
+authorized hosted >6 MiB interrupted upload must record the returned Location
+host. Stage 1 approval does not authorize stage 2 or change WebKit permission.
 
 Claude reviewed `c6c1873..dd6a42b`, verified the original full Jest/typecheck and
 artifact/source hashes, and requested findings 1–7 plus evidence 8–10. All are
-accepted and addressed. Claude did not rerun lint/build/Chrome/Storage; results
-below are new Codex checks, not attributed to Claude.
+accepted and addressed. At that initial review, Claude did not rerun lint/build/
+Chrome/Storage; results below are Codex checks, distinct from Claude's later
+recheck described above.
 
 Correction source: `63618d4b8a461dce71afbc43c9ceda63993d893c`. Review changes since the previous
 handoff with `git diff 4664812..63618d4`. Implementation commits:
@@ -68,8 +98,9 @@ future hosted interrupted >6 MiB upload must include its returned Location host.
 Existing Next security reminders and Jest listener/delayed-exit warnings remain
 separate from these fixes. No dependency upgrade or final feature changelog.
 
-Stop for Claude's short recheck and Hamza's instruction. Do not start stage 2 or
-publish the branch as part of this correction handoff.
+Claude's short recheck is complete and approved. Wait for Hamza's go-ahead before
+starting stage 2; implement A and B first in their own commit. Do not publish the
+branch as part of this approval-record update.
 
 ## Original stage 1 implementation record
 

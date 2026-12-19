@@ -6,10 +6,12 @@ all five product decisions, including no offline timer. No further full plan
 review is needed.
 Hamza subsequently authorized stage 1, beginning with real local Storage checks.
 Stage 1 review corrections are implemented on `codex/recording-reliability-pr3`
-and await Claude's short recheck; stage 1 is not approved yet. See the
-[stage 1 review report](recording-reliability-pr3-stage1.md). Stop for review before
-stage 2. The plan below records the approved scope, not authorization to continue
-past that boundary. Two implementation-review stages, one PR.
+and Claude approved recheck `4664812..63618d4` at documentation tip `f6a6377`.
+Stage 2 awaits Hamza's go-ahead. Its first separate commit addresses the two
+reproduced leftovers recorded below. See the
+[stage 1 review report](recording-reliability-pr3-stage1.md). Stage 1 review is
+complete; do not start stage 2 without Hamza's subsequent instruction. The plan
+below records the approved scope, not authorization to continue past that boundary. Two implementation-review stages, one PR.
 
 ## Source and delivery boundaries
 
@@ -302,6 +304,37 @@ disappearance, recovery title and timeout outcome evidence. Review before stage 
 
 ## Stage 2 — offline, file controls and prompt read cancellation
 
+### First separate commit — resolve the two stage 1 recheck leftovers
+
+**Not started; requires Hamza's stage 2 go-ahead.** Claude approved stage 1 and
+assigned these two reproduced cases to the first stage 2 commit, before offline,
+file controls or read cancellation. Keep them together as a separate, reviewable
+commit such as `fix(capture): reconcile gone rows and restored recovery titles`.
+
+1. **A: known-ID absence must sweep before clearing.** In `capture/upload.ts`,
+   factor the post-link gone-row sweep/clear behavior into a shared helper and
+   invoke it when the known-ID pre-transfer read confirms absence too. Bind the
+   sweep to the original account and canonical ID/path. A failed read still
+   retains everything; confirmed absence permits cleanup despite linkingBegan.
+   Preserve the removed-transcript message, sweep-failure notice and explicit
+   next-Retry recreation rules. Do not create another row in the same attempt.
+   Test the exact sequence: row deleted during transfer → bytes accepted → link
+   PGRST116 → absence read fails → Retry confirms absence → original folder sweep
+   and canonical clear. Repeat with sweep failure and verify original ownership.
+2. **B: restoring original title remains an edit relative to create.** Across
+   recovered Save and link preparation, treat the submitted title as edited when
+   the dialog says it changed **or** when it differs from this submission's
+   create title (`submission.metadata.title`, when present). Continue omitting
+   title when it matches the canonical row. Test create with edited X → failed
+   Save → restore original O → Retry links O. Also test an untouched original
+   title preserving an external canonical rename; do not turn every Save into a
+   title write or change canonical options/project.
+
+Run the targeted capture/recovery/session regressions and typecheck/lint for this
+commit, then continue only within the authorized stage 2 scope. Include A/B
+results in the stage 2 review report. No implementation or service checks are part
+of recording these instructions.
+
 ### 5. `feat(capture): retain offline submissions for explicit retry`
 
 Files: `storageTransfer.ts`, `upload.ts`, `useCapture.ts`, recording phase/messages.
@@ -559,6 +592,6 @@ advisories, bitrate work, unrelated navigation changes and dedicated iPhone supp
 remain separate. Same-page explicit abandonment via the existing delete route is
 in scope; it does not introduce a server-wide orphan sweeper.
 
-Stage 1 implementation is authorized and recorded in its review report. Stage 2
-remains unstarted pending Hamza's instruction after stage 1 review. No PR/push is
+Stage 1 is approved and recorded in its review report. Stage 2 remains unstarted
+pending Hamza's explicit go-ahead; its first separate commit fixes A/B above. No PR/push is
 implied by this local review handoff. Feature changelog once at final integration.

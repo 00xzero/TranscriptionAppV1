@@ -3,8 +3,9 @@
 **Status** — PRs #163 and #164 are merged into
 `codex/recording-reliability-and-simplification`, at `41a281e` and
 `b5afe5d` respectively. The [baseline](reviews/recording-reliability-baseline.md)
-and implementation reports record their verification. PR 3 is authorized
-for detailed planning. Implementation awaits Hamza's subsequent instruction.
+and implementation reports record their verification. PR 3 stage 1 is implemented
+and approved. Stage 2 awaits Hamza's explicit go-ahead;
+its first separate commit addresses the two recheck leftovers in the detailed plan.
 
 ## Delivery
 
@@ -642,10 +643,14 @@ byte completeness and preserve device backup on failed reconstruction.
 **Status.** Stage 1 was authorized after PR #164 and is implemented on
 `codex/recording-reliability-pr3`, created from integration and targeting
 integration. The approved planning and review history is retained below.
-Stage 1 review corrections are implemented locally and await Claude's short
-recheck; implementation approval is still pending. See the
+Claude approved stage 1 on recheck `4664812..63618d4`, documentation tip `f6a6377`.
+Stage 2 remains unstarted pending Hamza's explicit go-ahead. See the
 [stage 1 review report](reviews/recording-reliability-pr3-stage1.md).
-Stop for review before stage 2.
+Before other stage 2 work, fix the two reproduced leftovers in a separate commit:
+use the same original-account sweep-then-clear helper when Retry confirms known-ID
+absence before transfer, and recognize a restored recovered title as edited when
+it differs from submission.metadata.title. Preserve untouched external renames.
+The detailed plan records the exact regression sequences.
 
 Claude reviewed the [detailed PR 3 plan](reviews/recording-reliability-pr3-plan.md)
 as ready with amendments, then approved its recheck with the recording Cancel
@@ -655,8 +660,8 @@ review is needed. These amendments supersede PR 3's earlier offline deadline, ca
 canonical retry assumptions. Delivery uses two implementation-review stages in
 one PR: real local Storage contract checks first, then canonical submissions,
 resume, retained Files and timeouts; stage 2 covers offline state, file controls
-and prompt read cancellation. Stage 2 remains unstarted pending review and
-Hamza's subsequent instruction.
+and prompt read cancellation, after the separate A/B leftover-fix commit.
+Stage 2 remains unstarted pending Hamza's subsequent instruction.
 
 Do not start any WebKit run, including headless Playwright WebKit or a background
 WKWebView host, without first asking Hamza and explaining why. Prefer real Safari

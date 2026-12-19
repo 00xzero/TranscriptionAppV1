@@ -6,7 +6,7 @@
   "target": "codex/recording-reliability-and-simplification",
   "stage": 1,
   "stage2Started": false,
-  "approval": "awaiting Claude short recheck and Hamza instruction",
+  "approval": "Claude approved stage 1 recheck (4664812..63618d4, documentation tip f6a6377); stage 2 awaits Hamza go-ahead",
   "checks": {
     "fullJest": {
       "source": "63618d4b8a461dce71afbc43c9ceda63993d893c",
@@ -92,5 +92,28 @@
     "production-chrome.json": "cc45a8953f98805c328753c298f8a7101517d1c361bff947c811aa4afde18dcb",
     "local-storage.json": "7c2480059524ca1f06f547f6470786b36e83c7f056003e714be96858054ccae8",
     "local-storage.cjs": "f5b2270586e5de7b98f2165b5abb61d6ea6d14082d4496d4985337df66b09a37"
+  },
+  "reviewerRecheck": {
+    "source": "clean f6a6377 copy",
+    "provenance": "Claude-reported; not newly rerun by Codex for this documentation update",
+    "jest": {
+      "suites": 236,
+      "tests": 3296,
+      "snapshots": 7
+    },
+    "typecheck": "passed",
+    "captureRecordingLint": {
+      "errors": 0,
+      "existingWarnings": 2
+    },
+    "readOnlyEvidence": [
+      "build",
+      "17 production Chrome recording/recovery scenarios",
+      "11 local Storage cases"
+    ],
+    "stage2FirstSeparateCommit": [
+      "A: known-ID absent retry uses original-account sweep-then-clear, including after failed earlier absence read",
+      "B: restored recovered title differs from submission.metadata.title; untouched title preserves external rename"
+    ]
   }
 }
