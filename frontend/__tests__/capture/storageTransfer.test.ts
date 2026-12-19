@@ -23,7 +23,7 @@ jest.mock('@/infra/workos/access-token', () => ({
 }))
 
 const supabase = {
-  storage: { from: () => ({ upload: putUploadMock }) },
+  storage: { from: () => ({ upload: putUploadMock, info: (...args: unknown[]) => infoMock(...args) }) },
 } as never
 
 // Captured options from the most recent `new Upload(file, options)`.
@@ -31,12 +31,14 @@ let capturedOptions: Record<string, never> & {
   onSuccess: () => void
   onError: (e: Error) => void
   onProgress: (bytesSent: number, bytesTotal: number) => void
-  onBeforeRequest: (req: { setHeader: (key: string, value: string) => void }) => Promise<void>
+  onBeforeRequest: (req: { getMethod: () => string; setHeader: (key: string, value: string) => void }) => Promise<void>
   metadata: Record<string, string>
   headers: Record<string, string>
   chunkSize: number
   endpoint: string
 }
+let lastFile: File
+const infoMock = jest.fn(async (..._args: unknown[]) => ({ data: { size: lastFile.size }, error: null as null | { message: string; code?: string } }))
 const startMock = jest.fn()
 const abortMock = jest.fn(async () => {})
 
@@ -55,14 +57,16 @@ beforeEach(() => {
   jest.clearAllMocks()
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key'
+  infoMock.mockReset().mockImplementation(async () => ({ data: { size: lastFile.size }, error: null }))
   putUploadMock.mockResolvedValue({ error: null })
   getAccessTokenMock.mockResolvedValue('tok-123')
   onStart = () => {
     queueMicrotask(() => capturedOptions.onSuccess())
   }
   UploadMock.mockImplementation((_file: File, options: typeof capturedOptions) => {
+    lastFile = _file
     capturedOptions = options
-    return { start: () => { startMock(); onStart() }, abort: abortMock }
+    return { options, url: 'http://localhost:54321/storage/v1/upload/resumable/fixture', start: () => { startMock(); onStart() }, abort: abortMock }
   })
 })
 
@@ -123,6 +127,7 @@ describe('transferToStorage', () => {
 
     const requestHeaders: Record<string, string> = {}
     await capturedOptions.onBeforeRequest({
+      getMethod: () => 'DELETE',
       setHeader: (key: string, value: string) => {
         requestHeaders[key] = value
       },
@@ -148,6 +153,7 @@ describe('transferToStorage', () => {
     for (const token of ['tok-before', 'tok-after-refresh']) {
       getAccessTokenMock.mockResolvedValueOnce(token)
       await capturedOptions.onBeforeRequest({
+      getMethod: () => 'PATCH',
         setHeader: (key: string, value: string) => {
           if (key === 'authorization') headersPerRequest.push(value)
         },
@@ -169,7 +175,7 @@ describe('transferToStorage', () => {
     const changed = new AccountChangedError()
     getAccessTokenMock.mockRejectedValueOnce(changed)
     const setHeader = jest.fn()
-    await expect(capturedOptions.onBeforeRequest({ setHeader })).rejects.toBe(changed)
+    await expect(capturedOptions.onBeforeRequest({ getMethod: () => 'PATCH', setHeader })).rejects.toBe(changed)
     expect(getAccessTokenMock).toHaveBeenLastCalledWith('u')
     expect(setHeader).not.toHaveBeenCalled()
     capturedOptions.onError(changed)
@@ -257,9 +263,8 @@ describe('transferToStorage', () => {
       { userId: 'u', contentType: 'audio/webm', upsert: false, signal: controller.signal }
     )
 
-    // Let getSession resolve and the upload start before aborting.
-    await Promise.resolve()
-    await Promise.resolve()
+    // Wait for token preflight and client construction before testing in-flight abort.
+    for (let tick = 0; tick < 30 && UploadMock.mock.calls.length === 0; tick++) await Promise.resolve()
     controller.abort()
 
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' })

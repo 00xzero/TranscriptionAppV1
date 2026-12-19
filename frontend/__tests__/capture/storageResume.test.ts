@@ -1,0 +1,152 @@
+import { Upload } from 'tus-js-client'
+import { transferToStorage, TUS_INACTIVITY_MS } from '@/lib/capture/storageTransfer'
+import { createCaptureSubmission } from '@/lib/capture/submission'
+import { AccountChangedError } from '@/lib/auth/account-boundary'
+import { getAccessToken } from '@/infra/workos/access-token'
+
+jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
+jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'owner-token') }))
+jest.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: jest.fn() }))
+type Options = NonNullable<ConstructorParameters<typeof Upload>[1]>
+const clients: Array<{ options: Options; url: string; abort: jest.Mock }> = []
+const behavior = jest.fn()
+const info = jest.fn()
+const supabase = { storage: { from: () => ({ info }) } } as never
+let file: File
+let context: ReturnType<typeof createCaptureSubmission>
+const path = 'u/t/recording.webm'
+function response(status = 200, offset = file.size, length = file.size) {
+  return { getStatus: () => status, getHeader: (key: string) => key === 'Upload-Offset' ? String(offset) : String(length) } as never
+}
+function request(method: string) { return { getMethod: () => method, setHeader: jest.fn() } as never }
+function succeed(index: number, method = 'PATCH') {
+  const client = clients[index]
+  client.options.onAfterResponse?.(request(method), response())
+  client.options.onSuccess?.(response())
+}
+function fail(index: number, status: number) {
+  clients[index].options.onError?.(Object.assign(new Error('injected'), { originalResponse: response(status) }))
+}
+async function flush() { for (let i = 0; i < 40; i++) await Promise.resolve() }
+function run(extra = {}) { return transferToStorage(supabase, path, file, { userId: 'u', contentType: 'audio/webm', upsert: true, context, ...extra }) }
+
+beforeEach(() => {
+  jest.useFakeTimers(); clients.length = 0; behavior.mockReset()
+  file = new File([new Uint8Array(7 * 1024 * 1024)], 'recording.webm', { type: 'audio/webm' })
+  context = createCaptureSubmission('u', 'intent', file, 'recording')
+  info.mockReset().mockResolvedValue({ data: { size: file.size }, error: null })
+  jest.mocked(getAccessToken).mockReset().mockResolvedValue('owner-token')
+  jest.mocked(Upload).mockImplementation(((_file: File, options: Options) => {
+    const index = clients.length
+    const client = { options, url: 'http://localhost:54321/storage/v1/upload/resumable/url-' + index, abort: jest.fn(async () => {}) }
+    clients.push(client)
+    return Object.assign(client, { start: () => {
+      options.onUploadUrlAvailable?.()
+      behavior(index)
+    } })
+  }) as never)
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
+})
+afterEach(() => jest.useRealTimers())
+
+test('URL is memory-only and automatic retry cannot fall back to POST', async () => {
+  behavior.mockImplementation(index => succeed(index))
+  await run()
+  expect(clients[0].options.storeFingerprintForResuming).toBe(false)
+  expect(clients[0].options.endpoint).toBeNull()
+  expect(info).not.toHaveBeenCalled()
+  expect(context.transfer).toBeUndefined()
+})
+test('user Retry resumes exact File by URL without endpoint, HEAD chooses accepted offset', async () => {
+  behavior.mockImplementationOnce(index => fail(index, 500)).mockImplementationOnce(index => succeed(index, 'HEAD'))
+  await expect(run()).rejects.toThrow('injected')
+  const saved = context.transfer?.url
+  await run()
+  expect(clients[1].options.uploadUrl).toBe(saved)
+  expect(clients[1].options.endpoint).toBeNull()
+  expect(info).toHaveBeenCalledWith(path)
+})
+test.each([403, 500])('HEAD %s is surfaced without fresh creation', async status => {
+  behavior.mockImplementation(index => fail(index, status))
+  await expect(run()).rejects.toMatchObject({ status })
+  expect(clients).toHaveLength(1)
+})
+test.each([404, 410])('HEAD %s restarts only after own-row reconciliation', async status => {
+  behavior.mockImplementationOnce(index => fail(index, status)).mockImplementationOnce(index => succeed(index))
+  const beforeFreshTransfer = jest.fn(async () => {})
+  await run({ beforeFreshTransfer })
+  expect(beforeFreshTransfer).toHaveBeenCalledTimes(1)
+  expect(clients).toHaveLength(2); expect(clients[1].options.uploadUrl).toBeNull()
+})
+test('complete HEAD without object retries visibility, then starts fresh; no premature full progress', async () => {
+  info.mockResolvedValue({ data: null, error: { code: 'NoSuchKey', message: 'missing' } })
+  behavior.mockImplementationOnce(index => succeed(index, 'HEAD')).mockImplementationOnce(index => succeed(index))
+  const progress = jest.fn(); const beforeFreshTransfer = jest.fn(async () => {})
+  const pending = run({ onProgress: progress, beforeFreshTransfer })
+  await flush(); expect(progress).not.toHaveBeenCalled()
+  await jest.advanceTimersByTimeAsync(1750); await pending
+  expect(info).toHaveBeenCalledTimes(4); expect(beforeFreshTransfer).toHaveBeenCalledTimes(1)
+  expect(progress).toHaveBeenLastCalledWith(file.size, file.size)
+})
+test('complete HEAD visibility delay resolves exact size without another transfer', async () => {
+  info.mockResolvedValueOnce({ data: null, error: { code: 'NoSuchKey', message: 'missing' } })
+  behavior.mockImplementation(index => succeed(index, 'HEAD'))
+  const pending = run(); await jest.advanceTimersByTimeAsync(250); await pending
+  expect(clients).toHaveLength(1); expect(info).toHaveBeenCalledTimes(2)
+})
+test.each(['refusal', 'size'])('complete HEAD %s cannot link/resolve transfer', async kind => {
+  info.mockResolvedValue(kind === 'size' ? { data: { size: file.size - 1 }, error: null } : { data: null, error: { message: 'forbidden' } })
+  behavior.mockImplementation(index => succeed(index, 'HEAD'))
+  await expect(run()).rejects.toThrow(kind === 'size' ? 'size differs' : 'forbidden')
+  expect(clients).toHaveLength(1)
+})
+test('a stalled object info is bounded independently', async () => {
+  info.mockImplementation(() => new Promise(() => {})); behavior.mockImplementation(index => succeed(index, 'HEAD'))
+  const pending = run(); const observed = pending.catch(error => error)
+  // A timeout consumes retry budget rather than creating unbounded new attempts.
+  await jest.advanceTimersByTimeAsync(30_000)
+  expect(await observed).toHaveProperty('name', 'CaptureTimeoutError')
+})
+test('changed File invalidates handle even with identical filename and size', async () => {
+  behavior.mockImplementationOnce(index => fail(index, 500)).mockImplementationOnce(index => succeed(index))
+  await expect(run()).rejects.toThrow()
+  file = new File([new Uint8Array(file.size)], file.name, { type: file.type })
+  await run()
+  expect(clients[0].abort).toHaveBeenCalledWith(true)
+  expect(clients[1].options.uploadUrl).toBeNull()
+})
+test('Cancel clears handle and ignores late complete HEAD', async () => {
+  const controller = new AbortController(); const progress = jest.fn()
+  const pending = run({ signal: controller.signal, onProgress: progress }); await flush()
+  controller.abort(); await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  expect(context.transfer).toBeUndefined(); expect(clients[0].abort).toHaveBeenCalledWith(true)
+  succeed(0, 'HEAD'); await flush(); expect(info).not.toHaveBeenCalled(); expect(progress).not.toHaveBeenCalled()
+})
+test('TUS inactivity aborts without termination, resumes through HEAD within shared retry budget', async () => {
+  behavior.mockImplementationOnce(() => {}).mockImplementationOnce(index => succeed(index, 'HEAD'))
+  const pending = run(); await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS); await pending
+  expect(clients[0].abort).toHaveBeenCalledWith(false)
+  expect(clients[1].options.uploadUrl).toBeTruthy(); expect(info).toHaveBeenCalledTimes(1)
+})
+test('raw resent progress resets watchdog even below display high-water', async () => {
+  const progress = jest.fn(); const pending = run({ onProgress: progress }); await flush()
+  clients[0].options.onProgress?.(500, file.size)
+  await jest.advanceTimersByTimeAsync(100_000)
+  clients[0].options.onProgress?.(100, file.size)
+  await jest.advanceTimersByTimeAsync(100_000)
+  expect(clients).toHaveLength(1); expect(progress).toHaveBeenCalledTimes(1)
+  succeed(0); await pending
+})
+test('invalid HEAD offset rejects without completing', async () => {
+  behavior.mockImplementation(index => {
+    clients[index].options.onAfterResponse?.(request('HEAD'), response(200, file.size + 1))
+    clients[index].options.onSuccess?.(response())
+  })
+  await expect(run()).rejects.toThrow('invalid upload offset')
+})
+test('account-change refusal is never retried and clears handle', async () => {
+  behavior.mockImplementation(index => clients[index].options.onError?.(new AccountChangedError()))
+  await expect(run()).rejects.toThrow('account changed')
+  expect(clients).toHaveLength(1); expect(context.transfer).toBeUndefined()
+})
