@@ -5,6 +5,7 @@ export interface RecorderCallbacks {
   onError: (reason: string) => void
   onTrackEnded: () => void
   onTrackMutedSustained: () => void
+  onTrackUnmuted?: () => void
 }
 
 export interface RecorderController {
@@ -121,6 +122,7 @@ export function createRecorderController(
     state.stopWatchdogIds.push(watchdogId)
   }
 
+  const mutedTracks = new Set<MediaStreamTrack>()
   stream.getAudioTracks().forEach((track) => {
     let muteTimeoutId: ReturnType<typeof setTimeout> | null = null
     let sustainedMuteReported = false
@@ -142,17 +144,21 @@ export function createRecorderController(
         muteTimeoutId = null
         if (state.disposed || sustainedMuteReported) return
         sustainedMuteReported = true
+        mutedTracks.add(track)
         state.callbacks.onTrackMutedSustained()
       }, MUTE_DEBOUNCE_MS)
     }
     const handleUnmute = () => {
       clearMuteTimeout()
       sustainedMuteReported = false
+      mutedTracks.delete(track)
+      if (!state.disposed && mutedTracks.size === 0) state.callbacks.onTrackUnmuted?.()
     }
 
     track.addEventListener('ended', handleEnded)
     track.addEventListener('mute', handleMute)
     track.addEventListener('unmute', handleUnmute)
+    if (track.muted) handleMute()
     state.trackListeners.push(() => {
       clearMuteTimeout()
       track.removeEventListener('ended', handleEnded)

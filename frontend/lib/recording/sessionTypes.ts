@@ -79,6 +79,8 @@ export interface SessionSnapshot {
    * when capture resumes. Distinct from durability — this is about live audio flow.
    */
   captureHealthWarning: string | null
+  /** Sustained track mute; independent of chunk arrival or the stale watchdog. */
+  microphoneMuted: boolean
   // Populated only in the `recoverable` state; null otherwise.
   recoverable: RecoverableInfo | null
   submissionResult: (Pick<CaptureUploadSuccess, 'transcriptId' | 'outcome' | 'warning'> & {
@@ -168,6 +170,7 @@ export const IDLE_SNAPSHOT: SessionSnapshot = Object.freeze({
   canRetryUpload: false,
   durable: true,
   captureHealthWarning: null,
+  microphoneMuted: false,
   recoverable: null,
   submissionResult: null,
   uploadBytes: null,
