@@ -1,5 +1,6 @@
 "use client"
 
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import { useOnlineStatus } from '@/lib/capture/useOnlineStatus'
 
 import { captureWarning } from '@/lib/recording/captureWarning'
@@ -293,7 +294,7 @@ export default function RecordingNewPage() {
           <div className="rounded-md border border-ember-red/40 bg-ember-red/10 p-4 text-sm text-ink dark:text-paper">
             {snapshot.errorMessage ?? 'Something went wrong with the recording.'}
           </div>
-          {!online && snapshot.canRetryUpload && <p role="status" className="text-sm text-muted">You’re offline. Reconnect to retry the upload.</p>}
+          {!online && snapshot.canRetryUpload && snapshot.errorMessage !== CAPTURE_OFFLINE_MESSAGE && <p role="status" className="text-sm text-muted">You’re offline. Reconnect to retry the upload.</p>}
           {downloadError && <p role="alert" className="text-sm text-ember-red">{downloadError}</p>}
           <div className="flex flex-wrap gap-3">
             {snapshot.canRetryUpload && (
