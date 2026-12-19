@@ -1,0 +1,119 @@
+{
+  "source": "f84207a",
+  "backend": "Disposable auth/database/Storage stand-ins, real installed TUS client and browser APIs",
+  "scenarios": {
+    "liveRetry": {
+      "stableObject": true,
+      "download": true,
+      "cancelDisabled": [
+        "single transfer",
+        "link",
+        "start"
+      ]
+    },
+    "twoTabsAndChaining": {
+      "separateClaims": true,
+      "retainedLivePresence": true,
+      "download": true,
+      "notices": [
+        "unknown chained",
+        "needs retry off route"
+      ]
+    },
+    "cancellation": {
+      "preparation": true,
+      "create": true,
+      "tus": true,
+      "createFeedback": "We couldn't load your projectsThe project list is temporarily unavailable. Try loading it again.Try againGo home"
+    },
+    "accountSwitch": {
+      "hiddenDialog": true,
+      "preservedAudio": true,
+      "noLinkOrStart": true
+    },
+    "frozenRecorder": {
+      "ms": 59.5,
+      "bytes": 0,
+      "stopped": true,
+      "releasedPresenceAndClaim": true,
+      "noUpload": true
+    },
+    "liveCleanup-queue": {
+      "ms": 3668,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "liveCleanup-marker": {
+      "ms": 3662,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": "started",
+      "abortedDelete": false
+    },
+    "liveCleanup-delete": {
+      "ms": 659,
+      "releasedClaims": true,
+      "unloadCleared": true,
+      "marker": null,
+      "abortedDelete": false
+    },
+    "recoveryResumesAfterStall": {
+      "finishedWithinDeadline": true,
+      "nextDialogAfterRelease": true,
+      "previousOutcomePreserved": true,
+      "noExtraStart": true
+    },
+    "delayedProbeAccountGuard": {
+      "noOldModal": true,
+      "noNewClaim": true,
+      "originalAccountRecoversNext": true
+    },
+    "probeCleanup-marked": {
+      "elapsed": 161,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "probeCleanup-expired": {
+      "elapsed": 159,
+      "abortedDelete": false,
+      "nextRecoveryShown": true
+    },
+    "stalledStartProbe": {
+      "boundedMessage": true,
+      "noMicStartedWhileBlocked": true,
+      "retryStarts": true
+    },
+    "liveOffRoute-refused": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "liveOffRoute-unknown": {
+      "stayedInLibrary": true,
+      "outcomeNotice": true,
+      "singleStart": true
+    },
+    "autoStop": {
+      "warning": true,
+      "libraryRedirect": true,
+      "stopToastCount": 1
+    },
+    "unreadableChunkDoesNotBlockStart": {
+      "realMediaRecorder": true,
+      "nullChunkRowRetained": true,
+      "noNetworkSubmission": true,
+      "liveDiscard": true
+    },
+    "fileCreateRefusalAndDismissal": {
+      "editable": true,
+      "escapeOutsideBlocked": true,
+      "xAbandons": true,
+      "unloadRetainedUntilX": true
+    }
+  },
+  "browser": "Chrome/159.0.8154.108",
+  "passed": false,
+  "error": "Expected values to be strictly equal:\n\nfalse !== true\n"
+}

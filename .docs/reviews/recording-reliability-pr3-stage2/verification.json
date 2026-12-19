@@ -1,0 +1,236 @@
+{
+  "source": "f84207a9ebfa96a63f9a65b744a1847fc3fc59ad",
+  "branch": "codex/recording-reliability-pr3",
+  "target": "codex/recording-reliability-and-simplification",
+  "checks": {
+    "ab_targeted": {
+      "exit": 0,
+      "suites": 3,
+      "tests": 168,
+      "log": "ab-tests.log",
+      "source": "633ec59"
+    },
+    "ab_tsc": {
+      "exit": 0,
+      "log": "ab-typecheck.log",
+      "source": "633ec59"
+    },
+    "ab_lint": {
+      "exit": 0,
+      "log": "ab-lint.log",
+      "source": "633ec59"
+    },
+    "controls_targeted": {
+      "exit": 0,
+      "suites": 8,
+      "tests": 193,
+      "log": "controls-targeted.log"
+    },
+    "reads_targeted": {
+      "exit": 0,
+      "suites": 3,
+      "tests": 179,
+      "log": "reads-targeted.log"
+    },
+    "jest_full": {
+      "exit": 0,
+      "suites": 237,
+      "tests": 3332,
+      "snapshots": 7,
+      "seconds": 101.11,
+      "log": "jest-full.log"
+    },
+    "typecheck": {
+      "exit": 0,
+      "log": "typecheck-final.log"
+    },
+    "lint_scoped": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 5,
+      "log": "lint.log"
+    },
+    "lint_full": {
+      "exit": 0,
+      "errors": 0,
+      "existing_warnings": 60,
+      "log": "lint-full.log"
+    },
+    "production_build_first": {
+      "exit": 1,
+      "reason": "Existing Next dependency security advisory stop",
+      "log": "build-1.log"
+    },
+    "production_build_unchanged_retry": {
+      "exit": 0,
+      "log": "build-2.log"
+    },
+    "production_chrome_final": {
+      "exit": 0,
+      "scenarios": 23,
+      "recording_scenarios": 17,
+      "file_scenarios": 6,
+      "log": "browser-final.log",
+      "results": "browser-final-results.json"
+    },
+    "browser_fixture_attempt_1": {
+      "exit": 1,
+      "reason": "Title selector targeted library search field",
+      "log": "browser-1.log"
+    },
+    "browser_fixture_attempt_2": {
+      "exit": 1,
+      "reason": "Syntax error before browser launch",
+      "log": "browser-2.log"
+    },
+    "browser_fixture_attempt_3": {
+      "exit": 1,
+      "reason": "Fixture Location localhost refused against configured 127.0.0.1",
+      "log": "browser-3.log"
+    },
+    "browser_corrected_file_subset": {
+      "exit": 0,
+      "scenarios": 5,
+      "log": "browser-files-1.log"
+    }
+  },
+  "runtime": {
+    "node": "24.12.0",
+    "npm": "11.7.0",
+    "next": "16.4.4",
+    "chrome": "Chrome/159.0.8154.108"
+  },
+  "production_copy": {
+    "tracked_frontend_files_matching": 754,
+    "environment_templates_excluded": true,
+    "proof": "source-proof.json"
+  },
+  "limits": [
+    "Production Chrome backend/auth/Storage/start services simulated; actual browser and installed TUS client.",
+    "Real local Storage/RLS checks remain stage 1 evidence at their original source, not rerun here.",
+    "No hosted/Safari/iPhone/WebKit verification; hosted >6 MiB interrupted upload and Location host still separate.",
+    "Full Jest listener/delayed-exit warnings, Next advisory and a late browser-fixture response timeout after successful shutdown are retained."
+  ],
+  "artifacts": {
+    "ab-lint.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "ab-tests.log": {
+      "bytes": 337,
+      "sha256": "6000dd29a884d98746ffdbc6b56233b1e37fd103f3eb6643689b2f327b88561e"
+    },
+    "ab-typecheck.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "browser-1-results.json": {
+      "bytes": 3044,
+      "sha256": "af008166a3cdc7bec9e3bd726d5562f25fdf62561cc0c6ce5caefd4398245aad"
+    },
+    "browser-1.log": {
+      "bytes": 3168,
+      "sha256": "3cccd626c518a619010bc658ad4de9ab67e6f2db4fe6d67b73576221459050d3"
+    },
+    "browser-1.mjs": {
+      "bytes": 44371,
+      "sha256": "cb64a605783d0da249ebeaa0c93bb6dda86a49646e17a862c13091314f0b3ee7"
+    },
+    "browser-2.log": {
+      "bytes": 1067,
+      "sha256": "7e0695c9e2993938fac9d486d16db350280cc97043bb731f79548a9646f46147"
+    },
+    "browser-3-results.json": {
+      "bytes": 3240,
+      "sha256": "6cc475a460176c0f56cfedf7effe983d25f4c31d9b734087f1bf6efb43a14099"
+    },
+    "browser-3.log": {
+      "bytes": 3190,
+      "sha256": "17e44e2d29ebecdadf7850fd2dbbdce0f56f3d2bb3de7c84f76e5a60511f55ca"
+    },
+    "browser-3.mjs": {
+      "bytes": 44507,
+      "sha256": "31edaea882add37c749410913d251a11e66a641f5c05acf24e005369e3fd9b33"
+    },
+    "browser-files-1-results.json": {
+      "bytes": 1071,
+      "sha256": "a6226dfb8dc4ff9791606b3694d08b65d0425f163fc7c9fdb5ae16efd7ec986d"
+    },
+    "browser-files-1.log": {
+      "bytes": 836,
+      "sha256": "0366e76dca1eb458f0db3814a854cbc7745ab8c1df9f13c770f78559c10aa394"
+    },
+    "browser-files-1.mjs": {
+      "bytes": 28219,
+      "sha256": "cc003cf64bdcec39f5b4aa8e69ece53602a63c52a6783a6c4d74941ba53a0343"
+    },
+    "browser-final-results.json": {
+      "bytes": 3734,
+      "sha256": "09ca725edd79518f31a5b0ff18626be8ec14957003d14149eca7c4648736a99d"
+    },
+    "browser-final.log": {
+      "bytes": 2678,
+      "sha256": "379879f04da07203c49c618fe9ec8e48630d8b26ab01665406f6752cdd28d194"
+    },
+    "browser-final.mjs": {
+      "bytes": 45365,
+      "sha256": "ecf34739323285545d8d26bdebe612c218ac9e43a752a979b45d5e4fe048f86a"
+    },
+    "build-1.log": {
+      "bytes": 2579,
+      "sha256": "7e6da18f21e3cdf9a977a37f1bda05f151fc0a859a86646f1b57b9e53d8ab149"
+    },
+    "build-2.log": {
+      "bytes": 1841,
+      "sha256": "b09de52e763e0e0a92b271f9d4aa4ebda723a75287aff7da4ecef9b4e8a49362"
+    },
+    "controls-targeted.log": {
+      "bytes": 536,
+      "sha256": "e224441df906c5e1846bd242641551c9320ff3b4fefcab4d044f89e31e4d7363"
+    },
+    "file-create-refused-editable.png": {
+      "bytes": 107336,
+      "sha256": "8950fee1ed3bdda7163512b7578510a21ce437a79f95362bc1ce351ae595320a"
+    },
+    "file-offline-retained.png": {
+      "bytes": 114665,
+      "sha256": "dd8ee3c0b193761497501e9a9fd1ce53a242374adef4f8f0f915ad3563814a41"
+    },
+    "jest-full.log": {
+      "bytes": 3044,
+      "sha256": "e7e99f2e7e4107380842e75d877c6f4f8377b319e3e99c6ea9994ef210e30251"
+    },
+    "lint-full.log": {
+      "bytes": 71221,
+      "sha256": "8656baba21272e1747008591ead7a0130647c285f4e68a93801334a350e4e389"
+    },
+    "lint.log": {
+      "bytes": 6423,
+      "sha256": "2b9f19366329cf4f6026d15c1b300a99ea85e1f4dd9d077a08af1556f39cfd67"
+    },
+    "pr2-stage1-autostop-library.png": {
+      "bytes": 76119,
+      "sha256": "36274d22aafe6ad22584ccd9de3576133d5da9aa17e5973a3ea479fd4985dca0"
+    },
+    "pr2-stage1-chained-recovery.png": {
+      "bytes": 125396,
+      "sha256": "e3b0432cb6c605c166aa23ebd3f49fe508c47b93d5d540db0ca5aecca90fb022"
+    },
+    "pr2-stage1-recovery-resumed.png": {
+      "bytes": 127060,
+      "sha256": "115503a56387c47ac0738fc9f69ba0d031b3d3987f66856962fdf559194072b2"
+    },
+    "reads-targeted.log": {
+      "bytes": 356,
+      "sha256": "a6054bef2e4e9e41e119ad10878b79fd7180f4121f5f1a99ee171a592b5843d8"
+    },
+    "source-proof.json": {
+      "bytes": 90453,
+      "sha256": "41af308029cad3e986955bea57e8bfbf0239b705871c0eefc517cf97a9b70ad8"
+    },
+    "typecheck-final.log": {
+      "bytes": 141,
+      "sha256": "d2d5dd8a9801143d522d796c4a2137794ad819575b125b17aa2b615debdcabf6"
+    }
+  }
+}

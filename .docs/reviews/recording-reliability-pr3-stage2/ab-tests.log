@@ -1,0 +1,9 @@
+
+> meeting-transcription-frontend@0.1.0 test:ci
+> jest --runInBand --silent --runTestsByPath __tests__/recording/uploadIdempotency.test.ts __tests__/recording/retryAfterAmbiguousLink.test.ts __tests__/recording/session.test.ts
+
+
+Test Suites: 3 passed, 3 total
+Tests:       168 passed, 168 total
+Snapshots:   0 total
+Time:        3.415 s

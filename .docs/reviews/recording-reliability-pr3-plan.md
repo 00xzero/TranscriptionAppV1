@@ -7,11 +7,12 @@ review is needed.
 Hamza subsequently authorized stage 1, beginning with real local Storage checks.
 Stage 1 review corrections are implemented on `codex/recording-reliability-pr3`
 and Claude approved recheck `4664812..63618d4` at documentation tip `f6a6377`.
-Stage 2 awaits Hamza's go-ahead. Its first separate commit addresses the two
-reproduced leftovers recorded below. See the
-[stage 1 review report](recording-reliability-pr3-stage1.md). Stage 1 review is
-complete; do not start stage 2 without Hamza's subsequent instruction. The plan
-below records the approved scope, not authorization to continue past that boundary. Two implementation-review stages, one PR.
+Hamza subsequently authorized stage 2. Both leftovers were fixed first in
+`633ec59`; offline/file controls are in `2ba29ea`, and prompt read cancellation
+is in `f84207a`. Stage 2 implementation and validation are complete, awaiting
+review. See the [stage 1 approval](recording-reliability-pr3-stage1.md) and
+[stage 2 report](recording-reliability-pr3-stage2.md). Stop for review here; no
+push or PR is part of this handoff. Two implementation-review stages, one PR.
 
 ## Source and delivery boundaries
 
@@ -306,10 +307,9 @@ disappearance, recovery title and timeout outcome evidence. Review before stage 
 
 ### First separate commit — resolve the two stage 1 recheck leftovers
 
-**Not started; requires Hamza's stage 2 go-ahead.** Claude approved stage 1 and
+**Implemented first in `633ec59`, after Hamza authorized stage 2.** Claude
 assigned these two reproduced cases to the first stage 2 commit, before offline,
-file controls or read cancellation. Keep them together as a separate, reviewable
-commit such as `fix(capture): reconcile gone rows and restored recovery titles`.
+file controls or read cancellation. They remain together in that separate commit.
 
 1. **A: known-ID absence must sweep before clearing.** In `capture/upload.ts`,
    factor the post-link gone-row sweep/clear behavior into a shared helper and
@@ -332,8 +332,8 @@ commit such as `fix(capture): reconcile gone rows and restored recovery titles`.
 
 Run the targeted capture/recovery/session regressions and typecheck/lint for this
 commit, then continue only within the authorized stage 2 scope. Include A/B
-results in the stage 2 review report. No implementation or service checks are part
-of recording these instructions.
+results in the stage 2 review report. Those checks passed before the later
+stage 2 application changes; the final full suite includes them again.
 
 ### 5. `feat(capture): retain offline submissions for explicit retry`
 
@@ -425,7 +425,7 @@ final integration, not per internal commit.
 | Single PUT | No app timeout or in-flight cancel; wait guarded until settlement |
 | Offline | Active attempt settles, retained context, online enables explicit Retry |
 | Retry with known ID/read error | Read by ID only; retain context, no create |
-| Known ID absent | Stop, clear canonical state; next explicit Retry may create as specified |
+| Known ID absent | Sweep the confirmed-gone canonical folder under its original account, clear state and stop; cleanup uncertainty is reported; only the next explicit Retry may create |
 | HEAD complete, object not confirmed | No link/start/full progress/local cleanup |
 | HEAD object confirmed at exact size | Transfer may complete and proceed to link |
 | Missing URL 404/410 | Fresh transfer under bounded policy to own unlinked path |
@@ -455,7 +455,10 @@ final integration, not per internal commit.
 - HEAD offset is not durable-object proof. Local cleanup requires confirmed
   handoff after applicable object-info verification, not TUS success alone.
 - Sticky linkingBegan forbids destructive abandonment cleanup across all attempts.
-  Same-page file dedup ownership differs from unknown/reloaded recovery provenance.
+  A successful by-ID read confirming absence separately permits the original
+  folder sweep, including when the earlier post-link absence read failed. Read
+  errors never authorize this exception. Same-page file dedup ownership differs
+  from unknown/reloaded recovery provenance.
 - Recording Cancel never deletes a canonical row or clears its known ID, audio or
   claim. Recording Discard alone can schedule eligible remote row deletion;
   that cleanup cannot delay discard or a new recording. File abandonment retires

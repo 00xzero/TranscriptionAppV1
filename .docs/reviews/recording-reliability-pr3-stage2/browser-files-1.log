@@ -1,0 +1,12 @@
+▲ Next.js 16.4.4
+- Local:         http://127.0.0.1:39263
+- Network:       http://127.0.0.1:39263
+✓ Ready in 136ms
+✓ Running next.config.mjs took 9ms
+fileCreateRefusalAndDismissal {"editable":true,"escapeOutsideBlocked":true,"xAbandons":true,"unloadRetainedUntilX":true}
+fileReplacement {"priorRowCleanup":true,"fieldsEditable":true,"unloadReleased":true}
+fileNoncancelablePhases {"phases":["single PUT","link","start"],"nativeUnloadProtected":true,"successReleases":true}
+fileOfflineExplicitTusRetry {"realInstalledClient":true,"realChromeOfflineEvent":true,"noAutomaticResume":true,"sameCreateAndURL":true,"headCompletionInfoChecked":true}
+fileCancelImmediateSameFile {"newIntent":true,"oldDeletePendingAtResubmit":true,"editableImmediately":true,"success":true}
+ALL SCENARIOS PASSED
+request fixture Fetch.fulfillRequest timeout

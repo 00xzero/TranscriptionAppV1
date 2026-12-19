@@ -1,0 +1,41 @@
+{
+  "source": "f84207a",
+  "backend": "Disposable auth/database/Storage stand-ins, real installed TUS client and browser APIs",
+  "scenarios": {
+    "fileCreateRefusalAndDismissal": {
+      "editable": true,
+      "escapeOutsideBlocked": true,
+      "xAbandons": true,
+      "unloadRetainedUntilX": true
+    },
+    "fileReplacement": {
+      "priorRowCleanup": true,
+      "fieldsEditable": true,
+      "unloadReleased": true
+    },
+    "fileNoncancelablePhases": {
+      "phases": [
+        "single PUT",
+        "link",
+        "start"
+      ],
+      "nativeUnloadProtected": true,
+      "successReleases": true
+    },
+    "fileOfflineExplicitTusRetry": {
+      "realInstalledClient": true,
+      "realChromeOfflineEvent": true,
+      "noAutomaticResume": true,
+      "sameCreateAndURL": true,
+      "headCompletionInfoChecked": true
+    },
+    "fileCancelImmediateSameFile": {
+      "newIntent": true,
+      "oldDeletePendingAtResubmit": true,
+      "editableImmediately": true,
+      "success": true
+    }
+  },
+  "browser": "Chrome/159.0.8154.108",
+  "passed": true
+}

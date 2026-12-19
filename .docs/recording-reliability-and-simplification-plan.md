@@ -4,8 +4,9 @@
 `codex/recording-reliability-and-simplification`, at `41a281e` and
 `b5afe5d` respectively. The [baseline](reviews/recording-reliability-baseline.md)
 and implementation reports record their verification. PR 3 stage 1 is implemented
-and approved. Stage 2 awaits Hamza's explicit go-ahead;
-its first separate commit addresses the two recheck leftovers in the detailed plan.
+and approved. Hamza authorized stage 2; its implementation and validation are
+complete and awaiting review. See the [stage 2 report](reviews/recording-reliability-pr3-stage2.md).
+The first stage 2 commit separately resolved both recheck leftovers.
 
 ## Delivery
 
@@ -644,13 +645,15 @@ byte completeness and preserve device backup on failed reconstruction.
 `codex/recording-reliability-pr3`, created from integration and targeting
 integration. The approved planning and review history is retained below.
 Claude approved stage 1 on recheck `4664812..63618d4`, documentation tip `f6a6377`.
-Stage 2 remains unstarted pending Hamza's explicit go-ahead. See the
-[stage 1 review report](reviews/recording-reliability-pr3-stage1.md).
-Before other stage 2 work, fix the two reproduced leftovers in a separate commit:
-use the same original-account sweep-then-clear helper when Retry confirms known-ID
-absence before transfer, and recognize a restored recovered title as edited when
-it differs from submission.metadata.title. Preserve untouched external renames.
-The detailed plan records the exact regression sequences.
+Hamza authorized stage 2, now implemented and awaiting review. See the
+[stage 1 approval](reviews/recording-reliability-pr3-stage1.md) and
+[stage 2 report](reviews/recording-reliability-pr3-stage2.md).
+The first separate commit, `633ec59`, resolves both leftovers: share the
+original-account sweep-then-clear helper when Retry confirms known-ID absence,
+and recognize a restored recovered title relative to submission.metadata.title
+while preserving untouched external renames. Subsequent commits add offline/file
+controls and prompt preparation-read cancellation. Stop here for review; no push
+or PR is included in this handoff.
 
 Claude reviewed the [detailed PR 3 plan](reviews/recording-reliability-pr3-plan.md)
 as ready with amendments, then approved its recheck with the recording Cancel
@@ -661,7 +664,7 @@ canonical retry assumptions. Delivery uses two implementation-review stages in
 one PR: real local Storage contract checks first, then canonical submissions,
 resume, retained Files and timeouts; stage 2 covers offline state, file controls
 and prompt read cancellation, after the separate A/B leftover-fix commit.
-Stage 2 remains unstarted pending Hamza's subsequent instruction.
+Stage 2 is complete and awaiting review; further implementation waits for Hamza.
 
 Do not start any WebKit run, including headless Playwright WebKit or a background
 WKWebView host, without first asking Hamza and explaining why. Prefer real Safari
@@ -670,10 +673,11 @@ when suitable; never quit it. Do not execute shared Claude-note scripts.
 iPhone support and real-device verification are deferred to separate dedicated
 work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
 
-Carry cancellation during stalled local backup/recovery reads into PR 3 review.
-WebKit read stalls were reproduced before the `ee009c1` cache fix; they were not
-merely hypothetical. Cancellation behavior is unchanged in the PR 2 CodeRabbit
-follow-up; preserve late-upload guards and retained audio when reviewing it.
+Stage 2 implements cancellation during stalled local backup/recovery reads.
+The earlier WebKit stalls were real; PR 2's `ee009c1` cached-page fix remains
+intact. Caller cancellation now settles without waiting for native onabort,
+without resetting the shared connection or changing accepted deletion. Saved
+audio, late-upload guards, write settlement and original claims remain protected.
 
 1. In `frontend/lib/capture/storageTransfer.ts`, resume TUS from the
    server's accepted offset for the exact same prepared `File` on user Retry.

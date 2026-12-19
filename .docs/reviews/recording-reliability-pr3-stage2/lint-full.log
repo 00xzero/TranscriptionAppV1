@@ -1,0 +1,844 @@
+
+> meeting-transcription-frontend@0.1.0 lint
+> eslint .
+
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx
+  444:18  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:444:18
+  442 |           <div
+  443 |             className="flex-1 overflow-auto pb-32 [overflow-anchor:none] [scrollbar-gutter:stable]"
+> 444 |             ref={sync.scrollContainerRef}
+      |                  ^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  445 |           >
+  446 |             <CollapsibleWaveform
+  447 |               collapsed={waveformCollapsed}                                                                                                                                                                                           react-hooks/refs
+  451:31  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:451:31
+  449 |               onFocusCapture={trackExpandedFocus}
+  450 |               onBlurCapture={trackBlur}
+> 451 |               expandedHeight={sync.expandedWaveformHeight}
+      |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  452 |               pinned={playback.expandedPlayerScrubbing}
+  453 |             >
+  454 |               {data.audioSrc ? (                                                                                                                                                                    react-hooks/refs
+  452:23  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:452:23
+  450 |               onBlurCapture={trackBlur}
+  451 |               expandedHeight={sync.expandedWaveformHeight}
+> 452 |               pinned={playback.expandedPlayerScrubbing}
+      |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  453 |             >
+  454 |               {data.audioSrc ? (
+  455 |                 <>                                                                                                                                                                                                      react-hooks/refs
+  457:26  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:457:26
+  455 |                 <>
+  456 |                   <AudioPlayer
+> 457 |                     ref={playback.handleAudioPlayerRef}
+      |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  458 |                     src={data.audioSrc}
+  459 |                     onReady={playback.handleAudioReady}
+  460 |                     onError={playback.handleAudioError}                                                                                                                                                                 react-hooks/refs
+  459:30  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:459:30
+  457 |                     ref={playback.handleAudioPlayerRef}
+  458 |                     src={data.audioSrc}
+> 459 |                     onReady={playback.handleAudioReady}
+      |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  460 |                     onError={playback.handleAudioError}
+  461 |                     onPlayingChange={playback.handlePlayingChange}
+  462 |                     onTimeUpdate={playback.handleTimeUpdate}                                                                                   react-hooks/refs
+  460:30  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:460:30
+  458 |                     src={data.audioSrc}
+  459 |                     onReady={playback.handleAudioReady}
+> 460 |                     onError={playback.handleAudioError}
+      |                              ^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  461 |                     onPlayingChange={playback.handlePlayingChange}
+  462 |                     onTimeUpdate={playback.handleTimeUpdate}
+  463 |                     onSeeked={playback.handleSeeked}                                                                                      react-hooks/refs
+  461:38  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:461:38
+  459 |                     onReady={playback.handleAudioReady}
+  460 |                     onError={playback.handleAudioError}
+> 461 |                     onPlayingChange={playback.handlePlayingChange}
+      |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  462 |                     onTimeUpdate={playback.handleTimeUpdate}
+  463 |                     onSeeked={playback.handleSeeked}
+  464 |                     onDurationChange={playback.handleAudioDurationChange}                                         react-hooks/refs
+  462:35  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:462:35
+  460 |                     onError={playback.handleAudioError}
+  461 |                     onPlayingChange={playback.handlePlayingChange}
+> 462 |                     onTimeUpdate={playback.handleTimeUpdate}
+      |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  463 |                     onSeeked={playback.handleSeeked}
+  464 |                     onDurationChange={playback.handleAudioDurationChange}
+  465 |                     onScrubPreview={playback.handleScrubPreview}                                      react-hooks/refs
+  463:31  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:463:31
+  461 |                     onPlayingChange={playback.handlePlayingChange}
+  462 |                     onTimeUpdate={playback.handleTimeUpdate}
+> 463 |                     onSeeked={playback.handleSeeked}
+      |                               ^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  464 |                     onDurationChange={playback.handleAudioDurationChange}
+  465 |                     onScrubPreview={playback.handleScrubPreview}
+  466 |                     onScrubPreviewFraction={playback.handleScrubPreviewFraction}                     react-hooks/refs
+  464:39  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:464:39
+  462 |                     onTimeUpdate={playback.handleTimeUpdate}
+  463 |                     onSeeked={playback.handleSeeked}
+> 464 |                     onDurationChange={playback.handleAudioDurationChange}
+      |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  465 |                     onScrubPreview={playback.handleScrubPreview}
+  466 |                     onScrubPreviewFraction={playback.handleScrubPreviewFraction}
+  467 |                     onSeekStart={handleExpandedSeekStart}         react-hooks/refs
+  465:37  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:465:37
+  463 |                     onSeeked={playback.handleSeeked}
+  464 |                     onDurationChange={playback.handleAudioDurationChange}
+> 465 |                     onScrubPreview={playback.handleScrubPreview}
+      |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  466 |                     onScrubPreviewFraction={playback.handleScrubPreviewFraction}
+  467 |                     onSeekStart={handleExpandedSeekStart}
+  468 |                     onSeekEnd={handleMiniSeekEnd}                             react-hooks/refs
+  466:45  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:466:45
+  464 |                     onDurationChange={playback.handleAudioDurationChange}
+  465 |                     onScrubPreview={playback.handleScrubPreview}
+> 466 |                     onScrubPreviewFraction={playback.handleScrubPreviewFraction}
+      |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  467 |                     onSeekStart={handleExpandedSeekStart}
+  468 |                     onSeekEnd={handleMiniSeekEnd}
+  469 |                     onKeyboardSeek={handleFallbackKeyboardSeek}  react-hooks/refs
+  470:34  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:470:34
+  468 |                     onSeekEnd={handleMiniSeekEnd}
+  469 |                     onKeyboardSeek={handleFallbackKeyboardSeek}
+> 470 |                     onDragStart={playback.handlePlayerDragStart}
+      |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  471 |                     onDragEnd={playback.handlePlayerDragEnd}
+  472 |                     initialPlaybackRate={playback.playbackRate}
+  473 |                     durationHint={data.transcriptDurationSecs}                                           react-hooks/refs
+  471:32  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:471:32
+  469 |                     onKeyboardSeek={handleFallbackKeyboardSeek}
+  470 |                     onDragStart={playback.handlePlayerDragStart}
+> 471 |                     onDragEnd={playback.handlePlayerDragEnd}
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  472 |                     initialPlaybackRate={playback.playbackRate}
+  473 |                     durationHint={data.transcriptDurationSecs}
+  474 |                     preferLargerDurationHint={data.waveformDurationSecs !== null}               react-hooks/refs
+  472:42  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:472:42
+  470 |                     onDragStart={playback.handlePlayerDragStart}
+  471 |                     onDragEnd={playback.handlePlayerDragEnd}
+> 472 |                     initialPlaybackRate={playback.playbackRate}
+      |                                          ^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  473 |                     durationHint={data.transcriptDurationSecs}
+  474 |                     preferLargerDurationHint={data.waveformDurationSecs !== null}
+  475 |                     hideControls                                           react-hooks/refs
+  482:36  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:482:36
+  480 |                     <Waveform
+  481 |                       peaks={data.peaks}
+> 482 |                       currentTime={playback.audioCurrentTime}
+      |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  483 |                       duration={playback.audioDuration}
+  484 |                       sourceKey={data.audioSrc}
+  485 |                       interactive={!waveformCollapsed}                                                                                                                         react-hooks/refs
+  483:33  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:483:33
+  481 |                       peaks={data.peaks}
+  482 |                       currentTime={playback.audioCurrentTime}
+> 483 |                       duration={playback.audioDuration}
+      |                                 ^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  484 |                       sourceKey={data.audioSrc}
+  485 |                       interactive={!waveformCollapsed}
+  486 |                       onSeek={playback.handleMiniSeek}                                                                                                      react-hooks/refs
+  486:31  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:486:31
+  484 |                       sourceKey={data.audioSrc}
+  485 |                       interactive={!waveformCollapsed}
+> 486 |                       onSeek={playback.handleMiniSeek}
+      |                               ^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  487 |                       onSeekStart={handleExpandedSeekStart}
+  488 |                       onSeekEnd={handleMiniSeekEnd}
+  489 |                       onScrub={playback.handleMiniScrub}                                                                                             react-hooks/refs
+  489:32  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:489:32
+  487 |                       onSeekStart={handleExpandedSeekStart}
+  488 |                       onSeekEnd={handleMiniSeekEnd}
+> 489 |                       onScrub={playback.handleMiniScrub}
+      |                                ^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  490 |                       onScrubStart={playback.handleExpandedScrubStart}
+  491 |                       onScrubEnd={playback.handleExpandedScrubEnd}
+  492 |                     />                                                                                        react-hooks/refs
+  490:37  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:490:37
+  488 |                       onSeekEnd={handleMiniSeekEnd}
+  489 |                       onScrub={playback.handleMiniScrub}
+> 490 |                       onScrubStart={playback.handleExpandedScrubStart}
+      |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  491 |                       onScrubEnd={playback.handleExpandedScrubEnd}
+  492 |                     />
+  493 |                   ) : null}                                                                                                          react-hooks/refs
+  491:35  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:491:35
+  489 |                       onScrub={playback.handleMiniScrub}
+  490 |                       onScrubStart={playback.handleExpandedScrubStart}
+> 491 |                       onScrubEnd={playback.handleExpandedScrubEnd}
+      |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  492 |                     />
+  493 |                   ) : null}
+  494 |                 </>                                                                                                                                              react-hooks/refs
+  548:29  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:548:29
+  546 |               isLocked={holds.isLocked}
+  547 |               playbackClock={playbackClock}
+> 548 |               scrollParent={sync.scrollParent}
+      |                             ^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  549 |               virtuosoRef={sync.virtuosoRef}
+  550 |               onRangeChanged={sync.handleRangeChanged}
+  551 |               activeSegId={currentSegId}                                                                                                                                                            react-hooks/refs
+  549:28  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:549:28
+  547 |               playbackClock={playbackClock}
+  548 |               scrollParent={sync.scrollParent}
+> 549 |               virtuosoRef={sync.virtuosoRef}
+      |                            ^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  550 |               onRangeChanged={sync.handleRangeChanged}
+  551 |               activeSegId={currentSegId}
+  552 |               matchRangesFor={search.matchRangesFor}                                                                                                                                                 react-hooks/refs
+  550:31  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:550:31
+  548 |               scrollParent={sync.scrollParent}
+  549 |               virtuosoRef={sync.virtuosoRef}
+> 550 |               onRangeChanged={sync.handleRangeChanged}
+      |                               ^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  551 |               activeSegId={currentSegId}
+  552 |               matchRangesFor={search.matchRangesFor}
+  553 |               matchIndex={search.currentLocalMatchIndex}                                                                                                                          react-hooks/refs
+  558:31  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:558:31
+  556 |               editingId={editing.editingId}
+  557 |               saveStatus={editing.saveStatus}
+> 558 |               onSegmentClick={playback.onSegmentClick}
+      |                               ^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  559 |               onWordClick={playback.onWordClick}
+  560 |               onSpeakerClick={speakerHook.handleAvatarClick}
+  561 |               setEditingId={editing.setEditingId}                                                                                                                   react-hooks/refs
+  559:28  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:559:28
+  557 |               saveStatus={editing.saveStatus}
+  558 |               onSegmentClick={playback.onSegmentClick}
+> 559 |               onWordClick={playback.onWordClick}
+      |                            ^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  560 |               onSpeakerClick={speakerHook.handleAvatarClick}
+  561 |               setEditingId={editing.setEditingId}
+  562 |               getCurrentSegment={editing.getCurrentSegment}                                                                                                         react-hooks/refs
+  576:28  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:576:28
+  574 |           <SyncToAudioButton
+  575 |             visible={syncButtonVisible}
+> 576 |             syncDirection={sync.syncDirection}
+      |                            ^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  577 |             onSync={sync.resumeFollow}
+  578 |           />
+  579 |                                                                                                                                                                                                                                                                    react-hooks/refs
+  577:21  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:577:21
+  575 |             visible={syncButtonVisible}
+  576 |             syncDirection={sync.syncDirection}
+> 577 |             onSync={sync.resumeFollow}
+      |                     ^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  578 |           />
+  579 |
+  580 |           <FloatingPlayerDeck                                                                                                                                                                                                                                                                           react-hooks/refs
+  581:26  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:581:26
+  579 |
+  580 |           <FloatingPlayerDeck
+> 581 |             currentTime={playback.audioCurrentTime}
+      |                          ^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  582 |             duration={playback.audioDuration}
+  583 |             playing={playback.playing}
+  584 |             playbackRate={playback.playbackRate}                                                                                                                                                                                                               react-hooks/refs
+  582:23  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:582:23
+  580 |           <FloatingPlayerDeck
+  581 |             currentTime={playback.audioCurrentTime}
+> 582 |             duration={playback.audioDuration}
+      |                       ^^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  583 |             playing={playback.playing}
+  584 |             playbackRate={playback.playbackRate}
+  585 |             onTogglePlay={playback.togglePlay}                                                                                                                                                                      react-hooks/refs
+  583:22  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:583:22
+  581 |             currentTime={playback.audioCurrentTime}
+  582 |             duration={playback.audioDuration}
+> 583 |             playing={playback.playing}
+      |                      ^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  584 |             playbackRate={playback.playbackRate}
+  585 |             onTogglePlay={playback.togglePlay}
+  586 |             onSeekRelative={playback.seekRelative}                                                                                                                                                        react-hooks/refs
+  584:27  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:584:27
+  582 |             duration={playback.audioDuration}
+  583 |             playing={playback.playing}
+> 584 |             playbackRate={playback.playbackRate}
+      |                           ^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  585 |             onTogglePlay={playback.togglePlay}
+  586 |             onSeekRelative={playback.seekRelative}
+  587 |             onRateChange={playback.onRateChange}                                                                                                                                                 react-hooks/refs
+  585:27  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:585:27
+  583 |             playing={playback.playing}
+  584 |             playbackRate={playback.playbackRate}
+> 585 |             onTogglePlay={playback.togglePlay}
+      |                           ^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  586 |             onSeekRelative={playback.seekRelative}
+  587 |             onRateChange={playback.onRateChange}
+  588 |           />                                                                                                                                                                                    react-hooks/refs
+  586:29  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:586:29
+  584 |             playbackRate={playback.playbackRate}
+  585 |             onTogglePlay={playback.togglePlay}
+> 586 |             onSeekRelative={playback.seekRelative}
+      |                             ^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  587 |             onRateChange={playback.onRateChange}
+  588 |           />
+  589 |         </div>                                                                                                                                                                                                        react-hooks/refs
+  587:27  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/EditorScreen.tsx:587:27
+  585 |             onTogglePlay={playback.togglePlay}
+  586 |             onSeekRelative={playback.seekRelative}
+> 587 |             onRateChange={playback.onRateChange}
+      |                           ^^^^^^^^^^^^^^^^^^^^^ Cannot access ref value during render
+  588 |           />
+  589 |         </div>
+  590 |                                                                                                                                                                                                                                                           react-hooks/refs
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/components/TranscriptSegmentCard.tsx
+  402:15  warning  Error: Cannot reassign variable after render completes
+
+Reassigning `charCursor` after render has completed can cause inconsistent behavior on subsequent renders. Consider using state instead.
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/components/TranscriptSegmentCard.tsx:402:15
+  400 |                 content = <>{pieces}</>
+  401 |               }
+> 402 |               charCursor = wordEnd
+      |               ^^^^^^^^^^ Cannot reassign `charCursor` after render completes
+  403 |               return (
+  404 |                 <span
+  405 |                   key={wordKey}  react-hooks/immutability
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useEditorData.ts
+  100:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useEditorData.ts:100:5
+   98 |     let metadataReading = false
+   99 |     let hasDetails = metadataSeed !== null
+> 100 |     setPeaks(null)
+      |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  101 |     setWaveformDurationSecs(null)
+  102 |     setWaveformStatus('skipped')
+  103 |     setWordsBySegment(NO_WORDS)  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useScrollSyncMachine.ts
+  27:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useScrollSyncMachine.ts:27:3
+  25 |   const executeCommandsRef = useRef<(nextState: ScrollSyncState, commands: ScrollSyncCommand[]) => void>(() => undefined)
+  26 |
+> 27 |   stateRef.current = state
+     |   ^^^^^^^^^^^^^^^^ Cannot update ref during render
+  28 |
+  29 |   const send = useCallback((event: ScrollSyncEvent) => {
+  30 |     const current = stateRef.current                   react-hooks/refs
+  70:3  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useScrollSyncMachine.ts:70:3
+  68 |   }, [markProgrammaticScroll, onEnsureActiveVisible, onScrollToActive, onScrollToTop])
+  69 |
+> 70 |   executeCommandsRef.current = executeCommands
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^^^ Cannot update ref during render
+  71 |
+  72 |   const isProgrammaticScrollActive = useCallback(() => {
+  73 |     const until = stateRef.current.programmaticScrollUntil  react-hooks/refs
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentHolds.ts
+  48:40  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentHolds.ts:48:40
+  46 |     const busy = new Map<string, BusyKind>()
+  47 |     const locked = new Set<string>()
+> 48 |     for (const { ids, kind, scope } of holds.current.values()) for (const id of ids) {
+     |                                        ^^^^^^^^^^^^^ Passing a ref to a function may read its value during render
+  49 |       locked.add(id)
+  50 |       if (scope === 'text') busy.set(id, kind)
+  51 |     }         react-hooks/refs
+  48:40  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentHolds.ts:48:40
+  46 |     const busy = new Map<string, BusyKind>()
+  47 |     const locked = new Set<string>()
+> 48 |     for (const { ids, kind, scope } of holds.current.values()) for (const id of ids) {
+     |                                        ^^^^^^^^^^^^^^^^^^^^ Passing a ref to a function may read its value during render
+  49 |       locked.add(id)
+  50 |       if (scope === 'text') busy.set(id, kind)
+  51 |     }  react-hooks/refs
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentLayout.ts
+   6:24  warning  Error: Cannot modify local variables after render completes
+
+This argument is a function which may reassign or mutate `previous` after render, which can cause inconsistent behavior on subsequent renders. Consider using state instead.
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentLayout.ts:6:24
+   4 | /** Retains the rows from the last timing or speaker change. Their text may be stale. */
+   5 | export function useSegmentLayout(segments: readonly Seg[]): readonly Seg[] {
+>  6 |   const retainLayout = useMemo(() => {
+     |                        ^^^^^^^^^^^^^^^
+>  7 |     let previous: readonly Seg[] = []
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+>  8 |     return (rows: readonly Seg[]) => {
+     …
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 16 |     }
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 17 |   }, [])
+     | ^^^^^^^^^ This function may (indirectly) reassign or modify `previous` after render
+  18 |   return useMemo(() => retainLayout(segments), [retainLayout, segments])
+  19 | }
+  20 |
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentLayout.ts:14:7
+  12 |           row.start_ms === was.start_ms && row.end_ms === was.end_ms)
+  13 |       })) return previous
+> 14 |       previous = rows
+     |       ^^^^^^^^ This modifies `previous`
+  15 |       return rows
+  16 |     }
+  17 |   }, [])  react-hooks/immutability
+  14:7   warning  Error: Cannot reassign variable after render completes
+
+Reassigning `previous` after render has completed can cause inconsistent behavior on subsequent renders. Consider using state instead.
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useSegmentLayout.ts:14:7
+  12 |           row.start_ms === was.start_ms && row.end_ms === was.end_ms)
+  13 |       })) return previous
+> 14 |       previous = rows
+     |       ^^^^^^^^ Cannot reassign `previous` after render completes
+  15 |       return rows
+  16 |     }
+  17 |   }, [])                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     react-hooks/immutability
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptMutations.ts
+  322:16  warning  The ref value 'wordLoad.current' will likely have changed by the time this effect cleanup function runs. If this ref points to a node rendered by React, copy 'wordLoad.current' to a variable inside the effect, and use that variable in the cleanup function  react-hooks/exhaustive-deps
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts
+   91:26  warning  Error: Cannot modify local variables after render completes
+
+This argument is a function which may reassign or mutate `entries` after render, which can cause inconsistent behavior on subsequent renders. Consider using state instead.
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:91:26
+   89 |
+   90 |   const needle = caseSensitive ? findTerm : findTerm.toLowerCase()
+>  91 |   const collectMatches = useMemo(() => {
+      |                          ^^^^^^^^^^^^^^^
+>  92 |     let entries: SegmentMatches[] = []
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+>  93 |     let positions = new Map<string, number>()
+      …
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 138 |     }
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 139 |   }, [needle, caseSensitive, wholeWord])
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ This function may (indirectly) reassign or modify `entries` after render
+  140 |   const { getMatches, matchAt, matchRangesFor, totalMatches } =
+  141 |     useMemo(() => collectMatches(searchSegments), [collectMatches, searchSegments])
+  142 |
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:118:7
+  116 |         }
+  117 |       }
+> 118 |       entries = next
+      |       ^^^^^^^ This modifies `entries`
+  119 |       positions = nextPositions
+  120 |       // The closed dialog only needs the active match and the per-card ranges.
+  121 |       let flattened: Match[] | undefined  react-hooks/immutability
+  118:7   warning  Error: Cannot reassign variable after render completes
+
+Reassigning `entries` after render has completed can cause inconsistent behavior on subsequent renders. Consider using state instead.
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:118:7
+  116 |         }
+  117 |       }
+> 118 |       entries = next
+      |       ^^^^^^^ Cannot reassign `entries` after render completes
+  119 |       positions = nextPositions
+  120 |       // The closed dialog only needs the active match and the per-card ranges.
+  121 |       let flattened: Match[] | undefined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             react-hooks/immutability
+  150:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:150:7
+  148 |   useEffect(() => {
+  149 |     if (totalMatches === 0 && matchIndex > 0) {
+> 150 |       setMatchIndex(0)
+      |       ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  151 |       return
+  152 |     }
+  153 |     if (totalMatches > 0 && matchIndex >= totalMatches) {                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         react-hooks/set-state-in-effect
+  159:5   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:159:5
+  157 |
+  158 |   useEffect(() => {
+> 159 |     setMatchIndex(0)
+      |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  160 |     if (findTerm) {
+  161 |       suspendFollow('search')
+  162 |     }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  react-hooks/set-state-in-effect
+  247:7   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts:247:7
+  245 |   useEffect(() => {
+  246 |     if (!findInput.trim()) {
+> 247 |       setFindTerm('')
+      |       ^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  248 |       return
+  249 |     }
+  250 |     const timer = setTimeout(() => {                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/transcripts/page.tsx
+   61:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/transcripts/page.tsx:61:5
+  59 |
+  60 |   useEffect(() => {
+> 61 |     setCaptureOutcome(searchParams.get('capture'))
+     |     ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  62 |     setCaptureTranscriptId(searchParams.get('transcriptId'))
+  63 |   }, [searchParams])
+  64 |  react-hooks/set-state-in-effect
+  139:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/app/(app)/transcripts/page.tsx:139:5
+  137 |     if (inProgressIds.size === 0) return
+  138 |
+> 139 |     setIdempotencyKeys(prev => {
+      |     ^^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  140 |       let changed = false
+  141 |       const next = { ...prev }
+  142 |               react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx
+   84:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:84:5
+  82 |
+  83 |   useEffect(() => {
+> 84 |     setCodecSupported(selectCodec() != null)
+     |     ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  85 |   }, [])
+  86 |
+  87 |   useEffect(() => {                                                                                                  react-hooks/set-state-in-effect
+   97:9  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:97:9
+   95 |       restoreOnExternalCloseRef.current = true
+   96 |       if (captureModalIntent?.initialTab) {
+>  97 |         setActiveTab(captureModalIntent.initialTab)
+      |         ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+   98 |       }
+   99 |       captureFocus()
+  100 |     }        react-hooks/set-state-in-effect
+  117:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/CaptureModal.tsx:117:7
+  115 |       recordingStartAbortRef.current = null
+  116 |       micTest.release()
+> 117 |       setRecordSubmitError(null)
+      |       ^^^^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  118 |       setStartingRecording(false)
+  119 |       setPreparingMicrophone(false)
+  120 |     }  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts
+  64:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/CaptureModal/useCaptureForm.ts:64:7
+  62 |   useEffect(() => {
+  63 |     if (!isCaptureModalOpen) {
+> 64 |       setSelectedFile(null)
+     |       ^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  65 |       setTitle('')
+  66 |       setKeyTerms([])
+  67 |       setKeyTermInput('')  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/RecordingSession/RecoveryModal.tsx
+  60:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/RecordingSession/RecoveryModal.tsx:60:5
+  58 |   // Reset editable fields when a different orphan is surfaced (multi-orphan chain).
+  59 |   useEffect(() => {
+> 60 |     setTitle(info.title ?? info.generatedTitle ?? '')
+     |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  61 |     setError(null)
+  62 |     setTitleSaveBlocked(false)
+  63 |     setSaving(false)  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/Sidebar.tsx
+  44:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/Sidebar.tsx:44:5
+  42 |   // Initialize state from localStorage after mount
+  43 |   useEffect(() => {
+> 44 |     setMounted(true)
+     |     ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  45 |     // Load collapsed state
+  46 |     try {
+  47 |       const saved = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/ui/toaster.tsx
+  82:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/ui/toaster.tsx:82:5
+  80 |   React.useEffect(() => {
+  81 |     listeners.add(setList)
+> 82 |     setList(items)
+     |     ^^^^^^^ Avoid calling setState() directly within an effect
+  83 |     return () => {
+  84 |       listeners.delete(setList)
+  85 |     }  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/ui/tooltip.tsx
+  54:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/components/ui/tooltip.tsx:54:7
+  52 |   React.useEffect(() => {
+  53 |     if (disabled) {
+> 54 |       setUncontrolledOpen(false)
+     |       ^^^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  55 |     }
+  56 |   }, [disabled])
+  57 |  react-hooks/set-state-in-effect
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts
+  97:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+/Users/hamzaabikar/Documents/Miscellaneous/Code folder/CascadeProjects/TranscriptionAppV1.nosync/frontend/lib/recording/useRemotePresence.ts:97:5
+   95 |
+   96 |   useEffect(() => {
+>  97 |     updatePresence()
+      |     ^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+   98 |     const unsubscribe = getPresence().subscribe(updatePresence)
+   99 |     return unsubscribe
+  100 |   }, [updatePresence])  react-hooks/set-state-in-effect
+
+✖ 60 problems (0 errors, 60 warnings)
+

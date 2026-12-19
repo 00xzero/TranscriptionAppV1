@@ -1,0 +1,93 @@
+▲ Next.js 16.4.4
+- Local:         http://127.0.0.1:39263
+- Network:       http://127.0.0.1:39263
+✓ Ready in 153ms
+✓ Running next.config.mjs took 22ms
+liveRetry {"stableObject":true,"download":true,"cancelDisabled":["single transfer","link","start"]}
+twoTabsAndChaining {"separateClaims":true,"retainedLivePresence":true,"download":true,"notices":["unknown chained","needs retry off route"]}
+cancellation {"preparation":true,"create":true,"tus":true,"createFeedback":"We couldn't load your projectsThe project list is temporarily unavailable. Try loading it again.Try againGo home"}
+accountSwitch {"hiddenDialog":true,"preservedAudio":true,"noLinkOrStart":true}
+frozenRecorder {"ms":59.5,"bytes":0,"stopped":true,"releasedPresenceAndClaim":true,"noUpload":true}
+liveCleanup-queue {"ms":3668,"releasedClaims":true,"unloadCleared":true,"marker":null,"abortedDelete":false}
+liveCleanup-marker {"ms":3662,"releasedClaims":true,"unloadCleared":true,"marker":"started","abortedDelete":false}
+liveCleanup-delete {"ms":659,"releasedClaims":true,"unloadCleared":true,"marker":null,"abortedDelete":false}
+recoveryResumesAfterStall {"finishedWithinDeadline":true,"nextDialogAfterRelease":true,"previousOutcomePreserved":true,"noExtraStart":true}
+delayedProbeAccountGuard {"noOldModal":true,"noNewClaim":true,"originalAccountRecoversNext":true}
+probeCleanup-marked {"elapsed":161,"abortedDelete":false,"nextRecoveryShown":true}
+probeCleanup-expired {"elapsed":159,"abortedDelete":false,"nextRecoveryShown":true}
+stalledStartProbe {"boundedMessage":true,"noMicStartedWhileBlocked":true,"retryStarts":true}
+liveOffRoute-refused {"stayedInLibrary":true,"outcomeNotice":true,"singleStart":true}
+liveOffRoute-unknown {"stayedInLibrary":true,"outcomeNotice":true,"singleStart":true}
+autoStop {"warning":true,"libraryRedirect":true,"stopToastCount":1}
+unreadableChunkDoesNotBlockStart {"realMediaRecorder":true,"nullChunkRowRetained":true,"noNetworkSubmission":true,"liveDiscard":true}
+fileCreateRefusalAndDismissal {"editable":true,"escapeOutsideBlocked":true,"xAbandons":true,"unloadRetainedUntilX":true}
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+false !== true
+
+    at file:///private/tmp/pr3-stage1/app/frontend/browser-stage2.mjs:776:10 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+a http://localhost:39263/transcripts
+olivetti
+Library
+Projects
+People
+Drafts (coming soon)
+Shared (coming soon)
+PR
+
+pr163-smoke
+
+pr163-smoke@example.invalid
+
+Library
+/
+Transcripts
+?
+Capture
+Transcripts
+
+TRANSCRIPTS
+
+A page waiting for a voice
+
+Record a conversation or upload a file. When it’s transcribed, it lands here, ready to edit.
+
+Capture
+Capture
+Upload Audio
+Record Audio
+SELECT FILE
+
+MP3, WAV, M4A, AAC, FLAC, MP4, MOV, WebM, OGG, AVI (up to 1.0 GB)
+
+file-ui.webm
+
+64 B
+
+Upload failed: Synthetic transfer failure
+
+TRANSCRIPT DETAILS
+
+Title
+Up to 120 characters.
+/120
+Project
+Unfiled
+KEY TERMS (OPTIONAL)
+
+Add up to 100 terms. Separate with commas.
+
+0 / 100 terms
+
+ADVANCED
+Soniox v5 · English · speakers on
+60-min file ≈ 5 min process
+Cancel upload
+Retry upload

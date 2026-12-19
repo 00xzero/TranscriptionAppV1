@@ -1,0 +1,62 @@
+
+> meeting-transcription-frontend@0.1.0 build
+> next build
+
+▲ Next.js 16.4.4 (Turbopack)
+- Environments: .env.local
+✓ Running next.config.mjs took 10ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 383ms
+  Running TypeScript ...
+⚠ Your version of Next.js is affected by a known security vulnerability. This command is continuing after the upgrade reminder.
+Reference: https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+  Finished TypeScript in 2.0s ...
+  Collecting page data using 9 workers ...
+  Generating static pages using 9 workers (0/20) ...
+  Generating static pages using 9 workers (5/20) 
+  Generating static pages using 9 workers (10/20) 
+  Generating static pages using 9 workers (15/20) 
+✓ Generating static pages using 9 workers (20/20) in 396ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/inngest
+├ ƒ /api/media-proxy
+├ ƒ /api/projects/[id]/delete
+├ ƒ /api/transcripts
+├ ƒ /api/transcripts/[id]/delete
+├ ƒ /api/transcripts/[id]/export/docx
+├ ƒ /api/transcripts/[id]/export/md
+├ ƒ /api/transcripts/[id]/export/txt
+├ ƒ /api/transcripts/[id]/export/vtt
+├ ƒ /api/transcripts/[id]/media-url
+├ ƒ /api/transcripts/[id]/start
+├ ƒ /api/transcripts/[id]/waveform-url
+├ ƒ /api/webhooks/assemblyai
+├ ƒ /api/webhooks/deepgram
+├ ƒ /api/webhooks/deepgram/health
+├ ƒ /api/webhooks/soniox
+├ ƒ /auth
+├ ƒ /auth/callback
+├ ƒ /auth/finish
+├ ƒ /auth/oauth/[provider]
+├ ƒ /auth/reset-password
+├ ƒ /auth/sign-out
+├ ƒ /editor/[id]
+├ ○ /icon.svg
+├ ○ /people
+├ ƒ /people/[id]
+├ ○ /projects
+├ ƒ /projects/[projectId]
+├ ○ /recording/new
+└ ○ /transcripts
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

@@ -3,8 +3,9 @@
 **Status:** Claude approved stage 1 on recheck of `4664812..63618d4`,
 documentation tip `f6a6377`. Findings 1–7 are fixed and evidence 8–10 is accepted.
 Branch `codex/recording-reliability-pr3` still targets
-`codex/recording-reliability-and-simplification`. Stage 2 remains unstarted and
-requires Hamza's explicit go-ahead. No push or PR, paid review, dependency upgrade
+`codex/recording-reliability-and-simplification`. Hamza subsequently authorized
+stage 2; its implementation and validation are complete, awaiting review. See
+the [stage 2 report](recording-reliability-pr3-stage2.md). No push or PR, paid review, dependency upgrade
 or feature changelog entry.
 
 Hamza authorized stage 1 beginning with real local Storage checks. The approved
@@ -98,9 +99,10 @@ future hosted interrupted >6 MiB upload must include its returned Location host.
 Existing Next security reminders and Jest listener/delayed-exit warnings remain
 separate from these fixes. No dependency upgrade or final feature changelog.
 
-Claude's short recheck is complete and approved. Wait for Hamza's go-ahead before
-starting stage 2; implement A and B first in their own commit. Do not publish the
-branch as part of this approval-record update.
+Claude's short recheck is complete and approved. The approval above originally
+required Hamza's next instruction. He subsequently authorized stage 2; A and B
+were implemented first in `633ec59`. Stage 2 remains a separate review boundary;
+this stage 1 evidence is retained at its original source and provenance.
 
 ## Original stage 1 implementation record
 
