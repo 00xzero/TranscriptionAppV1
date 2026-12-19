@@ -45,6 +45,18 @@ function chunkSeqs(sessionId: string, keys: IDBValidKey[]): number[] {
     typeof key[1] === 'number' ? key[1] : NaN)
 }
 
+// A cached WebKit page can keep a transaction open and block this origin in
+// every tab. Abort both reads and writes before the page is frozen; withDb's
+// existing single AbortError retry resumes the operation when execution returns.
+// A normal unload must leave the last recording write free to commit.
+const openTransactions = new Set<IDBTransaction>()
+if (typeof window !== 'undefined') window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) return
+  for (const tx of openTransactions) {
+    try { tx.abort() } catch { /* Already settled. */ }
+  }
+})
+
 /** Raw Blob storage; safe operations reopen once before surfacing a failure. */
 export class IndexedDBSessionPersistence implements SessionPersistence {
   readonly durable = true
@@ -113,6 +125,8 @@ export class IndexedDBSessionPersistence implements SessionPersistence {
     return this.withDb(async (db) => {
       const tx = db.transaction(stores, mode)
       const done = txDone(tx)
+      openTransactions.add(tx)
+      void done.catch(() => {}).then(() => openTransactions.delete(tx))
       try {
         const result = await work(tx)
         await done
