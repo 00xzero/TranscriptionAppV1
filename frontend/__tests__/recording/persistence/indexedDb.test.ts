@@ -521,3 +521,171 @@ describe('IndexedDBSessionPersistence', () => {
     expect(await store.getSession('fresh')).not.toBeNull()
   })
 })
+
+// Programmatic lifecycle events and fake IndexedDB prove the abort/retry policy.
+// Real WebKit caching/navigation is checked separately with pageshow.persisted.
+describe('IndexedDB transactions across page caching', () => {
+  let page: EventTarget
+  let previousWindow: PropertyDescriptor | undefined
+  let PageAdapter: typeof IndexedDBSessionPersistence
+
+  function hide(persisted: boolean): void {
+    const event = new Event('pagehide')
+    Object.defineProperty(event, 'persisted', { value: persisted })
+    page.dispatchEvent(event)
+  }
+
+  beforeEach(() => {
+    indexedDB = new IDBFactory()
+    previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    page = new EventTarget()
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: page })
+    // Load the real adapter with a page event target, just as a browser import
+    // installs its one pagehide listener. Keep the other Node tests DOM-free.
+    jest.isolateModules(() => {
+      PageAdapter = require('@/lib/recording/persistence/indexedDb').IndexedDBSessionPersistence
+    })
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+  })
+
+  test.each([true, false])('pagehide persisted=%s during a delete preserves ascending commits and removes the parent last', async (persisted) => {
+    const store = new PageAdapter()
+    await store.putSession(makeSession('s1'))
+    for (let seq = 0; seq < 12; seq++) await store.putChunk('s1', seq, new Blob(['audio']))
+    const remove = IDBObjectStore.prototype.delete
+    const commits: Array<IDBValidKey | IDBKeyRange> = []
+    const pending = new Map<IDBTransaction, Array<IDBValidKey | IDBKeyRange>>()
+    let hidden = false
+    let aborted = 0
+    let firstAttempts = 0
+    jest.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+      const tx = this.transaction
+      let keys = pending.get(tx)
+      if (!keys) {
+        keys = []
+        pending.set(tx, keys)
+        tx.addEventListener('complete', () => { commits.push(...pending.get(tx)!) })
+      }
+      keys.push(key)
+      if (this.name === 'chunks' && Array.isArray(key) && key[1] === 0) firstAttempts++
+      const request = remove.call(this, key)
+      if (!hidden && this.name === 'chunks') {
+        hidden = true
+        tx.addEventListener('abort', () => { aborted++ })
+        // Let this synchronous batch enqueue its requests, then leave before
+        // they commit. Aborted deletes must roll back and retry the same prefix.
+        queueMicrotask(() => hide(persisted))
+      }
+      return request
+    })
+    await store.deleteSession('s1')
+    expect(hidden).toBe(true)
+    expect(aborted).toBe(persisted ? 1 : 0)
+    expect(firstAttempts).toBe(persisted ? 2 : 1)
+    expect(commits).toEqual([...Array.from({ length: 12 }, (_, seq) => ['s1', seq]), 's1'])
+    expect(await store.getSession('s1')).toBeNull()
+    expect(await store.listChunkSeqs('s1')).toEqual([])
+    expect(store.isDeleting('s1')).toBe(false)
+  })
+
+  test.each([true, false])('pagehide persisted=%s during a live queued chunk write retains the audio without downgrade', async (persisted) => {
+    const store = new PageAdapter()
+    const downgraded = jest.fn()
+    const queue = new SessionWriteQueue(store, 's1', downgraded)
+    queue.enqueueSession(makeSession('s1'))
+    await queue.whenSettled()
+    const put = IDBObjectStore.prototype.put
+    let hidden = false
+    let aborted = 0
+    let firstAttempts = 0
+    jest.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'chunks' && Array.isArray(args[1]) && args[1][1] === 0) {
+        firstAttempts++
+        if (!hidden) {
+          hidden = true
+          this.transaction.addEventListener('abort', () => { aborted++ })
+          queueMicrotask(() => hide(persisted))
+        }
+      }
+      return request
+    })
+    queue.enqueueChunk(0, new Blob(['init']))
+    queue.enqueueChunk(1, new Blob(['tail']))
+    queue.enqueueMetadata({ bytesSoFar: 8, lastChunkSeq: 1 })
+    await queue.whenSettled()
+    expect(hidden).toBe(true)
+    expect(aborted).toBe(persisted ? 1 : 0)
+    expect(firstAttempts).toBe(persisted ? 2 : 1)
+    expect(queue.isArmed()).toBe(true)
+    expect(downgraded).not.toHaveBeenCalled()
+    expect(await store.getSession('s1')).toMatchObject({ bytesSoFar: 8, lastChunkSeq: 1 })
+    expect(await store.listChunkSeqs('s1')).toEqual([0, 1])
+    const chunks = await store.readChunks('s1')
+    expect(await Promise.all(chunks.map(blobBytes))).toEqual([[105, 110, 105, 116], [116, 97, 105, 108]])
+  })
+
+  test.each(['readChunks', 'listChunkSeqs', 'chunkStats'] as const)('persisted pagehide aborts and retries %s', async (method) => {
+    const store = new PageAdapter()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob(['init']))
+    await store.putChunk('s1', 1, new Blob(['tail']))
+    const transaction = IDBDatabase.prototype.transaction
+    let hidden = false
+    let aborted = 0
+    const transactions = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      if (!hidden && args[1] === 'readonly') {
+        hidden = true
+        tx.addEventListener('abort', () => { aborted++ })
+        queueMicrotask(() => hide(true))
+      }
+      return tx
+    })
+    if (method === 'readChunks') {
+      expect((await store.readChunks('s1')).map((chunk) => chunk.size)).toEqual([4, 4])
+    } else if (method === 'listChunkSeqs') {
+      expect(await store.listChunkSeqs('s1')).toEqual([0, 1])
+    } else {
+      expect(await store.chunkStats('s1')).toEqual({ count: 2, totalBytes: 8 })
+    }
+    expect(aborted).toBe(1)
+    expect(transactions).toHaveBeenCalledTimes(2)
+  })
+
+  test('persisted pagehide aborts every open adapter transaction, not only the latest one', async () => {
+    const first = new PageAdapter()
+    const second = new PageAdapter()
+    await first.putSession(makeSession('s1'))
+    await first.putChunk('s1', 0, new Blob(['init']))
+    await second.listSessions()
+    const transaction = IDBDatabase.prototype.transaction
+    let attempts = 0
+    let aborted = 0
+    jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      const tx = transaction.apply(this, args)
+      tx.addEventListener('abort', () => { aborted++ })
+      if (++attempts === 2) queueMicrotask(() => hide(true))
+      return tx
+    })
+    const results = await Promise.all([first.readChunks('s1'), second.readChunks('s1')])
+    expect(results.map((chunks) => chunks.map((chunk) => chunk.size))).toEqual([[4], [4]])
+    expect(aborted).toBe(2)
+    expect(attempts).toBe(4)
+  })
+
+  test('settled transactions are no longer tracked for pagehide', async () => {
+    const store = new PageAdapter()
+    await store.putSession(makeSession('s1'))
+    await store.putChunk('s1', 0, new Blob(['init']))
+    const abort = jest.spyOn(IDBTransaction.prototype, 'abort')
+    hide(true)
+    expect(abort).not.toHaveBeenCalled()
+    expect(await store.listChunkSeqs('s1')).toEqual([0])
+  })
+})
