@@ -13,7 +13,7 @@ jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
 type DbError = { code: string; message: string }
 
 const server = {
-  transcripts: new Map<string, { id: string; uploadIntentId: string | null; sourceObjectKey: string | null }>(),
+  transcripts: new Map<string, { id: string; uploadIntentId: string | null; sourceObjectKey: string | null; title: string }>(),
   objects: new Map<string, number>(),
   uploads: [] as Array<{ path: string; upsert: boolean; result: 'stored' | 'already exists' }>,
   // Network faults for the browser's direct PostgREST calls, consumed in order.
@@ -44,7 +44,7 @@ function fakeSupabase() {
       }),
     },
     from: () => ({
-      update: (patch: { source_object_key: string }) => ({
+      update: (patch: { source_object_key: string; title?: string }) => ({
         eq: (_col: string, id: string) => {
           const single = async () => {
             if (server.failNextLink > 0) {
@@ -55,6 +55,7 @@ function fakeSupabase() {
             const row = server.transcripts.get(id)
             if (!row) return { data: null, error: { code: 'PGRST116', message: 'no rows' } }
             row.sourceObjectKey = patch.source_object_key
+            if (patch.title !== undefined) row.title = patch.title
             return { data: { id }, error: null }
           }
           return { select: () => ({ single, abortSignal: () => ({ single }) }) }
@@ -70,7 +71,7 @@ function fakeSupabase() {
               return { data: null, error: NETWORK_DROP }
             }
             return { data: row ? { id: row.id, user_id: 'user-123', upload_intent_id: row.uploadIntentId,
-              source_object_key: row.sourceObjectKey, project_id: null } : null, error: null }
+              source_object_key: row.sourceObjectKey, project_id: null, title: row.title } : null, error: null }
           } }),
           maybeSingle: async () => {
             if (server.failNextRead > 0) {
@@ -139,7 +140,7 @@ function jsonResponse(status: number, body: unknown) {
 // The two API routes the upload calls: create (deduped on upload_intent_id) and start.
 async function fakeFetch(url: string, init: RequestInit) {
   if (url === '/api/transcripts') {
-    const body = JSON.parse(String(init.body)) as { filename: string; upload_intent_id?: string }
+    const body = JSON.parse(String(init.body)) as { filename: string; upload_intent_id?: string; title?: string }
     const existing = [...server.transcripts.values()].find(
       (t) => body.upload_intent_id && t.uploadIntentId === body.upload_intent_id
     )
@@ -147,6 +148,7 @@ async function fakeFetch(url: string, init: RequestInit) {
       id: `transcript-${server.transcripts.size + 1}`,
       uploadIntentId: body.upload_intent_id ?? null,
       sourceObjectKey: null,
+      title: body.title ?? '',
     }
     server.transcripts.set(row.id, row)
     return jsonResponse(200, {
@@ -326,6 +328,29 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(await saveRecovered('Recovered', id)).toEqual({ ok: true })
     expect([...server.transcripts.values()][0].uploadIntentId).toBe(intent)
     expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+  })
+
+  test('restoring original recovery title after creating with an edit links the restored title', async () => {
+    const id = await recoverLargeWithoutCanonical()
+    const saving = saveRecovered('Edited X', id, true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    cancelRecordingUpload(id)
+    expect(await saving).toMatchObject({ ok: false })
+    expect([...server.transcripts.values()][0].title).toBe('Edited X')
+    installLargeTransfer(true)
+    expect(await saveRecovered('Large capture', id, false)).toEqual({ ok: true })
+    expect([...server.transcripts.values()][0].title).toBe('Large capture')
+  })
+  test('untouched recovery title still preserves an external canonical rename', async () => {
+    const id = await recoverLargeWithoutCanonical()
+    const saving = saveRecovered('Large capture', id, false)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    cancelRecordingUpload(id)
+    expect(await saving).toMatchObject({ ok: false })
+    ;[...server.transcripts.values()][0].title = 'External rename'
+    installLargeTransfer(true)
+    expect(await saveRecovered('Large capture', id, false)).toEqual({ ok: true })
+    expect([...server.transcripts.values()][0].title).toBe('External rename')
   })
 
   test('the network drops after the upload; Retry upload then saves the recording', async () => {
