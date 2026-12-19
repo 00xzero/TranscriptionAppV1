@@ -22,6 +22,8 @@ import { canCancelRecordingUpload } from './uploadProgress'
 import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
 import { isRecordingAccountCurrent } from './sessionIdentity'
 import { downloadRecording } from './downloadRecording'
+import { hasExpectedRecordingBytes, readPersistedRecordingFile, INCOMPLETE_RECORDING_MESSAGE } from './recordingFile'
+import { waitForLocalCleanup } from './cleanupDeadline'
 
 function markUploadError(message: string): void {
   disposeController(store)
@@ -70,6 +72,9 @@ export async function runRecordingSubmission(
     return { kind: 'failure', message: 'This recording is available for download only.' }
   }
   if (controller.signal.aborted) return { kind: 'failure', message: 'Upload canceled.' }
+  if (recording.expectedBytes <= 0 || !hasExpectedRecordingBytes(recording.file, recording.expectedBytes)) {
+    return { kind: 'failure', message: INCOMPLETE_RECORDING_MESSAGE }
+  }
   setRecordingUploadPhase(controller, 'creating')
   const updateBytes = (sent: number, total: number) => {
     if (store.runtime.uploadAbortController === controller && !controller.signal.aborted) {
@@ -96,6 +101,45 @@ export async function runRecordingSubmission(
   }
 }
 
+/** Rebuild only under the same original live claim/account, never from a partial prefix. */
+async function prepareFinalizedFile(recording: FinalizedRecording, signal?: AbortSignal): Promise<File> {
+  const runtime = store.runtime
+  const { userId, sessionId, sessionClaim, writeQueue, uploadIntentId } = runtime
+  const check = () => {
+    signal?.throwIfAborted()
+    if (!isRecordingAccountCurrent(userId)) throw new Error(ACCOUNT_CHANGED_MESSAGE)
+    if (store.runtime !== runtime || runtime.finalizedRecording !== recording ||
+      runtime.sessionClaim !== sessionClaim || runtime.sessionId !== sessionId) {
+      throw new Error('This recording is no longer available.')
+    }
+  }
+  check()
+  if (hasExpectedRecordingBytes(recording.file, recording.expectedBytes)) return recording.file
+  if (!sessionId || sessionClaim?.sessionId !== sessionId) throw new Error(INCOMPLETE_RECORDING_MESSAGE)
+  if (writeQueue && !await waitForLocalCleanup(() => writeQueue.whenSettled())) {
+    throw new Error('The recording backup is still finishing. Try again in a moment.')
+  }
+  check()
+  const persistence = getPersistence()
+  const row = await persistence.getSession(sessionId)
+  check()
+  if (!row || row.userId !== userId || row.uploadIntentId !== uploadIntentId || row.cleanupOnly) {
+    throw new Error(INCOMPLETE_RECORDING_MESSAGE)
+  }
+  const file = await readPersistedRecordingFile(persistence, sessionId,
+    recording.file.name, recording.file.type)
+  check()
+  if (file.size !== recording.expectedBytes) {
+    // A readable, contiguous prefix can be recovered after reload, but must not
+    // replace the complete live recording for submission or export.
+    throw new Error(file.size < recording.expectedBytes
+      ? "Part of this recording couldn't be read. Reload this page to recover what was saved on this device."
+      : INCOMPLETE_RECORDING_MESSAGE)
+  }
+  recording.file = file
+  return file
+}
+
 export async function submitFinalizedRecording(): Promise<void> {
   const { finalizedRecording, userId, uploadIntentId, sessionClaim, writeQueue } = store.runtime
   if (!finalizedRecording) {
@@ -108,10 +152,14 @@ export async function submitFinalizedRecording(): Promise<void> {
     return
   }
 
-  const controller = beginRecordingSubmission('creating')
+  const controller = beginRecordingSubmission('preparing')
   if (!controller) return
   try {
+    // Preparation may wait for the backup; expose the existing Cancel control
+    // while still keeping all network work behind file verification.
     if (!dispatch('markUploading')) return
+    await prepareFinalizedFile(finalizedRecording, controller.signal)
+    if (store.runtime.uploadAbortController !== controller || store.runtime.finalizedRecording !== finalizedRecording) return
     writeQueue?.enqueueMetadata({ phase: 'uploading' })
     const result = await runRecordingSubmission(finalizedRecording, userId, uploadIntentId, controller)
     if (store.runtime.uploadAbortController !== controller) return
@@ -135,6 +183,13 @@ export async function submitFinalizedRecording(): Promise<void> {
       markUploadError(result.message)
       if (!isRecordingAccountCurrent(userId)) releaseFrozenLiveRecording()
     }
+  } catch (error) {
+    if (store.runtime.uploadAbortController === controller && store.runtime.finalizedRecording === finalizedRecording) {
+      endRecordingSubmission(controller)
+      markUploadError(controller.signal.aborted ? 'Upload canceled.' :
+        (error as Error)?.message ?? INCOMPLETE_RECORDING_MESSAGE)
+      if (!isRecordingAccountCurrent(userId)) releaseFrozenLiveRecording()
+    }
   } finally {
     endRecordingSubmission(controller)
   }
@@ -142,28 +197,42 @@ export async function submitFinalizedRecording(): Promise<void> {
 
 /**
  * The stopped recording's audio while it is held in memory to upload (it
- * stays there after a failed upload, for a retry). The only copy when the
- * device can't keep recordings (`snapshot.durable` false).
+ * stays there after a failed upload, for a retry). Browser-managed data may be
+ * lost independently of JS references, so never expose a known incomplete file.
  */
 export function getFinalizedRecordingFile(): File | null {
-  return store.runtime.finalizedRecording?.file ?? null
+  const recording = store.runtime.finalizedRecording
+  return recording && hasExpectedRecordingBytes(recording.file, recording.expectedBytes) ? recording.file : null
 }
 
-export function exportFinalizedRecording(): void {
-  if (!isRecordingAccountCurrent(store.runtime.userId)) throw new Error(ACCOUNT_CHANGED_MESSAGE)
-  const file = getFinalizedRecordingFile()
-  if (!file || store.snapshot.state !== 'error') throw new Error('No recording is available to download.')
-  downloadRecording(file)
+export async function exportFinalizedRecording(): Promise<void> {
+  const runtime = store.runtime
+  const recording = runtime.finalizedRecording
+  if (!isRecordingAccountCurrent(runtime.userId)) throw new Error(ACCOUNT_CHANGED_MESSAGE)
+  if (!recording || store.snapshot.state !== 'error') throw new Error('No recording is available to download.')
+  if (runtime.stopInProgress || runtime.uploadAbortController) throw new Error('A recording action is already running.')
+  runtime.stopInProgress = true
+  try {
+    const file = await prepareFinalizedFile(recording)
+    if (!isRecordingAccountCurrent(runtime.userId)) throw new Error(ACCOUNT_CHANGED_MESSAGE)
+    if (store.runtime !== runtime || runtime.finalizedRecording !== recording || store.snapshot.state !== 'error') {
+      throw new Error('This recording is no longer available.')
+    }
+    downloadRecording(file)
+  } finally {
+    if (runtime.finalizedRecording === recording) runtime.stopInProgress = false
+  }
 }
 
 export async function retryFinalizedUpload(): Promise<void> {
   if (store.runtime.stopInProgress) return
   if (!store.runtime.finalizedRecording) return
 
+  const recording = store.runtime.finalizedRecording
   store.runtime.stopInProgress = true
   try {
     await submitFinalizedRecording()
   } finally {
-    store.runtime.stopInProgress = false
+    if (store.runtime.finalizedRecording === recording) store.runtime.stopInProgress = false
   }
 }

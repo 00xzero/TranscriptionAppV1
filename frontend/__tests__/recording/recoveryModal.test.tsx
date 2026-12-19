@@ -81,6 +81,10 @@ describe('RecoveryModal', () => {
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard' }))
     expect(await within(confirmation).findByRole('alert')).toHaveTextContent('Discard failed')
     expect(within(confirmation).getByRole('button', { name: 'Discard' })).toBeEnabled()
+    expect(confirmation).toBeInTheDocument()
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(mockDiscard).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument())
   })
 
   test('offline disables Save and still allows a local download or discard', async () => {
@@ -96,6 +100,13 @@ describe('RecoveryModal', () => {
   test('shows "1 of N" when more orphans remain', () => {
     render(<RecoveryModal info={makeInfo({ remainingCount: 2 })} />)
     expect(screen.getByText(/1 of 3/)).toBeInTheDocument()
+  })
+
+  test('hides Save for exportOnly even with a valid intent', () => {
+    render(<RecoveryModal info={makeInfo({ exportOnly: true, uploadIntentId: 'valid-intent' })} />)
+    expect(screen.queryByRole('button', { name: /save & transcribe/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download recording' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
   })
 
   test('shows download and discard when the saved intent is unavailable', () => {

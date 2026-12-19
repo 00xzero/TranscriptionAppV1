@@ -1,10 +1,11 @@
+import { startSessionDeletion } from './persistence/deletion'
 /**
  * Recovery probe.
  *
  * Scans IndexedDB for an orphaned recording session belonging to the current
  * user and returns the newest one it can *claim* and recover. The chunk stream
  * is authoritative: a candidate is recoverable only if it passes structural
- * validation, meets the bytes floor, has a usable codec, is not owned by a live
+ * validation, meets the estimated bytes floor, is not owned by a live
  * tab, and can be claimed via the session lock (so two tabs can't both recover
  * the same session). Below-floor / structurally-invalid orphans are silently
  * deleted; sessions owned/claimed elsewhere are left alone.
@@ -15,13 +16,15 @@ import {
   SESSION_MAX_AGE_MS,
   sweepExpiredSessions,
   validateChunkStream,
-  type PersistedSession,
+  type PersistedSessionRead,
   type SessionPersistence,
 } from './persistence'
 import type { SessionClaim, SessionLock } from './lock'
 import { getPresence, type RecordingPresence } from './presence'
 import type { RecoverableInfo } from './sessionTypes'
 import { hasConfirmedHandoffInPage } from './confirmedHandoff'
+import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
+import { isKnownRecordingCodec } from './recordingIntent'
 import { waitForLocalCleanup } from './cleanupDeadline'
 
 export interface RecoveryProbeResult {
@@ -30,7 +33,7 @@ export interface RecoveryProbeResult {
 }
 
 /** Resolve a MIME usable for assembling the recovered File, or null. */
-function codecMimeFor(row: PersistedSession): string | null {
+function codecMimeFor(row: PersistedSessionRead): string | null {
   if (row.codecMime) return row.codecMime
   if (row.codecExtension === 'webm') return 'audio/webm'
   if (row.codecExtension === 'mp4') return 'audio/mp4'
@@ -58,7 +61,7 @@ export const TRUNCATION_THRESHOLD_MS = 30_000
  * only remaining hint that persistence stopped before the recording ended.
  */
 export function assessTruncation(
-  row: PersistedSession,
+  row: PersistedSessionRead,
   presence: RecordingPresence | null,
   thresholdMs: number = TRUNCATION_THRESHOLD_MS
 ): boolean {
@@ -80,11 +83,16 @@ export function assessTruncation(
 // Null means invalid. Read failures are handled by the probe and leave the row alone.
 async function inspectAudio(
   persistence: SessionPersistence,
-  row: PersistedSession
-): Promise<{ mime: string; bytes: number } | null> {
+  row: PersistedSessionRead
+): Promise<{ mime: string | null; bytes: number } | null> {
   const seqs = await persistence.listChunkSeqs(row.sessionId)
   const mime = codecMimeFor(row)
-  if (!mime || !validateChunkStream(seqs).valid) return null
+  if (!validateChunkStream(seqs).valid) return null
+  // The queue can lag its advisory counter. Only scan Blob values when the
+  // saved total cannot establish the minimum; actions validate actual bytes.
+  if (Number.isFinite(row.bytesSoFar) && meetsRecoveryFloor(row.bytesSoFar)) {
+    return { mime, bytes: row.bytesSoFar }
+  }
   const { count, totalBytes } = await persistence.chunkStats(row.sessionId)
   return count === seqs.length && meetsRecoveryFloor(totalBytes)
     ? { mime, bytes: totalBytes }
@@ -100,7 +108,7 @@ export async function probeRecoverableSessions(
   readPresence: () => RecordingPresence | null = () => getPresence().read(),
   canProceed: () => boolean = () => true
 ): Promise<RecoveryProbeResult | null> {
-  let rows: PersistedSession[]
+  let rows: PersistedSessionRead[]
   try {
     const listed = await persistence.listSessions()
     rows = (await sweepExpiredSessions(persistence, lock, listed, now, canProceed)).survivors
@@ -111,12 +119,13 @@ export async function probeRecoverableSessions(
   const candidates = rows
     .filter((row) => row.userId === userId && row.sessionId !== excludeSessionId &&
       !persistence.isDeleting?.(row.sessionId))
-    .sort((a, b) => b.createdAt - a.createdAt)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
   const valid: string[] = []
-  const isEligible = (row: PersistedSession | null): row is PersistedSession =>
-    row !== null && row.userId === userId && now - row.createdAt < SESSION_MAX_AGE_MS
-  const cleanupOnly = (row: PersistedSession) =>
-    Boolean(row.cleanupOnly) || hasConfirmedHandoffInPage(row.sessionId, userId)
+  const isEligible = (row: PersistedSessionRead | null): row is PersistedSessionRead =>
+    row !== null && row.userId === userId &&
+    (row.createdAt === null || now - row.createdAt < SESSION_MAX_AGE_MS)
+  const cleanupOnly = (row: PersistedSessionRead) =>
+    Boolean(row.cleanupOnly && row.cleanupOnly !== 'unrecognised') || hasConfirmedHandoffInPage(row.sessionId, userId)
 
   // Give cleanup a bounded attempt before taking the modal claim. The adapter
   // can hold only one claim, and a busy or stalled row can be retried later.
@@ -138,7 +147,7 @@ export async function probeRecoverableSessions(
           if (signal.aborted || !canProceed() || !isEligible(current)) return
           if (!cleanupOnly(current) && await inspectAudio(persistence, current)) return
           if (signal.aborted || !canProceed()) return
-          await persistence.deleteSession(row.sessionId, canProceed, signal)
+          await startSessionDeletion(persistence, row.sessionId, canProceed, signal).ready
         })
       } finally {
         await claim.release()
@@ -177,11 +186,13 @@ export async function probeRecoverableSessions(
           title: row.title,
           generatedTitle: row.generatedTitle,
           keyTerms: row.keyTerms,
-          transcriptionOptions: row.transcriptionOptions,
+          transcriptionOptions: row.transcriptionOptions ?? DEFAULT_TRANSCRIPTION_OPTIONS,
+          exportOnly: row.transcriptionOptions === null || !isKnownRecordingCodec(audio.mime) ||
+            row.cleanupOnly === 'unrecognised',
           codecMime: audio.mime,
           codecExtension: row.codecExtension,
           bytesSoFar: audio.bytes,
-          createdAt: row.createdAt,
+          createdAt: row.createdAt ?? now,
           remainingCount: valid.length - index - 1,
           mayBeTruncated: assessTruncation(row, presence),
         },

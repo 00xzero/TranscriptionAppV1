@@ -1,0 +1,36 @@
+{
+  "commit": "ada3df337264a3234982ecacccabcf64687ef738",
+  "scope": "Disposable WKWebView store; baseline full session with synthetic upload held.",
+  "results": [
+    {
+      "mode": "before-stop",
+      "before": {
+        "size": 100542,
+        "bytes": 100542
+      },
+      "after": {
+        "fileSize": 100542,
+        "rewrapped": 100542,
+        "read": 100542,
+        "head": 24,
+        "backupBytes": 204185,
+        "uploaded": 1
+      }
+    },
+    {
+      "mode": "after-stop",
+      "before": {
+        "size": 129370,
+        "bytes": 129370
+      },
+      "after": {
+        "fileSize": 129370,
+        "rewrapped": 0,
+        "read": "NotFoundError",
+        "head": "NotFoundError",
+        "backupBytes": 129370,
+        "uploaded": 1
+      }
+    }
+  ]
+}

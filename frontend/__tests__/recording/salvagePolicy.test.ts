@@ -126,7 +126,7 @@ describe('recorder-failure salvage policy', () => {
     expect(getSnapshot().state).toBe('submitted')
   })
 
-  test('sustained mute above the floor salvages after the debounce', async () => {
+  test('sustained mute above the floor warns without submitting after the debounce', async () => {
     mockRunCaptureUpload.mockResolvedValue({
       kind: 'success',
       transcriptId: 'p2',
@@ -147,9 +147,10 @@ describe('recorder-failure salvage policy', () => {
       // The controller debounces sustained mute (3 s) before reporting it.
       jest.advanceTimersByTime(3_000)
 
-      // The salvage banner is set synchronously before the async upload begins.
-      expect(getSnapshot().salvageMessage).toMatch(/quiet/i)
-      expect(getSnapshot().state).not.toBe('recording')
+      expect(getSnapshot().microphoneMuted).toBe(true)
+      expect(getSnapshot().salvageMessage).toBeNull()
+      expect(getSnapshot().state).toBe('recording')
+      expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     } finally {
       jest.useRealTimers()
     }

@@ -1,0 +1,156 @@
+{
+  "applicationCommit": "a00e4a5e00ec03d88404fea59a31f14d3e74cdb0",
+  "headless": true,
+  "sharedNotesScriptsRun": false,
+  "engines": [
+    {
+      "name": "Chrome",
+      "version": "159.0.8154.108",
+      "malformed": [
+        {
+          "kind": "null",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-null",
+          "originalValueRetained": true
+        },
+        {
+          "kind": "string",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-string",
+          "originalValueRetained": true
+        },
+        {
+          "kind": "ArrayBuffer",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-ArrayBuffer",
+          "originalValueRetained": true
+        }
+      ],
+      "deletions": [
+        {
+          "handoff": false,
+          "error": "Later batch failed",
+          "batches": 2,
+          "beforeProbe": {
+            "rowKept": true,
+            "keys": [],
+            "marker": false
+          },
+          "offered": false
+        },
+        {
+          "handoff": true,
+          "error": "Later batch failed",
+          "batches": 2,
+          "beforeProbe": {
+            "rowKept": true,
+            "keys": [],
+            "marker": false
+          },
+          "offered": false
+        }
+      ],
+      "uncaughtErrors": [],
+      "passed": true
+    },
+    {
+      "name": "WebKit",
+      "version": "27.2",
+      "malformed": [
+        {
+          "kind": "null",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-null",
+          "originalValueRetained": true
+        },
+        {
+          "kind": "string",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-string",
+          "originalValueRetained": true
+        },
+        {
+          "kind": "ArrayBuffer",
+          "stats": {
+            "rejected": true,
+            "message": "Unreadable recording chunk"
+          },
+          "rowKept": true,
+          "keys": [
+            0,
+            1
+          ],
+          "next": "next-ArrayBuffer",
+          "originalValueRetained": true
+        }
+      ],
+      "deletions": [
+        {
+          "handoff": false,
+          "error": "Later batch failed",
+          "batches": 2,
+          "beforeProbe": {
+            "rowKept": true,
+            "keys": [],
+            "marker": false
+          },
+          "offered": false
+        },
+        {
+          "handoff": true,
+          "error": "Later batch failed",
+          "batches": 2,
+          "beforeProbe": {
+            "rowKept": true,
+            "keys": [],
+            "marker": false
+          },
+          "offered": false
+        }
+      ],
+      "uncaughtErrors": [],
+      "passed": true
+    }
+  ],
+  "passed": true
+}

@@ -1,0 +1,84 @@
+{
+  "commit": "ee009c1194c689397c1587b3577e796ad147c913",
+  "phase": "candidate",
+  "scenarios": {
+    "cachedNavigation": {
+      "fixtureChunks": 7200,
+      "hidden": {
+        "id": "0.756a6e18b9f3a8",
+        "persisted": true,
+        "active": 1,
+        "stores": [
+          {
+            "names": [
+              "chunks"
+            ],
+            "mode": "readwrite"
+          }
+        ],
+        "committedChunks": 15
+      },
+      "answer": {
+        "parent": true,
+        "remaining": 7180
+      },
+      "error": null,
+      "responseMs": 78,
+      "restored": {
+        "id": "0.756a6e18b9f3a8",
+        "shows": [
+          {
+            "persisted": false
+          },
+          {
+            "persisted": true
+          }
+        ],
+        "aborts": 1
+      },
+      "storageResponsive": true
+    }
+  },
+  "headless": true,
+  "visibleWindowsExpected": 0,
+  "nativeInfo": {
+    "hasKeyWindow": false,
+    "windows": 0,
+    "storeId": "5706F4AC-5FE6-4A8E-BA2B-76D498ECD6F8",
+    "visibleWindows": 0,
+    "os": "Version 27.0.1 (Build 26A434)"
+  },
+  "returnHide": {
+    "id": "0.95b2efef1ba088",
+    "persisted": true,
+    "active": 1,
+    "stores": [
+      {
+        "names": [
+          "chunks"
+        ],
+        "mode": "readwrite"
+      }
+    ],
+    "committedChunks": 5
+  },
+  "deleteOrder": {
+    "chunks": 7195,
+    "ascending": true,
+    "parentLast": true
+  },
+  "finalNativeInfo": {
+    "windows": 1,
+    "visibleWindows": 0,
+    "storeId": "5706F4AC-5FE6-4A8E-BA2B-76D498ECD6F8",
+    "os": "Version 27.0.1 (Build 26A434)",
+    "hasKeyWindow": false
+  },
+  "passed": true,
+  "cleanup": {
+    "stdout": "CLOSING_TEST_STORE 5706F4AC-5FE6-4A8E-BA2B-76D498ECD6F8\nSTORE_CLEANUP_ERROR Error Domain=WKWebSiteDataStore Code=1 \"Data store is in use\" UserInfo={NSLocalizedDescription=Data store is in use}\n",
+    "stderr": "",
+    "cleanupCode": 0
+  },
+  "note": "Background WKWebView; no application-created or visible windows. WebKit allocates an internal hidden window; nativeInfo/finalNativeInfo are the actual checks."
+}

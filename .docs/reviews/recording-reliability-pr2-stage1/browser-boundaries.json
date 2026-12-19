@@ -1,0 +1,42 @@
+[
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "initial": {
+      "session": "valid",
+      "probeMs": 11,
+      "remaining": 0
+    },
+    "secondTabExcluded": true,
+    "recoveredAfterReload": "valid",
+    "partialSaveBlocked": true,
+    "partialDownloadBlocked": true,
+    "requests": 0,
+    "reopened": true,
+    "keys": [
+      0,
+      1
+    ],
+    "incompatible": true
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "initial": {
+      "session": "valid",
+      "probeMs": 6.899999998509884,
+      "remaining": 0
+    },
+    "secondTabExcluded": true,
+    "recoveredAfterReload": "valid",
+    "partialSaveBlocked": true,
+    "partialDownloadBlocked": true,
+    "requests": 0,
+    "reopened": true,
+    "keys": [
+      0,
+      1
+    ],
+    "incompatible": true
+  }
+]

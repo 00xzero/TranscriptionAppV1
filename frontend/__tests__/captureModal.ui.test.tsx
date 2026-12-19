@@ -10,6 +10,7 @@ import {
   getSnapshot,
   startMock,
 } from '@/lib/recording/session'
+import { startIntervalIfNeeded, clearIntervalIfRunning } from '@/lib/recording/sessionStore'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import { setTestAuth } from '@/__tests__/helpers/auth'
 import { makeProject, projectProviderData } from '@/__tests__/projects/fixtures'
@@ -121,6 +122,13 @@ jest.mock('../components/CaptureModal/useCaptureForm', () => ({
   }),
 }))
 
+// Call through to the real hook while counting CaptureModal's own commits.
+// SWC exports are non-configurable, so instrument this module at its boundary.
+jest.mock('@/lib/recording/useMicTest', () => {
+  const actual = jest.requireActual('@/lib/recording/useMicTest')
+  return { ...actual, useMicTest: jest.fn(actual.useMicTest) }
+})
+
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 
 function renderModal() {
@@ -209,6 +217,34 @@ function setSafariNavigator(): void {
 describe('CaptureModal', () => {
   beforeEach(() => {
     resetModalTestState()
+  })
+
+  test.each(['ticks', 'bytes'] as const)('closed CaptureModal ignores %s without re-rendering', async (change) => {
+    enableFakeRecorder()
+    mockModalState.isCaptureModalOpen = false
+    jest.useFakeTimers()
+    const micModule = require('@/lib/recording/useMicTest') as typeof import('@/lib/recording/useMicTest')
+    const mic = jest.mocked(micModule.useMicTest)
+    try {
+      __setSnapshotForTesting({ state: 'recording', startedAt: Date.now(), lastResumeAt: Date.now() })
+      const { unmount } = renderModal()
+      await act(async () => {})
+      // Count the actual CaptureModal hook invocation, not a wrapper or child.
+      expect(mic).toHaveBeenCalled()
+      const settled = mic.mock.calls.length
+      if (change === 'ticks') {
+        act(() => { startIntervalIfNeeded() })
+        await act(async () => { jest.advanceTimersByTime(3000) })
+      } else {
+        act(() => { __setSnapshotForTesting({ bytesSoFar: 8192 }) })
+        act(() => { __setSnapshotForTesting({ bytesSoFar: 16384 }) })
+      }
+      expect(mic).toHaveBeenCalledTimes(settled)
+      unmount()
+    } finally {
+      clearIntervalIfRunning()
+      jest.useRealTimers()
+    }
   })
 
   test('renders as an accessible dialog and closes when idle', async () => {

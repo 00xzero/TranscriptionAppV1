@@ -1,0 +1,197 @@
+[
+  {
+    "phase": "baseline",
+    "passed": true,
+    "sourceCommit": "1b88b387ef7faed67e1c9a832798cef017e462d4",
+    "nativeInfo": {
+      "windows": 0,
+      "hasKeyWindow": false,
+      "os": "Version 27.0.1 (Build 26A434)",
+      "storeId": "5AA7379A-EFCC-4331-8162-309BCC51C897",
+      "visibleWindows": 0
+    },
+    "hidden": {
+      "id": 0.5495489524209507,
+      "persisted": true,
+      "active": 1
+    },
+    "responseMs": 2502,
+    "error": "eval timed out",
+    "writeResponsive": false,
+    "restored": {
+      "shows": [
+        {
+          "persisted": false
+        },
+        {
+          "persisted": true
+        }
+      ],
+      "aborts": 0,
+      "reads": 23
+    },
+    "finalNativeInfo": {
+      "visibleWindows": 0,
+      "storeId": "5AA7379A-EFCC-4331-8162-309BCC51C897",
+      "windows": 1,
+      "os": "Version 27.0.1 (Build 26A434)",
+      "hasKeyWindow": false
+    },
+    "cleanup": {
+      "stdout": "CLOSING_TEST_STORE 5AA7379A-EFCC-4331-8162-309BCC51C897\nSTORE_CLEANUP_ERROR Error Domain=WKWebSiteDataStore Code=1 \"Data store is in use\" UserInfo={NSLocalizedDescription=Data store is in use}\n",
+      "stderr": "",
+      "cleanupCode": 0
+    }
+  },
+  {
+    "phase": "candidate",
+    "passed": true,
+    "sourceCommit": "ee009c1194c689397c1587b3577e796ad147c913",
+    "nativeInfo": {
+      "storeId": "1E743922-A45B-4B06-AA5F-08791510B96C",
+      "windows": 0,
+      "visibleWindows": 0,
+      "hasKeyWindow": false,
+      "os": "Version 27.0.1 (Build 26A434)"
+    },
+    "hidden": {
+      "id": 0.9479813579851921,
+      "persisted": true,
+      "active": 1
+    },
+    "responseMs": 37,
+    "error": null,
+    "writeResponsive": true,
+    "restored": {
+      "shows": [
+        {
+          "persisted": false
+        },
+        {
+          "persisted": true
+        }
+      ],
+      "aborts": 1,
+      "reads": 31
+    },
+    "stopped": {
+      "reads": 37,
+      "error": null,
+      "keys": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100
+      ]
+    },
+    "finalNativeInfo": {
+      "hasKeyWindow": false,
+      "os": "Version 27.0.1 (Build 26A434)",
+      "storeId": "1E743922-A45B-4B06-AA5F-08791510B96C",
+      "windows": 1,
+      "visibleWindows": 0
+    },
+    "cleanup": {
+      "stdout": "CLOSING_TEST_STORE 1E743922-A45B-4B06-AA5F-08791510B96C\nSTORE_CLEANUP_ERROR Error Domain=WKWebSiteDataStore Code=1 \"Data store is in use\" UserInfo={NSLocalizedDescription=Data store is in use}\n",
+      "stderr": "",
+      "cleanupCode": 0
+    }
+  }
+]

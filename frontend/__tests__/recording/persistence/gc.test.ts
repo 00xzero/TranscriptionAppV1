@@ -7,6 +7,8 @@ import {
 import type { PersistedSession } from '@/lib/recording/persistence/types'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
+afterEach(() => jest.useRealTimers())
+
 function makeSession(
   sessionId: string,
   createdAt: number
@@ -53,6 +55,62 @@ describe('sweepExpiredSessions', () => {
     expect(await store.getSession('old')).toBeNull()
     expect(await store.listChunkSeqs('old')).toEqual([])
     expect(await store.getSession('fresh')).not.toBeNull()
+  })
+
+  test.each([null, 'foreign-user', { corrupt: true }])('expires incompatible rows with owner %p', async (userId) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession({ ...makeSession('old', NOW - SESSION_MAX_AGE_MS), userId,
+      transcriptionOptions: { engine: 'retired' },
+    } as unknown as PersistedSession)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    expect(await store.getSession('old')).toBeNull()
+  })
+
+  test.each([undefined, null, 'invalid', NaN, Infinity, NOW + 1])('retains unknown or future age %p', async (createdAt) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession({ ...makeSession('unknown', NOW), createdAt } as unknown as PersistedSession)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    expect(await store.getSession('unknown')).not.toBeNull()
+  })
+
+  test.each(['userId', 'createdAt'] as const)('does not delete if %s changed under the claim', async (field) => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession(makeSession('changed', NOW - SESSION_MAX_AGE_MS))
+    const rows = await store.listSessions()
+    if (field === 'userId') await store.patchSession('changed', { userId: 'known-owner' })
+    else await store.putSession(makeSession('changed', NOW - SESSION_MAX_AGE_MS - 1))
+    await sweepExpiredSessions(store, new FakeSessionLock(), rows, NOW)
+    expect(await store.getSession('changed')).not.toBeNull()
+  })
+
+  test('expiry continues at readiness before the three-second cap', async () => {
+    jest.useFakeTimers()
+    const store = new InMemorySessionPersistence()
+    await store.putSession(makeSession('old', NOW - SESSION_MAX_AGE_MS))
+    const began = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    jest.spyOn(store, 'deleteSession').mockImplementationOnce(() => { began.resolve(); return finish.promise })
+    Object.assign(store, { deletionReady: () => first.promise })
+    const lock = new FakeSessionLock()
+    let done = false
+    const sweep = sweepExpiredSessions(store, lock, await store.listSessions(), NOW).then((result) => {
+      done = true
+      return result
+    })
+    try {
+      await began.promise
+      first.resolve()
+      await jest.advanceTimersByTimeAsync(0)
+      expect(done).toBe(true)
+      expect(await lock.isHeld('old')).toBe(false)
+      expect(await store.getSession('old')).not.toBeNull()
+      expect(jest.getTimerCount()).toBe(0)
+    } finally {
+      finish.resolve()
+      await sweep
+      jest.useRealTimers()
+    }
   })
 
   test('keeps a session exactly at the boundary minus one ms', async () => {

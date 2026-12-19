@@ -1,0 +1,47 @@
+[
+  {
+    "mutation": "recovery-ready",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "expiry-ready",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "handoff-ready",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "second-keys",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "non-blob",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "actual-floor",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "export-only",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "late-upgrade",
+    "caught": true,
+    "exit": 1
+  },
+  {
+    "mutation": "unknown-times",
+    "caught": true,
+    "exit": 1
+  }
+]

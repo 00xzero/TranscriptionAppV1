@@ -1,0 +1,58 @@
+{
+  "commit": "58141db6af40600809aeadaeab3aec9a3fb8c149",
+  "scope": "Disposable WKWebView store; incomplete-backup injects an empty read, then restores it before measuring retained disk bytes.",
+  "results": [
+    {
+      "mode": "before-stop",
+      "size": 203531,
+      "read": 203531,
+      "header": true,
+      "backupBytes": 203531,
+      "calls": 1,
+      "downloads": 0,
+      "rows": 1,
+      "cleanupOnly": null,
+      "error": "Synthetic transfer held",
+      "state": "error"
+    },
+    {
+      "mode": "retry",
+      "size": 129370,
+      "read": 129370,
+      "header": true,
+      "backupBytes": 129370,
+      "calls": 2,
+      "downloads": 0,
+      "rows": 1,
+      "cleanupOnly": null,
+      "error": "Synthetic transfer held",
+      "state": "error"
+    },
+    {
+      "mode": "download",
+      "size": 130458,
+      "read": 130458,
+      "header": true,
+      "backupBytes": 130458,
+      "calls": 1,
+      "downloads": 1,
+      "rows": 1,
+      "cleanupOnly": null,
+      "error": "Synthetic transfer held",
+      "state": "error"
+    },
+    {
+      "mode": "incomplete-backup",
+      "size": null,
+      "read": null,
+      "header": false,
+      "backupBytes": 217423,
+      "calls": 0,
+      "downloads": 0,
+      "rows": 1,
+      "cleanupOnly": null,
+      "error": "The recording is incomplete or could not be read. Try again; any audio saved on this device has been kept.",
+      "state": "error"
+    }
+  ]
+}

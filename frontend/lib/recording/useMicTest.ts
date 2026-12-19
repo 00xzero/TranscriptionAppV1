@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAudioContextConstructor } from '@/lib/recording/audioContext'
+import { createMicLevelMonitor, type MicLevelMonitor } from './micLevelMonitor'
 import { PREFERRED_DEVICE_KEY } from '@/lib/recording/preferredDevice'
 import { buildRecordingMicConstraints } from '@/lib/recording/micConstraints'
 import {
@@ -27,7 +27,7 @@ export interface MicTestState {
   permissionGranted: boolean
   devices: MicDevice[]
   selectedDeviceId: string | null
-  level: number
+  meter: MicLevelMonitor
   error: MicTestError | null
   requesting: boolean
   prewarming: boolean
@@ -35,6 +35,8 @@ export interface MicTestState {
 }
 
 export interface MicTestApi extends MicTestState {
+  /** Reconnect the meter leaf only while this hook still owns the stream. */
+  connectMeter: (stream: MediaStream) => void
   request: () => Promise<MicRequestResult>
   changeDevice: (deviceId: string | null) => Promise<AcquiredMic | null>
   getPrewarmRemainingMs: () => number
@@ -101,18 +103,13 @@ export function useMicTest(): MicTestApi {
   const [permissionGranted, setPermissionGranted] = useState(false)
   const [devices, setDevices] = useState<MicDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
-  const [level, setLevel] = useState(0)
+  const [meter] = useState(createMicLevelMonitor)
   const [error, setError] = useState<MicTestError | null>(null)
   const [requesting, setRequesting] = useState(false)
   const [prewarming, setPrewarming] = useState(false)
   const [stream, setStream] = useState<MediaStream | null>(null)
 
   const streamRef = useRef<MediaStream | null>(null)
-  const audioCtxRef = useRef<AudioContext | null>(null)
-  const analyserRef = useRef<AnalyserNode | null>(null)
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null)
-  const rafRef = useRef<number | null>(null)
-  const lastLevelRef = useRef(0)
   const transferredRef = useRef(false)
   const requestGenerationRef = useRef(0)
   const prewarmReadyAtRef = useRef<number | null>(null)
@@ -147,27 +144,7 @@ export function useMicTest(): MicTestApi {
     }, SAFARI_MIC_PREWARM_MS)
   }, [clearPrewarm])
 
-  const stopMeter = useCallback(() => {
-    if (rafRef.current != null) {
-      cancelAnimationFrame(rafRef.current)
-      rafRef.current = null
-    }
-    if (sourceRef.current) {
-      try { sourceRef.current.disconnect() } catch { /* ignore */ }
-      sourceRef.current = null
-    }
-    if (analyserRef.current) {
-      try { analyserRef.current.disconnect() } catch { /* ignore */ }
-      analyserRef.current = null
-    }
-    if (audioCtxRef.current) {
-      const ctx = audioCtxRef.current
-      audioCtxRef.current = null
-      ctx.close().catch(() => {})
-    }
-    lastLevelRef.current = 0
-    setLevel(0)
-  }, [])
+  const { start: startMeter, stop: stopMeter } = meter
 
   const stopStream = useCallback(() => {
     if (streamRef.current && !transferredRef.current) {
@@ -177,41 +154,6 @@ export function useMicTest(): MicTestApi {
     setStream(null)
     clearPrewarm()
   }, [clearPrewarm, stopTracks])
-
-  const startMeter = useCallback((s: MediaStream) => {
-    const AudioContextCtor = getAudioContextConstructor()
-    if (!AudioContextCtor) return
-
-    stopMeter()
-    const ctx = new AudioContextCtor()
-    const source = ctx.createMediaStreamSource(s)
-    const analyser = ctx.createAnalyser()
-    analyser.fftSize = 256
-    source.connect(analyser)
-
-    audioCtxRef.current = ctx
-    sourceRef.current = source
-    analyserRef.current = analyser
-
-    const buffer = new Uint8Array(analyser.fftSize)
-
-    const tick = () => {
-      if (!analyserRef.current) return
-      analyserRef.current.getByteTimeDomainData(buffer)
-      let peak = 0
-      for (let i = 0; i < buffer.length; i++) {
-        const v = Math.abs(buffer[i] - 128) / 128
-        if (v > peak) peak = v
-      }
-      const next = Math.min(100, Math.round(peak * 140))
-      if (next !== lastLevelRef.current) {
-        lastLevelRef.current = next
-        setLevel(next)
-      }
-      rafRef.current = requestAnimationFrame(tick)
-    }
-    rafRef.current = requestAnimationFrame(tick)
-  }, [stopMeter])
 
   const enumerate = useCallback(async (currentDeviceId: string | null) => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
@@ -298,6 +240,16 @@ export function useMicTest(): MicTestApi {
     clearPrewarm()
     stopMeter()
   }, [clearPrewarm, stopMeter, stopTracks])
+
+  const connectMeter = useCallback((s: MediaStream) => {
+    if (streamRef.current !== s || transferredRef.current) return
+    try {
+      startMeter(s)
+    } catch (err) {
+      setError(normalizeMicError(err))
+      dropCurrentStream()
+    }
+  }, [dropCurrentStream, startMeter])
 
   const request = useCallback(async (): Promise<MicRequestResult> => {
     const generation = ++requestGenerationRef.current
@@ -404,6 +356,7 @@ export function useMicTest(): MicTestApi {
     const s = streamRef.current
     stopMeter()
     clearPrewarm()
+    setStream(null)
     // Keep streamRef so getTracks() etc. still work on the returned stream,
     // but mark transferred so release() won't stop the tracks.
     return s
@@ -418,6 +371,7 @@ export function useMicTest(): MicTestApi {
 
   useEffect(() => {
     return () => {
+      requestGenerationRef.current += 1
       stopMeter()
       stopStream()
     }
@@ -427,11 +381,12 @@ export function useMicTest(): MicTestApi {
     permissionGranted,
     devices,
     selectedDeviceId,
-    level,
+    meter,
     error,
     requesting,
     prewarming,
     stream,
+    connectMeter,
     request,
     changeDevice,
     getPrewarmRemainingMs,

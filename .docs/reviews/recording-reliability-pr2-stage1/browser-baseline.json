@@ -1,0 +1,56 @@
+[
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "count": 3600,
+    "recoveryMs": 890,
+    "deletionMs": 8887,
+    "scans": 2,
+    "found": true
+  },
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "count": 7200,
+    "recoveryMs": 2804,
+    "deletionMs": 37209,
+    "scans": 2,
+    "found": true
+  },
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "count": 18000,
+    "recoveryMs": 15343,
+    "deletionMs": 272123,
+    "scans": 2,
+    "found": true
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "count": 3600,
+    "recoveryMs": 145.19999999552965,
+    "deletionMs": 461.5,
+    "scans": 2,
+    "found": true
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "count": 7200,
+    "recoveryMs": 303.20000000298023,
+    "deletionMs": 1058.7000000029802,
+    "scans": 2,
+    "found": true
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "count": 18000,
+    "recoveryMs": 799.2000000029802,
+    "deletionMs": 10244.89999999851,
+    "scans": 2,
+    "found": true
+  }
+]

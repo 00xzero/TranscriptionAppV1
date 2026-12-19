@@ -8,11 +8,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { useModal } from '@/lib/ModalContext'
 import { selectCodec } from '@/lib/recording/codecs'
-import { isRecordingSessionActive } from '@/lib/recording/session'
 import { isRecordingPageStopped } from '@/lib/recording/sessionIdentity'
 import {
   useRecordingActions,
-  useRecordingSession,
+  useRecordingActive,
+  useRecordingRecoveryPending,
 } from '@/lib/recording/RecordingSessionContext'
 import {
   isRemoteRecordingBlocking,
@@ -61,8 +61,8 @@ export default function CaptureModal() {
   const guardedNav = useGuardedNavigate()
   const { isCaptureModalOpen, captureModalIntent, closeCaptureModal } = useModal()
   const recordingActions = useRecordingActions()
-  const recordingSnapshot = useRecordingSession()
-  const recordingActive = isRecordingSessionActive(recordingSnapshot)
+  const recordingActive = useRecordingActive()
+  const recoveryPending = useRecordingRecoveryPending()
   const remoteStatus = useRemotePresenceStatus()
   const remoteRecordingActive = isRemoteRecordingBlocking(remoteStatus)
   const anyRecordingActive = recordingActive || remoteRecordingActive
@@ -169,7 +169,7 @@ export default function CaptureModal() {
       setRecordSubmitError(CODEC_UNSUPPORTED_TOOLTIP)
       return
     }
-    if (recordingActive || recordingSnapshot.state === 'recoverable') {
+    if (recordingActive || recoveryPending) {
       setRecordSubmitError(RECORDING_ACTIVE_TOOLTIP)
       return
     }
@@ -288,7 +288,7 @@ export default function CaptureModal() {
     !preparingMicrophone &&
     !micTest.requesting &&
     !anyRecordingActive &&
-    recordingSnapshot.state !== 'recoverable' &&
+    !recoveryPending &&
     canScopeRecordingToUser
   const recordDisabledTooltip = getRecordDisabledTooltip({
     codecSupported,

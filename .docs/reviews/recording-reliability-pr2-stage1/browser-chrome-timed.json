@@ -1,0 +1,25 @@
+[
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "count": 18000,
+    "recoveryMs": 47.400000005960464,
+    "firstCommitMs": 3.7999999970197678,
+    "deletionMs": 9566.29999999702,
+    "scans": 0,
+    "found": true,
+    "firstState": "idle",
+    "remaining": 0,
+    "parent": null,
+    "concurrent": {
+      "startMs": 3.899999998509884,
+      "maxLag": 987,
+      "maxByteLag": 0,
+      "samples": 60,
+      "state": "recording",
+      "oldDeleteRunning": false,
+      "liveDiscardSyncMs": 1,
+      "liveDiscardState": "discarded"
+    }
+  }
+]

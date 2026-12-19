@@ -1,0 +1,52 @@
+[
+  {
+    "name": "webkit",
+    "version": "27.2",
+    "live": {
+      "discardSyncMs": 1,
+      "stateAfterDiscard": "discarded",
+      "trackState": "ended",
+      "startAfterDiscardMs": 111,
+      "backgroundRunning": true,
+      "nextBytes": 51514,
+      "deletionMs": 40921
+    },
+    "counts": {
+      "sizes": [
+        3600,
+        7200,
+        18000
+      ],
+      "chunkBytes": 2048,
+      "elapsedMs": 57,
+      "scans": 0,
+      "session": "count-2",
+      "remaining": 2
+    }
+  },
+  {
+    "name": "chrome",
+    "version": "159.0.8154.108",
+    "live": {
+      "discardSyncMs": 1.2999999970197678,
+      "stateAfterDiscard": "discarded",
+      "trackState": "ended",
+      "startAfterDiscardMs": 5.5,
+      "backgroundRunning": true,
+      "nextBytes": 32056,
+      "deletionMs": 3002.60000000149
+    },
+    "counts": {
+      "sizes": [
+        3600,
+        7200,
+        18000
+      ],
+      "chunkBytes": 2048,
+      "elapsedMs": 57.100000001490116,
+      "scans": 0,
+      "session": "count-2",
+      "remaining": 2
+    }
+  }
+]

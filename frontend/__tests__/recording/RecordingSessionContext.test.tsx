@@ -1,12 +1,17 @@
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
+import { renderToString } from 'react-dom/server'
 import { act, render, screen } from '@testing-library/react'
 import {
   RecordingSessionProvider,
   useRecordingActions,
+  useRecordingState,
+  useRecordingActive,
+  useRecordingRecoveryPending,
 } from '@/lib/recording/RecordingSessionContext'
 import { __resetForTesting, __setSnapshotForTesting } from '@/lib/recording/session'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
+import { useRemotePresence } from '@/lib/recording/useRemotePresence'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 const toastMock = jest.fn()
@@ -20,7 +25,7 @@ jest.mock('next/navigation', () => ({
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 
 jest.mock('@/lib/recording/useRemotePresence', () => ({
-  useRemotePresence: () => ({ kind: 'none' }),
+  useRemotePresence: jest.fn(() => ({ kind: 'none' })),
 }))
 
 jest.mock('@/components/ui/toaster', () => ({
@@ -44,6 +49,41 @@ describe('RecordingSessionContext', () => {
     dismissToastMock.mockReset()
     toastMock.mockReturnValue(dismissToastMock)
     mockPathname = '/transcripts'
+  })
+
+  test('SSR uses the idle snapshot without reading browser account markers', () => {
+    const stopped = jest.fn(() => { throw new Error('browser-only account marker read') })
+    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
+    const identity = { ...authModule.useAuth(), hasStopped: stopped }
+    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
+    try {
+      __setSnapshotForTesting({ state: 'recording', microphoneMuted: true })
+      expect(renderToString(<RecordingSessionProvider><span>SSR child</span></RecordingSessionProvider>)).toContain('SSR child')
+      expect(auth).toHaveBeenCalled()
+      expect(stopped).not.toHaveBeenCalled()
+      expect(toastMock).not.toHaveBeenCalled()
+    } finally {
+      auth.mockRestore()
+    }
+  })
+
+  test('state and active/recovery subscriptions ignore bytes and ticks; provider ignores live byte counters', () => {
+    const counts = { state: 0, active: 0, recovery: 0 }
+    function State() { const value = useRecordingState(); useLayoutEffect(() => { counts.state++ }); return <output>{value}</output> }
+    function Active() { const value = useRecordingActive(); useLayoutEffect(() => { counts.active++ }); return <output>{String(value)}</output> }
+    function Recovery() { const value = useRecordingRecoveryPending(); useLayoutEffect(() => { counts.recovery++ }); return <output>{String(value)}</output> }
+    render(<RecordingSessionProvider><State /><Active /><Recovery /></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000 }) })
+    const before = { ...counts }
+    const providerRenders = jest.mocked(useRemotePresence).mock.calls.length
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 8192 }) })
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 16384 }) })
+    expect(counts).toEqual(before)
+    expect(jest.mocked(useRemotePresence).mock.calls.length).toBe(providerRenders)
+    act(() => { __setSnapshotForTesting({ state: 'paused' }) })
+    expect(counts).toEqual({ ...before, state: before.state + 1 })
+    act(() => { __setSnapshotForTesting({ state: 'recoverable' }) })
+    expect(counts).toEqual({ state: before.state + 2, active: before.active + 1, recovery: before.recovery + 1 })
   })
 
   test('useRecordingActions exposes only production recording actions', () => {
@@ -102,6 +142,78 @@ describe('RecordingSessionContext', () => {
     expect(toastMock).toHaveBeenCalledWith({
       title: 'Saved to Unfiled: the project is no longer available',
     })
+  })
+
+  test('shows one off-route warning through chunks and stale ticks, then dismisses on navigation/unmute', () => {
+    const { rerender, unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(toastMock.mock.calls[0][0]).toMatchObject({ durationMs: Infinity, title: expect.stringContaining('microphone') })
+    act(() => { __setSnapshotForTesting({ bytesSoFar: 9000, captureHealthWarning: 'Stale audio' }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(dismissToastMock).not.toHaveBeenCalled()
+    mockPathname = '/recording/new'
+    rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    expect(dismissToastMock).toHaveBeenCalledTimes(1)
+    mockPathname = '/projects'
+    rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    expect(toastMock).toHaveBeenCalledTimes(2)
+    act(() => { __setSnapshotForTesting({ microphoneMuted: false }) })
+    expect(dismissToastMock).toHaveBeenCalledTimes(2)
+    expect(toastMock).toHaveBeenCalledTimes(3)
+    expect(toastMock.mock.calls[2][0].title).toBe('Stale audio')
+    act(() => { __setSnapshotForTesting({ captureHealthWarning: null }) })
+    expect(dismissToastMock).toHaveBeenCalledTimes(3)
+    unmount()
+  })
+
+  test.each(['accountChange', 'hasStopped'] as const)('dismisses the active capture toast on %s independently', (boundary) => {
+    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
+    const identity = { ...authModule.useAuth(), hasStopped: jest.fn(() => false) }
+    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
+    try {
+      const { rerender } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+      expect(auth).toHaveBeenCalled()
+      act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+      expect(toastMock).toHaveBeenCalledTimes(1)
+      expect(dismissToastMock).not.toHaveBeenCalled()
+      if (boundary === 'accountChange') {
+        // Keep hasStopped false so accountChange must guard the notice itself.
+        auth.mockReturnValue({ ...identity, accountChange: 'switched' })
+      } else {
+        auth.mockReturnValue({ ...identity, hasStopped: jest.fn(() => true) })
+      }
+      rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+      expect(dismissToastMock).toHaveBeenCalledTimes(1)
+      expect(toastMock).toHaveBeenCalledTimes(1)
+    } finally {
+      auth.mockRestore()
+    }
+  })
+
+  test('dismisses an active capture toast on provider unmount', () => {
+    const { unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    expect(dismissToastMock).not.toHaveBeenCalled()
+    unmount()
+    expect(dismissToastMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('replaces the capture toast when startedAt changes and cleans up the replacement', () => {
+    const first = jest.fn()
+    const replacement = jest.fn()
+    toastMock.mockReturnValueOnce(first).mockReturnValueOnce(replacement)
+    const { unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })
+    expect(toastMock).toHaveBeenCalledTimes(1)
+    act(() => { __setSnapshotForTesting({ startedAt: 2000 }) })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(toastMock).toHaveBeenCalledTimes(2)
+    expect(replacement).not.toHaveBeenCalled()
+    unmount()
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(replacement).toHaveBeenCalledTimes(1)
   })
 
   test('announces the time limit and automatic stop once per recording off the recording page', () => {
