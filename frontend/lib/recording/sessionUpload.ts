@@ -1,3 +1,4 @@
+import { createCaptureSubmission } from '@/lib/capture/submission'
 /**
  * Shared recording submission and the live session's upload transitions.
  * Recovered attempts use the same executor and keep their own claim and cleanup.
@@ -82,9 +83,16 @@ export async function runRecordingSubmission(
     }
   }
   try {
+    let submission = store.runtime.uploadSubmission
+    if (!submission || submission.userId !== userId || submission.uploadIntentId !== uploadIntentId) {
+      submission = createCaptureSubmission(userId, uploadIntentId, recording.file, 'recording')
+      store.runtime.uploadSubmission = submission
+    }
     return await runCaptureUpload(recording.file, recording.title, recording.keyTerms, {
       userId,
       uploadIntentId,
+      submission,
+      recoveredTitle: store.runtime.recoveryClaim ? recording.title : undefined,
       projectId: recording.projectId,
       transcriptionOptions: recording.transcriptionOptions,
       signal: controller.signal,

@@ -25,7 +25,8 @@ export async function readPersistedRecordingFile(
   sessionId: string,
   filename: string,
   mime: string,
-  expectedBytes?: number
+  expectedBytes?: number,
+  retainedFile?: File
 ): Promise<File> {
   const before = await persistence.listChunkSeqs(sessionId)
   const chunks = await persistence.readChunks(sessionId)
@@ -39,7 +40,8 @@ export async function readPersistedRecordingFile(
   if (!meetsRecoveryFloor(bytes) || (expectedBytes !== undefined && bytes !== expectedBytes)) {
     throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   }
-  const file = new File(chunks, filename, { type: mime })
+  const file = retainedFile && retainedFile.name === filename && retainedFile.type === mime &&
+    hasExpectedRecordingBytes(retainedFile, bytes) ? retainedFile : new File(chunks, filename, { type: mime })
   if (!hasExpectedRecordingBytes(file, expectedBytes ?? bytes)) throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   return file
 }
