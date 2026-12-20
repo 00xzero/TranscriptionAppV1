@@ -99,16 +99,13 @@ is delayed by hosted drift, the tests still hold.
    WorkOS settings and no secrets of any kind, runs `supabase start -x`
    for unused services, passes that stack's container and URL to the runner,
    optionally writes the catalogue dumps PR 1 compares, then `supabase stop
-   --no-backup`. It never touches the developer's own stack. CI (if chosen)
-   calls the same script.
+   --no-backup`. It never touches the developer's own stack. There is no CI:
+   `test-db-clean.sh`, `typecheck`, `lint` and `test:ci` are run by hand
+   before each merge.
 4. **Missing smoke coverage.** `split_segment`, `rejoin_segments` and
    `update_transcript_title_guarded`: replay, refused stale revision, other
    account refused. (`set_segment_texts_guarded` is already covered.)
-5. **CI (owner decides).** Recommended: a GitHub Actions workflow running
-   `typecheck`, `lint`, `test:ci` and `scripts/test-db-clean.sh`, Supabase CLI
-   pinned to 2.98.2, no secrets. The alternative is running the same commands
-   by hand before each merge.
-6. **Heavy-account seed and measuring scripts.** `scripts/seed-scale-account.sql`
+5. **Heavy-account seed and measuring scripts.** `scripts/seed-scale-account.sql`
    (local only, incremental: 300 transcripts × 250 segments, ~100 linked
    people, some 10-hour transcripts, one large project, plus a light account)
    and `scripts/measure-data-layer.sql` (the editor's words query as PostgREST
@@ -117,10 +114,10 @@ is delayed by hosted drift, the tests still hold.
    transaction). Baseline numbers are recorded in the baseline's review, not
    committed. 2026-11-03 reference: words query 15 ms at 3 transcripts,
    120–130 ms at 300.
-7. **Read-only hosted checks.** `supabase migration list --linked` (all 47
+6. **Read-only hosted checks.** `supabase migration list --linked` (all 47
    applied); read-only `supabase db dump --linked` and catalogue queries for
-   drift against the 47-file build; row counts; database size and headroom. Nothing on hosted is locked
-   or written.
+   drift against the 47-file build; row counts; database size and headroom.
+   Nothing on hosted is locked or written.
 
 ### Acceptance
 
