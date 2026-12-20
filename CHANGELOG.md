@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-20] - Recording reliability and resumable uploads
+
+### Changed
+
+- Recording warns before the selected engine's time limit and stops automatically with headroom for the final audio, alongside the existing upload-size stop. Time the computer spends asleep does not count. Sustained microphone mute shows a warning without automatically submitting a live track.
+- Recording recovery validates the original account, upload intent, audio format and saved chunks before submission. Unsupported recovery data remains available for download/discard; incomplete audio is not silently substituted for a complete recording.
+- Local recording cleanup releases foreground work after committed deletion progress or the existing quiet-cleanup deadline while accepted deletion continues. Microphone levels update independently of the capture dialog, and recording selectors avoid unrelated byte updates.
+- Large uploads support same-page Retry from the accepted offset using the exact retained File and destination. Retry preserves transcript/intent/options; reconnect enables explicit Retry without automatically restarting work.
+- Recording Cancel keeps the audio and submission for Retry. File controls distinguish safe cancellation/abandonment from small PUT, link and start phases that must settle. Uncertain create/link/start responses reconcile with the original submission and show distinct saved-media outcomes.
+
+### Verification and limits
+
+- Full Jest passed 238 suites / 3,382 tests / seven snapshots, alongside typecheck, lint and an isolated production build. Chrome regressions, a real hosted interrupted upload and scoped desktop Safari checks passed.
+- Transfer resume does not survive page reload. Local recovery remains best effort; offline abandonment attempts cleanup once, and unknown create outcomes can leave empty rows. iPhone support and multi-hour recordings are not verified.
+
 ## [2026-11-09] - Transcript editor performance and recovery
 
 ### Changed
@@ -56,7 +71,7 @@ All notable changes to this project will be documented in this file.
 
 - All 226 Jest suites / 2,939 tests and 7 snapshots pass. Typecheck, production build, lint (0 errors / 58 warnings), dependency-tree checks, and `git diff --check` pass. Audit counts are unchanged, with 0 critical findings.
 - Live staging checks pass for signup, verification delivery/resend and invalid/superseded codes, password sign-in, reset delivery and recovery, old-password/used-link rejection, session refresh, sign-out, protected-route blocking, and Google/Microsoft OAuth using the approved cached identities.
-- Disposable account, app-user row, and mailbox removed; the protected account's 68 transcript ID/owner rows are unchanged. Its browser session was restored and the normal development server resumed. Details and coverage limits are in `.docs/reviews/2026-11-02-iron-session9-update.md`.
+- Disposable account, app-user row, and mailbox removed; the protected account's 68 transcript ID/owner rows are unchanged. Its browser session was restored and the normal development server resumed.
 
 ## [2026-11-02] - WorkOS Node 12
 
@@ -70,7 +85,7 @@ All notable changes to this project will be documented in this file.
 - All 226 Jest suites / 2,937 tests and 7 snapshots pass. Typecheck, production build, full lint (0 errors / 58 warnings), targeted lint, dependency-tree checks, and `git diff --check` pass. The audit remains at 0 critical findings.
 - Live staging checks pass for signup, verification email delivery/resend, invalid and superseded codes, password sign-in failures, password reset email delivery, weak-password recovery, successful reset, old-password and used-link rejection, session refresh, sign-out, and protected-route blocking. Google and Microsoft OAuth returned to their requested destinations and correct accounts; Microsoft required a user-completed verification step.
 - Disposable account, app-user row, and mailbox removed with exact-identity guards. The protected account's transcript IDs and ownership match the starting snapshot. Its browser session was restored, and the normal development server is running.
-- Revoked refresh tokens are rejected; an already-issued JWT can remain accepted until expiry/renewal. The manually invoked AuthKit refresh action returned a terminal error, and subsequent session checks returned the browser to sign-in. Details and remaining limits are in `.docs/reviews/2026-11-02-workos-node12-update.md`.
+- Revoked refresh tokens are rejected; an already-issued JWT can remain accepted until expiry/renewal. The manually invoked AuthKit refresh action returned a terminal error, and subsequent session checks returned the browser to sign-in.
 
 ## [2026-11-02] - Compatible Dependency Updates
 
@@ -84,7 +99,7 @@ All notable changes to this project will be documented in this file.
 
 - All 226 Jest suites / 2,935 tests and 7 snapshots pass in one full run. Typecheck and production build pass; lint reports 0 errors / 58 warnings.
 - Production-browser smoke checks pass for email/password sign-in, library loading, capture dialog/project popover focus restoration, transcript playback, and authenticated DOCX export. The known hosted Supabase tag-table gap remains separate.
-- npm audit still reports 0 critical findings and 7 affected production package entries; only the four deferred majors remain in `npm outdated`. Details and all version changes are in `.docs/reviews/2026-11-02-compatible-dependency-update.md`.
+- npm audit still reports 0 critical findings and 7 affected production package entries; only the four deferred majors remain in `npm outdated`.
 
 ## [2026-11-02] - Security Dependency Updates
 
@@ -96,7 +111,7 @@ All notable changes to this project will be documented in this file.
 ### Verification
 
 - Typecheck, production build, and lint pass (58 lint warnings, no errors). All 226 Jest suites / 2,935 tests and 7 snapshots pass across the full run and the auth outage suite's retry outside the sandbox. Browser checks pass for email/password sign-in, library loading, opening an existing transcript, and audio playback.
-- npm audit reports no critical findings: affected package entries fell from 47 to 40 overall and from 13 to 7 excluding development dependencies. Remaining advisories concern Inngest's Zod 3 dependency and glob/minimatch chains, plus development-only `deepmerge`; compatible upstream fixes are not available. See `.docs/reviews/2026-11-02-security-dependency-update.md` for the dependency paths and limits.
+- npm audit reports no critical findings: affected package entries fell from 47 to 40 overall and from 13 to 7 excluding development dependencies. Remaining advisories concern Inngest's Zod 3 dependency and glob/minimatch chains, plus development-only `deepmerge`; compatible upstream fixes are not available.
 - The browser check found missing tag tables on the configured hosted Supabase project (`PGRST205`). The existing tag migration has not been applied there as part of this update.
 
 ## [2026-11-02] - Transcript Tags

@@ -1,5 +1,8 @@
+import type { CaptureSubmission } from '@/lib/capture/submission'
 import type { CodecSelection } from './codecs'
-import type { CaptureUploadSuccess, UploadBytes } from '@/lib/capture/upload'
+import type { SessionClaim } from './lock/types'
+import type { AutoStopReason } from './durationBudget'
+import type { CaptureTransferPhase, CaptureUploadSuccess, UploadBytes } from '@/lib/capture/upload'
 import type { SessionWriteQueue } from './persistence'
 import type { RecorderController } from './recorderController'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
@@ -15,6 +18,8 @@ export type RecordingState =
   | 'error'
   | 'interrupted'
   | 'recoverable'
+
+export type RecordingUploadPhase = CaptureTransferPhase | 'preparing' | 'creating' | 'settling' | 'canceling'
 
 /**
  * Metadata for a recoverable orphan surfaced to the recovery modal. Carries only
@@ -34,6 +39,8 @@ export interface RecoverableInfo {
   createdAt: number
   /** Number of other valid orphans waiting (for "1 of N" display). */
   remainingCount: number
+  /** Audio is readable, but its saved options, format or marker prohibit upload. */
+  exportOnly?: boolean
   /**
    * True when the recovered audio likely lost a meaningful tail — persistence
    * downgraded mid-capture, or the recorder received >30s more audio than was
@@ -57,6 +64,8 @@ export interface SessionSnapshot {
   codecExtension: 'webm' | 'mp4' | null
   bytesSoFar: number
   salvageMessage: string | null
+  durationWarning: boolean
+  autoStopReason: AutoStopReason | null
   canRetryUpload: boolean
   /**
    * Backup/durability status (Phase 3). `true` = the recording is being mirrored
@@ -71,18 +80,25 @@ export interface SessionSnapshot {
    * when capture resumes. Distinct from durability — this is about live audio flow.
    */
   captureHealthWarning: string | null
+  /** Sustained track mute; independent of chunk arrival or the stale watchdog. */
+  microphoneMuted: boolean
   // Populated only in the `recoverable` state; null otherwise.
   recoverable: RecoverableInfo | null
-  submissionResult: Pick<CaptureUploadSuccess, 'transcriptId' | 'outcome' | 'warning'> | null
+  submissionResult: (Pick<CaptureUploadSuccess, 'transcriptId' | 'outcome' | 'warning'> & {
+    recovered?: true
+  }) | null
   /**
    * How much of the recording is in storage. Set from the moment its bytes
    * start going up and cleared on leaving `uploading`; null while there is
    * nothing to count (before that, or a retry whose file was already in).
    */
   uploadBytes: UploadBytes | null
+  uploadPhase: RecordingUploadPhase | null
 }
 
 export interface FinalizedRecording {
+  /** Independent of browser-managed Blob handles, which may become unreadable. */
+  expectedBytes: number
   file: File
   title: string
   keyTerms: string[]
@@ -90,22 +106,31 @@ export interface FinalizedRecording {
   projectId: string | null
 }
 
-export interface Runtime {
-  /** Fixed when the recording or recovered session is claimed. */
-  userId: string | null
+export interface LiveCaptureRuntime {
   controller: RecorderController | null
   chunks: Blob[]
   bytesSoFar: number
   acceptingChunks: boolean
+}
+
+export interface Runtime extends LiveCaptureRuntime {
+  /** Fixed when the recording or recovered session is claimed. */
+  userId: string | null
+  /** Shared by finalization, Retry and Download; separate from live capture. */
   stopInProgress: boolean
   uploadAbortController: AbortController | null
+  uploadSubmission?: CaptureSubmission
+  recoveredFile?: { claim: SessionClaim; file: File }
   deviceId: string | null
   codecMime: string | null
   maxBytes: number
+  maxActiveMs: number | null
   finalizedRecording: FinalizedRecording | null
   // Durable persistence (Phase 1). `sessionId`/`writeQueue` are null when idle;
   // `nextChunkSeq` is the monotonic seq assigned to the next persisted chunk.
   sessionId: string | null
+  sessionClaim: SessionClaim | null
+  recoveryClaim: SessionClaim | null
   nextChunkSeq: number
   writeQueue: SessionWriteQueue | null
   // Phase 2: client-generated upload idempotency key for this session; null when
@@ -117,6 +142,8 @@ export interface Runtime {
   // first.
   lastChunkReceivedAt: number | null
   flushRequested: boolean
+  // Wall-clock of the last timer tick, chunk or transition; see `excludeSleep`.
+  lastAwakeAt: number | null
 }
 
 export interface Store {
@@ -143,12 +170,16 @@ export const IDLE_SNAPSHOT: SessionSnapshot = Object.freeze({
   codecExtension: null,
   bytesSoFar: 0,
   salvageMessage: null,
+  durationWarning: false,
+  autoStopReason: null,
   canRetryUpload: false,
   durable: true,
   captureHealthWarning: null,
+  microphoneMuted: false,
   recoverable: null,
   submissionResult: null,
   uploadBytes: null,
+  uploadPhase: null,
 })
 
 export const SERVER_SNAPSHOT: SessionSnapshot = IDLE_SNAPSHOT

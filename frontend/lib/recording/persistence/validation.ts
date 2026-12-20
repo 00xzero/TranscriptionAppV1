@@ -9,6 +9,7 @@
 import { EMPTY_FLOOR_BYTES } from '../sizeBudget'
 
 export type ChunkStreamInvalidReason =
+  | 'invalid_seq'
   | 'no_chunks'
   | 'missing_init_chunk'
   | 'gap_in_stream'
@@ -21,6 +22,10 @@ export interface ChunkStreamValidation {
 
 export function validateChunkStream(seqs: number[]): ChunkStreamValidation {
   if (seqs.length === 0) return { valid: false, reason: 'no_chunks' }
+
+  if (seqs.some((seq) => !Number.isSafeInteger(seq) || seq < 0)) {
+    return { valid: false, reason: 'invalid_seq' }
+  }
 
   const sorted = [...seqs].sort((a, b) => a - b)
 
@@ -41,5 +46,5 @@ export function validateChunkStream(seqs: number[]): ChunkStreamValidation {
  * `meetsEmptyFloor(activeMs, bytes)` which also requires a minimum duration).
  */
 export function meetsRecoveryFloor(bytes: number): boolean {
-  return bytes >= EMPTY_FLOOR_BYTES
+  return Number.isFinite(bytes) && bytes >= EMPTY_FLOOR_BYTES
 }

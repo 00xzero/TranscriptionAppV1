@@ -11,6 +11,9 @@ interface CaptureFooterProps {
   isRecordMode?: boolean
   canSubmit: boolean
   onClose: () => void
+  onCancelUpload?: () => void
+  canCancelUpload?: boolean
+  hasRetry?: boolean
   onSubmit: () => void
   buttonText: string
   disabledTooltip?: string
@@ -24,6 +27,7 @@ export default function CaptureFooter({
   isRecordMode = false,
   canSubmit,
   onClose,
+  onCancelUpload, canCancelUpload, hasRetry,
   onSubmit,
   buttonText,
   disabledTooltip,
@@ -86,12 +90,12 @@ export default function CaptureFooter({
       </div>
       <div className="flex items-center justify-end gap-3">
         <button
-          onClick={onClose}
-          disabled={isActionInProgress}
+          onClick={onCancelUpload ?? onClose}
+          disabled={onCancelUpload ? !canCancelUpload : isActionInProgress}
           title="Cancel capture"
           className="text-xs font-medium transition-colors hover:text-foreground/70 disabled:opacity-50"
         >
-          Cancel
+          {onCancelUpload || hasRetry ? 'Cancel upload' : 'Cancel'}
         </button>
         {submitSlot}
       </div>

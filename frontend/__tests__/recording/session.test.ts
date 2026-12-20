@@ -1,14 +1,21 @@
+import { cancelRecordingPreparationForAccountChange } from '@/lib/recording/sessionUpload'
 jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+jest.mock('@/lib/recording/downloadRecording', () => ({ downloadRecording: jest.fn() }))
 
-import { runCaptureUpload } from '@/lib/capture/upload'
+import { runCaptureUpload, type CaptureUploadResult } from '@/lib/capture/upload'
 import {
   __resetForTesting,
   __setSnapshotForTesting,
   attachAndStart,
+  cancelRecordingUpload,
+  closeRecoveryForAccountChange,
   discard,
   discardRecovered,
   finalize,
+  exportRecovered,
   forceState,
+  getFinalizedRecordingFile,
+  exportFinalizedRecording,
   getElapsedActiveMs,
   getLiveRecorder,
   getSnapshot,
@@ -29,6 +36,8 @@ import {
   subscribe,
   type AttachAndStartParams,
 } from '@/lib/recording/session'
+import { RecoveryPendingError } from '@/lib/recording/sessionActions'
+import { store } from '@/lib/recording/sessionStore'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import {
   FakeMediaRecorder,
@@ -44,6 +53,7 @@ import {
 } from '@/lib/recording/persistence'
 import {
   FakeOwnerLock,
+  FakeSessionLock,
   __setSessionLockForTesting,
   __setOwnerLockForTesting,
   type SessionLock,
@@ -53,6 +63,9 @@ import {
   __setPresenceForTesting,
 } from '@/lib/recording/presence'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
+import { downloadRecording } from '@/lib/recording/downloadRecording'
+import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
+import { hasConfirmedHandoffInPage } from '@/lib/recording/confirmedHandoff'
 
 const mockRunCaptureUpload = jest.mocked(runCaptureUpload)
 const DEFAULT_CODEC = { mime: 'audio/webm', extension: 'webm' } as const
@@ -88,6 +101,11 @@ async function flushAsync(): Promise<void> {
 function dispatchStopDrain(recorder: FakeMediaRecorder, manualBytes: number): void {
   dispatchChunk(recorder, manualBytes)
   dispatchChunk(recorder, 0)
+}
+
+/** The tab's timer ran until just before `time`, so a clock jump there is not sleep. */
+function keepAwakeUntil(time: number): void {
+  store.runtime.lastAwakeAt = time - 1000
 }
 
 function advanceClockPastEmptyFloor(): void {
@@ -244,7 +262,7 @@ describe('recording session singleton', () => {
     expect(hasUnsavedRecording()).toBe(false)
   })
 
-  test('stop requests a final recorder data flush before finalizing', async () => {
+  test('stop drains the final recorder chunk without requesting a separate flush', async () => {
     mockRunCaptureUpload.mockResolvedValue({
       kind: 'success',
       transcriptId: 'transcript-1',
@@ -252,7 +270,7 @@ describe('recording session singleton', () => {
     })
 
     await attachRecording({
-      title: 'Flush before stop',
+      title: 'Final chunk on stop',
       maxBytes: 1024 * 1024,
     })
     recordChunk(new Blob([new Uint8Array(4096)]))
@@ -262,7 +280,7 @@ describe('recording session singleton', () => {
 
     const stopPromise = stopAndFinalize()
 
-    expect(requestDataSpy).toHaveBeenCalledTimes(1)
+    expect(requestDataSpy).not.toHaveBeenCalled()
 
     dispatchStopDrain(recorder, 512)
     await stopPromise
@@ -293,6 +311,281 @@ describe('recording session singleton', () => {
       salvageMessage: 'Recording discarded before enough audio was captured.',
     })
     expect(hasUnsavedRecording()).toBe(false)
+  })
+
+  test.each([
+    ['soniox', 5 * 60 * 60 * 1000],
+    ['assemblyai', 10 * 60 * 60 * 1000],
+  ] as const)('warns and stops %s on chunk delivery without a timer tick', async (engine, capMs) => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    mockRunCaptureUpload.mockResolvedValue({
+      kind: 'failure',
+      message: 'Temporary upload error',
+    })
+    await attachRecording({
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine },
+      maxBytes: 1024 * 1024,
+    })
+    const recorder = lastRecorder()
+    const stop = jest.spyOn(recorder, 'stop')
+    const stopAt = 1_000_000 + capMs - 60_000
+
+    keepAwakeUntil(stopAt - 300_001)
+    now.mockReturnValue(stopAt - 300_001)
+    dispatchChunk(recorder, 4096)
+    expect(getSnapshot().durationWarning).toBe(false)
+    keepAwakeUntil(stopAt - 300_000)
+    now.mockReturnValue(stopAt - 300_000)
+    dispatchChunk(recorder, 512)
+    expect(getSnapshot().durationWarning).toBe(true)
+    keepAwakeUntil(stopAt - 1)
+    now.mockReturnValue(stopAt - 1)
+    dispatchChunk(recorder, 512)
+    expect(stop).not.toHaveBeenCalled()
+    keepAwakeUntil(stopAt)
+    now.mockReturnValue(stopAt)
+    dispatchChunk(recorder, 512)
+    expect(getSnapshot()).toMatchObject({
+      state: 'finalizing',
+      autoStopReason: 'duration',
+      durationWarning: false,
+    })
+
+    dispatchStopDrain(recorder, 512)
+    await flushAsync()
+
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(6144)
+    expect(mockRunCaptureUpload.mock.calls[0][3]?.transcriptionOptions?.engine).toBe(engine)
+    expect(getSnapshot()).toMatchObject({
+      state: 'error',
+      canRetryUpload: true,
+      autoStopReason: 'duration',
+    })
+  })
+
+  test('warns and stops on the timer while the microphone delivers no audio', async () => {
+    const startedAt = 1_000_000
+    const stopAt = startedAt + 5 * 60 * 60 * 1000 - 60_000
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    jest.useFakeTimers({ now: startedAt })
+    try {
+      await attachRecording({
+        transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
+        maxBytes: 1024 * 1024,
+      })
+      dispatchChunk(lastRecorder(), 4096)
+
+      keepAwakeUntil(stopAt - 300_000)
+      jest.setSystemTime(stopAt - 300_000)
+      await jest.advanceTimersByTimeAsync(1000)
+      expect(getSnapshot()).toMatchObject({ state: 'recording', durationWarning: true })
+
+      keepAwakeUntil(stopAt)
+      jest.setSystemTime(stopAt)
+      jest.advanceTimersByTime(1000)
+      expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test('starts a new recording without duration flags after an automatic stop', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const stopAt = 1_000_000 + 5 * 60 * 60 * 1000 - 60_000
+    const options = {
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' as const },
+      maxBytes: 1024 * 1024,
+    }
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    await attachRecording(options)
+    keepAwakeUntil(stopAt - 1000)
+    now.mockReturnValue(stopAt - 1000)
+    dispatchChunk(lastRecorder(), 4096)
+    expect(getSnapshot().durationWarning).toBe(true)
+
+    keepAwakeUntil(stopAt)
+    now.mockReturnValue(stopAt)
+    dispatchChunk(lastRecorder(), 512)
+    dispatchStopDrain(lastRecorder(), 512)
+    await flushAsync()
+    expect(getSnapshot()).toMatchObject({ state: 'submitted', autoStopReason: 'duration' })
+
+    keepAwakeUntil(stopAt + 1000)
+    now.mockReturnValue(stopAt + 1000)
+    await attachRecording(options)
+    expect(getSnapshot()).toMatchObject({
+      state: 'recording',
+      durationWarning: false,
+      autoStopReason: null,
+    })
+  })
+
+  test('resume turns on the duration warning when active time is in the warning window', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const stopAt = 1_000_000 + 5 * 60 * 60 * 1000 - 60_000
+    await attachRecording({
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
+      maxBytes: 1024 * 1024,
+    })
+    const recorder = lastRecorder()
+    const resumeRecorder = jest.spyOn(recorder, 'resume')
+
+    keepAwakeUntil(stopAt - 1000)
+    now.mockReturnValue(stopAt - 1000)
+    pause()
+    expect(getSnapshot().durationWarning).toBe(false)
+    keepAwakeUntil(stopAt + 1000)
+    now.mockReturnValue(stopAt + 1000)
+    resume()
+
+    expect(resumeRecorder).toHaveBeenCalledTimes(1)
+    expect(getSnapshot()).toMatchObject({
+      state: 'recording',
+      durationWarning: true,
+      autoStopReason: null,
+    })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
+  test('ignores paused wall time and stops before resuming if active time already crossed the limit', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const stopAtMs = 5 * 60 * 60 * 1000 - 60_000
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    await attachRecording({
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
+      maxBytes: 1024 * 1024,
+    })
+    const recorder = lastRecorder()
+    const resumeRecorder = jest.spyOn(recorder, 'resume')
+    dispatchChunk(recorder, 4096)
+
+    keepAwakeUntil(1_000_000 + stopAtMs - 500)
+    now.mockReturnValue(1_000_000 + stopAtMs - 500)
+    pause()
+    keepAwakeUntil(1_000_000 + stopAtMs + 300_000)
+    now.mockReturnValue(1_000_000 + stopAtMs + 300_000)
+    resume()
+    expect(getSnapshot().state).toBe('recording')
+    expect(resumeRecorder).toHaveBeenCalledTimes(1)
+
+    keepAwakeUntil(1_000_000 + stopAtMs + 300_500)
+    now.mockReturnValue(1_000_000 + stopAtMs + 300_500)
+    pause()
+    resume()
+    expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
+    expect(resumeRecorder).toHaveBeenCalledTimes(1)
+    dispatchStopDrain(recorder, 512)
+    await flushAsync()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['deepgram', 4096, null],
+    ['deepgram', 9700, 'size'],
+    ['soniox', 9700, 'size'],
+  ] as const)('uses the byte guard for %s with %s bytes even after the duration threshold', async (engine, bytes, reason) => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    await attachRecording({
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine },
+      maxBytes: 10_000,
+    })
+    keepAwakeUntil(1_000_000 + 10 * 60 * 60 * 1000)
+    now.mockReturnValue(1_000_000 + 10 * 60 * 60 * 1000)
+    const recorder = lastRecorder()
+    dispatchChunk(recorder, bytes)
+    expect(getSnapshot()).toMatchObject({
+      state: reason ? 'finalizing' : 'recording',
+      autoStopReason: reason,
+      durationWarning: false,
+    })
+    if (reason) {
+      dispatchStopDrain(recorder, 512)
+      await flushAsync()
+      expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  describe('time asleep', () => {
+    const HOUR = 60 * 60 * 1000
+    const soniox = {
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' as const },
+      maxBytes: 1024 * 1024,
+    }
+
+    test.each(['chunk', 'timer tick', 'pause'] as const)('does not count when the first thing after waking is a %s', async (first) => {
+      const persistence = new InMemorySessionPersistence()
+      __setPersistenceForTesting(persistence)
+      const presence = new FakeRecordingPresence()
+      __setPresenceForTesting(presence)
+      jest.useFakeTimers({ now: 1_000_000 })
+      try {
+        await attachRecording(soniox)
+        await jest.advanceTimersByTimeAsync(10_000)
+        dispatchChunk(lastRecorder(), 4096)
+
+        jest.setSystemTime(1_010_000 + 6 * HOUR)
+        if (first === 'chunk') dispatchChunk(lastRecorder(), 512)
+        else if (first === 'pause') pause()
+        else await jest.advanceTimersByTimeAsync(1000)
+
+        expect(getSnapshot()).toMatchObject({
+          state: first === 'pause' ? 'paused' : 'recording',
+          durationWarning: false,
+          autoStopReason: null,
+        })
+        expect(getElapsedActiveMs(getSnapshot())).toBe(10_000)
+        // Recovery and other tabs see the corrected time too.
+        const { lastResumeAt, pausedAccumulatedMs } = getSnapshot()
+        expect(presence.read()).toMatchObject({ lastResumeAt, pausedAccumulatedMs })
+        await store.runtime.writeQueue!.whenSettled()
+        expect((await persistence.listSessions())[0]).toMatchObject({ lastResumeAt, pausedAccumulatedMs })
+
+        if (first === 'pause') resume()
+        await jest.advanceTimersByTimeAsync(5000)
+        expect(getElapsedActiveMs(getSnapshot())).toBe(15_000)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    test('still stops at the limit once that much time was spent awake', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+      await attachRecording(soniox)
+      const beforeSleep = 1_000_000 + 4 * HOUR
+      keepAwakeUntil(beforeSleep)
+      now.mockReturnValue(beforeSleep)
+      dispatchChunk(lastRecorder(), 4096)
+
+      const awake = beforeSleep + 8 * HOUR
+      now.mockReturnValue(awake)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getElapsedActiveMs(getSnapshot())).toBe(4 * HOUR)
+
+      const stopAt = awake + HOUR - 60_000
+      keepAwakeUntil(stopAt)
+      now.mockReturnValue(stopAt - 1)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getSnapshot().state).toBe('recording')
+      now.mockReturnValue(stopAt)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
+      dispatchStopDrain(lastRecorder(), 512)
+      await flushAsync()
+    })
+
+    test('a hidden tab whose timer runs once a minute still counts every minute', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      await attachRecording(soniox)
+      for (let minute = 1; minute <= 5; minute++) {
+        now.mockReturnValue(1_000_000 + minute * 60_000)
+        dispatchChunk(lastRecorder(), 512)
+      }
+      expect(getElapsedActiveMs(getSnapshot())).toBe(5 * 60_000)
+    })
   })
 
   test('markError sets state and message', () => {
@@ -576,9 +869,8 @@ describe('recording session singleton', () => {
   test('failed recorder construction releases the acquired session lock', async () => {
     const release = jest.fn(async () => {})
     const lock: SessionLock = {
-      acquire: jest.fn(async () => true),
+      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
       isHeld: jest.fn(async () => false),
-      release,
     }
     __setSessionLockForTesting(lock)
 
@@ -682,52 +974,58 @@ describe('recording session singleton', () => {
     expect(hasUnsavedRecording()).toBe(false)
   })
 
-  test('discard during upload aborts the uploader and ignores late success', async () => {
-    let uploadSignal: AbortSignal | undefined
-    let resolveUpload:
-      | ((result: {
-          kind: 'success'
-          transcriptId: string
-          outcome: 'started'
-        }) => void)
-      | undefined
+  test.each(['single_transfer', 'linking'] as const)(
+    'stale cancel and teardown actions cannot interrupt %s',
+    async (phase) => {
+      let uploadSignal: AbortSignal | undefined
+      let resolveUpload!: (result: CaptureUploadResult) => void
+      mockRunCaptureUpload.mockImplementation((_file, _title, _keyTerms, options) => {
+        uploadSignal = options.signal
+        options.onTransferPhase?.(phase)
+        return new Promise((resolve) => { resolveUpload = resolve })
+      })
+      await attachRecording({ maxBytes: 1024 * 1024 })
+      dispatchChunk(lastRecorder(), 8192)
+      advanceClockPastEmptyFloor()
+      const stopped = stopAndFinalize()
+      dispatchStopDrain(lastRecorder(), 512)
+      await flushAsync()
+      expect(getSnapshot()).toMatchObject({ state: 'uploading', uploadPhase: phase })
+
+      cancelRecordingUpload()
+      discard()
+      resetRecordingSession()
+      markInterrupted()
+      markError('stale')
+      expect(getSnapshot()).toMatchObject({ state: 'uploading', uploadPhase: phase })
+      expect(uploadSignal?.aborted).toBe(false)
+
+      resolveUpload({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+      await stopped
+      expect(getSnapshot()).toMatchObject({ state: 'submitted', uploadPhase: null })
+    }
+  )
+
+  test('cancel before linking keeps the finalized audio retryable', async () => {
     mockRunCaptureUpload.mockImplementation((_file, _title, _keyTerms, options) => {
-      uploadSignal = options?.signal
+      options.onTransferPhase?.('uploading')
       return new Promise((resolve) => {
-        resolveUpload = resolve
+        options.signal?.addEventListener('abort', () => resolve({ kind: 'failure', message: 'Upload canceled.' }))
       })
     })
-
-    await attachRecording({
-      title: 'Discard during upload',
-      maxBytes: 1024 * 1024,
-    })
-    recordChunk(new Blob([new Uint8Array(4096)]))
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
     advanceClockPastEmptyFloor()
-
-    const stopPromise = stopAndFinalize()
+    const stopped = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
-    await Promise.resolve()
+    await flushAsync()
+    expect(getSnapshot().uploadPhase).toBe('uploading')
 
-    expect(getSnapshot().state).toBe('uploading')
-    expect(uploadSignal?.aborted).toBe(false)
-
-    discard()
-
-    expect(uploadSignal?.aborted).toBe(true)
-
-    resolveUpload?.({
-      kind: 'success',
-      transcriptId: 'transcript-1',
-      outcome: 'started',
-    })
-    await stopPromise
-
+    cancelRecordingUpload()
+    await stopped
     expect(getSnapshot()).toMatchObject({
-      state: 'discarded',
-      submissionResult: null,
+      state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true, uploadPhase: null,
     })
-    expect(hasUnsavedRecording()).toBe(false)
   })
 
   test('late recorder chunks after finalized file creation are ignored', async () => {
@@ -754,7 +1052,7 @@ describe('recording session singleton', () => {
     const recorder = lastRecorder()
     const stopPromise = stopAndFinalize()
     dispatchStopDrain(recorder, 512)
-    await Promise.resolve()
+    await flushAsync()
 
     expect(getSnapshot().state).toBe('uploading')
 
@@ -836,9 +1134,8 @@ describe('recording session singleton', () => {
     const clearSpy = jest.spyOn(presence, 'clear')
     const release = jest.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async () => true),
+      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
       isHeld: jest.fn(async () => false),
-      release,
     })
     const ownerRelease = jest.fn(async () => {})
     __setOwnerLockForTesting({
@@ -869,9 +1166,9 @@ class FailingChunkPersistence extends InMemorySessionPersistence {
   }
 }
 
-// Gates the probe's metadata read (chunkStats) so a test can flip the live
+// Gates the probe's key read so a test can flip the live
 // snapshot mid-probe and assert the stale result is discarded.
-class DelayedChunkStatsPersistence extends InMemorySessionPersistence {
+class DelayedKeyReadPersistence extends InMemorySessionPersistence {
   readStarted: Promise<void>
   releaseRead!: () => void
   private resolveReadStarted!: () => void
@@ -883,14 +1180,14 @@ class DelayedChunkStatsPersistence extends InMemorySessionPersistence {
     })
   }
 
-  override async chunkStats(
+  override async listChunkSeqs(
     sessionId: string
-  ): Promise<{ count: number; totalBytes: number }> {
+  ): Promise<number[]> {
     this.resolveReadStarted()
     await new Promise<void>((resolve) => {
       this.releaseRead = resolve
     })
-    return super.chunkStats(sessionId)
+    return super.listChunkSeqs(sessionId)
   }
 }
 
@@ -898,19 +1195,19 @@ class CountingSessionLock implements SessionLock {
   held: string | null = null
   releaseCount = 0
 
-  async acquire(sessionId: string): Promise<boolean> {
+  async acquire(sessionId: string) {
+    if (this.held) return null
     this.held = sessionId
-    return true
+    return { sessionId, release: async () => {
+      this.releaseCount++
+      this.held = null
+    } }
   }
 
   async isHeld(sessionId: string): Promise<boolean> {
     return this.held === sessionId
   }
 
-  async release(): Promise<void> {
-    this.releaseCount++
-    this.held = null
-  }
 }
 
 class DelayedDeletePersistence extends InMemorySessionPersistence {
@@ -919,6 +1216,7 @@ class DelayedDeletePersistence extends InMemorySessionPersistence {
   releaseDelete!: () => void
   private resolveDeleteStarted!: () => void
   private resolveDeleteFinished!: () => void
+  private firstDelete = true
 
   constructor() {
     super()
@@ -930,13 +1228,18 @@ class DelayedDeletePersistence extends InMemorySessionPersistence {
     })
   }
 
-  override async deleteSession(sessionId: string): Promise<void> {
+  override async deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+    if (!this.firstDelete) return super.deleteSession(sessionId, canDelete, signal)
+    this.firstDelete = false
     this.resolveDeleteStarted()
     await new Promise<void>((resolve) => {
       this.releaseDelete = resolve
     })
-    await super.deleteSession(sessionId)
-    this.resolveDeleteFinished()
+    try {
+      await super.deleteSession(sessionId, canDelete, signal)
+    } finally {
+      this.resolveDeleteFinished()
+    }
   }
 }
 
@@ -982,6 +1285,30 @@ class DelayedChunkWritePersistence extends InMemorySessionPersistence {
   }
 }
 
+class BackgroundDeletePersistence extends InMemorySessionPersistence {
+  readonly firstCommit = Promise.withResolvers<void>()
+  readonly finish = Promise.withResolvers<void>()
+  readonly began = Promise.withResolvers<void>()
+  private deleting: string | null = null
+
+  deletionReady(sessionId: string): Promise<void> | undefined {
+    return sessionId === this.deleting ? this.firstCommit.promise : undefined
+  }
+
+  isDeleting(sessionId: string): boolean { return sessionId === this.deleting }
+
+  override async deleteSession(sessionId: string, canDelete?: () => boolean): Promise<void> {
+    if (canDelete?.() === false) throw new Error('Refused')
+    this.deleting = sessionId
+    this.began.resolve()
+    try {
+      await this.firstCommit.promise
+      await super.deleteSession(sessionId)
+      await this.finish.promise
+    } finally { this.deleting = null }
+  }
+}
+
 describe('recording session durability mirror', () => {
   let persistence: InMemorySessionPersistence
 
@@ -990,13 +1317,304 @@ describe('recording session durability mirror', () => {
     __setPersistenceForTesting(adapter)
   }
 
+  async function seedRecovery(sessionId: string, overrides: Partial<PersistedSession> = {}) {
+    const then = Date.now() - 60_000
+    await persistence.putSession({
+      sessionId, userId: 'user-123', uploadIntentId: `intent-${sessionId}`,
+      projectId: null, title: 'Recovered title', generatedTitle: null, keyTerms: [],
+      transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
+      codecMime: 'audio/webm', codecExtension: 'webm', deviceId: null,
+      createdAt: then, startedAt: then, lastResumeAt: null,
+      pausedAccumulatedMs: 3000, bytesSoFar: 8192, lastChunkSeq: 0,
+      lastChunkReceivedAt: then, phase: 'capturing', armed: true, failureReason: null,
+      ...overrides,
+    })
+    await persistence.putChunk(sessionId, 0, new Blob([new Uint8Array(8192)]))
+  }
+
   beforeEach(() => {
     __resetForTesting()
     mockRunCaptureUpload.mockReset()
+    jest.mocked(downloadRecording).mockReset()
     installMediaRecorderMock()
     FakeMediaRecorder.autoDispatchStop = true
     setIdentity({ userId: 'user-123', ready: true })
     installPersistence(new InMemorySessionPersistence())
+  })
+
+  test('live discard is instant and Start waits for first commit, not full deletion', async () => {
+    const delayed = new BackgroundDeletePersistence()
+    installPersistence(delayed)
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    expect(discard()).toBe(true)
+    expect(getSnapshot().state).toBe('discarded')
+    expect(lastRecorder().state).toBe('inactive')
+    await delayed.began.promise
+    let started = false
+    const next = attachRecording({ title: 'Next recording', maxBytes: 1024 * 1024 }).then(() => { started = true })
+    await flushAsync()
+    expect(started).toBe(false)
+    delayed.firstCommit.resolve()
+    await next
+    expect(getSnapshot()).toMatchObject({ state: 'recording', title: 'Next recording' })
+    delayed.finish.reject(new Error('Later delete failed'))
+    await flushAsync()
+    expect(getSnapshot()).toMatchObject({ state: 'recording', title: 'Next recording' })
+  })
+
+  test('a live first-batch failure releases ownership and offers intact recovery on Start', async () => {
+    __setSessionLockForTesting(new FakeSessionLock())
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('First batch failed'))
+    expect(discard()).toBe(true)
+    expect(getSnapshot().state).toBe('discarded')
+    await flushAsync()
+    await expect(attachRecording({ maxBytes: 1024 * 1024 })).rejects.toThrow(RecoveryPendingError)
+    expect(getSnapshot().state).toBe('recoverable')
+    expect(getSnapshot().recoverable?.bytesSoFar).toBe(8192)
+  })
+
+  test('recovery discard closes after first commit while full deletion remains pending', async () => {
+    const delayed = new BackgroundDeletePersistence()
+    installPersistence(delayed)
+    await seedRecovery('background')
+    await runRecoveryProbe()
+    let returned = false
+    const discarding = discardRecovered('background').then(() => { returned = true })
+    await delayed.began.promise
+    expect(returned).toBe(false)
+    expect(getSnapshot().state).toBe('recoverable')
+    delayed.firstCommit.resolve()
+    await discarding
+    expect(getSnapshot().state).toBe('idle')
+    expect(delayed.isDeleting('background')).toBe(true)
+    delayed.finish.resolve()
+    await flushAsync()
+  })
+
+  test('Stop rebuilds a short memory Blob from the full device backup', async () => {
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold for retry' })
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [original] = await persistence.listSessions()
+    store.runtime.chunks[0] = new Blob([new Uint8Array(1024)])
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
+    expect(mockRunCaptureUpload.mock.calls[0][3].uploadIntentId).toBe(original.uploadIntentId)
+    expect(getFinalizedRecordingFile()?.size).toBe(8704)
+    expect(await persistence.getSession(original.sessionId)).not.toBeNull()
+  })
+
+  test('Stop retains incomplete audio when backup has a contiguous but shortened stream', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [original] = await persistence.listSessions()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const originalInit = (await persistence.readChunks(original.sessionId))[0]
+    // Keep valid keys and enough bytes for the recovery floor, but lose half
+    // the init payload. Only the independent expected total catches this.
+    await persistence.putChunk(original.sessionId, 0, new Blob([new Uint8Array(4096)]))
+    const remove = jest.spyOn(persistence, 'deleteSession')
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(getSnapshot()).toMatchObject({ state: 'error', canRetryUpload: true })
+    expect(getFinalizedRecordingFile()).toBeNull()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect((await persistence.getSession(original.sessionId))?.cleanupOnly).toBeUndefined()
+    expect(getSnapshot().errorMessage).toContain('Reload this page to recover')
+    await retryFinalizedUpload()
+    expect(getSnapshot().errorMessage).toContain('Reload this page to recover')
+    await expect(exportFinalizedRecording()).rejects.toThrow('Reload this page to recover')
+    expect(downloadRecording).not.toHaveBeenCalled()
+    await persistence.putChunk(original.sessionId, 0, originalInit)
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold' })
+    await retryFinalizedUpload()
+    expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
+  })
+
+  test.each([
+    { cleanupOnly: 'started' as const },
+    { phase: 'cleanup' as const },
+    { userId: 'different-owner' },
+    { uploadIntentId: 'different-intent' },
+  ])('backup reconstruction refuses incompatible row %j', async (patch) => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [row] = await persistence.listSessions()
+    await persistence.patchSession(row.sessionId, patch)
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const read = jest.spyOn(persistence, 'readChunks')
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(getSnapshot().errorMessage).not.toContain('Reload this page')
+    expect(read).not.toHaveBeenCalled()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    await expect(exportFinalizedRecording()).rejects.toThrow('incomplete')
+    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(await persistence.getSession(row.sessionId)).not.toBeNull()
+  })
+
+  test('unreadable backup never promises partial recovery by reload', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    jest.spyOn(persistence, 'readChunks').mockResolvedValue([])
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    expect(getSnapshot().errorMessage).toContain('incomplete')
+    expect(getSnapshot().errorMessage).not.toContain('Reload this page')
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
+  test('backup reconstruction waits only a bounded time for queued writes', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<void>()
+    const queue = store.runtime.writeQueue!
+    const settled = jest.spyOn(queue, 'whenSettled').mockReturnValueOnce(gate.promise)
+    const read = jest.spyOn(persistence, 'readChunks')
+    advanceClockPastEmptyFloor()
+    jest.useFakeTimers({ now: Date.now() })
+    try {
+      const stop = stopAndFinalize()
+      dispatchStopDrain(lastRecorder(), 512)
+      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await stop
+      expect(getSnapshot()).toMatchObject({ state: 'error', canRetryUpload: true })
+      expect(getSnapshot().errorMessage).toContain('still finishing')
+      expect(read).not.toHaveBeenCalled()
+      expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+      gate.resolve()
+      await jest.advanceTimersByTimeAsync(0)
+      expect(read).not.toHaveBeenCalled()
+    } finally {
+      gate.resolve()
+      settled.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  test.each(['queue', 'row', 'first keys', 'chunks', 'second keys'] as const)('live Cancel during %s releases caller before stalled preparation settles', async phase => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192); await flushAsync()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<never>(); const began = Promise.withResolvers<void>()
+    const stalled = () => { began.resolve(); return gate.promise }
+    if (phase === 'queue') jest.spyOn(store.runtime.writeQueue!, 'whenSettled').mockImplementationOnce(stalled)
+    else if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    else {
+      const read = persistence.listChunkSeqs.bind(persistence)
+      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      if (phase === 'second keys') spy.mockImplementationOnce(read)
+      spy.mockImplementationOnce(stalled)
+    }
+    const intent = store.runtime.uploadIntentId; const claim = store.runtime.sessionClaim
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize(); dispatchStopDrain(lastRecorder(), 512)
+    await began.promise; cancelRecordingUpload(); await stop
+    expect(getSnapshot()).toMatchObject({ state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(store.runtime.sessionClaim).toBe(claim)
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'retry held' })
+    await retryFinalizedUpload()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(mockRunCaptureUpload.mock.calls[0][3].uploadIntentId).toBe(intent)
+    gate.reject(new Error('late read')); await flushAsync()
+    expect(getSnapshot().errorMessage).toBe('retry held')
+    expect(store.runtime.sessionClaim).toBe(claim)
+  })
+
+  test('backup preparation exposes cancellation and never dispatches after cancel', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [row] = await persistence.listSessions()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<Blob[]>()
+    const began = Promise.withResolvers<void>()
+    const read = persistence.readChunks.bind(persistence)
+    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await began.promise
+    expect(getSnapshot()).toMatchObject({ state: 'uploading', uploadPhase: 'preparing' })
+    cancelRecordingUpload()
+    await stop
+    expect(getSnapshot()).toMatchObject({ state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true })
+    gate.resolve(await read(row.sessionId))
+    await flushAsync()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(await persistence.getSession(row.sessionId)).not.toBeNull()
+  })
+
+  test('account switch during reconstruction retains original backup and suppresses upload', async () => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    const [row] = await persistence.listSessions()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<Blob[]>()
+    const began = Promise.withResolvers<void>()
+    const read = persistence.readChunks.bind(persistence)
+    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await began.promise
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    cancelRecordingPreparationForAccountChange()
+    await stop
+    gate.resolve(await read(row.sessionId))
+    await stop
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect((await persistence.getSession(row.sessionId))?.userId).toBe('user-123')
+    expect((await persistence.getSession(row.sessionId))?.cleanupOnly).toBeUndefined()
+  })
+
+  test.each(['retry', 'download'])('%s reconstructs a File lost after Stop despite its stale size', async (action) => {
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold' })
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stop
+    const recording = store.runtime.finalizedRecording!
+    const lost = new File(['tail'], recording.file.name, { type: recording.file.type })
+    Object.defineProperty(lost, 'size', { value: recording.expectedBytes })
+    recording.file = lost
+    expect(getFinalizedRecordingFile()).toBeNull()
+    mockRunCaptureUpload.mockClear()
+    if (action === 'retry') {
+      await retryFinalizedUpload()
+      expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
+    } else {
+      await exportFinalizedRecording()
+      expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ size: 8704 }))
+      expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    }
   })
 
   test('mirrors session metadata and a contiguous seq=0..N chunk stream', async () => {
@@ -1042,7 +1660,36 @@ describe('recording session durability mirror', () => {
     expect(await persistence.listSessions()).toEqual([])
   })
 
-  test('an account switch never reassigns a live recording or its upload', async () => {
+  test('attachAndStart stops waiting for a stalled recovery probe without starting the recorder', async () => {
+    jest.useFakeTimers()
+    try {
+      await seedRecovery('pending')
+      __setSnapshotForTesting({ state: 'submitted' })
+      const listSessions = persistence.listSessions.bind(persistence)
+      let unblock!: () => void
+      const blocked = new Promise<void>((resolve) => { unblock = resolve })
+      jest.spyOn(persistence, 'listSessions').mockImplementationOnce(async () => {
+        await blocked
+        return listSessions()
+      })
+      const probe = runRecoveryProbe()
+      const start = expect(attachRecording()).rejects.toThrow('Recording recovery is taking longer than expected')
+
+      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await start
+      expect(getSnapshot().state).toBe('submitted')
+      expect(FakeMediaRecorder.lastInstance).toBeNull()
+
+      unblock()
+      await expect(probe).resolves.toBe(true)
+      expect(getSnapshot().recoverable?.sessionId).toBe('pending')
+      await expect(attachRecording()).rejects.toMatchObject({ code: 'recovery_pending' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test('an account switch keeps the recording and skips the upload', async () => {
     mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Account changed' })
     await attachRecording({ title: 'Patch auth', maxBytes: 1024 * 1024 })
     setIdentity({ userId: 'user-late', ready: true })
@@ -1053,14 +1700,32 @@ describe('recording session durability mirror', () => {
     const stopPromise = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
     await stopPromise
-    expect(runCaptureUpload).toHaveBeenCalledWith(
-      expect.any(File), expect.any(String), expect.any(Array),
-      expect.objectContaining({ userId: 'user-123' })
-    )
+    expect(runCaptureUpload).not.toHaveBeenCalled()
+    expect(getSnapshot()).toMatchObject({ state: 'error', canRetryUpload: true })
+    expect((await persistence.listSessions())[0].userId).toBe('user-123')
+  })
+
+  test.each([0, 1024])('a recorder failure on a frozen page settles %i bytes without uploading', async (bytes) => {
+    const ownerLock = new FakeOwnerLock()
+    const presence = new FakeRecordingPresence()
+    __setOwnerLockForTesting(ownerLock)
+    __setPresenceForTesting(presence)
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    const recorder = lastRecorder()
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    dispatchRecorderError(recorder, 'Microphone disconnected.')
+    dispatchStopDrain(recorder, bytes)
+    await flushAsync()
+
+    expect(getSnapshot()).toMatchObject({ state: 'error', canRetryUpload: bytes > 0 })
+    expect(getFinalizedRecordingFile()?.size ?? 0).toBe(bytes)
+    expect(await ownerLock.isHeld()).toBe(false)
+    expect(presence.read()).toBeNull()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
   })
 
   test('a stale recovery probe does not overwrite a live recording', async () => {
-    const delayedPersistence = new DelayedChunkStatsPersistence()
+    const delayedPersistence = new DelayedKeyReadPersistence()
     installPersistence(delayedPersistence)
     const lock = new CountingSessionLock()
     __setSessionLockForTesting(lock)
@@ -1104,12 +1769,12 @@ describe('recording session durability mirror', () => {
       title: 'Live recording',
       recoverable: null,
     })
-    expect(lock.releaseCount).toBe(1)
+    expect(lock.releaseCount).toBe(0)
     expect(await delayedPersistence.getSession(session.sessionId)).not.toBeNull()
   })
 
-  test('a recovery probe releases its claim when identity changes before hydration', async () => {
-    const delayedPersistence = new DelayedChunkStatsPersistence()
+  test('a recovery probe releases nothing when identity changes before it acquired a claim', async () => {
+    const delayedPersistence = new DelayedKeyReadPersistence()
     installPersistence(delayedPersistence)
     const lock = new CountingSessionLock()
     __setSessionLockForTesting(lock)
@@ -1148,7 +1813,7 @@ describe('recording session durability mirror', () => {
 
     await expect(probe).resolves.toBe(false)
     expect(getSnapshot().state).toBe('idle')
-    expect(lock.releaseCount).toBe(1)
+    expect(lock.releaseCount).toBe(0)
   })
 
   test('a failing chunk write downgrades the session but recording continues', async () => {
@@ -1202,9 +1867,8 @@ describe('recording session durability mirror', () => {
     installPersistence(delayedPersistence)
     const release = jest.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async () => true),
+      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
       isHeld: jest.fn(async () => false),
-      release,
     })
 
     await attachRecording({ title: 'Ordered cleanup', maxBytes: 1024 * 1024 })
@@ -1248,6 +1912,11 @@ describe('recording session durability mirror', () => {
   })
 
   test('successful recovered save clears the recoverable payload', async () => {
+    const presence = new FakeRecordingPresence()
+    __setPresenceForTesting(presence)
+    const ownerLock = new FakeOwnerLock(false)
+    __setOwnerLockForTesting(ownerLock)
+    const releaseOwner = jest.spyOn(ownerLock, 'release')
     const session: PersistedSession = {
       sessionId: 'recoverable-1',
       userId: 'user-123',
@@ -1281,12 +1950,17 @@ describe('recording session durability mirror', () => {
       warning: 'project_missing',
     })
     expect(await runRecoveryProbe()).toBe(true)
+    const remote = {
+      userId: 'user-123', sessionId: 'another-tabs-live', ownerClientId: 'another-tab',
+      state: 'recording' as const, title: 'Another tab', startedAt: 1_000,
+      lastResumeAt: 1_000, pausedAccumulatedMs: 0, bytesSoFar: 8192, lastChunkSeq: 0,
+      lastChunkReceivedAt: 1_000, heartbeatAt: 1_000,
+    }
+    presence.publish(remote)
 
-    await expect(saveRecovered('Recovered title')).resolves.toEqual({
-      ok: true,
-      chainedToNext: false,
-      warning: 'project_missing',
-    })
+    await expect(saveRecovered('Recovered title')).resolves.toEqual({ ok: true })
+    expect(presence.read()).toEqual(remote)
+    expect(releaseOwner).not.toHaveBeenCalled()
 
     expect(getSnapshot()).toMatchObject({
       state: 'submitted',
@@ -1304,30 +1978,489 @@ describe('recording session durability mirror', () => {
     })
   })
 
+  test.each([
+    ['save', false], ['discard', false], ['save', true], ['discard', true],
+  ] as const)('%s clears only the resolved recovery presence (another session: %s)', async (action, anotherSession) => {
+    await seedRecovery('dead-tab')
+    const presence = new FakeRecordingPresence()
+    __setPresenceForTesting(presence)
+    const lock = new CountingSessionLock()
+    __setSessionLockForTesting(lock)
+    const release = jest.fn(async () => {
+      expect(presence.read()?.sessionId ?? null).toBe(anotherSession ? 'another-live' : null)
+      lock.held = null
+    })
+    jest.spyOn(lock, 'acquire').mockImplementation(async (sessionId) => {
+      if (lock.held) return null
+      lock.held = sessionId
+      return { sessionId, release }
+    })
+    expect(await runRecoveryProbe()).toBe(true)
+    presence.publish({
+      userId: 'user-123', sessionId: anotherSession ? 'another-live' : 'dead-tab', ownerClientId: 'dead-owner',
+      state: 'recording', title: null, startedAt: 1000, lastResumeAt: 1000,
+      pausedAccumulatedMs: 0, bytesSoFar: 8192, lastChunkSeq: 0,
+      lastChunkReceivedAt: 1000, heartbeatAt: Date.now(),
+    })
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'saved', outcome: 'started' })
+    if (action === 'save') await saveRecovered('Recovered')
+    else await discardRecovered('dead-tab')
+    expect(presence.read()?.sessionId ?? null).toBe(anotherSession ? 'another-live' : null)
+    expect(release).toHaveBeenCalled()
+  })
+
+  test.each([
+    { kind: 'failure', message: 'Link unconfirmed' },
+    { kind: 'success', transcriptId: 't1', outcome: 'saved_status_unknown' },
+  ] satisfies CaptureUploadResult[])('settles the original claim after an account switch ($kind)', async (result) => {
+    installPersistence(new FailingDeletePersistence())
+    const lock = new CountingSessionLock()
+    __setSessionLockForTesting(lock)
+    await seedRecovery('interrupted-save')
+    await runRecoveryProbe()
+
+    let resolveUpload!: (result: CaptureUploadResult) => void
+    mockRunCaptureUpload.mockReturnValueOnce(new Promise((resolve) => { resolveUpload = resolve }))
+    const save = saveRecovered('Original', 'interrupted-save')
+    await flushAsync()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    closeRecoveryForAccountChange()
+    expect(await lock.isHeld('interrupted-save')).toBe(true)
+    resolveUpload(result)
+    await save
+
+    expect(await lock.isHeld('interrupted-save')).toBe(false)
+    expect(getSnapshot().submissionResult).toBeNull()
+    const persisted = await persistence.getSession('interrupted-save')
+    expect(persisted?.cleanupOnly).toBe(result.kind === 'success' ? result.outcome : undefined)
+    expect(await persistence.listChunkSeqs('interrupted-save')).toEqual([0])
+  })
+
+  test.each(['save', 'download'])('blocks recovered %s after its prefix is deleted', async (action) => {
+    await seedRecovery('prefix-gone')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValue([1, 2])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'prefix-gone')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('prefix-gone')).rejects.toThrow('incomplete')
+    }
+    expect(runCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test.each(['save', 'download'])('blocks %s when the second key check loses the prefix', async (action) => {
+    await seedRecovery('second-check')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0]).mockResolvedValueOnce([1])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'second-check')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('second-check')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test.each(['save', 'download'])('blocks %s on non-Blob chunk values', async (action) => {
+    await seedRecovery('non-blob')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([{ size: 8192 } as Blob])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'non-blob')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('non-blob')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test.each(['save', 'download'])('blocks %s below the actual byte floor despite the saved total', async (action) => {
+    await seedRecovery('actual-floor')
+    await runRecoveryProbe()
+    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([new Blob(['tiny'])])
+    if (action === 'save') {
+      await expect(saveRecovered('Original', 'actual-floor')).resolves.toMatchObject({ ok: false })
+    } else {
+      await expect(exportRecovered('actual-floor')).rejects.toThrow('incomplete')
+    }
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(downloadRecording).not.toHaveBeenCalled()
+  })
+
+  test('Save rechecks a cleanup marker written after the recovery dialog opened', async () => {
+    await seedRecovery('new-marker')
+    await runRecoveryProbe()
+    await persistence.patchSession('new-marker', { cleanupOnly: 'saved_status_unknown' })
+    await expect(saveRecovered('Original', 'new-marker')).resolves.toMatchObject({ ok: false })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
+  test('an account switch during export suppresses the download and retains the audio', async () => {
+    await seedRecovery('interrupted-export')
+    await runRecoveryProbe()
+    let finishRead!: (chunks: Blob[]) => void
+    jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
+    const exporting = exportRecovered('interrupted-export')
+    await flushAsync()
+    setIdentity({ userId: 'user-123', ready: true, hasStopped: () => true })
+    finishRead([new Blob([new Uint8Array(8192)])])
+    await exporting
+    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(await persistence.listChunkSeqs('interrupted-export')).toEqual([0])
+    expect(getSnapshot().state).toBe('idle')
+  })
+
+  test.each([
+    { transcriptionOptions: { engine: 'retired' } },
+    { codecMime: 'audio/future', codecExtension: 'future' },
+    { cleanupOnly: 'future-marker' },
+  ])('unsupported metadata stays export-only: %p', async (overrides) => {
+    await seedRecovery('unsupported', overrides as unknown as Partial<PersistedSession>)
+    await runRecoveryProbe()
+    await expect(saveRecovered('Original', 'unsupported')).resolves.toMatchObject({ ok: false })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    await exportRecovered('unsupported')
+    expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ size: 8192,
+      ...(overrides.codecMime ? { name: 'recording.bin', type: 'application/octet-stream' } : {}),
+    }))
+    expect(await persistence.getSession('unsupported')).not.toBeNull()
+  })
+
+  test.each([null, 'bad/key'])('a recovery with intent %p can be exported and discarded but cannot be saved', async (uploadIntentId) => {
+    await seedRecovery('export-only', { uploadIntentId })
+    await runRecoveryProbe()
+    await expect(saveRecovered('Original', 'export-only')).resolves.toMatchObject({ ok: false })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+
+    await exportRecovered('export-only')
+    expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ name: 'recording.webm', size: 8192 }))
+    expect(await persistence.listChunkSeqs('export-only')).toEqual([0])
+    await discardRecovered('export-only')
+    expect(await persistence.getSession('export-only')).toBeNull()
+  })
+
+  test('recovered Retry retains exact prepared File and submission while rechecking persisted integrity', async () => {
+    await seedRecovery('retained-retry')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'network lost' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await expect(saveRecovered('First title', 'retained-retry')).resolves.toMatchObject({ ok: false })
+    const file = mockRunCaptureUpload.mock.calls[0][0]
+    const submission = mockRunCaptureUpload.mock.calls[0][3].submission
+    const reads = jest.spyOn(persistence, 'listChunkSeqs')
+    await expect(saveRecovered('Edited title', 'retained-retry')).resolves.toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[1][0]).toBe(file)
+    expect(mockRunCaptureUpload.mock.calls[1][3].submission).toBe(submission)
+    expect(mockRunCaptureUpload.mock.calls[1][3].recoveredTitle).toBe('Edited title')
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
+  test('an unedited recovered title is not sent as a rename', async () => {
+    await seedRecovery('title-unchanged')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    expect(await saveRecovered('Recovered title', 'title-unchanged')).toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[0][3].recoveredTitle).toBeUndefined()
+  })
+
+  test('recovery never reuses an abandoned submission context', async () => {
+    await seedRecovery('abandoned-context')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'offline' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await saveRecovered('Recovered title', 'abandoned-context')
+    const old = mockRunCaptureUpload.mock.calls[0][3].submission!
+    old.abandoned = true
+    expect(await saveRecovered('Recovered title', 'abandoned-context')).toEqual({ ok: true })
+    const next = mockRunCaptureUpload.mock.calls[1][3].submission!
+    expect(next).not.toBe(old)
+    expect(next.abandoned).toBe(false)
+    expect(next.uploadIntentId).toBe(old.uploadIntentId)
+  })
+
+  test.each(['row', 'first keys', 'chunks', 'second keys'] as const)('canceled recovered %s read permits new Save before late read settlement', async phase => {
+    await seedRecovery('stalled-read')
+    await runRecoveryProbe()
+    const claim = store.runtime.recoveryClaim
+    const gate = Promise.withResolvers<never>()
+    const began = Promise.withResolvers<void>()
+    const stalled = () => { began.resolve(); return gate.promise }
+    if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    else {
+      const read = persistence.listChunkSeqs.bind(persistence)
+      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      if (phase === 'second keys') spy.mockImplementationOnce(read)
+      spy.mockImplementationOnce(stalled)
+    }
+    const saving = saveRecovered('Title', 'stalled-read')
+    await began.promise
+    cancelRecordingUpload('stalled-read')
+    await expect(saving).resolves.toMatchObject({ ok: false, message: 'Upload canceled.' })
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    expect(store.runtime.recoveredFile).toBeUndefined()
+    const network = Promise.withResolvers<Awaited<ReturnType<typeof runCaptureUpload>>>()
+    mockRunCaptureUpload.mockReturnValueOnce(network.promise)
+    const next = saveRecovered('Title', 'stalled-read')
+    await flushAsync()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(getSnapshot().uploadPhase).not.toBeNull()
+    const controller = store.runtime.uploadAbortController
+    gate.reject(new Error('late native read failure')); await flushAsync()
+    expect(store.runtime.uploadAbortController).toBe(controller)
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    network.resolve({ kind: 'failure', message: 'keep retry' })
+    await expect(next).resolves.toMatchObject({ ok: false })
+    expect(store.runtime.recoveryClaim).toBe(claim)
+  })
+
+  test('account invalidation cancels recovered preparation promptly and releases only its claim', async () => {
+    await seedRecovery('account-read'); await runRecoveryProbe()
+    const gate = Promise.withResolvers<Blob[]>(); const began = Promise.withResolvers<void>()
+    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    const saving = saveRecovered('Title', 'account-read'); await began.promise
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    closeRecoveryForAccountChange()
+    await expect(saving).resolves.toMatchObject({ ok: false })
+    expect(store.runtime.recoveryClaim).toBeNull()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    gate.resolve([new Blob([new Uint8Array(8192)])]); await flushAsync()
+    expect(store.runtime.recoveredFile).toBeUndefined()
+  })
+
+  test('cancel while reading a recovered file keeps its claim and skips the network', async () => {
+    await seedRecovery('cancel-read')
+    await runRecoveryProbe()
+    let finishRead!: (chunks: Blob[]) => void
+    jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
+    const saving = saveRecovered('Original', 'cancel-read')
+    await flushAsync()
+    expect(getSnapshot()).toMatchObject({ state: 'recoverable', uploadPhase: 'preparing' })
+    cancelRecordingUpload('another-row')
+    expect(getSnapshot().uploadPhase).toBe('preparing')
+    cancelRecordingUpload('cancel-read')
+    expect(getSnapshot().uploadPhase).toBe('canceling')
+    await expect(saving).resolves.toEqual({ ok: false, message: 'Upload canceled.' })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(getSnapshot()).toMatchObject({ state: 'recoverable', uploadPhase: null })
+    expect(await persistence.listChunkSeqs('cancel-read')).toEqual([0])
+    finishRead([new Blob([new Uint8Array(8192)])]); await flushAsync()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+  })
+
+  test.each([false, true])('account switch at discard settlement (already committed: %s)', async (committed) => {
+    await seedRecovery('discard-race')
+    await runRecoveryProbe()
+    const deleteSession = persistence.deleteSession.bind(persistence)
+    let unblock!: () => void
+    let entered!: () => void
+    const began = new Promise<void>((resolve) => { entered = resolve })
+    const blocked = new Promise<void>((resolve) => { unblock = resolve })
+    jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (id, canDelete) => {
+      if (committed) await deleteSession(id, canDelete)
+      entered()
+      await blocked
+      if (!committed) await deleteSession(id, canDelete)
+    })
+    const discarding = discardRecovered('discard-race')
+    await began
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    unblock()
+    if (committed) await expect(discarding).resolves.toBeUndefined()
+    else await expect(discarding).rejects.toThrow('Recording deletion is no longer available.')
+    expect(Boolean(await persistence.getSession('discard-race'))).toBe(!committed)
+    expect(getSnapshot().state).toBe('idle')
+  })
+
+  test('a queued live discard retains its audio if the account freezes before deletion', async () => {
+    const delayed = new DelayedDeletePersistence()
+    installPersistence(delayed)
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    discard()
+    await delayed.deleteStarted
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    delayed.releaseDelete()
+    await delayed.deleteFinished
+    const [row] = await persistence.listSessions()
+    expect(row?.userId).toBe('user-123')
+    expect(await persistence.listChunkSeqs(row.sessionId)).toEqual([0])
+  })
+
+  test('a failed marker and deletion cannot expose another Save in the same page', async () => {
+    await seedRecovery('both-failed')
+    await seedRecovery('older', { createdAt: Date.now() - 120_000 })
+    const patch = jest.spyOn(persistence, 'patchSession').mockRejectedValueOnce(new Error('marker failed'))
+    const deleteSession = persistence.deleteSession.bind(persistence)
+    const remove = jest.spyOn(persistence, 'deleteSession').mockImplementation((id, canDelete) =>
+      id === 'both-failed' ? Promise.reject(new Error('delete failed')) : deleteSession(id, canDelete)
+    )
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    await runRecoveryProbe()
+    await expect(saveRecovered('Original', 'both-failed')).resolves.toEqual({ ok: true })
+    expect(getSnapshot().recoverable?.sessionId).toBe('older')
+    await discardRecovered('older')
+
+    expect(getSnapshot().state).toBe('idle')
+    expect(await persistence.getSession('both-failed')).not.toBeNull()
+    patch.mockRestore()
+    remove.mockRestore()
+    await expect(runRecoveryProbe()).resolves.toBe(false)
+    expect(await persistence.getSession('both-failed')).toBeNull()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+  })
+
+  test('persists a confirmed live handoff even when the queue downgraded', async () => {
+    installPersistence(new FailingChunkPersistence())
+    jest.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('delete failed'))
+    mockRunCaptureUpload.mockResolvedValueOnce({
+      kind: 'success', transcriptId: 't1', outcome: 'saved_needs_retry',
+    })
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192)
+    await flushAsync()
+    expect(getSnapshot().durable).toBe(false)
+    advanceClockPastEmptyFloor()
+    const stopped = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stopped
+    expect((await persistence.listSessions())[0]).toMatchObject({ cleanupOnly: 'saved_needs_retry' })
+  })
+
+  test.each(['queue', 'marker', 'delete'] as const)(
+    'finishes a confirmed save while local %s work stalls',
+    async (stage) => {
+      jest.useFakeTimers()
+      try {
+        const sessionLock = new CountingSessionLock()
+        const ownerLock = new FakeOwnerLock()
+        __setSessionLockForTesting(sessionLock)
+        __setOwnerLockForTesting(ownerLock)
+        mockRunCaptureUpload.mockResolvedValue({
+          kind: 'success', transcriptId: 't1', outcome: 'started',
+        })
+        await attachRecording({ maxBytes: 1024 * 1024 })
+        await jest.advanceTimersByTimeAsync(0)
+        const [row] = await persistence.listSessions()
+
+        let unblock!: () => void
+        const blocked = new Promise<void>((resolve) => { unblock = resolve })
+        if (stage === 'queue') {
+          const putChunk = persistence.putChunk.bind(persistence)
+          jest.spyOn(persistence, 'putChunk').mockImplementationOnce(async (...args) => {
+            await blocked
+            await putChunk(...args)
+          })
+        } else if (stage === 'marker') {
+          const patchSession = persistence.patchSession.bind(persistence)
+          jest.spyOn(persistence, 'patchSession').mockImplementation(async (...args) => {
+            if (args[1].cleanupOnly) await blocked
+            await patchSession(...args)
+          })
+        } else {
+          const deleteSession = persistence.deleteSession.bind(persistence)
+          jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+            await blocked
+            await deleteSession(...args)
+          })
+        }
+        dispatchChunk(lastRecorder(), 8192)
+        advanceClockPastEmptyFloor()
+        const stopped = stopAndFinalize()
+        dispatchStopDrain(lastRecorder(), 512)
+        await jest.advanceTimersByTimeAsync(0)
+        expect(getSnapshot().uploadPhase).toBe('settling')
+
+        await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+        await stopped
+        expect(getSnapshot()).toMatchObject({ state: 'submitted', uploadPhase: null })
+        expect(sessionLock.held).toBeNull()
+        expect(await ownerLock.isHeld()).toBe(false)
+
+        unblock()
+        await jest.advanceTimersByTimeAsync(0)
+        const remaining = await persistence.getSession(row.sessionId)
+        expect(remaining?.cleanupOnly).toBe(stage === 'delete' ? 'started' : undefined)
+        expect(remaining !== null).toBe(true)
+        expect(hasConfirmedHandoffInPage(row.sessionId, row.userId!)).toBe(stage !== 'delete')
+        if (stage === 'queue') expect(await persistence.listChunkSeqs(row.sessionId)).toEqual([])
+      } finally {
+        jest.useRealTimers()
+      }
+    }
+  )
+
+  test.each([false, true])('a recovered save settles at the deadline and only re-probes for the same account (switched: %s)', async (switched) => {
+    jest.useFakeTimers()
+    try {
+      const delayed = new DelayedDeletePersistence()
+      installPersistence(delayed)
+      const lock = new CountingSessionLock()
+      __setSessionLockForTesting(lock)
+      await seedRecovery('saved')
+      await seedRecovery('pending', { createdAt: Date.now() - 120_000 })
+      await expect(runRecoveryProbe()).resolves.toBe(true)
+      expect(getSnapshot().recoverable).toMatchObject({ sessionId: 'saved', remainingCount: 1 })
+      const listSessions = jest.spyOn(delayed, 'listSessions')
+      mockRunCaptureUpload.mockResolvedValue({
+        kind: 'success', transcriptId: 't1', outcome: 'saved_status_unknown',
+      })
+      const saving = saveRecovered('Recovered title', 'saved')
+      await delayed.deleteStarted
+
+      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await expect(saving).resolves.toEqual({ ok: true })
+      expect(getSnapshot()).toMatchObject({
+        state: 'submitted', uploadPhase: null,
+        submissionResult: { outcome: 'saved_status_unknown', recovered: true },
+      })
+      expect(lock.held).toBeNull()
+      expect(listSessions).not.toHaveBeenCalled()
+
+      if (switched) setIdentity({ userId: 'another-user', ready: true, accountChanged: true })
+      delayed.releaseDelete()
+      await delayed.deleteFinished
+      expect(await delayed.getSession('saved')).toMatchObject({ cleanupOnly: 'saved_status_unknown' })
+
+      await jest.advanceTimersByTimeAsync(0)
+      if (switched) {
+        expect(listSessions).not.toHaveBeenCalled()
+        expect(lock.held).toBeNull()
+        expect(getSnapshot().recoverable).toBeNull()
+        return
+      }
+      expect(getSnapshot()).toMatchObject({
+        state: 'recoverable',
+        recoverable: { sessionId: 'pending' },
+        submissionResult: { transcriptId: 't1', outcome: 'saved_status_unknown', recovered: true },
+      })
+      expect(lock.held).toBe('pending')
+      expect(await delayed.getSession('saved')).toBeNull()
+      expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+      await expect(attachRecording()).rejects.toMatchObject({ code: 'recovery_pending' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   test('discardRecovered surfaces local delete failure and keeps recovery open', async () => {
     const failingDelete = new FailingDeletePersistence()
     installPersistence(failingDelete)
-    __setSnapshotForTesting({
-      state: 'recoverable',
-      title: 'Recovered title',
-      keyTerms: [],
+    const now = Date.now()
+    await failingDelete.putSession({
+      sessionId: 'recoverable-1', userId: 'user-123', uploadIntentId: 'intent-1',
+      projectId: null, title: 'Recovered title', generatedTitle: null, keyTerms: [],
       transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
-      recoverable: {
-        sessionId: 'recoverable-1',
-        uploadIntentId: 'intent-1',
-        projectId: null,
-        title: 'Recovered title',
-        generatedTitle: null,
-        keyTerms: [],
-        transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
-        codecMime: 'audio/webm',
-        codecExtension: 'webm',
-        bytesSoFar: 8192,
-        createdAt: 1_000,
-        remainingCount: 0,
-        mayBeTruncated: false,
-      },
+      codecMime: 'audio/webm', codecExtension: 'webm', deviceId: null,
+      createdAt: now - 60_000, startedAt: now - 60_000, lastResumeAt: null,
+      pausedAccumulatedMs: 3000, bytesSoFar: 8192, lastChunkSeq: 0,
+      lastChunkReceivedAt: now - 60_000, phase: 'capturing', armed: true, failureReason: null,
     })
+    await failingDelete.putChunk('recoverable-1', 0, new Blob([new Uint8Array(8192)]))
+    expect(await runRecoveryProbe()).toBe(true)
 
     await expect(discardRecovered()).rejects.toThrow('delete failed')
     expect(getSnapshot()).toMatchObject({
@@ -1336,6 +2469,43 @@ describe('recording session durability mirror', () => {
         sessionId: 'recoverable-1',
       },
     })
+  })
+
+  test('markInterrupted retains the session and existing chunks while pending writes finish', async () => {
+    __setSessionLockForTesting(new FakeSessionLock())
+    await attachRecording({ title: 'Keep interrupted audio', maxBytes: 1024 * 1024 })
+    const queue = store.runtime.writeQueue!
+    const sessionId = store.runtime.sessionId!
+    recordChunk(new Blob([new Uint8Array(8192)]))
+    await queue.whenSettled()
+    expect(await persistence.listChunkSeqs(sessionId)).toEqual([0])
+    const began = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const put = persistence.putChunk.bind(persistence)
+    jest.spyOn(persistence, 'putChunk').mockImplementation(async (id, seq, blob) => {
+      if (seq === 1) { began.resolve(); await finish.promise }
+      await put(id, seq, blob)
+    })
+    const remove = jest.spyOn(persistence, 'deleteSession')
+    recordChunk(new Blob([new Uint8Array(4096)]))
+    await began.promise
+    try {
+      markInterrupted('Capture runtime lost.')
+      expect(store.runtime.controller).toBeNull()
+      expect(store.runtime.writeQueue).toBeNull()
+      expect(await persistence.getSession(sessionId)).not.toBeNull()
+      expect(await persistence.listChunkSeqs(sessionId)).toEqual([0])
+    } finally {
+      finish.resolve()
+    }
+    await queue.whenSettled()
+    await flushAsync()
+    expect(remove).not.toHaveBeenCalled()
+    expect(await persistence.getSession(sessionId)).toMatchObject({ sessionId, bytesSoFar: 12288, lastChunkSeq: 1 })
+    expect(await persistence.listChunkSeqs(sessionId)).toEqual([0, 1])
+    expect((await persistence.readChunks(sessionId)).map((chunk) => chunk.size)).toEqual([8192, 4096])
+    expect(getSnapshot()).toMatchObject({ state: 'recoverable', recoverable: { sessionId } })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
   })
 
   // Characterization (review item #1, slice 1): after an interruption,
@@ -1350,9 +2520,9 @@ describe('recording session durability mirror', () => {
     __setPresenceForTesting(presence)
     const release = jest.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async () => true),
+      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release: async () => {} }))
+        .mockImplementationOnce(async (sessionId) => ({ sessionId, release })),
       isHeld: jest.fn(async () => false),
-      release,
     })
     const ownerRelease = jest.fn(async () => {})
     __setOwnerLockForTesting({

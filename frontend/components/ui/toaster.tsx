@@ -43,10 +43,12 @@ export function retainedToastTexts(): string[] {
   return items.flatMap((item) => item.open ? item.recovery?.texts ?? [] : [])
 }
 
-export function toast(options: ToastOptions): void {
+/** Returns a dismiss function for notices that move into another UI surface. */
+export function toast(options: ToastOptions): () => void {
   const id = nextId++
   items = [...items, { ...options, id, open: true }]
   emit()
+  return () => setOpen(id, false)
 }
 
 function setOpen(id: number, open: boolean): void {

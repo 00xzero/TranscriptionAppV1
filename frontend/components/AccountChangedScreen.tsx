@@ -16,6 +16,7 @@ import { copyText } from '@/lib/editor/unsavedToasts'
 import { retainedToastTexts } from '@/components/ui/toaster'
 import { useRecordingActions, useRecordingSession } from '@/lib/recording/RecordingSessionContext'
 import { getFinalizedRecordingFile } from '@/lib/recording/session'
+import { downloadRecording } from '@/lib/recording/downloadRecording'
 
 /** What the browser's session now is, for a stopped page: `back` is its own account again. */
 type SessionNow = AccountChange | 'back'
@@ -86,6 +87,7 @@ function Covered({ change }: { change: AccountChange }) {
   const [copied, setCopied] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
   const [now, setNow] = useState(() => sessionNow(userId, change))
   const recordingLive = recording.state === 'recording' || recording.state === 'paused'
   // A device that can't keep recordings holds the stopped one only in memory.
@@ -124,14 +126,14 @@ function Covered({ change }: { change: AccountChange }) {
     }
   }
   const download = () => {
-    if (!memoryOnly) return
-    const url = URL.createObjectURL(memoryOnly)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = memoryOnly.name
-    link.click()
-    // Long enough for the browser to start saving it.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    // Re-read at the click: a displayed Blob handle may have lost its backing
+    // process since render. A stopped account may export memory, never read IDB.
+    const current = getFinalizedRecordingFile()
+    if (!current) {
+      setDownloadError('The recording can no longer be read in this tab. Sign in to the original account to check its saved audio.')
+      return
+    }
+    downloadRecording(current)
     setDownloaded(true)
   }
   // Decided from the session as it is at the click: a button left over from
@@ -170,6 +172,7 @@ function Covered({ change }: { change: AccountChange }) {
               : ' A recording in this tab is still going, and this browser can’t keep it on this device. Stop it, then download it.')}
             {!recordingLive && memoryOnly && ' This browser couldn’t keep your recording on this device. Download it before you leave.'}
           </AlertDialogDescription>
+          {downloadError && <p role="alert" className="mt-3 text-sm text-ember-red">{downloadError}</p>}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-subtle px-6 py-4">
           {unsaved.length > 0 && (

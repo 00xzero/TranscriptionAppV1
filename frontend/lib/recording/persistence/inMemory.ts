@@ -1,5 +1,7 @@
+import { PersistedSessionSchema } from './types'
 import type {
   PersistedSession,
+  PersistedSessionRead,
   PersistedSessionPatch,
   SessionPersistence,
 } from './types'
@@ -19,34 +21,41 @@ export class InMemorySessionPersistence implements SessionPersistence {
   private readonly sessions = new Map<string, PersistedSession>()
   private readonly chunks = new Map<string, Map<number, Blob>>()
 
-  async putSession(record: PersistedSession): Promise<void> {
+  async putSession(record: PersistedSession, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
     this.sessions.set(record.sessionId, { ...stripUndefined(record) })
   }
 
   async patchSession(
     sessionId: string,
-    patch: PersistedSessionPatch
+    patch: PersistedSessionPatch,
+    signal?: AbortSignal
   ): Promise<void> {
+    signal?.throwIfAborted()
     const existing = this.sessions.get(sessionId)
     if (!existing) return
     this.sessions.set(sessionId, { ...existing, ...stripUndefined(patch) })
   }
 
-  async getSession(sessionId: string): Promise<PersistedSession | null> {
+  async getSession(sessionId: string, signal?: AbortSignal): Promise<PersistedSessionRead | null> {
+    signal?.throwIfAborted()
     const found = this.sessions.get(sessionId)
-    return found ? { ...found } : null
+    return found ? PersistedSessionSchema.parse(found) : null
   }
 
-  async listSessions(): Promise<PersistedSession[]> {
-    return Array.from(this.sessions.values(), (s) => ({ ...s }))
+  async listSessions(): Promise<PersistedSessionRead[]> {
+    return Array.from(this.sessions.values(), (s) => PersistedSessionSchema.parse(s))
   }
 
-  async deleteSession(sessionId: string): Promise<void> {
+  async deleteSession(sessionId: string, canDelete?: () => boolean, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
+    if (canDelete?.() === false) throw new Error('Recording deletion is no longer available.')
     this.sessions.delete(sessionId)
     this.chunks.delete(sessionId)
   }
 
-  async putChunk(sessionId: string, seq: number, blob: Blob): Promise<void> {
+  async putChunk(sessionId: string, seq: number, blob: Blob, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
     let bucket = this.chunks.get(sessionId)
     if (!bucket) {
       bucket = new Map()
@@ -55,7 +64,8 @@ export class InMemorySessionPersistence implements SessionPersistence {
     bucket.set(seq, blob)
   }
 
-  async listChunkSeqs(sessionId: string): Promise<number[]> {
+  async listChunkSeqs(sessionId: string, signal?: AbortSignal): Promise<number[]> {
+    signal?.throwIfAborted()
     const bucket = this.chunks.get(sessionId)
     if (!bucket) return []
     return Array.from(bucket.keys()).sort((a, b) => a - b)
@@ -71,7 +81,8 @@ export class InMemorySessionPersistence implements SessionPersistence {
     return { count: bucket.size, totalBytes }
   }
 
-  async readChunks(sessionId: string): Promise<Blob[]> {
+  async readChunks(sessionId: string, signal?: AbortSignal): Promise<Blob[]> {
+    signal?.throwIfAborted()
     const bucket = this.chunks.get(sessionId)
     if (!bucket) return []
     return Array.from(bucket.keys())

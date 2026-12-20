@@ -1,3 +1,4 @@
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -5,11 +6,15 @@ import RecordingNewPage from '@/app/(app)/recording/new/page'
 import { shouldRedirectMissingRecordingSession } from '@/lib/recording/recordingRoute'
 import {
   __resetForTesting,
+  __setSnapshotForTesting,
   getSnapshot,
   startMock,
 } from '@/lib/recording/session'
 import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
+import { store } from '@/lib/recording/sessionStore'
+import { setIdentity } from '@/lib/recording/sessionIdentity'
+import type { SessionWriteQueue } from '@/lib/recording/persistence'
 
 const replaceMock = jest.fn()
 const pushMock = jest.fn()
@@ -135,6 +140,21 @@ describe('Recording page', () => {
     ).toHaveStyle({ animationPlayState: 'paused' })
   })
 
+  test('shows the duration warning while capturing and the stop reason while saving', () => {
+    act(() => {
+      __setSnapshotForTesting({ state: 'recording', durationWarning: true })
+    })
+    render(<RecordingNewPage />)
+    const warning = 'Less than 5 minutes until recording stops and transcription starts.'
+    expect(screen.getByText(warning)).toBeInTheDocument()
+
+    act(() => {
+      __setSnapshotForTesting({ state: 'uploading', autoStopReason: 'duration', durationWarning: false })
+    })
+    expect(screen.getByText(/stopped automatically near the transcription time limit/)).toBeInTheDocument()
+    expect(screen.queryByText(warning)).not.toBeInTheDocument()
+  })
+
   test('uploading state keeps the waveform frozen', () => {
     act(() => {
       mockRecordingSession({ state: 'uploading', title: 't' })
@@ -223,6 +243,42 @@ describe('Recording page', () => {
     expect(screen.getByTestId('capture-health-warning')).toHaveTextContent(
       'No audio recently'
     )
+  })
+
+  test('offline empty recording keeps the actual error without Retry or Download guidance', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', errorMessage: 'No audio was captured.', canRetryUpload: false })
+      render(<RecordingNewPage />)
+      expect(screen.getByText('No audio was captured.')).toBeInTheDocument()
+      expect(screen.queryByText(/Reconnect to retry/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Retry upload' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Download recording' })).not.toBeInTheDocument()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
+  test('an offline upload failure shows one offline message', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', canRetryUpload: true, errorMessage: CAPTURE_OFFLINE_MESSAGE })
+      render(<RecordingNewPage />)
+      expect(screen.getAllByText(/offline/i)).toHaveLength(1)
+      expect(screen.getByText(CAPTURE_OFFLINE_MESSAGE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
+  test('offline keeps incomplete-recording recovery instructions and shows connectivity separately', () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    try {
+      mockRecordingSession({ state: 'error', canRetryUpload: true,
+        errorMessage: "Part of this recording couldn't be read. Reload this page to recover what was saved on this device." })
+      render(<RecordingNewPage />)
+      expect(screen.getByText(/Reload this page to recover/)).toBeInTheDocument()
+      expect(screen.getByText('You’re offline. Reconnect to retry the upload.')).toHaveAttribute('role', 'status')
+      expect(screen.queryByText(/Download is still available/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
   })
 
   test('error state shows the message and Return to library CTA', () => {
@@ -326,6 +382,34 @@ describe('Recording page', () => {
 
     expect(getSnapshot().state).toBe('idle')
     expect(pushMock).toHaveBeenCalledWith('/transcripts')
+  })
+
+  test('holds every action while a download is rebuilt from this device', async () => {
+    const gate = Promise.withResolvers<void>()
+    setIdentity({ userId: 'u', ready: true })
+    act(() => {
+      mockRecordingSession({ state: 'error', title: 't', errorMessage: 'Upload failed', canRetryUpload: true })
+      Object.assign(store.runtime, {
+        userId: 'u',
+        sessionId: 's',
+        sessionClaim: { sessionId: 's', release: async () => {} },
+        // The browser lost the audio it held: fewer bytes than were recorded.
+        finalizedRecording: {
+          file: new File(['x'], 'r.webm', { type: 'audio/webm' }), expectedBytes: 9, title: 't', keyTerms: [], projectId: null,
+        },
+        writeQueue: { whenSettled: () => gate.promise } as unknown as SessionWriteQueue,
+      })
+    })
+    render(<RecordingNewPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Download recording' }))
+
+    expect(screen.getByRole('button', { name: 'Preparing…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /return to library/i })).toBeDisabled()
+
+    await act(async () => gate.resolve())
+    expect(await screen.findByRole('button', { name: 'Download recording' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /return to library/i })).toBeEnabled()
   })
 
   test('interrupted state shows the unrecoverable copy and Return to library CTA', () => {

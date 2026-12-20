@@ -1,5 +1,6 @@
 "use client"
 
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
@@ -8,10 +9,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { useModal } from '@/lib/ModalContext'
 import { selectCodec } from '@/lib/recording/codecs'
-import { isRecordingSessionActive } from '@/lib/recording/session'
+import { isRecordingPageStopped } from '@/lib/recording/sessionIdentity'
 import {
   useRecordingActions,
-  useRecordingSession,
+  useRecordingActive,
+  useRecordingRecoveryPending,
 } from '@/lib/recording/RecordingSessionContext'
 import {
   isRemoteRecordingBlocking,
@@ -60,8 +62,8 @@ export default function CaptureModal() {
   const guardedNav = useGuardedNavigate()
   const { isCaptureModalOpen, captureModalIntent, closeCaptureModal } = useModal()
   const recordingActions = useRecordingActions()
-  const recordingSnapshot = useRecordingSession()
-  const recordingActive = isRecordingSessionActive(recordingSnapshot)
+  const recordingActive = useRecordingActive()
+  const recoveryPending = useRecordingRecoveryPending()
   const remoteStatus = useRemotePresenceStatus()
   const remoteRecordingActive = isRemoteRecordingBlocking(remoteStatus)
   const anyRecordingActive = recordingActive || remoteRecordingActive
@@ -147,6 +149,7 @@ export default function CaptureModal() {
     transcriptionOptions,
     setTranscriptionOptions,
     isUploading,
+    fieldsLocked, hasSubmission, hasRetry, online, phaseMessage, canCancel, cancel,
     uploadBytes,
     handleSubmit,
     canSubmit,
@@ -168,7 +171,7 @@ export default function CaptureModal() {
       setRecordSubmitError(CODEC_UNSUPPORTED_TOOLTIP)
       return
     }
-    if (recordingActive || recordingSnapshot.state === 'recoverable') {
+    if (recordingActive || recoveryPending) {
       setRecordSubmitError(RECORDING_ACTIVE_TOOLTIP)
       return
     }
@@ -257,6 +260,7 @@ export default function CaptureModal() {
       // Attach succeeded — the controller now owns the stream. Flip the
       // ownership flag so closing the modal doesn't stop the live tracks.
       micTest.transferStream()
+      if (isRecordingPageStopped()) return
       try {
         guardedNav.push('/recording/new')
       } catch (err) {
@@ -286,7 +290,7 @@ export default function CaptureModal() {
     !preparingMicrophone &&
     !micTest.requesting &&
     !anyRecordingActive &&
-    recordingSnapshot.state !== 'recoverable' &&
+    !recoveryPending &&
     canScopeRecordingToUser
   const recordDisabledTooltip = getRecordDisabledTooltip({
     codecSupported,
@@ -325,12 +329,12 @@ export default function CaptureModal() {
         aria-describedby={undefined}
         focusSelfOnOpen
         onEscapeKeyDown={(event) => {
-          if (actionInProgress) {
+          if (actionInProgress || hasSubmission) {
             event.preventDefault()
           }
         }}
         onPointerDownOutside={(event) => {
-          if (actionInProgress) {
+          if (actionInProgress || hasSubmission) {
             event.preventDefault()
           }
         }}
@@ -364,7 +368,7 @@ export default function CaptureModal() {
               </TabsTrigger>
               <TabsTrigger
                 value="record"
-                disabled={actionInProgress}
+                disabled={actionInProgress || hasSubmission}
                 className="flex-1 justify-center data-[state=active]:border-transparent dark:data-[state=active]:border-transparent"
               >
                 Record Audio
@@ -404,6 +408,8 @@ export default function CaptureModal() {
               </div>
             )}
             <TabsContent value="upload">
+              {online === false && displayError !== CAPTURE_OFFLINE_MESSAGE && <p role="status" className="mb-3 text-xs text-muted">{CAPTURE_OFFLINE_MESSAGE}</p>}
+              {phaseMessage && <p role="status" className="mb-3 text-xs text-muted">{phaseMessage}</p>}
               <UploadAudioPanel
                 selectedFile={selectedFile}
                 handleFileSelect={handleFileSelect}
@@ -423,7 +429,7 @@ export default function CaptureModal() {
                 transcriptionOptions={transcriptionOptions}
                 onTranscriptionOptionsChange={setTranscriptionOptions}
                 isUploading={isUploading}
-                fieldsDisabled={actionInProgress}
+                fieldsDisabled={actionInProgress || fieldsLocked}
                 displayError={displayError}
                 maxFileSizeLabel={maxFileSizeLabel}
               />
@@ -458,6 +464,9 @@ export default function CaptureModal() {
           isUploading={isUploading}
           isActionInProgress={actionInProgress}
           isRecordMode={isRecordTab}
+          onCancelUpload={isUploading ? cancel : undefined}
+          canCancelUpload={canCancel}
+          hasRetry={hasRetry}
           canSubmit={footerCanSubmit}
           onClose={handleClose}
           onSubmit={footerOnSubmit}

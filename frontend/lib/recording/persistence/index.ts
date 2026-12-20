@@ -35,6 +35,7 @@ export function __setPersistenceForTesting(
 
 export type {
   PersistedSession,
+  PersistedSessionRead,
   PersistedSessionPatch,
   PersistedSessionPhase,
   SessionPersistence,
@@ -48,12 +49,12 @@ export {
   type ChunkStreamInvalidReason,
 } from './validation'
 export {
-  gcExpiredSessions,
   sweepExpiredSessions,
   SESSION_MAX_AGE_MS,
-  type GcSweepResult,
 } from './gc'
 export { requestPersistentStorage } from './storagePersist'
 export { IndexedDBSessionPersistence } from './indexedDb'
 export { InMemorySessionPersistence } from './inMemory'
 export { NoOpSessionPersistence } from './noop'
+
+export { startSessionDeletion } from './deletion'
