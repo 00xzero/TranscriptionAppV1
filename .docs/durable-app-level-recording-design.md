@@ -2,17 +2,9 @@
 
 ## Status
 
-Design agreed. The persistence foundation, recovery/upload-idempotency phase, and
-app-level recording lifecycle are implemented in the current branch (see
-implementation plan Phases 1-3). Same-browser presence/remote-owner UI and global
-pill product polish (hover/focus preview, terminal animations, polished pill
-variants) remain later phases.
+Phases 1–5 are implemented, including same-browser ownership/presence and global pill polish. The three reliability deliveries are merged into `codex/recording-reliability-and-simplification`; merge to main remains pending. See the [reliability plan](recording-reliability-and-simplification-plan.md) and final integration report for current evidence and limitations. Older phase notes below retain design history; explicitly historical notes do not describe the current implementation.
 
-This document describes the target architecture, with phase notes where the
-current implementation intentionally ships a narrower behavior. A "Phase 3 note"
-marks behavior that now ships; a "remaining phases" note marks what is still
-deferred. When a section carries such a note, treat it as the source of truth for
-the implemented slice.
+Current reliability behavior: validated, original-account recovery; same-page exact-File TUS Retry; explicit offline Retry; recording Cancel retains ownership/audio; accepted local deletion continues after foreground readiness/deadline. Cross-reload transfer resume and iPhone verification are separate. Local durability remains best effort.
 
 This document supersedes the narrower "Audio Durability (Crash Recovery) Design"
 and folds in the Persistent Recording Session feature. It should be treated as
@@ -183,7 +175,7 @@ state and elapsed time.
 
 ### Terminal States
 
-Current Phase 2 note: terminal IDB cleanup is queue-owned and ordered before lock
+Historical Phase 2 note (superseded by implemented Phases 3–5): terminal IDB cleanup is queue-owned and ordered before lock
 release. Submitted/discarded live-session cleanup asks the write queue to stop
 accepting writes, waits for pending writes plus session/chunk deletion to settle
 best-effort, and only then releases session ownership. Recovery save/discard uses
@@ -248,17 +240,15 @@ close still interrupts the live recording.
 `recoverable` state does not require `beforeunload`: the audio is already
 persisted locally and the in-app recovery modal forces resolution.
 
-Sign-out and account/workspace context switches are guarded while any active,
-recoverable, or retryable recording artifact exists. The user must save/transcribe
-or discard before leaving the auth/context boundary.
+Local sign-out is guarded while any active, recoverable, or retryable recording artifact exists. An account change from another tab stops the old-account page and retains audio under its original owner; the recording is never rebound to the newly signed-in account.
 
 Unrelated app actions are not globally blocked. Recording does not interfere with
 ordinary project/library flows unless the action would start another recording or
 cross an auth/context boundary.
 
 Phase 3 note: this is implemented. `GuardedLink` and `useGuardedNavigate` are now
-thin pass-throughs over Next's `Link`/`useRouter` and never prompt or discard on
-in-app navigation; the route-bound `usePopStateGuard`/`confirmBeforeLeave` flow
+wrappers over Next's `Link`/`useRouter`: recording never prompts or discards on
+in-app navigation, while the editor can hold navigation until its writes settle; the route-bound `usePopStateGuard`/`confirmBeforeLeave` flow
 was removed. `useBeforeUnloadGuard(active)` is installed once in
 `RecordingSessionProvider`, gated on `isRecordingSessionActive` (in-flight states
 plus retryable error), so it survives roaming and stays through upload. The
@@ -357,7 +347,7 @@ recording (a self-inflicted duplicate-upload annoyance, not data loss); crash
 recovery is unaffected because it relies on IndexedDB plus the app-level recovery
 probe, not on this lock.
 
-Current Phase 2 note: the presence model is not implemented yet. The current
+Historical Phase 2 note (superseded by implemented Phases 3–5): the presence model is not implemented yet. The current
 code includes a `SessionLock` seam used to protect live sessions from recovery
 claims and to claim recoverable orphans. In browsers with Web Locks it uses a
 long-lived named lock per recording session. Without Web Locks, the degraded
@@ -596,7 +586,7 @@ When timing metadata is available, recovery UI may show approximate duration and
 size. If timing metadata is missing or unreliable, show size only. Duration is
 always framed as approximate.
 
-Current Phase 2 note: the recovery modal shows approximate size only.
+Current implementation note: the recovery modal shows approximate size only.
 
 ## Upload Idempotency
 
@@ -641,16 +631,14 @@ The owning tab holds a named Web Lock for the entire active lifecycle:
 - finalizing;
 - uploading.
 
-Final target: the lock is released only after terminal local cleanup on
-submitted/discarded. Clear terminal state/IDB first, then release lock/presence,
-so another tab does not briefly see no owner while chunks still exist.
+Current cleanup boundary: foreground ownership waits for deletion readiness (the first committed batch), with bounded waits on quiet cleanup paths, rather than full deletion. Accepted deletion continues in the background and removes the parent last. Recovery excludes pending deletion and invalid partial prefixes; late completion cannot clear a newer session's ownership.
 
-Current Phase 2 note: the implemented lock is per recording session, not a global
-per-browser mutex. It prevents recovery from claiming a live session and lets one
-tab claim a recoverable orphan, but it does not by itself detect or block a
-separate new recording started in another tab.
+Current implementation note: `SessionLock` remains per recording session
+(`recording:{sessionId}`). It protects a live session from recovery and allows
+one tab to claim an orphan. A separate global `OwnerLock` (`recording:owner`)
+blocks duplicate live starts; the per-session claim is not that global mutex.
 
-Future presence phase: same-browser duplicate starts are blocked when another
+Implemented presence phase: same-browser duplicate starts are blocked when another
 tab owns a live recording. Non-owner tabs show a distinct "Recording in another
 tab" pill if presence or lock-only liveness is detected.
 
@@ -705,7 +693,7 @@ probe still handles multiple legacy/pre-feature orphans defensively: resolve the
 newest structurally valid candidate first and never allow a new recording to
 start while any recoverable candidate is being presented.
 
-Current Phase 2 note: the app shell does not gate rendering on recovery probing
+Current implementation note: the app shell does not gate rendering on recovery probing
 and there is no explicit one-retry-on-IDB-open-failure behavior. The provider
 probes once per resolved authenticated user, and `attachAndStart` re-probes as a
 backstop before creating a new session.

@@ -1,5 +1,7 @@
 # Live Recording Implementation Plan
 
+> Historical initial delivery specification. Recording and app-level durability have since shipped; constraints and PR sequencing below describe that original work. For the integrated reliability behavior, verification and limits, see [the reliability plan](recording-reliability-and-simplification-plan.md) and final integration report.
+
 Companion to [`live-recording-feature-spec.md`](./live-recording-feature-spec.md). The spec defines **what** we are building; this plan defines **how we ship it** — PR sequencing, sizing, dependencies, and ship criteria per slice.
 
 ## Sizing summary

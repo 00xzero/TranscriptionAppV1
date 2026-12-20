@@ -2,8 +2,7 @@
 
 ## Status
 
-Phases 1-5 implemented in the current branch, with manual cross-browser QA still
-required before calling the browser-hardening work fully complete:
+Phases 1–5 are implemented. The subsequent three reliability deliveries are merged into the integration branch; final verification and remaining limits are recorded in the final integration report. Main integration remains pending:
 
 - Phase 1: IndexedDB durability foundation and write-behind persistence.
 - Phase 2: recovery, user-scoped upload idempotency, and the minimal session lock
@@ -24,8 +23,7 @@ required before calling the browser-hardening work fully complete:
   uploading/finalizing, retryable-error, and terminal saved/discarded pill
   variants are implemented; hover/focus previews include status, title, action,
   and durability warning copy; automated coverage locks the pill behaviors and
-  the Safari-style MP4 codec fallback. Manual Chrome/Safari/private/offline/mobile
-  QA remains the final hardening gate.
+  the Safari-style MP4 codec fallback. Browser evidence must be read with its exact source and environment. Dedicated iPhone/mobile support and verification remain separate; this historical checklist does not make them a gate for the reliability integration.
 
 This plan complements
 [`durable-app-level-recording-design.md`](./durable-app-level-recording-design.md).

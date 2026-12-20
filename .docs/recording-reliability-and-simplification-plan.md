@@ -7,9 +7,12 @@ baseline and implementation
 reports retain their original verification sources and limits. PR 3's final
 application source is `d1bfc0b`, with publication recorded at `2b69735`.
 See the final PR 3 report.
-Final integration planning is authorized. Integrated checks, documentation and
-the single feature changelog entry remain pending. Merging to `main` awaits
-the maintainer's explicit authorization.
+Final integration checks and focused documentation are recorded in the
+final integration report,
+with one feature entry in `CHANGELOG.md`. This integration follow-up changes no
+application code. Claude's final review found no application blockers; its
+documentation corrections are applied. the maintainer authorized draft publication;
+merging to `main` still awaits his explicit instruction.
 
 ## Delivery
 
@@ -788,15 +791,15 @@ user after successful known-ID Retry.
 
 ## Follow-ups and final integration
 
-**Status.** Plan final verification and documentation from integration after
-PR #165. Update root `CLAUDE.md`'s upload/recording sections and add the
-single feature `CHANGELOG.md` entry during that work. Recheck the integrated
-tree and compare against the baseline, preserving the original source and
-environment for earlier evidence. Hosted interrupted uploads larger than
-6 MiB with their actual Location host and real Safari remain outstanding
-verification items. Any WebKit/WKWebView run, including headless, requires
-asking the maintainer first. Prefer real Safari where suitable and never quit it.
-The new chat is authorized to plan this work. A merge to `main` is on hold.
+**Status.** Final integrated verification and documentation are recorded in the
+final integration report.
+Root `CLAUDE.md` upload/recording guidance is updated and the one feature changelog
+entry is added. Hosted development TUS interruption >6 MiB and real desktop Safari
+have current, separately scoped evidence; these do not establish hosted Safari,
+iPhone or multi-hour capture. Historical reports retain their original sources.
+Any later WebKit/WKWebView run still requires asking the maintainer first. Prefer real
+Safari where suitable and never quit it. Claude's final review is complete and
+the maintainer authorized draft publication; no merge to `main` is authorized.
 
 - Track abandoned server upload cleanup and creation rate limiting separately.
   A null media link can belong to an active upload or a committed Storage
@@ -831,6 +834,6 @@ codecs. PR 1 uses the suggested export-only path for old rows without an
 intent. Claude checked the changed lines in PR 1 steps 2–4 and PR 2 step 1
 and confirmed approval. The baseline review added explicit recovered-save
 notices to PR 1 acceptance and a speech-based mic-meter comparison to PR 2.
-All three deliveries have since merged into integration. the maintainer has requested
-a separate chat to plan final checks, documentation and changelog work before
-the final integration PR. No merge to `main` is authorized.
+All three deliveries have since merged into integration. the maintainer authorized the
+final checks, documentation and changelog work in the separate integration chat. See the final report for current evidence and limits.
+No merge to `main` is authorized.

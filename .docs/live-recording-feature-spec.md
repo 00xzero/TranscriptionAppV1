@@ -1,5 +1,7 @@
 # Live Recording Capture Spec
 
+> Historical initial delivery specification. Recording and app-level durability have since shipped; constraints and PR sequencing below describe that original work. For the integrated reliability behavior, verification and limits, see [the reliability plan](recording-reliability-and-simplification-plan.md) and final integration report.
+
 ## Summary
 
 Add a second capture mode that lets a user start a microphone recording from the existing Capture modal, then send the finished recording through the same project creation, media upload, and transcription pipeline already used for uploaded files.

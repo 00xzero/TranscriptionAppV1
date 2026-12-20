@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-20] - Recording reliability and resumable uploads
+
+### Changed
+
+- Recording warns before the selected engine's time limit and stops automatically with headroom for the final audio, alongside the existing upload-size stop. Sustained microphone mute shows a warning without automatically submitting a live track.
+- Recording recovery validates the original account, upload intent, audio format and saved chunks before submission. Unsupported recovery data remains available for download/discard; incomplete audio is not silently substituted for a complete recording.
+- Local recording cleanup releases foreground work after committed deletion progress or the existing quiet-cleanup deadline while accepted deletion continues. Microphone levels update independently of the capture dialog, and recording selectors avoid unrelated byte updates.
+- Large uploads support same-page Retry from the accepted offset using the exact retained File and destination. Retry preserves transcript/intent/options; reconnect enables explicit Retry without automatically restarting work.
+- Recording Cancel keeps the audio and submission for Retry. File controls distinguish safe cancellation/abandonment from small PUT, link and start phases that must settle. Uncertain create/link/start responses reconcile with the original submission and show distinct saved-media outcomes.
+
+### Verification and limits
+
+- Full Jest passed 238 suites / 3,382 tests / seven snapshots, alongside typecheck, lint and an isolated production build. Chrome regressions, a real hosted interrupted upload and scoped desktop Safari checks passed; see the integration report for exact source/build identity, baseline comparisons and environment limits. Historical delivery results retain their original sources.
+- Transfer resume does not survive page reload. Local recovery remains best effort; offline abandonment attempts cleanup once, and unknown create outcomes can leave empty rows. Deferred edge cases and separate iPhone work are listed in the report.
+
 ## [2026-11-09] - Transcript editor performance and recovery
 
 ### Changed
