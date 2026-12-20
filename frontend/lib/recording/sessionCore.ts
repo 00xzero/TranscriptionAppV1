@@ -24,6 +24,7 @@ import {
 import {
   clearSessionActivity,
   setSnapshot,
+  setTickObserver,
   startIntervalIfNeeded,
   store,
 } from './sessionStore'
@@ -152,6 +153,31 @@ function persistTimingPatch(): void {
   })
 }
 
+// A hidden tab's timers can run as rarely as once a minute, so only a sleeping
+// computer or a frozen page leaves a longer gap than this.
+const SLEEP_GAP_MS = 2 * 60_000
+
+/**
+ * Leave time the computer spent asleep out of the recording time: no audio is
+ * captured then, so it must not use up the engine's duration limit. Runs on
+ * every timer tick, chunk and transition; a longer silence between those is
+ * sleep. A stalled microphone still ticks, so its time keeps counting.
+ */
+export function excludeSleep(now: number = Date.now()): void {
+  const { state, lastResumeAt } = store.snapshot
+  const lastAwakeAt = store.runtime.lastAwakeAt
+  store.runtime.lastAwakeAt = now
+  if (state !== 'recording' || lastResumeAt === null) return
+
+  const gap = now - Math.max(lastAwakeAt ?? lastResumeAt, lastResumeAt)
+  if (gap <= SLEEP_GAP_MS) return
+  setSnapshot({ ...store.snapshot, lastResumeAt: lastResumeAt + gap })
+  persistTimingPatch()
+  publishPresence()
+}
+
+setTickObserver('sleep-gap', () => excludeSleep())
+
 // ----------------------------------------------------------------------------
 // Transition dispatch funnel
 //
@@ -277,8 +303,9 @@ export function dispatch(
     (action === 'discard' || action === 'markInterrupted' || action === 'markError' || action === 'markSubmitted')) {
     return false
   }
+  if (!canTransition(store.snapshot.state, action)) return false
+  excludeSleep()
   const prev = store.snapshot
-  if (!canTransition(prev.state, action)) return false
   const effects: TransitionEffects = TRANSITION_EFFECTS[action]
   effects.before?.forEach((effect) => effect())
   setSnapshot(buildTransitionSnapshot(prev, action, patch))

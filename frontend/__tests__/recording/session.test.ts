@@ -103,6 +103,11 @@ function dispatchStopDrain(recorder: FakeMediaRecorder, manualBytes: number): vo
   dispatchChunk(recorder, 0)
 }
 
+/** The tab's timer ran until just before `time`, so a clock jump there is not sleep. */
+function keepAwakeUntil(time: number): void {
+  store.runtime.lastAwakeAt = time - 1000
+}
+
 function advanceClockPastEmptyFloor(): void {
   const startedAt = getSnapshot().startedAt ?? 1_000_000
   jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
@@ -325,15 +330,19 @@ describe('recording session singleton', () => {
     const stop = jest.spyOn(recorder, 'stop')
     const stopAt = 1_000_000 + capMs - 60_000
 
+    keepAwakeUntil(stopAt - 300_001)
     now.mockReturnValue(stopAt - 300_001)
     dispatchChunk(recorder, 4096)
     expect(getSnapshot().durationWarning).toBe(false)
+    keepAwakeUntil(stopAt - 300_000)
     now.mockReturnValue(stopAt - 300_000)
     dispatchChunk(recorder, 512)
     expect(getSnapshot().durationWarning).toBe(true)
+    keepAwakeUntil(stopAt - 1)
     now.mockReturnValue(stopAt - 1)
     dispatchChunk(recorder, 512)
     expect(stop).not.toHaveBeenCalled()
+    keepAwakeUntil(stopAt)
     now.mockReturnValue(stopAt)
     dispatchChunk(recorder, 512)
     expect(getSnapshot()).toMatchObject({
@@ -368,10 +377,12 @@ describe('recording session singleton', () => {
       })
       dispatchChunk(lastRecorder(), 4096)
 
+      keepAwakeUntil(stopAt - 300_000)
       jest.setSystemTime(stopAt - 300_000)
       await jest.advanceTimersByTimeAsync(1000)
       expect(getSnapshot()).toMatchObject({ state: 'recording', durationWarning: true })
 
+      keepAwakeUntil(stopAt)
       jest.setSystemTime(stopAt)
       jest.advanceTimersByTime(1000)
       expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
@@ -389,16 +400,19 @@ describe('recording session singleton', () => {
     }
     mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
     await attachRecording(options)
+    keepAwakeUntil(stopAt - 1000)
     now.mockReturnValue(stopAt - 1000)
     dispatchChunk(lastRecorder(), 4096)
     expect(getSnapshot().durationWarning).toBe(true)
 
+    keepAwakeUntil(stopAt)
     now.mockReturnValue(stopAt)
     dispatchChunk(lastRecorder(), 512)
     dispatchStopDrain(lastRecorder(), 512)
     await flushAsync()
     expect(getSnapshot()).toMatchObject({ state: 'submitted', autoStopReason: 'duration' })
 
+    keepAwakeUntil(stopAt + 1000)
     now.mockReturnValue(stopAt + 1000)
     await attachRecording(options)
     expect(getSnapshot()).toMatchObject({
@@ -418,9 +432,11 @@ describe('recording session singleton', () => {
     const recorder = lastRecorder()
     const resumeRecorder = jest.spyOn(recorder, 'resume')
 
+    keepAwakeUntil(stopAt - 1000)
     now.mockReturnValue(stopAt - 1000)
     pause()
     expect(getSnapshot().durationWarning).toBe(false)
+    keepAwakeUntil(stopAt + 1000)
     now.mockReturnValue(stopAt + 1000)
     resume()
 
@@ -445,13 +461,16 @@ describe('recording session singleton', () => {
     const resumeRecorder = jest.spyOn(recorder, 'resume')
     dispatchChunk(recorder, 4096)
 
+    keepAwakeUntil(1_000_000 + stopAtMs - 500)
     now.mockReturnValue(1_000_000 + stopAtMs - 500)
     pause()
+    keepAwakeUntil(1_000_000 + stopAtMs + 300_000)
     now.mockReturnValue(1_000_000 + stopAtMs + 300_000)
     resume()
     expect(getSnapshot().state).toBe('recording')
     expect(resumeRecorder).toHaveBeenCalledTimes(1)
 
+    keepAwakeUntil(1_000_000 + stopAtMs + 300_500)
     now.mockReturnValue(1_000_000 + stopAtMs + 300_500)
     pause()
     resume()
@@ -473,6 +492,7 @@ describe('recording session singleton', () => {
       transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine },
       maxBytes: 10_000,
     })
+    keepAwakeUntil(1_000_000 + 10 * 60 * 60 * 1000)
     now.mockReturnValue(1_000_000 + 10 * 60 * 60 * 1000)
     const recorder = lastRecorder()
     dispatchChunk(recorder, bytes)
@@ -486,6 +506,86 @@ describe('recording session singleton', () => {
       await flushAsync()
       expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
     }
+  })
+
+  describe('time asleep', () => {
+    const HOUR = 60 * 60 * 1000
+    const soniox = {
+      transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' as const },
+      maxBytes: 1024 * 1024,
+    }
+
+    test.each(['chunk', 'timer tick', 'pause'] as const)('does not count when the first thing after waking is a %s', async (first) => {
+      const persistence = new InMemorySessionPersistence()
+      __setPersistenceForTesting(persistence)
+      const presence = new FakeRecordingPresence()
+      __setPresenceForTesting(presence)
+      jest.useFakeTimers({ now: 1_000_000 })
+      try {
+        await attachRecording(soniox)
+        await jest.advanceTimersByTimeAsync(10_000)
+        dispatchChunk(lastRecorder(), 4096)
+
+        jest.setSystemTime(1_010_000 + 6 * HOUR)
+        if (first === 'chunk') dispatchChunk(lastRecorder(), 512)
+        else if (first === 'pause') pause()
+        else await jest.advanceTimersByTimeAsync(1000)
+
+        expect(getSnapshot()).toMatchObject({
+          state: first === 'pause' ? 'paused' : 'recording',
+          durationWarning: false,
+          autoStopReason: null,
+        })
+        expect(getElapsedActiveMs(getSnapshot())).toBe(10_000)
+        // Recovery and other tabs see the corrected time too.
+        const { lastResumeAt, pausedAccumulatedMs } = getSnapshot()
+        expect(presence.read()).toMatchObject({ lastResumeAt, pausedAccumulatedMs })
+        await store.runtime.writeQueue!.whenSettled()
+        expect((await persistence.listSessions())[0]).toMatchObject({ lastResumeAt, pausedAccumulatedMs })
+
+        if (first === 'pause') resume()
+        await jest.advanceTimersByTimeAsync(5000)
+        expect(getElapsedActiveMs(getSnapshot())).toBe(15_000)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    test('still stops at the limit once that much time was spent awake', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+      await attachRecording(soniox)
+      const beforeSleep = 1_000_000 + 4 * HOUR
+      keepAwakeUntil(beforeSleep)
+      now.mockReturnValue(beforeSleep)
+      dispatchChunk(lastRecorder(), 4096)
+
+      const awake = beforeSleep + 8 * HOUR
+      now.mockReturnValue(awake)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getElapsedActiveMs(getSnapshot())).toBe(4 * HOUR)
+
+      const stopAt = awake + HOUR - 60_000
+      keepAwakeUntil(stopAt)
+      now.mockReturnValue(stopAt - 1)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getSnapshot().state).toBe('recording')
+      now.mockReturnValue(stopAt)
+      dispatchChunk(lastRecorder(), 512)
+      expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
+      dispatchStopDrain(lastRecorder(), 512)
+      await flushAsync()
+    })
+
+    test('a hidden tab whose timer runs once a minute still counts every minute', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      await attachRecording(soniox)
+      for (let minute = 1; minute <= 5; minute++) {
+        now.mockReturnValue(1_000_000 + minute * 60_000)
+        dispatchChunk(lastRecorder(), 512)
+      }
+      expect(getElapsedActiveMs(getSnapshot())).toBe(5 * 60_000)
+    })
   })
 
   test('markError sets state and message', () => {
@@ -1394,7 +1494,7 @@ describe('recording session durability mirror', () => {
     const settled = jest.spyOn(queue, 'whenSettled').mockReturnValueOnce(gate.promise)
     const read = jest.spyOn(persistence, 'readChunks')
     advanceClockPastEmptyFloor()
-    jest.useFakeTimers()
+    jest.useFakeTimers({ now: Date.now() })
     try {
       const stop = stopAndFinalize()
       dispatchStopDrain(lastRecorder(), 512)

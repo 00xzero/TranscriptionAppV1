@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- Recording warns before the selected engine's time limit and stops automatically with headroom for the final audio, alongside the existing upload-size stop. Sustained microphone mute shows a warning without automatically submitting a live track.
+- Recording warns before the selected engine's time limit and stops automatically with headroom for the final audio, alongside the existing upload-size stop. Time the computer spends asleep does not count. Sustained microphone mute shows a warning without automatically submitting a live track.
 - Recording recovery validates the original account, upload intent, audio format and saved chunks before submission. Unsupported recovery data remains available for download/discard; incomplete audio is not silently substituted for a complete recording.
 - Local recording cleanup releases foreground work after committed deletion progress or the existing quiet-cleanup deadline while accepted deletion continues. Microphone levels update independently of the capture dialog, and recording selectors avoid unrelated byte updates.
 - Large uploads support same-page Retry from the accepted offset using the exact retained File and destination. Retry preserves transcript/intent/options; reconnect enables explicit Retry without automatically restarting work.

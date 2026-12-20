@@ -23,6 +23,7 @@ export function createRuntime(): Runtime {
     uploadIntentId: null,
     lastChunkReceivedAt: null,
     flushRequested: false,
+    lastAwakeAt: null,
   }
 }
 
@@ -80,6 +81,7 @@ function detachSessionPersistence(store: Store): Runtime['writeQueue'] {
   store.runtime.uploadIntentId = null
   store.runtime.lastChunkReceivedAt = null
   store.runtime.flushRequested = false
+  store.runtime.lastAwakeAt = null
   return queue
 }
 

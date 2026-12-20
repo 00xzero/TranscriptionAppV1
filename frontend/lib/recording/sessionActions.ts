@@ -47,6 +47,7 @@ import {
 } from './sessionPresence'
 import {
   discard,
+  excludeSleep,
   finalize,
   generateRecordingTitle,
   getElapsedActiveMs,
@@ -419,6 +420,7 @@ export function recordChunk(blob: Blob): void {
   // Capture-health: a chunk arrived, so audio is flowing. Refresh the freshness
   // baseline, clear any pending flush request, and drop a stale-capture warning.
   const now = Date.now()
+  excludeSleep(now)
   store.runtime.lastChunkReceivedAt = now
   store.runtime.flushRequested = false
 

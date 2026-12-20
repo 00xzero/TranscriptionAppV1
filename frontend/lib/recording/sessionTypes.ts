@@ -142,6 +142,8 @@ export interface Runtime extends LiveCaptureRuntime {
   // first.
   lastChunkReceivedAt: number | null
   flushRequested: boolean
+  // Wall-clock of the last timer tick, chunk or transition; see `excludeSleep`.
+  lastAwakeAt: number | null
 }
 
 export interface Store {
