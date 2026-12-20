@@ -9,7 +9,9 @@ import { z } from 'zod'
 import { CaptureUploadOutcomeSchema } from '@/contracts/capture'
 import { SavedTranscriptionOptionsSchema, resolveTranscriptionOptions } from '@/contracts/transcription-options'
 
-export const PersistedSessionPhaseSchema = z.enum(['capturing', 'uploading'])
+// Older readers reject cleanup rather than stripping an unknown cleanupOnly
+// field and treating accepted audio as an unfinished recording after rollback.
+export const PersistedSessionPhaseSchema = z.enum(['capturing', 'uploading', 'cleanup'])
 
 const SessionWriteSchema = z.object({
   sessionId: z.string(),

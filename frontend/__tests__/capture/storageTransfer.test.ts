@@ -435,12 +435,13 @@ describe('transferToStorage', () => {
       makeFile(RESUMABLE_UPLOAD_THRESHOLD_BYTES + 1),
       { userId: 'u', contentType: 'audio/webm', upsert: false, signal: controller.signal, onProgress }
     )
-    await Promise.resolve()
-    await Promise.resolve()
+    for (let tick = 0; tick < 30 && UploadMock.mock.calls.length === 0; tick++) await Promise.resolve()
+    expect(UploadMock).toHaveBeenCalledTimes(1)
+    const currentOptions = UploadMock.mock.calls[0][1] as typeof capturedOptions
     controller.abort()
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
 
-    capturedOptions.onProgress(1_000_000, RESUMABLE_UPLOAD_THRESHOLD_BYTES + 1)
+    currentOptions.onProgress(1_000_000, RESUMABLE_UPLOAD_THRESHOLD_BYTES + 1)
     expect(onProgress).not.toHaveBeenCalled()
   })
 

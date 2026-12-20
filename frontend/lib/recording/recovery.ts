@@ -125,7 +125,8 @@ export async function probeRecoverableSessions(
     row !== null && row.userId === userId &&
     (row.createdAt === null || now - row.createdAt < SESSION_MAX_AGE_MS)
   const cleanupOnly = (row: PersistedSessionRead) =>
-    Boolean(row.cleanupOnly && row.cleanupOnly !== 'unrecognised') || hasConfirmedHandoffInPage(row.sessionId, userId)
+    row.phase === 'cleanup' || Boolean(row.cleanupOnly && row.cleanupOnly !== 'unrecognised') ||
+    hasConfirmedHandoffInPage(row.sessionId, userId)
 
   // Give cleanup a bounded attempt before taking the modal claim. The adapter
   // can hold only one claim, and a busy or stalled row can be retried later.

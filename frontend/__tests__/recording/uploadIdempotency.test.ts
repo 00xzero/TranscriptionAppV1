@@ -111,7 +111,9 @@ test('already linked expected media never receives bytes', async () => {
 })
 test('a different linked key is a conflict, no overwrite or start', async () => {
   row!.source_object_key = 'u/p1/different.webm'
-  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('different media') })
+  const result = await run()
+  expect(result).toMatchObject({ kind: 'failure', message: expect.stringContaining('different media') })
+  expect(result).toHaveProperty('message', expect.not.stringContaining('Delete that transcript'))
   expect(upload).not.toHaveBeenCalled(); expect(fetchMock).toHaveBeenCalledTimes(1)
 })
 test('foreign row is refused before bytes', async () => {
@@ -128,15 +130,26 @@ test('lost link response reconciles same source without cleanup', async () => {
   link.mockImplementationOnce(async patch => { row!.source_object_key = patch.source_object_key; return { data: null, error: { message: 'response lost' } } })
   expect(await run()).toMatchObject({ kind: 'success' }); expect(remove).not.toHaveBeenCalled(); expect(deleteRequest).not.toHaveBeenCalled()
 })
-test('uncertain link is sticky across attempts and forbids abandonment cleanup', async () => {
+test.each(['file', 'recording'] as const)('uncertain %s link retains its deletion guard and explains manual cleanup', async source => {
+  context.source = source
   link.mockResolvedValueOnce({ data: null, error: { message: 'response lost' } })
-  expect(await run()).toMatchObject({ kind: 'failure' }); expect(context.linkingBegan).toBe(true)
+  expect(await run()).toMatchObject({
+    kind: 'failure',
+    message: expect.stringContaining('Delete that transcript in Library to remove its uploaded audio.'),
+  })
+  expect(context.linkingBegan).toBe(true)
   abandonCaptureSubmission(context); await flush(); expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('project-deleting failure retains audio and never deletes potentially linked media', async () => {
   link.mockResolvedValueOnce({ data: null, error: { code: 'PJ002', message: 'deleting' } })
-  expect(await run()).toMatchObject({ kind: 'failure', message: 'That project is being deleted.' })
+  expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('That project is being deleted.') })
   expect(remove).not.toHaveBeenCalled(); expect(deleteRequest).not.toHaveBeenCalled()
+})
+test('an account change during linking never adds old-account cleanup guidance', async () => {
+  link.mockResolvedValueOnce({ data: null, error: new AccountChangedError() })
+  const result = await run()
+  expect(result).toEqual({ kind: 'failure', message: new AccountChangedError().message })
+  expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('a start response loss is saved_status_unknown, no deletion', async () => {
   fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockRejectedValueOnce(new Error('lost'))

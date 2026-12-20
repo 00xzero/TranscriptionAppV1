@@ -145,7 +145,7 @@ async function prepareFinalizedFile(recording: FinalizedRecording, signal?: Abor
   const persistence = getPersistence()
   const row = await cancelableRead(() => persistence.getSession(sessionId, signal), signal)
   check()
-  if (!row || row.userId !== userId || row.uploadIntentId !== uploadIntentId || row.cleanupOnly) {
+  if (!row || row.userId !== userId || row.uploadIntentId !== uploadIntentId || row.phase === 'cleanup' || row.cleanupOnly) {
     throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   }
   const file = await readPersistedRecordingFile(persistence, sessionId,

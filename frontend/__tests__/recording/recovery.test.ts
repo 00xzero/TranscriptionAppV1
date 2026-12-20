@@ -261,16 +261,19 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     expect(result?.info.remainingCount).toBe(1)
   })
 
-  test('skips a marked row whose deletion failed and claims the next recording', async () => {
+  test.each([
+    { cleanupOnly: 'saved_status_unknown' as const },
+    { phase: 'cleanup' as const },
+  ])('skips a cleanup row %j whose deletion failed and claims the next recording', async marker => {
     await seed(persistence, baseSession({ sessionId: 'pending', createdAt: 1000 }), [0, 1])
     await seed(persistence, baseSession({
-      sessionId: 'saved', createdAt: 2000, cleanupOnly: 'saved_status_unknown',
+      sessionId: 'saved', createdAt: 2000, ...marker,
     }), [0, 1])
     jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('delete failed'))
 
     const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
     expect(result?.info).toMatchObject({ sessionId: 'pending', remainingCount: 0 })
-    expect(await persistence.getSession('saved')).toMatchObject({ cleanupOnly: 'saved_status_unknown' })
+    expect(await persistence.getSession('saved')).toMatchObject(marker)
     await result?.claim.release()
 
     const next = await probeRecoverableSessions(persistence, lock, USER, NOW, 'pending')

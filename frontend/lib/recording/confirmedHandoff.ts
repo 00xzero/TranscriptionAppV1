@@ -24,7 +24,7 @@ export function cleanUpConfirmedHandoff(
     await queue?.seal(signal)
     if (signal.aborted) return
     try {
-      await persistence.patchSession(sessionId, { cleanupOnly: outcome }, signal)
+      await persistence.patchSession(sessionId, { cleanupOnly: outcome, phase: 'cleanup' }, signal)
       confirmedInPage.delete(sessionId)
     } catch {
       // Deletion can still succeed even if writing the marker failed.

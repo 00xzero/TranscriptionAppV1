@@ -1346,6 +1346,7 @@ describe('recording session durability mirror', () => {
 
   test.each([
     { cleanupOnly: 'started' as const },
+    { phase: 'cleanup' as const },
     { userId: 'different-owner' },
     { uploadIntentId: 'different-intent' },
   ])('backup reconstruction refuses incompatible row %j', async (patch) => {

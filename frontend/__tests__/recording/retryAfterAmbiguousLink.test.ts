@@ -409,10 +409,10 @@ describe('Retry upload after an ambiguous media link failure', () => {
 
     expect(screen()).toEqual({
       state: 'error',
-      errorMessage:
-        'The media link could not be confirmed. Retry to check the same transcript.',
+      errorMessage: expect.stringContaining('The media link could not be confirmed. Retry to check the same transcript.'),
       canRetryUpload: true,
     })
+    expect(screen()).toMatchObject({ errorMessage: expect.stringContaining('Delete that transcript in Library') })
     // Kept on purpose: the file in storage and a transcript row with no file linked.
     expect([...server.objects.keys()]).toEqual([expect.stringMatching(/^user-123\/transcript-1\/recording-.+\.webm$/)])
     expect(server.transcripts.get('transcript-1')?.sourceObjectKey).toBeNull()

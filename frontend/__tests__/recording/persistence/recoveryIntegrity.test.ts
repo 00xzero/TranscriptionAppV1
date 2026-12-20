@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
+import { z } from 'zod'
 
 jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
 
@@ -108,6 +109,25 @@ beforeEach(() => {
 afterEach(() => {
   __resetForTesting()
   jest.restoreAllMocks()
+})
+
+test('a confirmed handoff fences old recovery readers before any audio deletion commits', async () => {
+  // The pre-feature reader only accepts these phases and ignores unknown fields.
+  const olderReader = z.object({ phase: z.enum(['capturing', 'uploading']) })
+  const id = 'handoff-before-delete'
+  await persistence.putSession(session(id, { bytesSoFar: 8192, lastChunkSeq: 0 }))
+  await persistence.putChunk(id, 0, audio())
+  expect(olderReader.safeParse(await persistence.getSession(id)).success).toBe(true)
+  jest.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('Deletion unavailable'))
+
+  await cleanUpConfirmedHandoff(persistence, id, USER, 'started').completion
+
+  const saved = await persistence.getSession(id)
+  expect(saved).toMatchObject({ phase: 'cleanup', cleanupOnly: 'started' })
+  expect(hasConfirmedHandoffInPage(id, USER)).toBe(false)
+  expect(await persistence.listChunkSeqs(id)).toEqual([0])
+  expect(olderReader.safeParse(saved).success).toBe(false)
+  expect(await within(probeRecoverableSessions(persistence, new FakeSessionLock(), USER))).toBeNull()
 })
 
 test.each([

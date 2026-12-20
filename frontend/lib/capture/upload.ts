@@ -253,6 +253,7 @@ export async function runCaptureUpload(
     let storagePath = context.canonical?.path ?? null
     let canonicalTitle: string | undefined
     let didLinkMediaToTranscript = false
+    let observedLinkedMedia = false
     let didDispatchStartRequest = false
     let didReceiveStartResponse = false
     const check = () => {
@@ -284,7 +285,10 @@ export async function runCaptureUpload(
         throw new Error(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
     }
     const observeLink = (key: string | null) => {
-        if (key) context.linkingBegan = true
+        if (key) {
+            context.linkingBegan = true
+            observedLinkedMedia = true
+        }
         return key
     }
     const metadata = context.metadata ??= {
@@ -457,7 +461,12 @@ export async function runCaptureUpload(
                     ? 'Transcription status is unknown; check Transcripts before retrying.'
                     : 'Retry transcription from the Transcripts page.'}` }
         }
-        return { kind: 'failure', message }
+        // A timed-out link may still commit after reconciliation. Keep its
+        // deletion guard, but make the remaining remote cleanup explicit.
+        const cleanupGuidance = !accountChanged && !observedLinkedMedia && transcriptId && context.linkingBegan
+            ? ' If you discard this audio, the upload may remain in Library. Delete that transcript in Library to remove its uploaded audio.'
+            : ''
+        return { kind: 'failure', message: message + cleanupGuidance }
     } finally {
         options.signal?.removeEventListener('abort', cancel)
         context.active = false
