@@ -1,0 +1,100 @@
+-- Times the reads and deletes that grow with an account, as the heavy seed
+-- account (scripts/seed-scale-account.sql) under the authenticated role and
+-- its RLS: median of 10 runs each, then the words query's plan with buffers.
+-- Deletes run once inside a block that is rolled back, under the 8 s timeout
+-- Supabase gives the authenticated role. LOCAL DATABASES ONLY; changes nothing.
+--
+--   docker exec -i <db container> psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+--     < frontend/scripts/measure-data-layer.sql
+\set QUIET on
+BEGIN;
+
+CREATE FUNCTION pg_temp.median_ms(p_sql text, p_runs integer DEFAULT 10)
+RETURNS numeric LANGUAGE plpgsql AS $$
+DECLARE
+  v_times numeric[] := '{}';
+  v_start timestamptz;
+BEGIN
+  EXECUTE p_sql;  -- warm-up, not counted
+  FOR i IN 1..p_runs LOOP
+    v_start := clock_timestamp();
+    EXECUTE p_sql;
+    v_times := v_times || (extract(epoch FROM clock_timestamp() - v_start) * 1000)::numeric;
+  END LOOP;
+  RETURN round((SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY t) FROM unnest(v_times) AS t)::numeric, 1);
+END;
+$$;
+
+-- Runs p_sql once and rolls it back; returns its time, or the error it hit.
+CREATE FUNCTION pg_temp.once_rolled_back_ms(p_sql text)
+RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_start timestamptz := clock_timestamp();
+  v_ms numeric;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+    v_ms := round((extract(epoch FROM clock_timestamp() - v_start) * 1000)::numeric, 1);
+    RAISE EXCEPTION USING ERRCODE = 'ZZ999', MESSAGE = v_ms::text;
+  EXCEPTION
+    WHEN SQLSTATE 'ZZ999' THEN RETURN SQLERRM || ' ms';
+    WHEN query_canceled OR OTHERS THEN
+      RETURN 'failed after ' || round((extract(epoch FROM clock_timestamp() - v_start) * 1000)::numeric, 1)
+             || ' ms: ' || SQLSTATE || ' ' || SQLERRM;
+  END;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.median_ms(text, integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION pg_temp.once_rolled_back_ms(text) TO authenticated;
+
+-- What there is to measure.
+SELECT 'heavy account: ' || count(*) FILTER (WHERE t.project_id IS NULL) || ' transcripts, '
+       || count(*) FILTER (WHERE t.project_id IS NOT NULL) || ' long ones in a project; '
+       || (SELECT count(*) FROM public.segments s JOIN public.transcripts x ON x.id = s.transcript_id
+           WHERE x.user_id = '5eed0000-0000-4000-8000-00000000000a') || ' segments' AS library
+FROM public.transcripts t WHERE t.user_id = '5eed0000-0000-4000-8000-00000000000a';
+
+SET LOCAL request.jwt.claims = '{"sub":"user_5eed_heavy","role":"authenticated"}';
+SET LOCAL ROLE authenticated;
+SET LOCAL statement_timeout = '8s';
+
+CREATE TEMP TABLE subject AS
+SELECT md5('normal-5eed0000-0000-4000-8000-00000000000a-1')::uuid AS transcript_id,
+       md5('long-5eed0000-0000-4000-8000-00000000000a-1')::uuid AS long_transcript_id,
+       '5eed0000-0000-4000-8000-0000000000b1'::uuid AS project_id;
+
+-- The editor's words read as PostgREST builds it for
+-- segments?select=id,revision,words(id,start_ms,end_ms,text,punctuated_text,order_index)
+-- (first page of 1,000 segments).
+\set words_query 'SELECT s.id, s.revision, coalesce(w.words, ''[]''::json) FROM public.segments s LEFT JOIN LATERAL (SELECT json_agg(json_build_object(''id'', x.id, ''start_ms'', x.start_ms, ''end_ms'', x.end_ms, ''text'', x.text, ''punctuated_text'', x.punctuated_text, ''order_index'', x.order_index)) AS words FROM public.words x WHERE x.segment_id = s.id) w ON true WHERE s.transcript_id = md5(''normal-5eed0000-0000-4000-8000-00000000000a-1'')::uuid ORDER BY s.start_ms, s.id LIMIT 1000'
+
+-- One statement per measure: the timeout applies to each on its own.
+\pset tuples_only on
+SELECT 'editor words (250 segments):  ' || pg_temp.median_ms(:'words_query') || ' ms';
+SELECT 'editor_people_context:        ' || pg_temp.median_ms(format(
+  'SELECT public.editor_people_context(%L)', (SELECT transcript_id FROM subject))) || ' ms';
+SELECT 'people_directory:             ' || pg_temp.median_ms('SELECT public.people_directory()') || ' ms';
+SELECT 'Library list (first page):    ' || pg_temp.median_ms(
+  'SELECT id, project_id, title, status, duration_seconds, created_at, updated_at
+   FROM public.transcripts ORDER BY created_at DESC, id LIMIT 1000') || ' ms';
+SELECT 'delete_transcript (10-hour):  ' ||
+  CASE WHEN EXISTS (SELECT 1 FROM public.transcripts WHERE id = (SELECT long_transcript_id FROM subject))
+       THEN pg_temp.once_rolled_back_ms(format('SELECT public.delete_transcript(%L)',
+              (SELECT long_transcript_id FROM subject)))
+       ELSE 'no long transcripts seeded' END;
+SELECT 'finish_project_delete (Big project, ' ||
+  (SELECT count(*) FROM public.transcripts WHERE project_id = (SELECT project_id FROM subject))
+  || ' transcripts): ' ||
+  CASE WHEN EXISTS (SELECT 1 FROM public.projects WHERE id = (SELECT project_id FROM subject))
+       THEN pg_temp.once_rolled_back_ms(format(
+              'SELECT public.begin_project_delete(%1$L); SELECT * FROM public.finish_project_delete(%1$L,
+                 (SELECT array_agg(id) FROM public.transcripts WHERE project_id = %1$L))',
+              (SELECT project_id FROM subject)))
+       ELSE 'no project seeded' END;
+\pset tuples_only off
+
+\echo
+\echo 'Words query plan:'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF, SUMMARY ON) :words_query;
+
+ROLLBACK;

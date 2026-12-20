@@ -102,6 +102,11 @@ is delayed by hosted drift, the tests still hold.
    --no-backup`. It never touches the developer's own stack. There is no CI:
    `test-db-clean.sh`, `typecheck`, `lint` and `test:ci` are run by hand
    before each merge.
+   Local stacks run Postgres 15 (`config.toml`); hosted runs 17. The tests
+   stay on 15: in the local 17 image (17.6.1.106), `supautils` crashes the
+   server whenever a role calls a function it may not execute, which several
+   smoke tests do on purpose. `DB_MAJOR=17` builds on 17 for catalogue
+   comparisons only (`scripts/db-catalogue.sql`, run the same way on hosted).
 4. **Missing smoke coverage.** `split_segment`, `rejoin_segments` and
    `update_transcript_title_guarded`: replay, refused stale revision, other
    account refused. (`set_segment_texts_guarded` is already covered.)
@@ -138,7 +143,11 @@ RPC argument fails to compile. No behaviour change.
    `supabase migration squash` against a local build (its default `--local`,
    or `--db-url` to the clean stack; never `--linked`, which would rewrite
    hosted's history long before the rollout) and completed by hand with what it leaves out
-   (the `storage.buckets` rows). Arranged by section: tables and constraints,
+   (the `storage.buckets` rows). Locally, `config.toml`'s `[storage.buckets.*]`
+   overwrite the migrations' bucket settings on every start (the `media`
+   types become `audio/*`, `video/*` instead of hosted's explicit list); make
+   the config match hosted or drop those sections, so local and hosted agree.
+   Arranged by section: tables and constraints,
    indexes, functions (one definition each), triggers, grants and default
    privileges, policies, storage, realtime. Comments carry only the reasons the
    code doesn't show.
