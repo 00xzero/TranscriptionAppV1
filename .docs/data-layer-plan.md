@@ -102,11 +102,11 @@ is delayed by hosted drift, the tests still hold.
    --no-backup`. It never touches the developer's own stack. There is no CI:
    `test-db-clean.sh`, `typecheck`, `lint` and `test:ci` are run by hand
    before each merge.
-   Local stacks run Postgres 15 (`config.toml`); hosted runs 17. The tests
-   stay on 15: in the local 17 image (17.6.1.106), `supautils` crashes the
-   server whenever a role calls a function it may not execute, which several
-   smoke tests do on purpose. `DB_MAJOR=17` builds on 17 for catalogue
-   comparisons only (`scripts/db-catalogue.sql`, run the same way on hosted).
+   The throwaway stack runs hosted's Postgres build (17.6.1.063, pinned in the
+   script; the developer's own stack is on 15 per `config.toml`). The newer
+   17.6.1.106 image crashes whenever a role calls a function it may not
+   execute (its `supautils`); hosted's build doesn't. `scripts/db-catalogue.sql`
+   compares a build with hosted, run the same way on both.
 4. **Missing smoke coverage.** `split_segment`, `rejoin_segments` and
    `update_transcript_title_guarded`: replay, refused stale revision, other
    account refused. (`set_segment_texts_guarded` is already covered.)

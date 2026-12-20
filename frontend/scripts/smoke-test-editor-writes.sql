@@ -158,4 +158,6 @@ SELECT pg_temp.assert_true(
   'another account changes nothing: ' || pg_temp.shape()
 );
 
+SELECT 'editor writes smoke test passed' AS result;
+
 ROLLBACK;

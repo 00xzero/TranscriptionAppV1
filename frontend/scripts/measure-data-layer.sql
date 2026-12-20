@@ -2,7 +2,8 @@
 -- account (scripts/seed-scale-account.sql) under the authenticated role and
 -- its RLS: median of 10 runs each, then the words query's plan with buffers.
 -- Deletes run once inside a block that is rolled back, under the 8 s timeout
--- Supabase gives the authenticated role. LOCAL DATABASES ONLY; changes nothing.
+-- Supabase gives the authenticated role; a project delete times only
+-- finish_project_delete, a request of its own in the app. LOCAL DATABASES ONLY; changes nothing.
 --
 --   docker exec -i <db container> psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < frontend/scripts/measure-data-layer.sql
@@ -25,14 +26,17 @@ BEGIN
 END;
 $$;
 
--- Runs p_sql once and rolls it back; returns its time, or the error it hit.
-CREATE FUNCTION pg_temp.once_rolled_back_ms(p_sql text)
+-- Runs p_setup (untimed) then p_sql once, and rolls both back; returns
+-- p_sql's time, or the error it hit.
+CREATE FUNCTION pg_temp.once_rolled_back_ms(p_setup text, p_sql text)
 RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
-  v_start timestamptz := clock_timestamp();
+  v_start timestamptz;
   v_ms numeric;
 BEGIN
   BEGIN
+    IF p_setup IS NOT NULL THEN EXECUTE p_setup; END IF;
+    v_start := clock_timestamp();
     EXECUTE p_sql;
     v_ms := round((extract(epoch FROM clock_timestamp() - v_start) * 1000)::numeric, 1);
     RAISE EXCEPTION USING ERRCODE = 'ZZ999', MESSAGE = v_ms::text;
@@ -45,7 +49,7 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.median_ms(text, integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION pg_temp.once_rolled_back_ms(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION pg_temp.once_rolled_back_ms(text, text) TO authenticated;
 
 -- What there is to measure.
 SELECT 'heavy account: ' || count(*) FILTER (WHERE t.project_id IS NULL) || ' transcripts, '
@@ -79,15 +83,16 @@ SELECT 'Library list (first page):    ' || pg_temp.median_ms(
    FROM public.transcripts ORDER BY created_at DESC, id LIMIT 1000') || ' ms';
 SELECT 'delete_transcript (10-hour):  ' ||
   CASE WHEN EXISTS (SELECT 1 FROM public.transcripts WHERE id = (SELECT long_transcript_id FROM subject))
-       THEN pg_temp.once_rolled_back_ms(format('SELECT public.delete_transcript(%L)',
+       THEN pg_temp.once_rolled_back_ms(NULL, format('SELECT public.delete_transcript(%L)',
               (SELECT long_transcript_id FROM subject)))
        ELSE 'no long transcripts seeded' END;
 SELECT 'finish_project_delete (Big project, ' ||
   (SELECT count(*) FROM public.transcripts WHERE project_id = (SELECT project_id FROM subject))
   || ' transcripts): ' ||
   CASE WHEN EXISTS (SELECT 1 FROM public.projects WHERE id = (SELECT project_id FROM subject))
-       THEN pg_temp.once_rolled_back_ms(format(
-              'SELECT public.begin_project_delete(%1$L); SELECT * FROM public.finish_project_delete(%1$L,
+       THEN pg_temp.once_rolled_back_ms(
+              format('SELECT public.begin_project_delete(%L)', (SELECT project_id FROM subject)),
+              format('SELECT * FROM public.finish_project_delete(%1$L,
                  (SELECT array_agg(id) FROM public.transcripts WHERE project_id = %1$L))',
               (SELECT project_id FROM subject)))
        ELSE 'no project seeded' END;

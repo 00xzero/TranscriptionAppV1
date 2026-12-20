@@ -3,7 +3,8 @@
 --
 -- Two accounts with made-up WorkOS ids nobody can sign in as:
 --   heavy (user_5eed_heavy): `transcripts` completed transcripts of 250
---     segments x 10 words, two speakers each, linked across ~100 people;
+--     segments x 20 words (hosted's density), two speakers each, linked
+--     across ~100 people;
 --     plus `long` 10-hour transcripts (5,000 segments x 30 words) in one
 --     project, "Big project".
 --   light (user_5eed_light): 3 transcripts of the same shape.
@@ -27,7 +28,7 @@
 BEGIN;
 
 SELECT set_config('seed.transcripts', :'transcripts', true),
-       set_config('seed.long', :'long', true);
+       set_config('seed.long', :'long', true) \g /dev/null
 
 CREATE TEMP TABLE new_transcripts (id uuid PRIMARY KEY, n integer) ON COMMIT DROP;
 
@@ -101,8 +102,8 @@ BEGIN
   ON CONFLICT (id) DO NOTHING;
 
   -- Normal transcripts: heavy up to the target, light always 3.
-  PERFORM pg_temp.seed_transcripts(v_heavy, v_target, 250, 10, 100, NULL, 'normal');
-  PERFORM pg_temp.seed_transcripts(v_light, 3, 250, 10, 3, NULL, 'normal');
+  PERFORM pg_temp.seed_transcripts(v_heavy, v_target, 250, 20, 100, NULL, 'normal');
+  PERFORM pg_temp.seed_transcripts(v_light, 3, 250, 20, 3, NULL, 'normal');
 
   -- Long transcripts in one project.
   IF v_long > 0 THEN

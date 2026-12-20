@@ -4,6 +4,10 @@
 #
 # Each smoke script rolls itself back, and each concurrency test deletes the
 # account it creates, so this never touches existing data or the test user.
+# A concurrency test killed hard (kill -9) can leave its account behind;
+# remove those with:
+#   DELETE FROM public.app_users WHERE id IN ('11000000-0000-0000-0000-000000000001',
+#     'd9000000-0000-4000-8000-0000000000c1', 'c0000000-0000-4000-8000-00000000000a');
 #
 #   npm run test:db            # the running local stack (infra/start-local.sh)
 #   npm run test:db:clean      # a throwaway stack built from the migrations
