@@ -197,6 +197,17 @@ Jest + React Testing Library, config in `jest.config.js` via `next/jest`. Tests 
 - **TypeScript 6 / typescript-eslint mismatch (issue #54):** The project compiles with TypeScript 6.0.2. `eslint-config-next@16.2.1` bundles `typescript-eslint@8.57.2`, which declares `typescript >=4.8.4 <6.0.0`. npm dedupes to the single installed TS 6.0.2 and flags every one of those peer edges `invalid` — type-aware lint rules run against a TypeScript version they don't officially support. Lint passing is therefore not proof that TS 6-specific code is sound; run `npm run typecheck` too. Revisit once a TS 6-compatible `typescript-eslint` ships.
 - Three React 19 lint rules (`react-hooks/refs`, `react-hooks/set-state-in-effect`, `react-hooks/immutability`) are downgraded to warnings in `eslint.config.mjs` — pre-existing patterns from the Next 16 upgrade, not regressions. Worth cleaning up.
 
+## Documentation
+
+Write down what someone needs to change the app safely, not how the work was done. Git history keeps the rest.
+
+- `CLAUDE.md`: how the app works now, and the reasons that aren't obvious from the code. Edit it in place; don't append history.
+- `CHANGELOG.md`: one short entry per feature (aim for ten lines or fewer): what changed and any known limits.
+- PR description: what was tested, the results and what wasn't checked.
+- `.docs/`: only designs and decisions that still hold and are too long for `CLAUDE.md`, one file per feature. A plan may live there while the work is under way. Before the final PR into `main`, move anything still useful into `CLAUDE.md` or an issue and delete the plan.
+- Never commit test logs, result files, one-off test scripts, review reports or evidence screenshots. Keep them in a temp folder and report the result in the PR.
+- Before opening a PR into `main`, check `git diff --stat main...HEAD`. If documentation outweighs the code, cut it first.
+
 ## Key Conventions
 
 - TypeScript strict mode — no `any` without justification

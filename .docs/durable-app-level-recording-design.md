@@ -890,11 +890,3 @@ Confirm behavior across supported browsers for:
 | 37 | Offline recovery | Discoverable; save disabled/message; discard available |
 | 38 | Server upload | No progressive upload while recording |
 | 39 | Implementation | One master spec, phased build |
-
-## Related Spec Amendment
-
-`live-recording-feature-spec.md` currently describes the Phase 1 data-loss
-surface for crash-during-recording. Once this feature lands, that spec should be
-amended to point here: chunks and metadata are mirrored to IndexedDB when
-available, active recording is app-level, in-app navigation is allowed, and
-recovery is best-effort rather than guaranteed.

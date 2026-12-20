@@ -71,7 +71,7 @@ All notable changes to this project will be documented in this file.
 
 - All 226 Jest suites / 2,939 tests and 7 snapshots pass. Typecheck, production build, lint (0 errors / 58 warnings), dependency-tree checks, and `git diff --check` pass. Audit counts are unchanged, with 0 critical findings.
 - Live staging checks pass for signup, verification delivery/resend and invalid/superseded codes, password sign-in, reset delivery and recovery, old-password/used-link rejection, session refresh, sign-out, protected-route blocking, and Google/Microsoft OAuth using the approved cached identities.
-- Disposable account, app-user row, and mailbox removed; the protected account's 68 transcript ID/owner rows are unchanged. Its browser session was restored and the normal development server resumed. Details and coverage limits are in `.docs/reviews/2026-11-02-iron-session9-update.md`.
+- Disposable account, app-user row, and mailbox removed; the protected account's 68 transcript ID/owner rows are unchanged. Its browser session was restored and the normal development server resumed.
 
 ## [2026-11-02] - WorkOS Node 12
 
@@ -85,7 +85,7 @@ All notable changes to this project will be documented in this file.
 - All 226 Jest suites / 2,937 tests and 7 snapshots pass. Typecheck, production build, full lint (0 errors / 58 warnings), targeted lint, dependency-tree checks, and `git diff --check` pass. The audit remains at 0 critical findings.
 - Live staging checks pass for signup, verification email delivery/resend, invalid and superseded codes, password sign-in failures, password reset email delivery, weak-password recovery, successful reset, old-password and used-link rejection, session refresh, sign-out, and protected-route blocking. Google and Microsoft OAuth returned to their requested destinations and correct accounts; Microsoft required a user-completed verification step.
 - Disposable account, app-user row, and mailbox removed with exact-identity guards. The protected account's transcript IDs and ownership match the starting snapshot. Its browser session was restored, and the normal development server is running.
-- Revoked refresh tokens are rejected; an already-issued JWT can remain accepted until expiry/renewal. The manually invoked AuthKit refresh action returned a terminal error, and subsequent session checks returned the browser to sign-in. Details and remaining limits are in `.docs/reviews/2026-11-02-workos-node12-update.md`.
+- Revoked refresh tokens are rejected; an already-issued JWT can remain accepted until expiry/renewal. The manually invoked AuthKit refresh action returned a terminal error, and subsequent session checks returned the browser to sign-in.
 
 ## [2026-11-02] - Compatible Dependency Updates
 
@@ -99,7 +99,7 @@ All notable changes to this project will be documented in this file.
 
 - All 226 Jest suites / 2,935 tests and 7 snapshots pass in one full run. Typecheck and production build pass; lint reports 0 errors / 58 warnings.
 - Production-browser smoke checks pass for email/password sign-in, library loading, capture dialog/project popover focus restoration, transcript playback, and authenticated DOCX export. The known hosted Supabase tag-table gap remains separate.
-- npm audit still reports 0 critical findings and 7 affected production package entries; only the four deferred majors remain in `npm outdated`. Details and all version changes are in `.docs/reviews/2026-11-02-compatible-dependency-update.md`.
+- npm audit still reports 0 critical findings and 7 affected production package entries; only the four deferred majors remain in `npm outdated`.
 
 ## [2026-11-02] - Security Dependency Updates
 
@@ -111,7 +111,7 @@ All notable changes to this project will be documented in this file.
 ### Verification
 
 - Typecheck, production build, and lint pass (58 lint warnings, no errors). All 226 Jest suites / 2,935 tests and 7 snapshots pass across the full run and the auth outage suite's retry outside the sandbox. Browser checks pass for email/password sign-in, library loading, opening an existing transcript, and audio playback.
-- npm audit reports no critical findings: affected package entries fell from 47 to 40 overall and from 13 to 7 excluding development dependencies. Remaining advisories concern Inngest's Zod 3 dependency and glob/minimatch chains, plus development-only `deepmerge`; compatible upstream fixes are not available. See `.docs/reviews/2026-11-02-security-dependency-update.md` for the dependency paths and limits.
+- npm audit reports no critical findings: affected package entries fell from 47 to 40 overall and from 13 to 7 excluding development dependencies. Remaining advisories concern Inngest's Zod 3 dependency and glob/minimatch chains, plus development-only `deepmerge`; compatible upstream fixes are not available.
 - The browser check found missing tag tables on the configured hosted Supabase project (`PGRST205`). The existing tag migration has not been applied there as part of this update.
 
 ## [2026-11-02] - Transcript Tags

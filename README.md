@@ -24,7 +24,7 @@ A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and De
   - `__tests__/`: Jest and Testing Library tests
   - `scripts/`: Local smoke tests, maintenance scripts, and result inspection tools
 - `infra/`: local stack scripts (`start-local.sh`, `stop-local.sh`), Supabase config, Docker Compose
-- `.docs/`: architecture and refactor docs
+- `.docs/`: design documents that still apply
 - `soniox-poc/`: separate proof of concept; it is not part of the active application
 
 ## Prerequisites
@@ -203,5 +203,5 @@ supabase db reset
 
 - Product requirements: `PRD.md`
 - Change history: `CHANGELOG.md`
-- Active architecture and implementation docs: `.docs/`
-- Historical plans and completed migrations: `.docs/archive/`
+- How the app works now: `CLAUDE.md`
+- Design documents that still apply: `.docs/`

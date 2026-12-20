@@ -15,7 +15,7 @@ This app is currently in development. We have no users yet and are building towa
   - `frontend/lib/`: cross-cutting utilities, recording logic, hooks, and shared helpers.
   - `frontend/__tests__/`: Jest tests.
 - `infra/` contains the local development stack: Supabase CLI configuration, Docker Compose, and `start-local.sh` / `stop-local.sh`.
-- `.docs/` contains architecture, refactor, and supporting documentation.
+- `.docs/` contains the few design documents that still apply (see Documentation below).
 - `soniox-poc/` is a separate proof-of-concept; avoid changing it unless the task explicitly targets it.
 - The old `backend/` and `worker/` stacks are not present in the active repository and should not be recreated unless explicitly requested.
 
@@ -123,4 +123,13 @@ Keep these credentials available for UI testing. Do not use them as production c
 
 - Product requirements: `PRD.md`
 - Change history: `CHANGELOG.md`
-- Refactor documentation archive: `.docs/archive/Refactor Documentation/REFACTOR_README.md`
+- How the app works now: `CLAUDE.md`
+
+Write down what someone needs to change the app safely, not how the work was done. Git history keeps the rest.
+
+- `CLAUDE.md`: how the app works now, and the reasons that aren't obvious from the code. Edit it in place; don't append history.
+- `CHANGELOG.md`: one short entry per feature (aim for ten lines or fewer): what changed and any known limits.
+- PR description: what was tested, the results and what wasn't checked.
+- `.docs/`: only designs and decisions that still hold and are too long for `CLAUDE.md`, one file per feature. A plan may live there while the work is under way. Before the final PR into `main`, move anything still useful into `CLAUDE.md` or an issue and delete the plan.
+- Never commit test logs, result files, one-off test scripts, review reports or evidence screenshots. Keep them in a temp folder and report the result in the PR.
+- Before opening a PR into `main`, check `git diff --stat main...HEAD`. If documentation outweighs the code, cut it first.
