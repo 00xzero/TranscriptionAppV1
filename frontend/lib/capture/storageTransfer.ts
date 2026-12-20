@@ -179,9 +179,13 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       const { data, error } = await withCaptureConnection(() =>
         supabase.storage.from(MEDIA_BUCKET).info(storagePath), options.signal, remaining)
       if (!error) {
-        if (data?.size !== file.size) throw new TransferError('The saved object size differs from this recording. No media was linked.')
+        if (data?.size !== file.size) {
+          current.url = undefined // This upload can never match: the next Retry starts a fresh one.
+          throw new TransferError('The saved object size differs from this recording. No media was linked.')
+        }
         return
       }
+      if (isAccountChangedError(error)) throw new AccountChangedError()
       if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.')
     }
     // TUS can report complete after onUploadFinish failed to commit Storage metadata.
@@ -265,6 +269,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
               const offset = Number(response.getHeader('Upload-Offset'))
               const length = Number(response.getHeader('Upload-Length'))
               if (!Number.isSafeInteger(offset) || offset < 0 || offset > file.size || length !== file.size) {
+                h.url = undefined // Never resume this one again: the next Retry starts a fresh one.
                 finish(new TransferError('Storage returned an invalid upload offset or length.'))
                 void upload.abort(false).catch(() => {})
               }

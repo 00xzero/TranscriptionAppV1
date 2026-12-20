@@ -532,6 +532,12 @@ export function checkCaptureHealth(now: number = Date.now()): void {
 // sessionPresence.)
 setTickObserver('capture-health', () => checkCaptureHealth())
 
+// A muted or stalled microphone delivers no chunks, so the timer checks the
+// limits too. A paused recording is checked when it resumes.
+setTickObserver('recording-limits', () => {
+  if (store.snapshot.state === 'recording') checkRecordingLimits(Date.now())
+})
+
 function setSalvageMessage(message: string | null): void {
   setSnapshot({ ...store.snapshot, salvageMessage: message })
 }

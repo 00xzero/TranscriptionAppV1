@@ -28,7 +28,7 @@ export async function sweepExpiredSessions(
       if (!claim) continue
       try {
         await waitForLocalCleanup(async (signal) => {
-          const current = await persistence.getSession(row.sessionId)
+          const current = await persistence.getSession(row.sessionId, signal)
           if (!signal.aborted && canProceed() && current &&
             current.sessionId === row.sessionId && current.userId === row.userId &&
             current.createdAt === row.createdAt &&

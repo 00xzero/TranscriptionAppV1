@@ -356,6 +356,30 @@ describe('recording session singleton', () => {
     })
   })
 
+  test('warns and stops on the timer while the microphone delivers no audio', async () => {
+    const startedAt = 1_000_000
+    const stopAt = startedAt + 5 * 60 * 60 * 1000 - 60_000
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
+    jest.useFakeTimers({ now: startedAt })
+    try {
+      await attachRecording({
+        transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
+        maxBytes: 1024 * 1024,
+      })
+      dispatchChunk(lastRecorder(), 4096)
+
+      jest.setSystemTime(stopAt - 300_000)
+      await jest.advanceTimersByTimeAsync(1000)
+      expect(getSnapshot()).toMatchObject({ state: 'recording', durationWarning: true })
+
+      jest.setSystemTime(stopAt)
+      jest.advanceTimersByTime(1000)
+      expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   test('starts a new recording without duration flags after an automatic stop', async () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const stopAt = 1_000_000 + 5 * 60 * 60 * 1000 - 60_000

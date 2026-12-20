@@ -90,6 +90,7 @@ export default function RecordingNewPage() {
   const remote = useRemotePresenceStatus()
   const actions = useRecordingActions()
   const [retryingUpload, setRetryingUpload] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [returnConfirmOpen, setReturnConfirmOpen] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const completionRedirectTarget = getCompletionRedirectTarget({
@@ -214,10 +215,15 @@ export default function RecordingNewPage() {
 
   const handleDownload = async () => {
     setDownloadError(null)
+    // Rebuilding the file from this device can take seconds; leaving meanwhile
+    // would discard the recording being downloaded.
+    setDownloading(true)
     try {
       await exportFinalizedRecording()
     } catch (error) {
       setDownloadError((error as Error)?.message ?? 'Could not download the recording.')
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -302,21 +308,22 @@ export default function RecordingNewPage() {
                 type="button"
                 variant="destructive"
                 onClick={handleRetryUpload}
-                disabled={retryingUpload || !online}
+                disabled={retryingUpload || downloading || !online}
                 className="hover:shadow-md disabled:opacity-60"
               >
                 {retryingUpload ? 'Retrying…' : 'Retry upload'}
               </Button>
             )}
             {snapshot.canRetryUpload && (
-              <Button type="button" variant="ghost" onClick={handleDownload} disabled={retryingUpload}>
-                Download recording
+              <Button type="button" variant="ghost" onClick={handleDownload} disabled={retryingUpload || downloading}>
+                {downloading ? 'Preparing…' : 'Download recording'}
               </Button>
             )}
             <button
               type="button"
               onClick={handleReturnToLibrary}
-              className="rounded-sm bg-ink px-4 py-2 text-sm font-medium text-paper transition-all hover:shadow-md active:scale-95 dark:bg-paper dark:text-ink"
+              disabled={downloading}
+              className="rounded-sm bg-ink px-4 py-2 text-sm font-medium text-paper transition-all hover:shadow-md active:scale-95 disabled:pointer-events-none disabled:opacity-60 dark:bg-paper dark:text-ink"
             >
               Return to library
             </button>

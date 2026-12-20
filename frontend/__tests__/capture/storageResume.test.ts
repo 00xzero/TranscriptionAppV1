@@ -102,6 +102,10 @@ test.each(['refusal', 'size'])('complete HEAD %s cannot link/resolve transfer', 
   behavior.mockImplementation(index => succeed(index, 'HEAD'))
   await expect(run()).rejects.toThrow(kind === 'size' ? 'size differs' : 'Could not confirm the saved audio')
   expect(clients).toHaveLength(1)
+  // A size that can never match must not be resumed by Retry; a failed check may be.
+  behavior.mockImplementation(index => succeed(index))
+  await run()
+  expect(clients[1].options.uploadUrl).toBe(kind === 'size' ? null : location)
 })
 test('a stalled object info is bounded independently', async () => {
   info.mockImplementation(() => new Promise(() => {})); behavior.mockImplementation(index => succeed(index, 'HEAD'))
@@ -146,6 +150,9 @@ test('invalid HEAD offset rejects without completing', async () => {
     clients[index].options.onSuccess?.(response())
   })
   await expect(run()).rejects.toThrow('invalid upload offset')
+  behavior.mockImplementation(index => succeed(index))
+  await run()
+  expect(clients[1].options.uploadUrl).toBeNull()
 })
 test('account-change refusal is never retried and clears handle', async () => {
   behavior.mockImplementation(index => clients[index].options.onError?.(new AccountChangedError()))

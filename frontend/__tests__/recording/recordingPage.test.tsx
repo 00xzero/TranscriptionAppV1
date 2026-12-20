@@ -12,6 +12,9 @@ import {
 } from '@/lib/recording/session'
 import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
+import { store } from '@/lib/recording/sessionStore'
+import { setIdentity } from '@/lib/recording/sessionIdentity'
+import type { SessionWriteQueue } from '@/lib/recording/persistence'
 
 const replaceMock = jest.fn()
 const pushMock = jest.fn()
@@ -379,6 +382,34 @@ describe('Recording page', () => {
 
     expect(getSnapshot().state).toBe('idle')
     expect(pushMock).toHaveBeenCalledWith('/transcripts')
+  })
+
+  test('holds every action while a download is rebuilt from this device', async () => {
+    const gate = Promise.withResolvers<void>()
+    setIdentity({ userId: 'u', ready: true })
+    act(() => {
+      mockRecordingSession({ state: 'error', title: 't', errorMessage: 'Upload failed', canRetryUpload: true })
+      Object.assign(store.runtime, {
+        userId: 'u',
+        sessionId: 's',
+        sessionClaim: { sessionId: 's', release: async () => {} },
+        // The browser lost the audio it held: fewer bytes than were recorded.
+        finalizedRecording: {
+          file: new File(['x'], 'r.webm', { type: 'audio/webm' }), expectedBytes: 9, title: 't', keyTerms: [], projectId: null,
+        },
+        writeQueue: { whenSettled: () => gate.promise } as unknown as SessionWriteQueue,
+      })
+    })
+    render(<RecordingNewPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Download recording' }))
+
+    expect(screen.getByRole('button', { name: 'Preparing…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Retry upload' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /return to library/i })).toBeDisabled()
+
+    await act(async () => gate.resolve())
+    expect(await screen.findByRole('button', { name: 'Download recording' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /return to library/i })).toBeEnabled()
   })
 
   test('interrupted state shows the unrecoverable copy and Return to library CTA', () => {
