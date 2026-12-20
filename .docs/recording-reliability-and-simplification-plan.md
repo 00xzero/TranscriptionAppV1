@@ -1,19 +1,15 @@
 # Recording reliability and simplification
 
-**Status** — PRs #163 and #164 are merged into
-`codex/recording-reliability-and-simplification`, at `41a281e` and
-`b5afe5d` respectively. The baseline
-and implementation reports record their verification. PR 3 stage 1 is implemented
-and approved. Stage 2 is approved: Claude's holistic review of `d82a936..6abdf40`
-reported no blocking bug and requested two small follow-ups, now in `5800b67`.
-See the stage 2 report and
-holistic follow-up. Claude then
-opened [PR #165](https://github.com/00xzero/TranscriptionAppV1/pull/165) against
-integration. The accepted CodeRabbit follow-up and Claude's final corrections
-are verified at `d1bfc0b` and pushed without force. All ten inline replies and
-one summary are posted; this agent did not resolve threads, request review or
-merge. See its
-report.
+**Status** — All three delivery PRs are merged into
+`codex/recording-reliability-and-simplification`: #163 at `41a281e`,
+#164 at `b5afe5d`, and #165 at `7746840`. The
+baseline and implementation
+reports retain their original verification sources and limits. PR 3's final
+application source is `d1bfc0b`, with publication recorded at `2b69735`.
+See the final PR 3 report.
+Final integration planning is authorized. Integrated checks, documentation and
+the single feature changelog entry remain pending. Merging to `main` awaits
+the maintainer's explicit authorization.
 
 ## Delivery
 
@@ -648,9 +644,17 @@ byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
 
-**Status.** Stage 1 was authorized after PR #164 and is implemented on
-`codex/recording-reliability-pr3`, created from integration and targeting
-integration. The approved planning and review history is retained below.
+**Status.** PR #165 merged into integration at
+`77468407ad9c70d569bbbaf338a97fdfeb103775`, from source tip `2b69735`.
+The accepted CodeRabbit fixes and Claude's final corrections are implemented
+and verified at application source `d1bfc0b`. All ten inline replies and
+one summary were published and verified before merge. The
+final report records their
+dispositions and evidence. The earlier report's pre-merge boundary is retained
+as historical evidence. The approved planning and review history follows.
+
+Stage 1 was implemented on `codex/recording-reliability-pr3`, created from
+integration and targeting integration.
 Claude approved stage 1 on recheck `4664812..63618d4`, documentation tip `f6a6377`.
 the maintainer authorized stage 2, now implemented and approved by Claude in the
 holistic review through `6abdf40`. See the
@@ -660,8 +664,8 @@ The first separate commit, `633ec59`, resolves both leftovers: share the
 original-account sweep-then-clear helper when Retry confirms known-ID absence,
 and recognize a restored recovered title relative to submission.metadata.title
 while preserving untouched external renames. Subsequent commits add offline/file
-controls and prompt preparation-read cancellation. Stop here for review; no push
-or PR is included in this handoff.
+controls and prompt preparation-read cancellation. Their review, publication
+and merge are complete.
 
 Claude reviewed the detailed PR 3 plan
 as ready with amendments, then approved its recheck with the recording Cancel
@@ -674,7 +678,7 @@ resume, retained Files and timeouts; stage 2 covers offline state, file controls
 and prompt read cancellation, after the separate A/B leftover-fix commit.
 Stage 2 is approved. Holistic follow-ups are implemented in `5800b67`; the
 holistic report records the quick
-check. Do not push or open a PR without the maintainer's explicit instruction.
+check. The subsequent publication and merge completed under the maintainer's instructions.
 At final integration, update root `CLAUDE.md`'s upload and recording sections
 alongside the single feature changelog entry. That integration documentation
 work is deferred until the integration step.
@@ -784,6 +788,16 @@ user after successful known-ID Retry.
 
 ## Follow-ups and final integration
 
+**Status.** Plan final verification and documentation from integration after
+PR #165. Update root `CLAUDE.md`'s upload/recording sections and add the
+single feature `CHANGELOG.md` entry during that work. Recheck the integrated
+tree and compare against the baseline, preserving the original source and
+environment for earlier evidence. Hosted interrupted uploads larger than
+6 MiB with their actual Location host and real Safari remain outstanding
+verification items. Any WebKit/WKWebView run, including headless, requires
+asking the maintainer first. Prefer real Safari where suitable and never quit it.
+The new chat is authorized to plan this work. A merge to `main` is on hold.
+
 - Track abandoned server upload cleanup and creation rate limiting separately.
   A null media link can belong to an active upload or a committed Storage
   object. Cleanup needs a safe lifetime and race protocol. Enforcement of
@@ -817,4 +831,6 @@ codecs. PR 1 uses the suggested export-only path for old rows without an
 intent. Claude checked the changed lines in PR 1 steps 2–4 and PR 2 step 1
 and confirmed approval. The baseline review added explicit recovered-save
 notices to PR 1 acceptance and a speech-based mic-meter comparison to PR 2.
-The user will direct when implementation begins.
+All three deliveries have since merged into integration. the maintainer has requested
+a separate chat to plan final checks, documentation and changelog work before
+the final integration PR. No merge to `main` is authorized.
