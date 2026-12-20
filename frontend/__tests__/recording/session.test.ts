@@ -1,3 +1,4 @@
+import { cancelRecordingPreparationForAccountChange } from '@/lib/recording/sessionUpload'
 jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
 jest.mock('@/lib/recording/downloadRecording', () => ({ downloadRecording: jest.fn() }))
 
@@ -1388,6 +1389,37 @@ describe('recording session durability mirror', () => {
     }
   })
 
+  test.each(['queue', 'row', 'first keys', 'chunks', 'second keys'] as const)('live Cancel during %s releases caller before stalled preparation settles', async phase => {
+    await attachRecording({ maxBytes: 1024 * 1024 })
+    dispatchChunk(lastRecorder(), 8192); await flushAsync()
+    store.runtime.chunks[0] = new Blob(['lost'])
+    const gate = Promise.withResolvers<never>(); const began = Promise.withResolvers<void>()
+    const stalled = () => { began.resolve(); return gate.promise }
+    if (phase === 'queue') jest.spyOn(store.runtime.writeQueue!, 'whenSettled').mockImplementationOnce(stalled)
+    else if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    else {
+      const read = persistence.listChunkSeqs.bind(persistence)
+      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      if (phase === 'second keys') spy.mockImplementationOnce(read)
+      spy.mockImplementationOnce(stalled)
+    }
+    const intent = store.runtime.uploadIntentId; const claim = store.runtime.sessionClaim
+    advanceClockPastEmptyFloor()
+    const stop = stopAndFinalize(); dispatchStopDrain(lastRecorder(), 512)
+    await began.promise; cancelRecordingUpload(); await stop
+    expect(getSnapshot()).toMatchObject({ state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true })
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    expect(store.runtime.sessionClaim).toBe(claim)
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'retry held' })
+    await retryFinalizedUpload()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(mockRunCaptureUpload.mock.calls[0][3].uploadIntentId).toBe(intent)
+    gate.reject(new Error('late read')); await flushAsync()
+    expect(getSnapshot().errorMessage).toBe('retry held')
+    expect(store.runtime.sessionClaim).toBe(claim)
+  })
+
   test('backup preparation exposes cancellation and never dispatches after cancel', async () => {
     await attachRecording({ maxBytes: 1024 * 1024 })
     dispatchChunk(lastRecorder(), 8192)
@@ -1404,9 +1436,10 @@ describe('recording session durability mirror', () => {
     await began.promise
     expect(getSnapshot()).toMatchObject({ state: 'uploading', uploadPhase: 'preparing' })
     cancelRecordingUpload()
-    gate.resolve(await read(row.sessionId))
     await stop
     expect(getSnapshot()).toMatchObject({ state: 'error', errorMessage: 'Upload canceled.', canRetryUpload: true })
+    gate.resolve(await read(row.sessionId))
+    await flushAsync()
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     expect(await persistence.getSession(row.sessionId)).not.toBeNull()
   })
@@ -1426,6 +1459,8 @@ describe('recording session durability mirror', () => {
     dispatchStopDrain(lastRecorder(), 512)
     await began.promise
     setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    cancelRecordingPreparationForAccountChange()
+    await stop
     gate.resolve(await read(row.sessionId))
     await stop
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
@@ -1982,6 +2017,95 @@ describe('recording session durability mirror', () => {
     expect(await persistence.getSession('export-only')).toBeNull()
   })
 
+  test('recovered Retry retains exact prepared File and submission while rechecking persisted integrity', async () => {
+    await seedRecovery('retained-retry')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'network lost' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await expect(saveRecovered('First title', 'retained-retry')).resolves.toMatchObject({ ok: false })
+    const file = mockRunCaptureUpload.mock.calls[0][0]
+    const submission = mockRunCaptureUpload.mock.calls[0][3].submission
+    const reads = jest.spyOn(persistence, 'listChunkSeqs')
+    await expect(saveRecovered('Edited title', 'retained-retry')).resolves.toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[1][0]).toBe(file)
+    expect(mockRunCaptureUpload.mock.calls[1][3].submission).toBe(submission)
+    expect(mockRunCaptureUpload.mock.calls[1][3].recoveredTitle).toBe('Edited title')
+    expect(reads).toHaveBeenCalledTimes(2)
+  })
+
+  test('an unedited recovered title is not sent as a rename', async () => {
+    await seedRecovery('title-unchanged')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    expect(await saveRecovered('Recovered title', 'title-unchanged')).toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[0][3].recoveredTitle).toBeUndefined()
+  })
+
+  test('recovery never reuses an abandoned submission context', async () => {
+    await seedRecovery('abandoned-context')
+    await runRecoveryProbe()
+    mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'failure', message: 'offline' })
+      .mockResolvedValueOnce({ kind: 'success', transcriptId: 'same-row', outcome: 'started' })
+    await saveRecovered('Recovered title', 'abandoned-context')
+    const old = mockRunCaptureUpload.mock.calls[0][3].submission!
+    old.abandoned = true
+    expect(await saveRecovered('Recovered title', 'abandoned-context')).toEqual({ ok: true })
+    const next = mockRunCaptureUpload.mock.calls[1][3].submission!
+    expect(next).not.toBe(old)
+    expect(next.abandoned).toBe(false)
+    expect(next.uploadIntentId).toBe(old.uploadIntentId)
+  })
+
+  test.each(['row', 'first keys', 'chunks', 'second keys'] as const)('canceled recovered %s read permits new Save before late read settlement', async phase => {
+    await seedRecovery('stalled-read')
+    await runRecoveryProbe()
+    const claim = store.runtime.recoveryClaim
+    const gate = Promise.withResolvers<never>()
+    const began = Promise.withResolvers<void>()
+    const stalled = () => { began.resolve(); return gate.promise }
+    if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    else {
+      const read = persistence.listChunkSeqs.bind(persistence)
+      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      if (phase === 'second keys') spy.mockImplementationOnce(read)
+      spy.mockImplementationOnce(stalled)
+    }
+    const saving = saveRecovered('Title', 'stalled-read')
+    await began.promise
+    cancelRecordingUpload('stalled-read')
+    await expect(saving).resolves.toMatchObject({ ok: false, message: 'Upload canceled.' })
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    expect(store.runtime.recoveredFile).toBeUndefined()
+    const network = Promise.withResolvers<Awaited<ReturnType<typeof runCaptureUpload>>>()
+    mockRunCaptureUpload.mockReturnValueOnce(network.promise)
+    const next = saveRecovered('Title', 'stalled-read')
+    await flushAsync()
+    expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
+    expect(getSnapshot().uploadPhase).not.toBeNull()
+    const controller = store.runtime.uploadAbortController
+    gate.reject(new Error('late native read failure')); await flushAsync()
+    expect(store.runtime.uploadAbortController).toBe(controller)
+    expect(store.runtime.recoveryClaim).toBe(claim)
+    network.resolve({ kind: 'failure', message: 'keep retry' })
+    await expect(next).resolves.toMatchObject({ ok: false })
+    expect(store.runtime.recoveryClaim).toBe(claim)
+  })
+
+  test('account invalidation cancels recovered preparation promptly and releases only its claim', async () => {
+    await seedRecovery('account-read'); await runRecoveryProbe()
+    const gate = Promise.withResolvers<Blob[]>(); const began = Promise.withResolvers<void>()
+    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    const saving = saveRecovered('Title', 'account-read'); await began.promise
+    setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
+    closeRecoveryForAccountChange()
+    await expect(saving).resolves.toMatchObject({ ok: false })
+    expect(store.runtime.recoveryClaim).toBeNull()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
+    gate.resolve([new Blob([new Uint8Array(8192)])]); await flushAsync()
+    expect(store.runtime.recoveredFile).toBeUndefined()
+  })
+
   test('cancel while reading a recovered file keeps its claim and skips the network', async () => {
     await seedRecovery('cancel-read')
     await runRecoveryProbe()
@@ -1994,12 +2118,12 @@ describe('recording session durability mirror', () => {
     expect(getSnapshot().uploadPhase).toBe('preparing')
     cancelRecordingUpload('cancel-read')
     expect(getSnapshot().uploadPhase).toBe('canceling')
-    finishRead([new Blob([new Uint8Array(8192)])])
-
     await expect(saving).resolves.toEqual({ ok: false, message: 'Upload canceled.' })
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     expect(getSnapshot()).toMatchObject({ state: 'recoverable', uploadPhase: null })
     expect(await persistence.listChunkSeqs('cancel-read')).toEqual([0])
+    finishRead([new Blob([new Uint8Array(8192)])]); await flushAsync()
+    expect(mockRunCaptureUpload).not.toHaveBeenCalled()
   })
 
   test.each([false, true])('account switch at discard settlement (already committed: %s)', async (committed) => {

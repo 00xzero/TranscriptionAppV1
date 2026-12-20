@@ -61,6 +61,49 @@ describe('IndexedDBSessionPersistence', () => {
     indexedDB = new IDBFactory()
   })
 
+  test.each(['getSession', 'listChunkSeqs', 'readChunks'] as const)('%s cancellation settles without onabort and leaves shared connection usable', async method => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const db = await (store as unknown as { dbPromise: Promise<IDBDatabase> }).dbPromise
+    const close = jest.spyOn(db, 'close')
+    const stalled = { abort: jest.fn(), objectStore: () => ({
+      get: () => ({}), getAllKeys: () => ({}), getAll: () => ({}),
+    }), onabort: null as (() => void) | null }
+    const transactions = jest.spyOn(db, 'transaction').mockReturnValueOnce(stalled as never)
+    const signal = new AbortController()
+    const reading = store[method]('s1', signal.signal)
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
+    signal.abort()
+    await expect(reading).rejects.toHaveProperty('name', 'AbortError')
+    expect(stalled.abort).toHaveBeenCalledTimes(1)
+    expect(close).not.toHaveBeenCalled()
+    expect(await store.getSession('s1')).toEqual(makeSession('s1'))
+    expect(transactions).toHaveBeenCalledTimes(2)
+    stalled.onabort?.()
+    await Promise.resolve()
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  test('canceled shared connection wait does not close or reset it or start a late transaction', async () => {
+    const store = new IndexedDBSessionPersistence()
+    await store.putSession(makeSession('s1'))
+    const internals = store as unknown as { dbPromise: Promise<IDBDatabase> }
+    const db = await internals.dbPromise
+    const gate = Promise.withResolvers<IDBDatabase>()
+    internals.dbPromise = gate.promise
+    const close = jest.spyOn(db, 'close'); const transactions = jest.spyOn(db, 'transaction')
+    const controller = new AbortController()
+    const canceled = store.readChunks('s1', controller.signal)
+    await Promise.resolve(); controller.abort()
+    await expect(canceled).rejects.toHaveProperty('name', 'AbortError')
+    const next = store.getSession('s1')
+    gate.resolve(db)
+    expect(await next).toEqual(makeSession('s1'))
+    expect(transactions).toHaveBeenCalledTimes(1)
+    expect(close).not.toHaveBeenCalled()
+    expect(internals.dbPromise).toBe(gate.promise)
+  })
+
   test('persists and reads back a session row', async () => {
     const store = new IndexedDBSessionPersistence()
     const record = makeSession('s1', { projectId: 'project-1' })

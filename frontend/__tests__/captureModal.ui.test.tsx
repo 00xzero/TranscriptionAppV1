@@ -52,6 +52,7 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/transcripts',
 }))
 
+const mockCancelUpload = jest.fn()
 const mockCloseCaptureModal = jest.fn()
 const mockModalState = {
   isCaptureModalOpen: true,
@@ -62,7 +63,12 @@ const mockModalState = {
   },
 }
 const mockCaptureFormState = {
+  online: true,
+  displayError: null as string | null,
   isUploading: false,
+  hasSubmission: false,
+  fieldsLocked: false,
+  canCancel: false,
   // The user's pick. Undefined falls back to the intent, as the real form does.
   projectId: undefined as string | null | undefined,
   transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS as TranscriptionOptions,
@@ -114,9 +120,15 @@ jest.mock('../components/CaptureModal/useCaptureForm', () => ({
     transcriptionOptions: mockCaptureFormState.transcriptionOptions,
     setTranscriptionOptions: mockSetTranscriptionOptions,
     isUploading: mockCaptureFormState.isUploading,
+    hasSubmission: mockCaptureFormState.hasSubmission,
+    hasRetry: mockCaptureFormState.hasSubmission && !mockCaptureFormState.isUploading,
+    fieldsLocked: mockCaptureFormState.fieldsLocked,
+    canCancel: mockCaptureFormState.canCancel,
+    cancel: mockCancelUpload,
     handleSubmit: jest.fn(),
     canSubmit: false,
-    displayError: null,
+    online: mockCaptureFormState.online,
+    displayError: mockCaptureFormState.displayError,
     maxFileSizeLabel: '100 MB',
     buttonText: 'Begin Transcription',
   }),
@@ -164,7 +176,12 @@ function resetModalTestState(): void {
   setTestAuth({ userId: 'user-1', ready: true })
   mockModalState.isCaptureModalOpen = true
   mockModalState.captureModalIntent = null
+  mockCaptureFormState.online = true
+  mockCaptureFormState.displayError = null
   mockCaptureFormState.isUploading = false
+  mockCaptureFormState.hasSubmission = false
+  mockCaptureFormState.fieldsLocked = false
+  mockCaptureFormState.canCancel = false
   mockCaptureFormState.projectId = undefined
   mockCaptureFormState.transcriptionOptions = DEFAULT_TRANSCRIPTION_OPTIONS
   try { window.localStorage.clear() } catch {}
@@ -245,6 +262,39 @@ describe('CaptureModal', () => {
       clearIntervalIfRunning()
       jest.useRealTimers()
     }
+  })
+
+  test('the file offline failure is shown once', () => {
+    mockCaptureFormState.online = false
+    mockCaptureFormState.displayError = "You're offline. Reconnect, then retry the upload."
+    renderModal()
+    expect(screen.getAllByText("You're offline. Reconnect, then retry the upload.")).toHaveLength(1)
+  })
+
+  test('failed submission blocks Escape/outside, locks metadata and allows deliberate X abandonment', async () => {
+    mockCaptureFormState.hasSubmission = true
+    mockCaptureFormState.fieldsLocked = true
+    renderModal()
+    // Radix registers the outside-pointer listener on its next timer turn.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.pointerDown(document.body)
+    expect(mockCloseCaptureModal).not.toHaveBeenCalled()
+    expect(screen.getByRole('tab', { name: 'Record Audio' })).toBeDisabled()
+    expect(screen.getByLabelText('Title')).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(mockCloseCaptureModal).toHaveBeenCalledTimes(1)
+  })
+
+  test('active file transfer exposes only the phase-approved Cancel action', () => {
+    mockCaptureFormState.isUploading = true
+    mockCaptureFormState.hasSubmission = true
+    mockCaptureFormState.canCancel = true
+    renderModal()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }))
+    expect(mockCancelUpload).toHaveBeenCalledTimes(1)
+    expect(mockCloseCaptureModal).not.toHaveBeenCalled()
   })
 
   test('renders as an accessible dialog and closes when idle', async () => {

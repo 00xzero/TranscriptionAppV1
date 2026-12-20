@@ -43,6 +43,8 @@ export function disposeController(store: Store): void {
 
 export function clearFinalizedRecording(store: Store): void {
   store.runtime.finalizedRecording = null
+  store.runtime.uploadSubmission = undefined
+  store.runtime.recoveredFile = undefined
 }
 
 export function clearTerminalSessionRuntime(

@@ -23,7 +23,7 @@ jest.mock('@/infra/workos/access-token', () => ({
 }))
 
 const supabase = {
-  storage: { from: () => ({ upload: putUploadMock }) },
+  storage: { from: () => ({ upload: putUploadMock, info: (...args: unknown[]) => infoMock(...args) }) },
 } as never
 
 // Captured options from the most recent `new Upload(file, options)`.
@@ -31,12 +31,14 @@ let capturedOptions: Record<string, never> & {
   onSuccess: () => void
   onError: (e: Error) => void
   onProgress: (bytesSent: number, bytesTotal: number) => void
-  onBeforeRequest: (req: { setHeader: (key: string, value: string) => void }) => Promise<void>
+  onBeforeRequest: (req: { getMethod: () => string; setHeader: (key: string, value: string) => void }) => Promise<void>
   metadata: Record<string, string>
   headers: Record<string, string>
   chunkSize: number
   endpoint: string
 }
+let lastFile: File
+const infoMock = jest.fn(async (..._args: unknown[]) => ({ data: { size: lastFile.size }, error: null as null | { message: string; code?: string } }))
 const startMock = jest.fn()
 const abortMock = jest.fn(async () => {})
 
@@ -55,14 +57,16 @@ beforeEach(() => {
   jest.clearAllMocks()
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key'
+  infoMock.mockReset().mockImplementation(async () => ({ data: { size: lastFile.size }, error: null }))
   putUploadMock.mockResolvedValue({ error: null })
   getAccessTokenMock.mockResolvedValue('tok-123')
   onStart = () => {
     queueMicrotask(() => capturedOptions.onSuccess())
   }
   UploadMock.mockImplementation((_file: File, options: typeof capturedOptions) => {
+    lastFile = _file
     capturedOptions = options
-    return { start: () => { startMock(); onStart() }, abort: abortMock }
+    return { options, url: 'http://localhost:54321/storage/v1/upload/resumable/fixture', start: () => { startMock(); onStart() }, abort: abortMock }
   })
 })
 
@@ -84,7 +88,7 @@ describe('transferToStorage', () => {
     expect(UploadMock).not.toHaveBeenCalled()
   })
 
-  test('single-PUT error is surfaced as a thrown Error', async () => {
+  test('single-PUT error uses safe retained-audio guidance', async () => {
     putUploadMock.mockResolvedValueOnce({ error: { message: 'boom' } })
 
     await expect(
@@ -93,7 +97,46 @@ describe('transferToStorage', () => {
         contentType: 'audio/webm',
         upsert: false,
       })
-    ).rejects.toThrow('Upload failed: boom')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
+  })
+
+  test.each(['result', 'rejection'] as const)('single PUT %s while offline uses the offline error', async failure => {
+    putUploadMock.mockImplementationOnce(async () => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+      if (failure === 'rejection') throw new TypeError('Failed to fetch')
+      return { error: { message: 'Failed to fetch' } }
+    })
+    try {
+      await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+        userId: 'u', contentType: 'audio/webm', upsert: true,
+      })).rejects.toMatchObject({ name: 'CaptureOfflineError', message: "You're offline. Reconnect, then retry the upload." })
+    } finally { Object.defineProperty(navigator, 'onLine', { configurable: true, value: true }) }
+  })
+
+  test.each(['result', 'rejection'] as const)('online single PUT %s hides SDK request details', async failure => {
+    const detail = 'request https://example.invalid/private-upload?token=private-token'
+    if (failure === 'result') putUploadMock.mockResolvedValueOnce({ error: { message: detail } })
+    else putUploadMock.mockRejectedValueOnce(new Error(detail))
+    const error = await transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    }).catch(error => error)
+    expect(error.message).toBe('The upload failed. Your audio is kept. Retry the upload.')
+    expect(error.message).not.toMatch(/https?:|private-token/)
+  })
+
+  test.each(['status', 'statusCode'] as const)('single PUT preserves the size-limit message from %s', async field => {
+    putUploadMock.mockResolvedValueOnce({ error: { message: 'internal size details', [field]: '413' } })
+    await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    })).rejects.toThrow('Upload failed: this file is larger than storage accepts.')
+  })
+
+  test.each(['result', 'rejection'] as const)('single PUT %s preserves the account boundary error', async failure => {
+    if (failure === 'result') putUploadMock.mockResolvedValueOnce({ error: new AccountChangedError() })
+    else putUploadMock.mockRejectedValueOnce(new AccountChangedError())
+    await expect(transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
+      userId: 'u', contentType: 'audio/webm', upsert: true,
+    })).rejects.toBeInstanceOf(AccountChangedError)
   })
 
   test('large file (> threshold) uses the resumable path with Supabase config', async () => {
@@ -123,6 +166,7 @@ describe('transferToStorage', () => {
 
     const requestHeaders: Record<string, string> = {}
     await capturedOptions.onBeforeRequest({
+      getMethod: () => 'DELETE',
       setHeader: (key: string, value: string) => {
         requestHeaders[key] = value
       },
@@ -148,6 +192,7 @@ describe('transferToStorage', () => {
     for (const token of ['tok-before', 'tok-after-refresh']) {
       getAccessTokenMock.mockResolvedValueOnce(token)
       await capturedOptions.onBeforeRequest({
+      getMethod: () => 'PATCH',
         setHeader: (key: string, value: string) => {
           if (key === 'authorization') headersPerRequest.push(value)
         },
@@ -169,7 +214,7 @@ describe('transferToStorage', () => {
     const changed = new AccountChangedError()
     getAccessTokenMock.mockRejectedValueOnce(changed)
     const setHeader = jest.fn()
-    await expect(capturedOptions.onBeforeRequest({ setHeader })).rejects.toBe(changed)
+    await expect(capturedOptions.onBeforeRequest({ getMethod: () => 'PATCH', setHeader })).rejects.toBe(changed)
     expect(getAccessTokenMock).toHaveBeenLastCalledWith('u')
     expect(setHeader).not.toHaveBeenCalled()
     capturedOptions.onError(changed)
@@ -215,7 +260,7 @@ describe('transferToStorage', () => {
     )
   })
 
-  test('resumable onError rejects with the wrapped message', async () => {
+  test('resumable onError hides raw request details and keeps retry guidance', async () => {
     onStart = () => {
       queueMicrotask(() => capturedOptions.onError(new Error('network died')))
     }
@@ -226,7 +271,7 @@ describe('transferToStorage', () => {
         contentType: 'audio/webm',
         upsert: false,
       })
-    ).rejects.toThrow('Upload failed: network died')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
   })
 
   test('a file over the storage size limit says so plainly', async () => {
@@ -257,9 +302,8 @@ describe('transferToStorage', () => {
       { userId: 'u', contentType: 'audio/webm', upsert: false, signal: controller.signal }
     )
 
-    // Let getSession resolve and the upload start before aborting.
-    await Promise.resolve()
-    await Promise.resolve()
+    // Wait for token preflight and client construction before testing in-flight abort.
+    for (let tick = 0; tick < 30 && UploadMock.mock.calls.length === 0; tick++) await Promise.resolve()
     controller.abort()
 
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
@@ -296,7 +340,7 @@ describe('transferToStorage', () => {
         upsert: false,
         onProgress,
       })
-    ).rejects.toThrow('Upload failed: boom')
+    ).rejects.toThrow('The upload failed. Your audio is kept. Retry the upload.')
     expect(onProgress).not.toHaveBeenCalled()
   })
 

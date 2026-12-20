@@ -1,3 +1,5 @@
+import { cancelableRead } from './readCancellation'
+import { createCaptureSubmission } from '@/lib/capture/submission'
 /**
  * Shared recording submission and the live session's upload transitions.
  * Recovered attempts use the same executor and keep their own claim and cleanup.
@@ -23,7 +25,7 @@ import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
 import { isRecordingAccountCurrent } from './sessionIdentity'
 import { downloadRecording } from './downloadRecording'
 import { hasExpectedRecordingBytes, readPersistedRecordingFile, INCOMPLETE_RECORDING_MESSAGE } from './recordingFile'
-import { waitForLocalCleanup } from './cleanupDeadline'
+import { LOCAL_CLEANUP_TIMEOUT_MS } from './cleanupDeadline'
 
 function markUploadError(message: string): void {
   disposeController(store)
@@ -59,11 +61,17 @@ export function cancelRecordingUpload(expectedSessionId?: string): void {
   controller.abort()
 }
 
+/** Only read preparation is invalidated; linked saves keep settling under their original owner. */
+export function cancelRecordingPreparationForAccountChange(): void {
+  if (store.snapshot.uploadPhase === 'preparing') store.runtime.uploadAbortController?.abort()
+}
+
 export async function runRecordingSubmission(
   recording: FinalizedRecording,
   userId: string,
   uploadIntentId: string | null,
-  controller: AbortController
+  controller: AbortController,
+  recoveredTitle?: string
 ): Promise<CaptureUploadResult> {
   if (!isRecordingAccountCurrent(userId)) {
     return { kind: 'failure', message: ACCOUNT_CHANGED_MESSAGE }
@@ -82,9 +90,16 @@ export async function runRecordingSubmission(
     }
   }
   try {
+    let submission = store.runtime.uploadSubmission
+    if (!submission || submission.abandoned || submission.userId !== userId || submission.uploadIntentId !== uploadIntentId) {
+      submission = createCaptureSubmission(userId, uploadIntentId, recording.file, 'recording')
+      store.runtime.uploadSubmission = submission
+    }
     return await runCaptureUpload(recording.file, recording.title, recording.keyTerms, {
       userId,
       uploadIntentId,
+      submission,
+      recoveredTitle,
       projectId: recording.projectId,
       transcriptionOptions: recording.transcriptionOptions,
       signal: controller.signal,
@@ -116,18 +131,25 @@ async function prepareFinalizedFile(recording: FinalizedRecording, signal?: Abor
   check()
   if (hasExpectedRecordingBytes(recording.file, recording.expectedBytes)) return recording.file
   if (!sessionId || sessionClaim?.sessionId !== sessionId) throw new Error(INCOMPLETE_RECORDING_MESSAGE)
-  if (writeQueue && !await waitForLocalCleanup(() => writeQueue.whenSettled())) {
-    throw new Error('The recording backup is still finishing. Try again in a moment.')
+  if (writeQueue) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const settled = await cancelableRead(() => Promise.race([
+        writeQueue.whenSettled().then(() => true),
+        new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), LOCAL_CLEANUP_TIMEOUT_MS) }),
+      ]), signal)
+      if (!settled) throw new Error('The recording backup is still finishing. Try again in a moment.')
+    } finally { clearTimeout(timer) }
   }
   check()
   const persistence = getPersistence()
-  const row = await persistence.getSession(sessionId)
+  const row = await cancelableRead(() => persistence.getSession(sessionId, signal), signal)
   check()
   if (!row || row.userId !== userId || row.uploadIntentId !== uploadIntentId || row.cleanupOnly) {
     throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   }
   const file = await readPersistedRecordingFile(persistence, sessionId,
-    recording.file.name, recording.file.type)
+    recording.file.name, recording.file.type, undefined, undefined, signal)
   check()
   if (file.size !== recording.expectedBytes) {
     // A readable, contiguous prefix can be recovered after reload, but must not

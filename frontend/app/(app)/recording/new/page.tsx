@@ -1,5 +1,8 @@
 "use client"
 
+import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
+import { useOnlineStatus } from '@/lib/capture/useOnlineStatus'
+
 import { captureWarning } from '@/lib/recording/captureWarning'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -76,6 +79,7 @@ function RecordingStatusLayout({
 }
 
 export default function RecordingNewPage() {
+  const online = useOnlineStatus()
   const router = useRouter()
   const routerRef = useRef(router)
   // Set when the user intentionally leaves via "Return to library". The reset
@@ -290,6 +294,7 @@ export default function RecordingNewPage() {
           <div className="rounded-md border border-ember-red/40 bg-ember-red/10 p-4 text-sm text-ink dark:text-paper">
             {snapshot.errorMessage ?? 'Something went wrong with the recording.'}
           </div>
+          {!online && snapshot.canRetryUpload && snapshot.errorMessage !== CAPTURE_OFFLINE_MESSAGE && <p role="status" className="text-sm text-muted">You’re offline. Reconnect to retry the upload.</p>}
           {downloadError && <p role="alert" className="text-sm text-ember-red">{downloadError}</p>}
           <div className="flex flex-wrap gap-3">
             {snapshot.canRetryUpload && (
@@ -297,7 +302,7 @@ export default function RecordingNewPage() {
                 type="button"
                 variant="destructive"
                 onClick={handleRetryUpload}
-                disabled={retryingUpload}
+                disabled={retryingUpload || !online}
                 className="hover:shadow-md disabled:opacity-60"
               >
                 {retryingUpload ? 'Retrying…' : 'Retry upload'}

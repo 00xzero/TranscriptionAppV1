@@ -1,9 +1,19 @@
 # Recording reliability and simplification
 
-**Status** — Codex and Claude agree on scope and sequencing. Claude approved
-the revised plan with no blockers. The integration branch and
-baseline are in place.
-Implementation starts separately.
+**Status** — PRs #163 and #164 are merged into
+`codex/recording-reliability-and-simplification`, at `41a281e` and
+`b5afe5d` respectively. The baseline
+and implementation reports record their verification. PR 3 stage 1 is implemented
+and approved. Stage 2 is approved: Claude's holistic review of `d82a936..6abdf40`
+reported no blocking bug and requested two small follow-ups, now in `5800b67`.
+See the stage 2 report and
+holistic follow-up. Claude then
+opened [PR #165](https://github.com/00xzero/TranscriptionAppV1/pull/165) against
+integration. The accepted CodeRabbit follow-up and Claude's final corrections
+are verified at `d1bfc0b` and pushed without force. All ten inline replies and
+one summary are posted; this agent did not resolve threads, request review or
+merge. See its
+report.
 
 ## Delivery
 
@@ -52,6 +62,11 @@ review.
   coverage limits. Hosted checks use a separately authorized test environment.
 
 ## PR 1 — Duration guard, safe recovery and one recording submission flow
+
+**Delivery.** PR #163 merged into integration at `41a281e`. The final
+implementation commit is `0885c5c`. See the
+Safari follow-up for final fixes and
+verification limits. The steps below retain the agreed PR 1 scope.
 
 1. **First implementation commit — warn and stop at the selected engine's
    duration limit.** Use `ENGINE_CAPABILITIES` in
@@ -153,18 +168,18 @@ That fix is implemented in `ee009c1` and approved at `9318346`; see the
 cache follow-up report, alongside
 the stage 1 and
 stage 2 records. No further plan
-review is needed for the final test-only follow-up and documentation. the maintainer has
-authorized the final checks, push and PR into the integration branch; merging
-remains the maintainer's decision. Real iPhone verification is no longer a merge requirement
-for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
+review is needed for the final test-only follow-up and documentation. the maintainer
+authorized the completed merge into integration. Real iPhone verification is
+no longer a merge requirement for PR 2 or PR 3. iPhone support is deferred to separate dedicated work and has
 not been verified.
 
-PR #164 is open into integration. The subsequent CodeRabbit follow-up implements
+PR #164 merged into integration at `b5afe5d`, from source tip `ba45de7`.
+The CodeRabbit follow-up implements
 two approved adapter fixes in `a00e4a5`: unreadable chunk scans retain audio and
 settle recovery/Start, and deletion readiness removes the init chunk even when
 malformed keys sort first. See the follow-up report.
-The requested checks passed and are recorded there. Stop for Claude's quick
-check before merging.
+The requested checks passed and are recorded there. Claude's quick check and
+the maintainer's merge authorization are complete.
 
 Reviewed against integration commit
 `41a281e2cdaa8e2b6952d22285451dd849b0ea15`, including PR #163 (final implementation
@@ -184,9 +199,9 @@ alone; do not restore a separate pre-stop `requestData()`. the maintainer report
 Safari check with Claude passed; this is prior evidence, not PR 2 verification.
 
 The PR 163 follow-up supersedes the old
-transactional-deletion assumption. Writes enqueue the parent first. The shipped
-adapter deletes at most 20 ascending chunks per transaction and removes the
-parent last. Accepted deletion continues beyond a caller's three-second wait;
+transactional-deletion assumption. Writes enqueue the parent first. At PR 1's
+merge, the adapter deleted at most 20 ascending chunks per transaction and
+removed the parent last. Accepted deletion continues beyond a caller's three-second wait;
 in-page pending deletions are shared and skipped by probes. A later failure
 retains the parent and a missing prefix. An interrupted delete itself cannot
 leave remaining chunks without a parent. The separate degraded-lock late-writer
@@ -633,13 +648,49 @@ byte completeness and preserve device backup on failed reconstruction.
 
 ## PR 3 — Resumable transfer and file-upload lifecycle
 
+**Status.** Stage 1 was authorized after PR #164 and is implemented on
+`codex/recording-reliability-pr3`, created from integration and targeting
+integration. The approved planning and review history is retained below.
+Claude approved stage 1 on recheck `4664812..63618d4`, documentation tip `f6a6377`.
+the maintainer authorized stage 2, now implemented and approved by Claude in the
+holistic review through `6abdf40`. See the
+stage 1 approval and
+stage 2 report.
+The first separate commit, `633ec59`, resolves both leftovers: share the
+original-account sweep-then-clear helper when Retry confirms known-ID absence,
+and recognize a restored recovered title relative to submission.metadata.title
+while preserving untouched external renames. Subsequent commits add offline/file
+controls and prompt preparation-read cancellation. Stop here for review; no push
+or PR is included in this handoff.
+
+Claude reviewed the detailed PR 3 plan
+as ready with amendments, then approved its recheck with the recording Cancel
+correction and project-warning clarification now incorporated. the maintainer accepted
+all five product decisions, including no offline timer; no further full plan
+review is needed. These amendments supersede PR 3's earlier offline deadline, cancellation and
+canonical retry assumptions. Delivery uses two implementation-review stages in
+one PR: real local Storage contract checks first, then canonical submissions,
+resume, retained Files and timeouts; stage 2 covers offline state, file controls
+and prompt read cancellation, after the separate A/B leftover-fix commit.
+Stage 2 is approved. Holistic follow-ups are implemented in `5800b67`; the
+holistic report records the quick
+check. Do not push or open a PR without the maintainer's explicit instruction.
+At final integration, update root `CLAUDE.md`'s upload and recording sections
+alongside the single feature changelog entry. That integration documentation
+work is deferred until the integration step.
+
+Do not start any WebKit run, including headless Playwright WebKit or a background
+WKWebView host, without first asking the maintainer and explaining why. Prefer real Safari
+when suitable; never quit it. Do not execute shared Claude-note scripts.
+
 iPhone support and real-device verification are deferred to separate dedicated
 work. They are not merge requirements for PR 2 or PR 3, and iPhone is not verified.
 
-Carry cancellation during stalled local backup/recovery reads into PR 3 review.
-WebKit read stalls were reproduced before the `ee009c1` cache fix; they were not
-merely hypothetical. Cancellation behavior is unchanged in the PR 2 CodeRabbit
-follow-up; preserve late-upload guards and retained audio when reviewing it.
+Stage 2 implements cancellation during stalled local backup/recovery reads.
+The earlier WebKit stalls were real; PR 2's `ee009c1` cached-page fix remains
+intact. Caller cancellation now settles without waiting for native onabort,
+without resetting the shared connection or changing accepted deletion. Saved
+audio, late-upload guards, write settlement and original claims remain protected.
 
 1. In `frontend/lib/capture/storageTransfer.ts`, resume TUS from the
    server's accepted offset for the exact same prepared `File` on user Retry.
@@ -649,26 +700,69 @@ follow-up; preserve late-upload guards and retained audio when reviewing it.
    source replacement. Keep the prepared recovered `File` through a
    same-page transfer retry so it matches the handle. Reload uses existing
    recording recovery and a fresh transfer if media is still unlinked. An
-   expired or missing URL also restarts cleanly.
+   expired or missing URL (404/410 only) permits a fresh transfer after canonical
+   reconciliation. Disable automatic HEAD-to-create fallback as soon as a URL is
+   available, and resume without an endpoint. Do not retry AccountChangedError.
+   A complete HEAD is not proof the Storage object committed: verify object
+   info and exact size with a short bounded recheck before linking or reporting
+   completion, on automatic and explicit Retry alike. Definite missing object
+   permits bounded fresh transfer to the same own-row unlinked path; retain local
+   audio. Info read errors/mismatches never authorize link or local cleanup.
 2. Handle bounded backoff and connection loss in `storageTransfer.ts` and
    `upload.ts`. If the browser reports offline, retain the prepared upload
-   in a cancelable waiting state with a deadline. On reconnect, enable
-   explicit Retry of that attempt. Keep Retry available when the wait
-   expires. Clean up timers/listeners on cancel, disposal and account
+   in retained offline state without an offline timer or pending unbounded wait.
+   On reconnect, enable explicit Retry; never auto-resume. Clean up
+   timers/listeners on cancel, disposal and account
    change. A network interruption keeps the canonical transcript and
    resumable transfer. The existing rollback would delete a fresh row and
    change the path on Retry. Explicit cancel terminates the partial upload
-   where supported. Verify interrupted PATCH, expired URL, response loss
-   and destination conflicts against local Supabase Storage.
+   where supported. Use a 120-second TUS inactivity watchdog (raw progress or
+   response), abort(false), then HEAD/resume within the retry budget; do not set
+   xhr.timeout. Create/link/start use 60-second deadlines distinguished from
+   Cancel: link timeout reconciles, dispatched start timeout is status unknown.
+   Small single PUT keeps no app timeout or in-flight cancel. Verify interrupted
+   PATCH, response loss and own-row unlinked overwrite against local Storage.
+   The local file backend does not reproduce hosted S3 expiry/partial chunks:
+   inject 404/410, test authorization refusal on PATCH, and retain a later
+   separately authorized hosted >6 MiB interruption check.
 3. In `useCapture.ts`, `useCaptureForm.ts` and `CaptureModal.tsx`, add
    file-upload unload protection and phase-aware cancel. Retain a stable
    intent for a logical submission across retries and reset it for a new
-   selection or a deliberate new submission. Treat the already-created
-   transcript as canonical if a retry follows an ambiguous create. Explicit
-   cancellation never deletes a reused transcript or media with a potentially
-   accepted start. Share transport with recording without adding IndexedDB
-   storage for selected files. Split client-safe Storage constants/path helpers
-   from provider proxy code if needed for this boundary.
+   selection or a deliberate new submission. Make uploadIntentId required in
+   runCaptureUpload and remove no-intent branches. While canonical ID is unknown,
+   replay create with the same intent. Once known, Retry reads by ID with the
+   account-bound client and skips create. Read error retains state. Creation
+   warnings such as project_missing remain in the submission context
+   (or are derived from the row read) and reach the user on successful Retry.
+   Confirmed absence stops/clears canonical state, with a new file intent or the original
+   recording intent available for the next explicit Retry. No server extension.
+   Upsert only to this submission's own row/path after reading its source as
+   null just before transfer; never send bytes to a linked row. Rebuilt recording
+   Files invalidate resume URLs but may replace their own unlinked object.
+   An edited recovered title is included in the link update when reusing an
+   unlinked row, including after reload; canonical options/project stay intact.
+   Recording Cancel (live or recovered) aborts, best-effort bounds termination
+   and clears the resume URL, but keeps the canonical row, known ID, persisted
+   intent, audio and claim; Retry reads by ID when known. Never delete that row
+   on Cancel. Recording Discard can delete the page-owned row in background only
+   if linking never began; remote cleanup must not block discard/new recording.
+   File Cancel, failed-dialog X and file removal/replacement immediately end the
+   old submission and make fields editable. Abort, bound termination waiting and
+   then delete its eligible page-owned row in background only before linking.
+   The next file submit uses a new intent even for the same File, independently
+   of pending old deletion. Old cleanup cannot affect the new submission. Page-local
+   file dedup does not remove that ownership; reload/unknown ownership and any
+   uncertain link retain the row. Preserve media with a potentially accepted
+   start. Lock file fields when a row may exist; definite create refusal remains
+   editable. Active work stops only via phase-allowed Cancel upload; failed
+   Escape/outside click do nothing, X abandons. Keep unload protection while Retry
+   state exists. Share transport without IndexedDB storage for selected files.
+4. For pending preparation/recovery reads, including saveRecovered, settle the
+   caller immediately on its cancellation signal, best-effort abort that read's
+   transaction, ignore late results and do not await a stalled onabort. Do not
+   reset the shared connection or block new Save on the old action's settlement.
+   Keep generation/claim guards, pending writes, accepted deletion, first-commit
+   cleanup, malformed-value retention and persisted-only pagehide abort intact.
 
 | Reuse | Extension |
 | --- | --- |
@@ -678,10 +772,15 @@ follow-up; preserve late-upload guards and retained audio when reviewing it.
 
 **Acceptance.** A synthetic large transfer resumes at the server's accepted
 offset after interruption. Cancel, concurrent retry, missing/expired URL,
-wrong owner, changed source, offline timeout and reconnect are exercised. Progress stays bounded and only
+wrong owner, changed source, offline retention/reconnect, API/TUS timeouts and
+prompt read cancellation are exercised. Progress stays bounded and only
 reports completion after storage acceptance. Verify no duplicate transcript or
-active job, no overwrite of a different recording, and no deletion of linked
+active job, no bytes sent to a linked row or another submission's path, and no deletion of linked
 media after an ambiguous start. Exercise both small and resumable uploads.
+Recording Cancel then immediate Retry must use the same row with no delete
+request. File Cancel then immediate resubmit of the same File must use a new
+intent while old delete is pending. Verify project_missing still reaches the
+user after successful known-ID Retry.
 
 ## Follow-ups and final integration
 

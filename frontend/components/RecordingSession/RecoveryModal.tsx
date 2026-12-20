@@ -90,7 +90,7 @@ export default function RecoveryModal({
     setError(null)
     const savedTitle =
       title.trim() || info.title || info.generatedTitle || 'Recording'
-    const result = await saveRecovered(savedTitle, info.sessionId)
+    const result = await saveRecovered(savedTitle, info.sessionId, title.trim() !== (info.title ?? info.generatedTitle ?? '').trim())
     if (!result.ok) {
       setError(result.message ?? 'Could not save the recording.')
       setSaving(false)

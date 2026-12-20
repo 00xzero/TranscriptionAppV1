@@ -1,3 +1,5 @@
+import { cancelableRead } from './readCancellation'
+import { abandonCaptureSubmission } from '@/lib/capture/submission'
 import { readPersistedRecordingFile } from './recordingFile'
 /**
  * Recovery + interruption orchestration: surfaces orphaned recordings as the
@@ -164,6 +166,8 @@ type RecoveryAction = ReturnType<typeof beginRecoveryAction>
 async function releaseRecoveryClaim(claim: SessionClaim): Promise<void> {
   await releaseSessionLockQuietly(claim)
   if (store.runtime.recoveryClaim === claim) {
+    store.runtime.uploadSubmission = undefined
+    store.runtime.recoveredFile = undefined
     store.runtime.recoveryClaim = null
     store.runtime.userId = null
   }
@@ -171,7 +175,11 @@ async function releaseRecoveryClaim(claim: SessionClaim): Promise<void> {
 
 export function closeRecoveryForAccountChange(): void {
   const claim = store.runtime.recoveryClaim
-  if (!claim || claim === busyClaim) return
+  if (!claim) return
+  if (claim === busyClaim) {
+    if (store.snapshot.uploadPhase === 'preparing') store.runtime.uploadAbortController?.abort()
+    return
+  }
   void releaseRecoveryClaim(claim)
   setSnapshot({ ...IDLE_SNAPSHOT })
 }
@@ -188,11 +196,15 @@ async function finishRecoveryAction(action: RecoveryAction): Promise<void> {
   }
 }
 
-async function readRecoveredFile({ info, persistence }: RecoveryAction): Promise<File> {
+async function readRecoveredFile({ info, persistence, claim }: RecoveryAction, signal?: AbortSignal): Promise<File> {
   const knownCodec = isKnownRecordingCodec(info.codecMime)
-  return readPersistedRecordingFile(persistence, info.sessionId, knownCodec
+  const retained = store.runtime.recoveredFile
+  const file = await readPersistedRecordingFile(persistence, info.sessionId, knownCodec
     ? recordingMediaFilename(info.uploadIntentId, info.codecMime!.toLowerCase().startsWith('audio/mp4') ? 'mp4' : 'webm')
-    : 'recording.bin', knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream')
+    : 'recording.bin', knownCodec ? info.codecMime!.split(';')[0] : 'application/octet-stream',
+    undefined, retained?.claim === claim ? retained.file : undefined, signal)
+  if (store.runtime.recoveryClaim === claim) store.runtime.recoveredFile = { claim, file }
+  return file
 }
 
 export async function exportRecovered(expectedSessionId: string): Promise<void> {
@@ -220,7 +232,7 @@ export interface SaveRecoveredResult {
   message?: string
 }
 
-export async function saveRecovered(editedTitle: string, expectedSessionId?: string): Promise<SaveRecoveredResult> {
+export async function saveRecovered(editedTitle: string, expectedSessionId?: string, titleEdited?: boolean): Promise<SaveRecoveredResult> {
   let action: RecoveryAction | undefined
   let controller: AbortController | null = null
   try {
@@ -235,14 +247,17 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 
     controller = beginRecordingSubmission('preparing')
     if (!controller) throw new Error('A recording upload is already running.')
-    const current = await action.persistence.getSession(info.sessionId)
-    if (!current || current.userId !== userId || current.cleanupOnly || current.transcriptionOptions === null) {
+    const current = await cancelableRead(() => action!.persistence.getSession(info.sessionId, controller!.signal), controller.signal)
+    if (!current || current.userId !== userId || current.cleanupOnly || current.uploadIntentId !== info.uploadIntentId || current.transcriptionOptions === null) {
       throw new Error('This recovered recording is no longer available for upload.')
     }
-    const file = await readRecoveredFile(action)
+    const file = await readRecoveredFile(action, controller.signal)
     if (!canContinueRecovery(action)) throw new Error('Sign in to the original account before saving.')
     const title = editedTitle.trim() || info.title || info.generatedTitle ||
       `Recording — ${new Date(info.createdAt).toISOString()}`
+    const submission = store.runtime.uploadSubmission
+    const changedSinceCreate = submission?.userId === userId && submission.uploadIntentId === info.uploadIntentId &&
+      submission.metadata !== undefined && title !== submission.metadata.title
     const result = await runRecordingSubmission({
       file,
       expectedBytes: file.size,
@@ -250,7 +265,8 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
       keyTerms: info.keyTerms,
       projectId: info.projectId,
       transcriptionOptions: info.transcriptionOptions,
-    }, userId, info.uploadIntentId, controller)
+    }, userId, info.uploadIntentId, controller,
+      ((titleEdited ?? editedTitle.trim() !== (info.title ?? info.generatedTitle ?? '').trim()) || changedSinceCreate) ? title : undefined)
 
     if (result.kind !== 'success') return { ok: false, message: result.message }
     setRecordingUploadPhase(controller, 'settling')
@@ -287,7 +303,9 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
 export async function discardRecovered(expectedSessionId?: string): Promise<void> {
   const action = beginRecoveryAction(expectedSessionId)
   try {
+    const submission = store.runtime.uploadSubmission
     await startSessionDeletion(action.persistence, action.claim.sessionId, () => canContinueRecovery(action)).ready
+    if (submission) abandonCaptureSubmission(submission)
     const chainedToNext = await releaseAndChain(action)
     if (!chainedToNext) setSnapshot({ ...IDLE_SNAPSHOT })
   } finally {

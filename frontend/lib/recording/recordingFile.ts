@@ -1,3 +1,4 @@
+import { cancelableRead } from './readCancellation'
 import type { SessionPersistence } from './persistence/types'
 import { meetsRecoveryFloor, validateChunkStream } from './persistence/validation'
 
@@ -25,11 +26,14 @@ export async function readPersistedRecordingFile(
   sessionId: string,
   filename: string,
   mime: string,
-  expectedBytes?: number
+  expectedBytes?: number,
+  retainedFile?: File,
+  signal?: AbortSignal
 ): Promise<File> {
-  const before = await persistence.listChunkSeqs(sessionId)
-  const chunks = await persistence.readChunks(sessionId)
-  const after = await persistence.listChunkSeqs(sessionId)
+  const before = await cancelableRead(() => persistence.listChunkSeqs(sessionId, signal), signal)
+  const chunks = await cancelableRead(() => persistence.readChunks(sessionId, signal), signal)
+  const after = await cancelableRead(() => persistence.listChunkSeqs(sessionId, signal), signal)
+  signal?.throwIfAborted()
   if (!validateChunkStream(before).valid || !validateChunkStream(after).valid ||
     before.length !== after.length || chunks.length !== after.length ||
     chunks.some((chunk) => !(chunk instanceof Blob))) {
@@ -39,7 +43,8 @@ export async function readPersistedRecordingFile(
   if (!meetsRecoveryFloor(bytes) || (expectedBytes !== undefined && bytes !== expectedBytes)) {
     throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   }
-  const file = new File(chunks, filename, { type: mime })
+  const file = retainedFile && retainedFile.name === filename && retainedFile.type === mime &&
+    hasExpectedRecordingBytes(retainedFile, bytes) ? retainedFile : new File(chunks, filename, { type: mime })
   if (!hasExpectedRecordingBytes(file, expectedBytes ?? bytes)) throw new Error(INCOMPLETE_RECORDING_MESSAGE)
   return file
 }
