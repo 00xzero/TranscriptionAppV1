@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1–5 are implemented. The subsequent three reliability deliveries are merged into the integration branch; final verification and remaining limits are recorded in the final integration report. Main integration remains pending:
+Phases 1–5 are implemented.
 
 - Phase 1: IndexedDB durability foundation and write-behind persistence.
 - Phase 2: recovery, user-scoped upload idempotency, and the minimal session lock

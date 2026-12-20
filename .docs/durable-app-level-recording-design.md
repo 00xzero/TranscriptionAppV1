@@ -2,7 +2,7 @@
 
 ## Status
 
-Phases 1–5 are implemented, including same-browser ownership/presence and global pill polish. The three reliability deliveries are merged into `codex/recording-reliability-and-simplification`; merge to main remains pending. See the [reliability plan](recording-reliability-and-simplification-plan.md) and final integration report for current evidence and limitations. Older phase notes below retain design history; explicitly historical notes do not describe the current implementation.
+Phases 1–5 are implemented, including same-browser ownership/presence and global pill polish. Older phase notes below retain design history; explicitly historical notes do not describe the current implementation.
 
 Current reliability behavior: validated, original-account recovery; same-page exact-File TUS Retry; explicit offline Retry; recording Cancel retains ownership/audio; accepted local deletion continues after foreground readiness/deadline. Cross-reload transfer resume and iPhone verification are separate. Local durability remains best effort.
 

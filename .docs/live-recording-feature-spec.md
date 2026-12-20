@@ -1,6 +1,6 @@
 # Live Recording Capture Spec
 
-> Historical initial delivery specification. Recording and app-level durability have since shipped; constraints and PR sequencing below describe that original work. For the integrated reliability behavior, verification and limits, see [the reliability plan](recording-reliability-and-simplification-plan.md) and final integration report.
+> Historical initial delivery specification. Recording and app-level durability have since shipped; constraints and PR sequencing below describe that original work. See `CLAUDE.md` for how recording works now.
 
 ## Summary
 

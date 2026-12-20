@@ -14,8 +14,8 @@ All notable changes to this project will be documented in this file.
 
 ### Verification and limits
 
-- Full Jest passed 238 suites / 3,382 tests / seven snapshots, alongside typecheck, lint and an isolated production build. Chrome regressions, a real hosted interrupted upload and scoped desktop Safari checks passed; see the integration report for exact source/build identity, baseline comparisons and environment limits. Historical delivery results retain their original sources.
-- Transfer resume does not survive page reload. Local recovery remains best effort; offline abandonment attempts cleanup once, and unknown create outcomes can leave empty rows. Deferred edge cases and separate iPhone work are listed in the report.
+- Full Jest passed 238 suites / 3,382 tests / seven snapshots, alongside typecheck, lint and an isolated production build. Chrome regressions, a real hosted interrupted upload and scoped desktop Safari checks passed.
+- Transfer resume does not survive page reload. Local recovery remains best effort; offline abandonment attempts cleanup once, and unknown create outcomes can leave empty rows. iPhone support and multi-hour recordings are not verified.
 
 ## [2026-11-09] - Transcript editor performance and recovery
 
