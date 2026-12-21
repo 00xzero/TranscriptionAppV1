@@ -6,7 +6,7 @@
  */
 import { createClient } from '@/infra/supabase/client'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database, DbClient } from '@/infra/supabase/types'
 import type {
     EditorPeopleContext,
     LocalSpeakerResult,
@@ -77,6 +77,56 @@ function requestArgs<T>(schema: z.ZodType<T>, value: unknown): T {
     const parsed = schema.safeParse(value)
     if (!parsed.success) throw Object.assign(new Error(`Invalid request: ${parsed.error.message}`), { code: 'SP003' })
     return parsed.data
+}
+
+type Functions = Database['public']['Functions']
+type RpcName = keyof Functions
+
+// The arguments a call sends null on purpose, by function. Postgres accepts
+// null for any argument, but the generated types can't say so; only these are
+// widened. Each key must be a real argument of that function.
+type NullableArgs = CheckedArgs<{
+    update_transcript_title_guarded: 'p_expected_title' | 'p_title'
+    split_segment: 'p_expected_speaker_id'
+    rejoin_segments: 'p_expected_speaker_id' | 'p_expected_next_speaker_id'
+    correct_segments_to_person: 'p_person_id' | 'p_new_person_name' | 'p_new_person_id'
+    set_person_organisation: 'p_expected_organisation_id' | 'p_organisation_id' | 'p_new_organisation_name'
+}>
+type CheckedArgs<T extends { [N in keyof T]: N extends RpcName ? keyof Functions[N]['Args'] : never }> = T
+
+type RpcArgs<N extends RpcName> = {
+    [K in keyof Functions[N]['Args']]: N extends keyof NullableArgs
+        ? K extends NullableArgs[N] ? Functions[N]['Args'][K] | null : Functions[N]['Args'][K]
+        : Functions[N]['Args'][K]
+}
+// A function without parameters takes no arguments object; any other requires one.
+type ArgsPart<N extends RpcName> = [Functions[N]['Args']] extends [never] ? [] : [args: RpcArgs<N>]
+
+function isSchema(value: unknown): value is z.ZodType {
+    return typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function'
+}
+
+/**
+ * Call a database function from the browser. A database error is thrown as
+ * it came; an answer the schema can't read throws its ZodError, which callers
+ * take as "the outcome is unknown". Without a schema the answer is ignored.
+ */
+export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>]): Promise<T>
+export function callRpc<N extends RpcName>(name: N, ...rest: ArgsPart<N>): Promise<void>
+export async function callRpc(name: RpcName, ...rest: unknown[]): Promise<unknown> {
+    const schema = isSchema(rest.at(-1)) ? (rest.pop() as z.ZodType) : undefined
+    const client = createClient()
+    // The one cast: supabase-js can't type rpc() while the name is still a type
+    // parameter, nor the null arguments above. The signatures check callers.
+    const rpc = client.rpc.bind(client) as unknown as (fn: string, args?: unknown) => PromiseLike<{ data: unknown; error: unknown }>
+    const { data, error } = await (rest.length === 0 ? rpc(name) : rpc(name, rest[0]))
+    if (error) throw error
+    return schema?.parse(data)
+}
+
+/** For functions whose answer may be null where the caller expects a list. */
+function emptyIfNull<T>(schema: z.ZodType<T>): z.ZodType<T> {
+    return z.preprocess((value) => value ?? [], schema) as z.ZodType<T>
 }
 
 const SegmentTextEditsSchema = z.array(SegmentTextEditSchema).min(1)
@@ -284,13 +334,9 @@ export async function fetchProjectSpeakerSummaries(
  * summary counts them.
  */
 export async function fetchProjectPeople(projectId: string): Promise<ProjectPeople> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('project_people', {
+    return callRpc('project_people', {
         p_project_id: projectId,
-    })
-
-    if (error) throw error
-    return ProjectPeopleSchema.parse(data)
+    }, ProjectPeopleSchema)
 }
 
 /**
@@ -308,7 +354,9 @@ export async function fetchTranscriptById(id: string): Promise<Transcript | null
         if (error.code === 'PGRST116') return null // Not found
         throw error
     }
-    return data
+    // Unchecked, as before: status, engine and language are text columns held
+    // by CHECKs, so the generated row says string where Transcript is narrower.
+    return data as Transcript
 }
 
 export async function fetchTranscriptWaveformStatus(id: string) {
@@ -364,7 +412,8 @@ export async function updateTranscript(
         .single()
 
     if (error) throw error
-    return data
+    // Unchecked, as before (see fetchTranscriptById).
+    return data as Transcript
 }
 
 /**
@@ -377,15 +426,11 @@ export async function updateTranscriptTitleGuarded(
     expectedTitle: string | null,
     title: string | null
 ): Promise<Transcript> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('update_transcript_title_guarded', {
+    return callRpc('update_transcript_title_guarded', {
         p_transcript_id: id,
         p_expected_title: expectedTitle,
         p_title: title,
-    })
-
-    if (error) throw error
-    return TranscriptSchema.parse(data)
+    }, TranscriptSchema)
 }
 
 // ============================================================================
@@ -399,10 +444,10 @@ const FETCH_ALL_ROWS_SUPPORTED_TABLES = new Set(['segments'])
  * default 1000-row limit which silently truncates large result sets.
  */
 export async function paginateAllRows<T extends { id: string }>(
-    supabase: SupabaseClient,
-    table: string,
+    supabase: DbClient,
+    table: 'segments',
     transcriptId: string,
-    orderColumn: string = 'start_ms'
+    orderColumn: 'start_ms' = 'start_ms'
 ): Promise<T[]> {
     return paginateRows<T>((from, to) =>
         supabase
@@ -411,6 +456,7 @@ export async function paginateAllRows<T extends { id: string }>(
             .eq('transcript_id', transcriptId)
             .order(orderColumn, { ascending: true })
             .order('id', { ascending: true }) // tie-breaker for deterministic pagination
+            // Cast kept: the caller picks T (a Zod row type), which the builder can't infer.
             .range(from, to) as unknown as PromiseLike<PageResult<T>>
     )
 }
@@ -426,9 +472,9 @@ export async function paginateAllRows<T extends { id: string }>(
  *   directly for other tables with an explicit order column.
  */
 async function fetchAllRows<T extends { id: string }>(
-    table: string,
+    table: 'segments',
     transcriptId: string,
-    orderColumn: string = 'start_ms'
+    orderColumn: 'start_ms' = 'start_ms'
 ): Promise<T[]> {
     const normalizedOrderColumn = orderColumn.trim()
 
@@ -445,7 +491,7 @@ async function fetchAllRows<T extends { id: string }>(
     }
 
     const supabase = createClient()
-    return paginateAllRows<T>(supabase, table, transcriptId, normalizedOrderColumn)
+    return paginateAllRows<T>(supabase, table, transcriptId, orderColumn)
 }
 
 /**
@@ -458,9 +504,7 @@ export async function fetchSegments(transcriptId: string): Promise<Segment[]> {
 const EditorSegmentSnapshotSchema = z.array(SegmentSchema).nullable()
 
 export async function fetchEditorSegmentSnapshot(transcriptId: string): Promise<Segment[] | null> {
-    const { data, error } = await createClient().rpc('get_editor_segment_snapshot', { p_transcript_id: transcriptId })
-    if (error) throw error
-    return EditorSegmentSnapshotSchema.parse(data)
+    return callRpc('get_editor_segment_snapshot', { p_transcript_id: transcriptId }, EditorSegmentSnapshotSchema)
 }
 
 const STORED_WORD_COLUMNS = 'id, start_ms, end_ms, text, punctuated_text, order_index'
@@ -477,11 +521,11 @@ export async function fetchSegmentWordSets(transcriptId: string) {
     const rows = await paginateRows<SegmentWordSet>((from, to) =>
         supabase
             .from('segments')
-            .select(`id, revision, words(${STORED_WORD_COLUMNS})`)
+            .select(`id, revision, words(${STORED_WORD_COLUMNS})` as const)
             .eq('transcript_id', transcriptId)
             .order('start_ms', { ascending: true })
             .order('id', { ascending: true })
-            .range(from, to) as unknown as PromiseLike<PageResult<SegmentWordSet>>
+            .range(from, to)
     )
     return SegmentWordSetsSchema.parse(rows)
 }
@@ -504,13 +548,9 @@ export async function fetchTranscriptData(transcriptId: string): Promise<{
  * passes, so a write whose answer was lost can be sent again.
  */
 export async function setSegmentTexts(edits: readonly SegmentTextEdit[]): Promise<Segment[]> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_segment_texts_guarded', {
+    return callRpc('set_segment_texts_guarded', {
         p_edits: requestArgs(SegmentTextEditsSchema, edits),
-    })
-
-    if (error) throw error
-    return z.array(SegmentSchema).parse(data ?? [])
+    }, emptyIfNull(z.array(SegmentSchema)))
 }
 
 export type SplitSegmentRequest = {
@@ -530,8 +570,7 @@ export type SplitSegmentRequest = {
  * same request after a lost response returns the split it already made.
  */
 export async function splitSegment(request: SplitSegmentRequest): Promise<[Segment, Segment]> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('split_segment', {
+    const [first, second] = await callRpc('split_segment', {
         p_segment_id: request.segmentId,
         p_expected_revision: request.expectedRevision,
         p_split_word_id: request.splitWordId,
@@ -540,10 +579,7 @@ export async function splitSegment(request: SplitSegmentRequest): Promise<[Segme
         p_new_segment_id: request.newSegmentId,
         p_expected_text: request.expectedText,
         p_expected_speaker_id: request.expectedSpeakerId,
-    })
-
-    if (error) throw error
-    const [first, second] = SplitSegmentResultSchema.parse(data)
+    }, SplitSegmentResultSchema)
     return [first, second]
 }
 
@@ -566,8 +602,7 @@ export type RejoinSegmentsRequest = {
  * response returns the join it already made.
  */
 export async function rejoinSegments(request: RejoinSegmentsRequest): Promise<Segment> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('rejoin_segments', {
+    return callRpc('rejoin_segments', {
         p_segment_id: request.segmentId,
         p_expected_revision: request.expectedRevision,
         p_next_segment_id: request.nextSegmentId,
@@ -578,10 +613,7 @@ export async function rejoinSegments(request: RejoinSegmentsRequest): Promise<Se
         p_expected_speaker_id: request.expectedSpeakerId,
         p_expected_next_text: request.expectedNextText,
         p_expected_next_speaker_id: request.expectedNextSpeakerId,
-    })
-
-    if (error) throw error
-    return SegmentSchema.parse(data)
+    }, SegmentSchema)
 }
 
 // ============================================================================
@@ -614,15 +646,11 @@ export async function setSpeakerCustomLabel(
     expectedCustomLabel: string,
     customLabel: string
 ): Promise<Speaker> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_speaker_custom_label', {
+    return callRpc('set_speaker_custom_label', {
         p_speaker_id: speakerId,
         p_expected_custom_label: expectedCustomLabel,
         p_custom_label: customLabel,
-    })
-
-    if (error) throw error
-    return SpeakerSchema.parse(data)
+    }, SpeakerSchema)
 }
 
 /**
@@ -633,14 +661,10 @@ export async function reassignSegments(
     transcriptId: string,
     changes: SegmentSpeakerChange[]
 ): Promise<SegmentSpeakerAssignment[]> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('reassign_segments', {
+    return callRpc('reassign_segments', {
         p_transcript_id: transcriptId,
         p_changes: requestArgs(SegmentSpeakerChangesSchema, changes),
-    })
-
-    if (error) throw error
-    return ReassignSegmentsResultSchema.parse(data ?? [])
+    }, emptyIfNull(ReassignSegmentsResultSchema))
 }
 
 // ============================================================================
@@ -652,13 +676,9 @@ export async function reassignSegments(
  * person's appearances in transcripts other than this one.
  */
 export async function fetchEditorPeopleContext(transcriptId: string): Promise<EditorPeopleContext> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('editor_people_context', {
+    return callRpc('editor_people_context', {
         p_transcript_id: transcriptId,
-    })
-
-    if (error) throw error
-    return EditorPeopleContextSchema.parse(data)
+    }, EditorPeopleContextSchema)
 }
 
 /**
@@ -669,15 +689,11 @@ export async function renamePerson(
     expectedName: string,
     name: string
 ): Promise<Person> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('rename_person_guarded', {
+    return callRpc('rename_person_guarded', {
         p_person_id: personId,
         p_expected_name: expectedName,
         p_name: name,
-    })
-
-    if (error) throw error
-    return PersonSchema.parse(data)
+    }, PersonSchema)
 }
 
 /**
@@ -691,16 +707,12 @@ export async function createLocalSpeaker(
     changes: NewSpeakerSegmentChange[],
     speakerId: string
 ): Promise<LocalSpeakerResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('create_local_speaker', {
+    return callRpc('create_local_speaker', {
         p_transcript_id: transcriptId,
         p_custom_label: customLabel,
         p_changes: requestArgs(NewSpeakerSegmentChangesSchema, changes),
         p_speaker_id: speakerId,
-    })
-
-    if (error) throw error
-    return LocalSpeakerResultSchema.parse(data)
+    }, LocalSpeakerResultSchema)
 }
 
 /**
@@ -713,17 +725,13 @@ export async function correctSegmentsToPerson(
     changes: NewSpeakerSegmentChange[],
     target: { personId: string } | { newPersonName: string; newPersonId: string }
 ): Promise<PersonCorrectionResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('correct_segments_to_person', {
+    return callRpc('correct_segments_to_person', {
         p_transcript_id: transcriptId,
         p_changes: requestArgs(NewSpeakerSegmentChangesSchema, changes),
         p_person_id: 'personId' in target ? target.personId : null,
         p_new_person_name: 'newPersonName' in target ? target.newPersonName : null,
         p_new_person_id: 'newPersonId' in target ? target.newPersonId : null,
-    })
-
-    if (error) throw error
-    return PersonCorrectionResultSchema.parse(data)
+    }, PersonCorrectionResultSchema)
 }
 
 /**
@@ -737,8 +745,7 @@ export async function undoCreatedPerson(args: {
     person: Pick<Person, 'id' | 'name' | 'preferred_color'>
     changes: SegmentSpeakerChange[]
 }): Promise<void> {
-    const supabase = createClient()
-    const { error } = await supabase.rpc('undo_created_person_action', {
+    await callRpc('undo_created_person_action', {
         p_transcript_id: args.transcriptId,
         p_person_id: args.person.id,
         p_expected_name: args.person.name,
@@ -746,8 +753,6 @@ export async function undoCreatedPerson(args: {
         p_speaker_id: args.speakerId,
         p_changes: requestArgs(SegmentSpeakerChangesSchema, args.changes),
     })
-
-    if (error) throw error
 }
 
 /**
@@ -760,18 +765,14 @@ export async function restoreCreatedPerson(args: {
     speakerId: string
     changes: NewSpeakerSegmentChange[]
 }): Promise<PersonCorrectionResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('restore_created_person', {
+    return callRpc('restore_created_person', {
         p_transcript_id: args.transcriptId,
         p_person_id: args.person.id,
         p_name: args.person.name,
         p_preferred_color: args.person.preferred_color,
         p_speaker_id: args.speakerId,
         p_changes: requestArgs(NewSpeakerSegmentChangesSchema, args.changes),
-    })
-
-    if (error) throw error
-    return PersonCorrectionResultSchema.parse(data)
+    }, PersonCorrectionResultSchema)
 }
 
 // ============================================================================
@@ -783,24 +784,16 @@ export async function restoreCreatedPerson(args: {
  * last seen date, and every organisation with its number of people.
  */
 export async function fetchPeopleDirectory(): Promise<PeopleDirectory> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('people_directory')
-
-    if (error) throw error
-    return PeopleDirectorySchema.parse(data)
+    return callRpc('people_directory', PeopleDirectorySchema)
 }
 
 /**
  * The transcripts a person appears in, newest first.
  */
 export async function fetchPersonAppearances(personId: string): Promise<PersonAppearance[]> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('list_person_appearances', {
+    return callRpc('list_person_appearances', {
         p_person_id: personId,
-    })
-
-    if (error) throw error
-    return PersonAppearancesSchema.parse(data ?? [])
+    }, emptyIfNull(PersonAppearancesSchema))
 }
 
 /**
@@ -808,25 +801,17 @@ export async function fetchPersonAppearances(personId: string): Promise<PersonAp
  * order the user picked them in.
  */
 export async function fetchMergePreview(survivorId: string, personIds: string[]): Promise<MergePreview> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('merge_people_preview', {
+    return callRpc('merge_people_preview', {
         p_survivor_id: survivorId,
         p_person_ids: personIds,
-    })
-
-    if (error) throw error
-    return MergePreviewSchema.parse(data)
+    }, MergePreviewSchema)
 }
 
 /**
  * Create a person from the directory. Duplicate names are allowed.
  */
 export async function createPerson(name: string): Promise<Person> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('create_person', { p_name: name })
-
-    if (error) throw error
-    return PersonSchema.parse(data)
+    return callRpc('create_person', { p_name: name }, PersonSchema)
 }
 
 /**
@@ -839,45 +824,33 @@ export async function setPersonOrganisation(
     expectedOrganisationId: string | null,
     target: { organisationId: string } | { newOrganisationName: string } | null
 ): Promise<PersonOrganisationResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_person_organisation', {
+    return callRpc('set_person_organisation', {
         p_person_id: personId,
         p_expected_organisation_id: expectedOrganisationId,
         p_organisation_id: target && 'organisationId' in target ? target.organisationId : null,
         p_new_organisation_name: target && 'newOrganisationName' in target ? target.newOrganisationName : null,
-    })
-
-    if (error) throw error
-    return PersonOrganisationResultSchema.parse(data)
+    }, PersonOrganisationResultSchema)
 }
 
 /**
  * Change a person's preferred colour to another palette colour.
  */
 export async function setPersonColor(personId: string, expectedColor: string, color: string): Promise<Person> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_person_color', {
+    return callRpc('set_person_color', {
         p_person_id: personId,
         p_expected_color: expectedColor,
         p_color: color,
-    })
-
-    if (error) throw error
-    return PersonSchema.parse(data)
+    }, PersonSchema)
 }
 
 /**
  * Hide or unhide a person. Hiding only affects suggestions and the list.
  */
 export async function setPersonHidden(personId: string, hidden: boolean): Promise<Person> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_person_hidden', {
+    return callRpc('set_person_hidden', {
         p_person_id: personId,
         p_hidden: hidden,
-    })
-
-    if (error) throw error
-    return PersonSchema.parse(data)
+    }, PersonSchema)
 }
 
 /**
@@ -885,10 +858,7 @@ export async function setPersonHidden(personId: string, hidden: boolean): Promis
  * while any transcript still shows them.
  */
 export async function deletePerson(personId: string): Promise<void> {
-    const supabase = createClient()
-    const { error } = await supabase.rpc('delete_person', { p_person_id: personId })
-
-    if (error) throw error
+    await callRpc('delete_person', { p_person_id: personId })
 }
 
 /**
@@ -899,14 +869,10 @@ export async function removePersonFromTranscript(
     personId: string,
     transcriptId: string
 ): Promise<SegmentSpeakerChange[]> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('remove_person_from_transcript', {
+    return callRpc('remove_person_from_transcript', {
         p_person_id: personId,
         p_transcript_id: transcriptId,
-    })
-
-    if (error) throw error
-    return RemovePersonResultSchema.parse(data)
+    }, RemovePersonResultSchema)
 }
 
 /**
@@ -915,15 +881,11 @@ export async function removePersonFromTranscript(
  * one among them.
  */
 export async function mergePeople(survivorId: string, personIds: string[], preview: MergePreview): Promise<Person> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('merge_people', {
+    return callRpc('merge_people', {
         p_survivor_id: survivorId,
         p_person_ids: personIds,
         p_expected_preview: MergePreviewSchema.parse(preview),
-    })
-
-    if (error) throw error
-    return PersonSchema.parse(data)
+    }, PersonSchema)
 }
 
 /**
@@ -934,25 +896,18 @@ export async function renameOrganisation(
     expectedName: string,
     name: string
 ): Promise<Organisation> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('rename_organisation', {
+    return callRpc('rename_organisation', {
         p_organisation_id: organisationId,
         p_expected_name: expectedName,
         p_name: name,
-    })
-
-    if (error) throw error
-    return OrganisationSchema.parse(data)
+    }, OrganisationSchema)
 }
 
 /**
  * Delete an organisation. Its people lose it; no person is deleted.
  */
 export async function deleteOrganisation(organisationId: string): Promise<void> {
-    const supabase = createClient()
-    const { error } = await supabase.rpc('delete_organisation', { p_organisation_id: organisationId })
-
-    if (error) throw error
+    await callRpc('delete_organisation', { p_organisation_id: organisationId })
 }
 
 // ============================================================================
@@ -994,16 +949,12 @@ export async function fetchTranscriptTags(): Promise<TranscriptTag[]> {
 
 /** Put a tag on a transcript. Already there counts as done. */
 export async function addTranscriptTag(transcriptId: string, tagId: string): Promise<void> {
-    const supabase = createClient()
-    const { error } = await supabase.rpc('add_transcript_tag', { p_transcript_id: transcriptId, p_tag_id: tagId })
-    if (error) throw error
+    await callRpc('add_transcript_tag', { p_transcript_id: transcriptId, p_tag_id: tagId })
 }
 
 /** Take a tag off a transcript. Not there counts as done. */
 export async function removeTranscriptTag(transcriptId: string, tagId: string): Promise<void> {
-    const supabase = createClient()
-    const { error } = await supabase.rpc('remove_transcript_tag', { p_transcript_id: transcriptId, p_tag_id: tagId })
-    if (error) throw error
+    await callRpc('remove_transcript_tag', { p_transcript_id: transcriptId, p_tag_id: tagId })
 }
 
 /**
@@ -1017,61 +968,43 @@ export async function createTranscriptTag(
     name: string,
     color: string
 ): Promise<CreateTranscriptTagResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('create_transcript_tag', {
+    return callRpc('create_transcript_tag', {
         p_transcript_id: transcriptId,
         p_tag_id: tagId,
         p_name: name,
         p_color: color,
-    })
-    if (error) throw error
-    return CreateTranscriptTagResultSchema.parse(data)
+    }, CreateTranscriptTagResultSchema)
 }
 
 /** Undo creating a tag on a transcript: deleted, kept (used elsewhere) or gone. */
 export async function undoCreatedTag(transcriptId: string, tagId: string): Promise<UndoCreatedTagResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('undo_created_tag', { p_transcript_id: transcriptId, p_tag_id: tagId })
-    if (error) throw error
-    return UndoCreatedTagResultSchema.parse(data)
+    return callRpc('undo_created_tag', { p_transcript_id: transcriptId, p_tag_id: tagId }, UndoCreatedTagResultSchema)
 }
 
 /** Rename a tag everywhere. `expectedName` is the name last read. */
 export async function renameTag(tagId: string, expectedName: string, name: string): Promise<Tag> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('rename_tag', {
+    return callRpc('rename_tag', {
         p_tag_id: tagId,
         p_expected_name: expectedName,
         p_name: name,
-    })
-    if (error) throw error
-    return TagSchema.parse(data)
+    }, TagSchema)
 }
 
 /** Recolour a tag everywhere. `expectedColor` is the colour last read. */
 export async function setTagColor(tagId: string, expectedColor: string, color: string): Promise<Tag> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('set_tag_color', {
+    return callRpc('set_tag_color', {
         p_tag_id: tagId,
         p_expected_color: expectedColor,
         p_color: color,
-    })
-    if (error) throw error
-    return TagSchema.parse(data)
+    }, TagSchema)
 }
 
 /** Delete a tag and take it off every transcript. False when it was already gone. */
 export async function deleteTag(tagId: string): Promise<boolean> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('delete_tag', { p_tag_id: tagId })
-    if (error) throw error
-    return z.boolean().parse(data)
+    return callRpc('delete_tag', { p_tag_id: tagId }, z.boolean())
 }
 
 /** Fold one tag into another. `merged` is false when `fromId` was already gone. */
 export async function mergeTags(fromId: string, intoId: string): Promise<MergeTagsResult> {
-    const supabase = createClient()
-    const { data, error } = await supabase.rpc('merge_tags', { p_from: fromId, p_into: intoId })
-    if (error) throw error
-    return MergeTagsResultSchema.parse(data)
+    return callRpc('merge_tags', { p_from: fromId, p_into: intoId }, MergeTagsResultSchema)
 }

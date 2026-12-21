@@ -3,12 +3,12 @@
  * preparation before it may replace the file, and the engine call after.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import type { Transcript } from '@/contracts/db'
 
 export type SourceRow = Pick<Transcript, 'user_id' | 'source_object_key' | 'waveform_status'>
 
-export async function readSourceRow(admin: SupabaseClient, transcriptId: string): Promise<SourceRow | null> {
+export async function readSourceRow(admin: DbClient, transcriptId: string): Promise<SourceRow | null> {
     const { data, error } = await admin
         .from('transcripts')
         .select('user_id, source_object_key, waveform_status')

@@ -5,7 +5,7 @@
  * Receives an authenticated Supabase client and validated input — no NextRequest.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import type { CreateTranscriptBody, CreateTranscriptWarning } from '@/contracts/api'
 import { getMediaPath } from '@/infra/supabase/storage'
 import { isProjectGoneError } from '@/lib/supabase/project-errors'
@@ -67,7 +67,7 @@ function recordedOptions(saved: SavedTranscriptionOptions): TranscriptionOptions
 }
 
 export async function createTranscript(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     userId: string,
     input: CreateTranscriptBody
 ): Promise<CreateTranscriptResult> {

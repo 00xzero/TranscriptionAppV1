@@ -6,7 +6,7 @@
  * detection, and audit logging.
  */
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, DbClient } from "@/infra/supabase/types";
 import type { JobStatus } from "@/core/transcription/machine";
 import { TransitionJobInputSchema, type ExtraJobFields } from "@/contracts/state-machine";
 
@@ -17,7 +17,7 @@ export interface TransitionJobResult {
 }
 
 export async function transitionJob(opts: {
-  supabase: SupabaseClient;
+  supabase: DbClient;
   jobId: string;
   to: JobStatus;
   extraJobFields?: ExtraJobFields;
@@ -37,13 +37,16 @@ export async function transitionJob(opts: {
 
   const { supabase, jobId, to, extraJobFields, metadata, context } = opts;
 
-  const { data, error } = await supabase.rpc("transition_job_status", {
+  // Sent exactly as before. The generated types can't say that p_context
+  // accepts null, nor that any JSON object fits p_metadata.
+  const args = {
     p_job_id: jobId,
     p_to_status: to,
     p_extra_fields: extraJobFields ?? {},
     p_metadata: metadata ?? {},
     p_context: context ?? null,
-  });
+  } as unknown as Database["public"]["Functions"]["transition_job_status"]["Args"];
+  const { data, error } = await supabase.rpc("transition_job_status", args);
 
   if (error) {
     return { outcome: "invalid", error: error.message };
@@ -79,7 +82,7 @@ export async function transitionJob(opts: {
  * A job already finished counts as written (the guard leaves it alone).
  */
 export async function forceJobError(opts: {
-  supabase: SupabaseClient;
+  supabase: DbClient;
   jobId: string;
   extraJobFields?: ExtraJobFields;
   context?: string;
@@ -88,7 +91,7 @@ export async function forceJobError(opts: {
     const { supabase, jobId, extraJobFields, context } = opts;
     const now = new Date().toISOString();
 
-    const updateFields: Record<string, unknown> = {
+    const updateFields: Database["public"]["Tables"]["jobs"]["Update"] = {
       status: "error",
       finished_at: extraJobFields?.finished_at ?? now,
       updated_at: now,

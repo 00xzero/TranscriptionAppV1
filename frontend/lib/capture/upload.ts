@@ -251,7 +251,7 @@ export async function runCaptureUpload(
     const supabase = createClientForUser(userId)
     let transcriptId = context.canonical?.id ?? null
     let storagePath = context.canonical?.path ?? null
-    let canonicalTitle: string | undefined
+    let canonicalTitle: string | null | undefined
     let didLinkMediaToTranscript = false
     let observedLinkedMedia = false
     let didDispatchStartRequest = false

@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 
 /**
  * Our UUID for a WorkOS user, creating its app_users row on first sign-in.
@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * kept: WorkOS owns it, and a copy here would go stale.
  */
 export async function provisionAppUser(
-  admin: SupabaseClient,
+  admin: DbClient,
   workosUserId: string
 ): Promise<string> {
   const { error: insertError } = await admin

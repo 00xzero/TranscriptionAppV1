@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import {
   DeleteProjectErrorSchema,
   DeleteProjectResponseSchema,
@@ -202,8 +202,8 @@ export async function POST(
  * commit. Best effort: the rows are already gone, so a failure only logs.
  */
 async function sweepAfterFinish(
-  supabase: SupabaseClient,
-  verificationSupabase: SupabaseClient,
+  supabase: DbClient,
+  verificationSupabase: DbClient,
   userId: string,
   transcriptIds: string[]
 ) {

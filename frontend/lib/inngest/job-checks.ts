@@ -6,7 +6,7 @@
  * replaced in between.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { readPositiveIntEnv } from '@/lib/env'
 
 /** The timeout reaper fails a job still queued or processing this long after it was created. */
@@ -16,7 +16,7 @@ export type JobIds = { transcriptId: string; jobId: string }
 
 type JobRow = { status: string; createdAt: string }
 
-async function readJob(admin: SupabaseClient, { transcriptId, jobId }: JobIds): Promise<JobRow | null> {
+async function readJob(admin: DbClient, { transcriptId, jobId }: JobIds): Promise<JobRow | null> {
     const { data, error } = await admin
         .from('jobs')
         .select('status, transcript_id, created_at')
@@ -28,7 +28,7 @@ async function readJob(admin: SupabaseClient, { transcriptId, jobId }: JobIds): 
 }
 
 /** The job is this transcript's and still waiting: it may convert, swap and go to the engine. */
-export async function jobQueued(admin: SupabaseClient, ids: JobIds): Promise<boolean> {
+export async function jobQueued(admin: DbClient, ids: JobIds): Promise<boolean> {
     return (await readJob(admin, ids))?.status === 'queued'
 }
 
@@ -37,7 +37,7 @@ export async function jobQueued(admin: SupabaseClient, ids: JobIds): Promise<boo
  * created, or null once it is no longer queued. The timeout reaper measures
  * a queued job from the same moment.
  */
-export async function queuedJobAgeMs(admin: SupabaseClient, ids: JobIds): Promise<number | null> {
+export async function queuedJobAgeMs(admin: DbClient, ids: JobIds): Promise<number | null> {
     const job = await readJob(admin, ids)
     if (job?.status !== 'queued') return null
     const createdAt = Date.parse(job.createdAt)
@@ -45,7 +45,7 @@ export async function queuedJobAgeMs(admin: SupabaseClient, ids: JobIds): Promis
 }
 
 /** The job is this transcript's and has not failed: the engine may already have moved it on. */
-export async function jobLive(admin: SupabaseClient, ids: JobIds): Promise<boolean> {
+export async function jobLive(admin: DbClient, ids: JobIds): Promise<boolean> {
     const status = (await readJob(admin, ids))?.status
     return status === 'queued' || status === 'processing' || status === 'completed'
 }
