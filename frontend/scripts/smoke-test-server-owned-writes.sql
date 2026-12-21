@@ -22,7 +22,7 @@ GRANT EXECUTE ON FUNCTION pg_temp.assert_sqlstate(text, text) TO authenticated;
 -- ------------------------------------------------------------- fixtures ----
 -- User A owns T1 (completed, linked media plus an unlinked waveform), T2, T4
 -- and T5 (uploaded, not linked yet), T6 (nothing uploaded) and T3 (inside
--- project P). User B owns TB.
+-- project P). User B owns TB (linked) and TC (unlinked).
 
 INSERT INTO public.app_users (id, workos_user_id) VALUES
   ('f1000000-0000-4000-8000-000000000001', 'user_f1000000000040008000000000000001'),
@@ -42,7 +42,8 @@ INSERT INTO public.transcripts (id, user_id, project_id, title, source_object_ke
   ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'T5', NULL),
   ('f3000000-0000-4000-8000-000000000006', 'f1000000-0000-4000-8000-000000000001', NULL, 'T6', NULL),
   ('f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000002', NULL, 'TB',
-   'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm');
+   'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm'),
+  ('f3000000-0000-4000-8000-00000000000c', 'f1000000-0000-4000-8000-000000000002', NULL, 'TC', NULL);
 
 INSERT INTO public.jobs (transcript_id, type, status) VALUES
   ('f3000000-0000-4000-8000-000000000001', 'transcription', 'completed');
@@ -56,7 +57,9 @@ INSERT INTO storage.objects (bucket_id, name) VALUES
   ('media', 'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm'),
   ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm'),
   ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000004/audio.webm'),
-  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000005/audio.webm');
+  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000005/audio.webm'),
+  -- A file in A's own folder under B's unlinked TC: every check but the owner's passes.
+  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000c/audio.webm');
 
 -- ----------------------------------------------------------- privileges ----
 
@@ -134,17 +137,23 @@ SELECT pg_temp.assert_sqlstate($sql$UPDATE public.segments SET is_edited = true
   WHERE id = 'f6000000-0000-4000-8000-000000000001'$sql$, '42501');
 UPDATE public.transcripts SET project_id = 'f2000000-0000-4000-8000-000000000001'
   WHERE id = 'f3000000-0000-4000-8000-000000000002';
+SELECT pg_temp.assert_true(
+  (SELECT project_id = 'f2000000-0000-4000-8000-000000000001' FROM public.transcripts
+   WHERE id = 'f3000000-0000-4000-8000-000000000002'),
+  'a transcript moves into a project'
+);
 UPDATE public.transcripts SET project_id = NULL WHERE id = 'f3000000-0000-4000-8000-000000000002';
 SELECT pg_temp.assert_true(
   (SELECT title = 'T1' FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000001')
   AND (SELECT text = 'hello' FROM public.segments WHERE id = 'f6000000-0000-4000-8000-000000000001')
   AND (SELECT project_id IS NULL FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002'),
-  'project moves stay writable; text and title are untouched'
+  'a transcript moves back to Unfiled; text and title are untouched'
 );
 
 -- ------------------------------------------------------------ key terms ----
 -- The create route's limits, held by the database too: at most 100 terms, each
--- at most 100 UTF-16 units and 6 words (split as JavaScript's \s splits).
+-- at most 100 characters (code points, as Zod counts them) and 6 words (split
+-- as JavaScript's \s splits).
 
 CREATE FUNCTION pg_temp.create_with_terms(p_title text, p_terms text[]) RETURNS text LANGUAGE sql AS $$
   SELECT format('INSERT INTO public.transcripts (user_id, title, key_terms) VALUES (%L, %L, %L)',
@@ -153,14 +162,14 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.create_with_terms(text, text[]) TO authenticated;
 
 DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K terms', array_fill('t'::text, ARRAY[100])); END $$;
-DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K length', ARRAY[repeat('x', 100), repeat(chr(128512), 50)]); END $$;
+DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K length', ARRAY[repeat('x', 100), repeat(chr(128512), 100)]); END $$;
 -- Blank and untrimmed terms pass, as the route lets them.
 DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K words', ARRAY['one two three four five six', '  padded  ', '']); END $$;
 SELECT pg_temp.assert_sqlstate(pg_temp.create_with_terms('K refused', terms), '23514')
 FROM (VALUES
   (array_fill('t'::text, ARRAY[101])),
   (ARRAY[repeat('x', 101)]),
-  (ARRAY[repeat(chr(128512), 51)]),                                        -- 102 UTF-16 units
+  (ARRAY[repeat(chr(128512), 101)]),                                       -- 101 emoji
   (ARRAY['one two three four five six seven']),
   (ARRAY[array_to_string(array_fill('w'::text, ARRAY[7]), chr(160))]),     -- no-break spaces
   (ARRAY[array_to_string(array_fill('w'::text, ARRAY[7]), chr(12288))]),   -- ideographic spaces
@@ -170,6 +179,10 @@ FROM (VALUES
 
 -- Writes under each role that writes transcripts run the check too.
 UPDATE public.transcripts SET project_id = 'f2000000-0000-4000-8000-000000000001' WHERE title = 'K length';
+SELECT pg_temp.assert_true(
+  (SELECT project_id = 'f2000000-0000-4000-8000-000000000001' FROM public.transcripts WHERE title = 'K length'),
+  'a transcript holding key terms moves into a project'
+);
 RESET ROLE;
 SET LOCAL ROLE service_role;
 UPDATE public.transcripts SET status = 'error' WHERE title = 'K length';
@@ -177,7 +190,7 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 UPDATE public.transcripts SET project_id = NULL WHERE title = 'K length';
 SELECT pg_temp.assert_true(
-  (SELECT key_terms = ARRAY[repeat('x', 100), repeat(chr(128512), 50)] AND status = 'error'
+  (SELECT key_terms = ARRAY[repeat('x', 100), repeat(chr(128512), 100)] AND status = 'error'
       AND project_id IS NULL
    FROM public.transcripts WHERE title = 'K length')
   AND (SELECT cardinality(key_terms) = 100 FROM public.transcripts WHERE title = 'K terms')
@@ -254,9 +267,21 @@ SELECT pg_temp.assert_true(
   'a rename made during the upload is kept; no title leaves the title alone'
 );
 
--- Another account's transcript is not found.
+-- Another account's transcript is not found, linked (TB) or not (TC). For TC
+-- the key is in the caller's folder and the file exists, so only the owner
+-- check stands in the way.
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
   'f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000b/audio.webm')$sql$, 'SP001');
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
+  'f3000000-0000-4000-8000-00000000000c', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000c/audio.webm',
+  'Taken', 'TC')$sql$, 'SP001');
+RESET ROLE;
+SELECT pg_temp.assert_true(
+  (SELECT source_object_key IS NULL AND title = 'TC' FROM public.transcripts
+   WHERE id = 'f3000000-0000-4000-8000-00000000000c'),
+  'another account''s unlinked transcript is left as it was'
+);
+SET LOCAL ROLE authenticated;
 
 -- ------------------------------------ uploads only into unlinked media ----
 -- What the Storage API checks as the signed-in user before an upload: an

@@ -251,11 +251,17 @@ Goal: the database itself enforces what today holds only by convention.
    save, and an overwrite attempt after linking (refused).
 4. **Key terms on the transcript.** Add `transcripts.key_terms text[] NOT NULL
    DEFAULT '{}'`. The limits stay the ones the route already applies
-   (`KeyTermSchema`: ≤ 100 terms, ≤ 100 characters, ≤ 6 words); the database
-   repeats them in a CHECK added `NOT VALID`, so it applies to new transcripts
-   only and existing key terms are copied over exactly as they are, whatever
-   limits applied when they were saved. `GRANT INSERT (key_terms)` to
-   `authenticated`. Backfill from `watchlist` in insertion order. Then drop
+   (`KeyTermSchema`: ≤ 100 terms, ≤ 100 characters counted as code points,
+   ≤ 6 words split as JavaScript's `\s` splits); the database repeats them in
+   a validated CHECK, through `key_terms_valid(text[])`, which both writing
+   roles may run. Not `NOT VALID`: Postgres would still check every later
+   update of an old row, so an over-limit term would freeze its transcript.
+   Existing terms are copied over exactly, duplicates kept; an existing term
+   over the limits fails the migration as a whole, leaving `watchlist` as it
+   was. `GRANT INSERT (key_terms)` to `authenticated`. Backfill from
+   `watchlist` ordered by `created_at`, then `ctid` (no order was ever
+   promised, and terms saved together share `created_at`), with
+   `updated_at` left as it was. Then drop
    `watchlist`, its policies, grants and contract types. `createTranscript`
    writes them in the row insert (a failure fails the create instead of being
    logged); `startTranscription` reads them from the row it already loads.

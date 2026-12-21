@@ -2,9 +2,10 @@
 -- the watchlist table goes.
 
 -- The create route's rule (KeyTermSchema in contracts/api.ts), exactly: at
--- most 100 terms; each at most 100 UTF-16 units (JavaScript's length: one per
--- character, two above U+FFFF) and at most 6 words, split on the characters
--- JavaScript's \s matches. A flat array with no null terms. A CHECK can't loop
+-- most 100 terms; each at most 100 characters (code points, as Zod's max()
+-- counts them and char_length does in a UTF-8 database) and at most 6 words,
+-- split on the characters JavaScript's \s matches. A flat array with no null
+-- terms. A CHECK can't loop
 -- over an array, hence the function; Postgres runs a CHECK as the role writing
 -- the row, so both roles that write transcripts may call it.
 CREATE FUNCTION public.key_terms_valid(p_terms text[]) RETURNS boolean
@@ -16,8 +17,7 @@ CREATE FUNCTION public.key_terms_valid(p_terms text[]) RETURNS boolean
      AND NOT EXISTS (
        SELECT 1 FROM unnest(p_terms) AS t(term)
        WHERE term IS NULL
-          OR char_length(term)
-             + (SELECT count(*) FROM regexp_matches(term, '[\U00010000-\U0010FFFF]', 'g')) > 100
+          OR char_length(term) > 100
           OR (SELECT count(*) FROM regexp_matches(term,
                '[^\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+', 'g')) > 6)
 $$;
