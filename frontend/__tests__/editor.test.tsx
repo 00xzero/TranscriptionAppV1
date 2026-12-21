@@ -171,7 +171,10 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     }
     ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockImplementation(async () =>
       (await initialRows()).map(({ id, revision = 0 }: { id: string; revision?: number }) => ({ id, revision, words: [] })))
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockImplementation(initialRows)
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockImplementation(async () => ({
+      segments: await initialRows(),
+      speakers: await (supabaseQueries.fetchSpeakers as jest.Mock).mock.results.at(-1)?.value ?? [],
+    }))
     mockUseProjectsData.mockReturnValue(projectProviderData([]))
     mockUseTranscriptsData.mockReturnValue(
       transcriptProviderData([makeTranscript({ id: 'p1', title: 'Test Transcript' })])
@@ -875,13 +878,14 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))
     ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(rows.map((row, index) => ({
+    const speakers = rows.map((row, index) => ({
       id: row.speaker_id, transcript_id: 'p1', user_id: 'u1', ordinal: index + 1,
       custom_label: null, person_id: null, diarization_index: index, created_at: stamp, updated_at: stamp,
-    })))
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce([
-      rows[0], { ...rows[1], text: 'Saved by someone else' },
-    ])
+    }))
+    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(speakers)
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce({
+      segments: [rows[0], { ...rows[1], text: 'Saved by someone else' }], speakers,
+    })
     let refuse!: () => void
     ;(supabaseQueries.reassignSegments as jest.Mock).mockImplementationOnce(() => new Promise((_, reject) => {
       refuse = () => reject({ code: 'SP002' })
@@ -930,7 +934,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     }
   })
 
-  test.each(['speakers', 'title'] as const)('a recovered draft still reports %s that could not be refreshed', async (failedRead) => {
+  test.each(['people', 'title'] as const)('a recovered draft still reports %s that could not be refreshed', async (failedRead) => {
     const stamp = '2024-01-01T00:00:00Z'
     const rows = ['sp1', 'sp2'].map((speaker_id, index) => ({
       id: `s${index + 1}`, transcript_id: 'p1', user_id: 'u1', speaker_id, diarization_index: index,
@@ -938,20 +942,21 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))
     ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(rows.map((row, index) => ({
+    const speakers = rows.map((row, index) => ({
       id: row.speaker_id, transcript_id: 'p1', user_id: 'u1', ordinal: index + 1,
       custom_label: null, person_id: null, diarization_index: index, created_at: stamp, updated_at: stamp,
-    })))
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce([
-      rows[0], { ...rows[1], text: 'Saved by someone else' },
-    ])
+    }))
+    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(speakers)
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce({
+      segments: [rows[0], { ...rows[1], text: 'Saved by someone else' }], speakers,
+    })
     let refuse!: () => void
     ;(supabaseQueries.reassignSegments as jest.Mock).mockImplementationOnce(() => new Promise((_, reject) => {
       refuse = () => reject({ code: 'SP002' })
     }))
     renderEditorScreen()
     await waitForEditorContent()
-    const repairRead = failedRead === 'speakers' ? supabaseQueries.fetchSpeakers : supabaseQueries.fetchTranscriptById
+    const repairRead = failedRead === 'people' ? supabaseQueries.fetchEditorPeopleContext : supabaseQueries.fetchTranscriptById
     ;(repairRead as jest.Mock).mockRejectedValueOnce({ code: '42501' })
 
     const [first, second] = screen.getAllByTestId('segment-card')
@@ -1109,10 +1114,71 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       action: expect.objectContaining({ label: 'Retry' }),
     })))
     const retry = mockToast.mock.calls.find(([options]) => options.title === "Couldn't load speakers")![0].action.onClick
+    // Retry takes its turn in the write queue, and reads speakers with the segments naming them.
+    const save = deferred<unknown[]>()
+    ;(supabaseQueries.setSegmentTexts as jest.Mock).mockReturnValueOnce(save.promise)
+    fireEvent.click(within(screen.getAllByTestId('segment-card')[0]).getByRole('button', { name: /edit/i }))
+    fireEvent.change(screen.getAllByRole('textbox').at(-1)!, { target: { value: 'Typed' } })
+    await waitFor(() => expect(supabaseQueries.setSegmentTexts).toHaveBeenCalled(), { timeout: 2500 })
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockRejectedValueOnce({ code: '42501' })
+    mockToast.mockClear()
     act(() => retry())
+    await act(async () => {})
+    expect(supabaseQueries.fetchEditorSegmentSnapshot).not.toHaveBeenCalled()
+    await act(async () => save.resolve([]))
+    // Refused again: Retry is offered again.
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't load speakers" })))
+    act(() => mockToast.mock.calls[0][0].action.onClick())
     await waitFor(() => expect(supabaseQueries.fetchEditorPeopleContext).toHaveBeenCalledTimes(2))
+    expect(supabaseQueries.fetchSpeakers).toHaveBeenCalledTimes(1)
     consoleErrorSpy.mockRestore()
   })
+
+  // These two reloads read segments and speakers only.
+  test.each(['a refused text save', 'word timings out of step'] as const)(
+    'after %s, a person linked elsewhere is named once people arrive', async (reason) => {
+      const stamp = '2024-01-01T00:00:00Z'
+      const row = {
+        transcript_id: 'p1', user_id: 'u1', diarization_index: 0, is_edited: false, is_filler: false,
+        algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
+      }
+      const detected = { id: 'sp1', transcript_id: 'p1', user_id: 'u1', ordinal: 1, custom_label: null,
+        person_id: null, diarization_index: 0, created_at: stamp, updated_at: stamp }
+      const linked = { ...detected, id: 'sp2', ordinal: 2, person_id: 'person-1', diarization_index: null }
+      const rows = [
+        { ...row, id: 's1', speaker_id: 'sp1', start_ms: 0, end_ms: 2000, text: 'First' },
+        { ...row, id: 's2', speaker_id: 'sp1', start_ms: 2000, end_ms: 4000, text: 'Second' },
+      ]
+      ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
+      ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce([detected])
+      ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValue({
+        segments: [rows[0], { ...rows[1], speaker_id: 'sp2' }], speakers: [detected, linked],
+      })
+      const people = deferred<{ people: unknown[] }>()
+      ;(supabaseQueries.fetchEditorPeopleContext as jest.Mock)
+        .mockResolvedValueOnce({ people: [] }).mockReturnValueOnce(people.promise)
+      if (reason === 'word timings out of step') {
+        ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockResolvedValueOnce([{ id: 's1', revision: 1, words: [] }])
+      } else {
+        ;(supabaseQueries.setSegmentTexts as jest.Mock).mockRejectedValueOnce({ code: 'SP002' })
+      }
+      renderEditorScreen()
+      await waitForEditorContent()
+      if (reason === 'a refused text save') {
+        fireEvent.click(within(screen.getAllByTestId('segment-card')[0]).getByRole('button', { name: /edit/i }))
+        fireEvent.change(within(screen.getAllByTestId('segment-card')[0]).getByRole('textbox'), { target: { value: 'Typed' } })
+      }
+      const second = () => within(screen.getAllByTestId('segment-card')[1]).getByRole('button', { name: /Change speaker/i })
+      await waitFor(() => expect(supabaseQueries.fetchEditorPeopleContext).toHaveBeenCalledTimes(2), { timeout: 2500 })
+      expect(second()).toHaveTextContent('Speaker 2')
+      await act(async () => people.resolve({ people: [{
+        id: 'person-1', user_id: 'u1', name: 'Blair', organisation_id: null, organisation_name: null,
+        preferred_color: '#0D9488', hidden: false, created_at: stamp, updated_at: stamp,
+        other_transcript_count: 0, last_other_title: null, last_other_seen_at: null, in_project: false,
+      }] }))
+      await waitFor(() => expect(second()).toHaveTextContent('Blair'))
+      expect(supabaseQueries.fetchEditorPeopleContext).toHaveBeenCalledTimes(2)
+    })
 
   test('persistent search does not steal edit-mode focus after follow is resumed', async () => {
     const user = userEventLib.setup()

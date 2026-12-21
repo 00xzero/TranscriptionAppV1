@@ -65,10 +65,14 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   const reloadContentRef = useRef<(retryWordMismatch: boolean) => void>(() => {})
   const reloadContent = useCallback(() => reloadContentRef.current(true), [])
   const retryWordsAfterMismatch = useCallback(() => reloadContentRef.current(false), [])
+  const refreshSpeakersRef = useRef<() => Promise<boolean>>(async () => false)
+  const refreshSpeakers = useCallback(() => refreshSpeakersRef.current(), [])
+  const readMissingPeopleRef = useRef<() => void>(() => {})
+  const readMissingPeople = useCallback(() => readMissingPeopleRef.current(), [])
   const deletedRef = useRef<() => void>(() => {})
   const onDeleted = useCallback(() => deletedRef.current(), [])
   const reportWordLoadFailure = useCallback(() => toast(wordTimingsFailedToast(reloadContent)), [reloadContent])
-  const data = useEditorData(transcriptId, reloadContent, initialMetadata)
+  const data = useEditorData(transcriptId, reloadContent, refreshSpeakers, initialMetadata)
   const segmentLayout = useSegmentLayout(data.segments)
   const actionTarget = transcriptActionTarget({
     id: transcriptId,
@@ -99,10 +103,12 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     clearHistory(quiet ? undefined : 'This changed elsewhere')
   }, [clearHistory])
   const segmentsStore = useLiveStore(data.segments, data.setSegments)
+  const speakersStore = useLiveStore(data.speakers, data.setSpeakers)
   const wordsStore = useLiveStore(data.wordsBySegment, data.setWordsBySegment)
   const editing = useTranscriptMutations({
     transcriptId,
     segments: segmentsStore,
+    speakers: speakersStore,
     words: wordsStore,
     enqueue,
     send,
@@ -110,6 +116,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     onDeleted,
     onWordLoadFailure: reportWordLoadFailure,
     onWordMismatch: retryWordsAfterMismatch,
+    onSpeakersReloaded: readMissingPeople,
   })
   const textHistory = useTextHistory(history, editing)
   // Leaving waits for what the editor has not saved yet.
@@ -125,11 +132,11 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   const speakerHook = useSpeakerAssignments({
     transcriptId,
     speakers: data.speakers,
+    speakersStore,
     segments: data.segments,
     segmentLayout,
     segmentsStore,
     peopleContext: data.peopleContext,
-    setSpeakers: data.setSpeakers,
     setPeopleContext: data.setPeopleContext,
     enqueue,
     reloadSegments: editing.reloadSegments,
@@ -138,6 +145,12 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     history,
     holds,
   })
+
+  const { refresh: refreshSpeakersNow, readMissingPeople: readMissingPeopleNow } = speakerHook
+  useEffect(() => {
+    refreshSpeakersRef.current = () => enqueue(refreshSpeakersNow, 'read')
+    readMissingPeopleRef.current = readMissingPeopleNow
+  }, [enqueue, refreshSpeakersNow, readMissingPeopleNow])
 
   const { reloadSegments } = editing
   useEffect(() => {
@@ -190,8 +203,8 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   useEffect(() => {
     bridge.current = {
       hasDrafts: editing.hasDrafts,
-      // Runs inside the write queue after a change made elsewhere: segments,
-      // then speakers and people alongside the title and the tags, each read
+      // Runs inside the write queue after a change made elsewhere: segments
+      // and speakers, then people alongside the title and the tags, each read
       // until answered (tags once: they are the shared store's).
       refresh: async (historyNotice) => {
         let recovered = false
@@ -202,17 +215,17 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
           if (!recovered || error instanceof SendClosed) throw error
           return null
         })
-        const [speakersRead, row, tagsRead] = await Promise.all([
-          speakerHook.refresh(false), titleRead, transcriptTags.reload(),
+        const [peopleRead, row, tagsRead] = await Promise.all([
+          speakerHook.refreshPeople(), titleRead, transcriptTags.reload(),
         ])
         // A title that was read is shown even when another read failed.
         if (row) {
           data.setTranscriptTitle(row.title)
           handleTitleSaved(row.title)
         }
-        const read = speakersRead && !!row && tagsRead
+        const read = peopleRead && !!row && tagsRead
         if (!recovered) return read
-        // The recovery toast explains the conflict, not that speakers, the
+        // The recovery toast explains the conflict, not that people, the
         // title or tags may be out of date: say so separately.
         if (!read) toast({ title: STALE_TOAST, variant: 'error' })
         return 'recovered'

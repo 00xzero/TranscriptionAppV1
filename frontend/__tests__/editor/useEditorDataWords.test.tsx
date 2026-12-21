@@ -36,7 +36,8 @@ function deferred<T>() {
 }
 
 let reloadContent: jest.Mock
-const render = (id = 't1') => renderHook(({ transcriptId }) => useEditorData(transcriptId, reloadContent), {
+const refreshSpeakers = jest.fn(async () => true)
+const render = (id = 't1') => renderHook(({ transcriptId }) => useEditorData(transcriptId, reloadContent, refreshSpeakers), {
   initialProps: { transcriptId: id },
 })
 
@@ -94,7 +95,7 @@ it('keeps visible seeded details when revalidation fails without offering Retry'
   fetchTranscriptById.mockRejectedValueOnce(failure)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
   try {
-    const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+    const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
     await waitFor(() => expect(warning).toHaveBeenCalledWith(
       '[useEditorData] failed to refresh transcript metadata', failure,
     ))
@@ -109,7 +110,7 @@ it('revalidates seeded details and retains the seed for malformed fields', async
   const metadata = deferred<unknown>()
   fetchTranscriptById.mockReturnValueOnce(metadata.promise)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
-  const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+  const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
   expect(result.current.transcriptTitle).toBe('Cached title')
   await act(async () => metadata.resolve({
     ...seed, title: 'Current title', project_id: SEG_B, duration_seconds: 'invalid',
@@ -124,7 +125,7 @@ it('keeps a local rename completed while seeded details are revalidating', async
   const metadata = deferred<EditorTranscript>()
   fetchTranscriptById.mockReturnValueOnce(metadata.promise)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
-  const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+  const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
   act(() => result.current.setTranscriptTitle('Just renamed'))
   await act(async () => metadata.resolve({ ...seed, title: 'Earlier title' }))
   expect(result.current.transcriptTitle).toBe('Just renamed')

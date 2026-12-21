@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import { useTranscriptMutations } from '../../app/(app)/editor/[id]/hooks/useTranscriptMutations'
 import { useEditorWriteQueue } from '../../app/(app)/editor/[id]/hooks/useEditorWriteQueue'
 import { useLiveStore } from '../../app/(app)/editor/[id]/hooks/useLiveStore'
-import type { Seg, WordsBySegment } from '../../app/(app)/editor/[id]/types'
+import type { Seg, Speaker, WordsBySegment } from '../../app/(app)/editor/[id]/types'
 import { SAVE_DEBOUNCE_MS } from '../../app/(app)/editor/[id]/utils'
 import { RESEND_DELAYS_MS, SendClosed, createSender, type Send } from '@/lib/editor/untilAnswered'
 import type { SegmentTextEdit } from '@/contracts/db'
@@ -11,13 +11,14 @@ import type { SegmentTextEdit } from '@/contracts/db'
 const mockSetSegmentTexts = jest.fn()
 const mockSnapshotRows = jest.fn()
 let mockWordSets: unknown[] = []
+let mockSnapshotSpeakers: Speaker[] = []
 const mockFetchWords = jest.fn()
 jest.mock('@/lib/supabase/queries', () => ({
   setSegmentTexts: (...args: unknown[]) => mockSetSegmentTexts(...args),
   fetchEditorSegmentSnapshot: async (...args: unknown[]) => {
     const rows = await mockSnapshotRows(...args) as Array<Seg & { words: unknown[] }> | null
     mockWordSets = rows?.map(({ id, revision, words }) => ({ id, revision, words })) ?? []
-    return rows?.map(({ words: _words, ...row }) => row) ?? null
+    return rows && { segments: rows.map(({ words: _words, ...row }) => row), speakers: mockSnapshotSpeakers }
   },
   fetchSegmentWordSets: () => mockFetchWords(),
 }))
@@ -28,6 +29,10 @@ const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, text: string, revision = 0): Seg => ({
   id, transcript_id: 't1', user_id: 'u1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text,
   is_edited: false, is_filler: false, algo_version: 'test', revision, created_at: stamp, updated_at: stamp,
+})
+const speaker = (id: string, patch: Partial<Speaker> = {}): Speaker => ({
+  id, transcript_id: 't1', user_id: 'u1', ordinal: 1, custom_label: null, diarization_index: null,
+  person_id: null, created_at: stamp, updated_at: stamp, ...patch,
 })
 /** A segment as the reload reads it: its words in the same row. */
 const withWords = (row: Seg, words: unknown[] = []) => ({ ...row, words })
@@ -41,21 +46,26 @@ const sendOnce: Send = (call) => call()
 
 function setup(initial: Seg[] = [seg('seg-1', 'original text')],
   { send = sendOnce, resend = false, onExternalChange = jest.fn(), onDeleted = jest.fn(),
-    onWordMismatch = jest.fn(), onWordLoadFailure = jest.fn() } = {}) {
+    onWordMismatch = jest.fn(), onWordLoadFailure = jest.fn(), onSpeakersReloaded = jest.fn(),
+    initialSpeakers = [] as Speaker[] } = {}) {
+  const renders: { segments: Seg[]; speakers: Speaker[] }[] = []
   const hook = renderHook(() => {
     const [segments, setSegments] = useState(initial)
+    const [speakers, setSpeakers] = useState(initialSpeakers)
     const [words, setWords] = useState<WordsBySegment>(new Map())
     const enqueue = useEditorWriteQueue()
     const segmentsStore = useLiveStore(segments, setSegments)
+    const speakersStore = useLiveStore(speakers, setSpeakers)
     const wordsStore = useLiveStore(words, setWords)
     const realSend = useRealSender()
     const hook = useTranscriptMutations({
-      transcriptId: 't1', segments: segmentsStore, words: wordsStore, enqueue, send: resend ? realSend : send, onExternalChange, onDeleted,
-      onWordMismatch, onWordLoadFailure,
+      transcriptId: 't1', segments: segmentsStore, speakers: speakersStore, words: wordsStore, enqueue, send: resend ? realSend : send, onExternalChange, onDeleted,
+      onWordMismatch, onWordLoadFailure, onSpeakersReloaded,
     })
-    return { ...hook, segments, words, enqueue, segmentsStore }
+    renders.push({ segments, speakers })
+    return { ...hook, segments, speakers, words, enqueue, segmentsStore }
   })
-  return { ...hook, onExternalChange, onDeleted, onWordMismatch, onWordLoadFailure }
+  return { ...hook, onExternalChange, onDeleted, onWordMismatch, onWordLoadFailure, onSpeakersReloaded, renders }
 }
 
 /** A real sender, open for the test: lost answers are sent again. */
@@ -79,6 +89,7 @@ describe('useTranscriptMutations', () => {
     mockSetSegmentTexts.mockReset().mockImplementation(async (edits: SegmentTextEdit[]) => written(edits))
     mockSnapshotRows.mockReset()
     mockWordSets = []
+    mockSnapshotSpeakers = []
     mockFetchWords.mockReset().mockImplementation(async () => mockWordSets)
     mockToast.mockReset()
   })
@@ -267,11 +278,13 @@ describe('useTranscriptMutations', () => {
     const onExternalChange = jest.fn()
     const { result } = renderHook(() => {
       const [segments, setSegments] = useState([seg('seg-1', 'original text')])
+      const [speakers, setSpeakers] = useState<Speaker[]>([])
       const [words, setWords] = useState<WordsBySegment>(new Map())
       const enqueue = useEditorWriteQueue()
       const send = useRealSender()
       return useTranscriptMutations({
-        transcriptId: 't1', segments: useLiveStore(segments, setSegments), words: useLiveStore(words, setWords),
+        transcriptId: 't1', segments: useLiveStore(segments, setSegments),
+        speakers: useLiveStore(speakers, setSpeakers), words: useLiveStore(words, setWords),
         enqueue, send, onExternalChange,
       })
     })
@@ -530,6 +543,36 @@ describe('useTranscriptMutations', () => {
   })
 
   describe('reloadSegments', () => {
+    it('puts a new speaker and the segments naming it on screen together', async () => {
+      const { result, renders, onSpeakersReloaded } = setup([seg('a', 'one')], { initialSpeakers: [speaker('sp1')] })
+      mockSnapshotRows.mockResolvedValueOnce([withWords({ ...seg('a', 'one'), speaker_id: 'sp2' })])
+      mockSnapshotSpeakers = [speaker('sp1'), speaker('sp2', { ordinal: 2, person_id: 'p1' })]
+      await act(async () => { await result.current.reloadSegments() })
+      expect(result.current.segments[0].speaker_id).toBe('sp2')
+      for (const { segments, speakers } of renders) {
+        const named = segments[0].speaker_id
+        expect(named === null || speakers.some((row) => row.id === named)).toBe(true)
+      }
+      expect(onSpeakersReloaded).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['renamed', [speaker('sp1', { custom_label: 'Guest' })]],
+      ['linked to a person', [speaker('sp1', { person_id: 'p1' })]],
+      ['removed', []],
+    ])('reports a speaker %s elsewhere', async (_what, after) => {
+      const { result, onExternalChange } = setup([seg('a', 'one')], { initialSpeakers: [speaker('sp1')] })
+      mockSnapshotRows.mockResolvedValue([withWords(seg('a', 'one'))])
+      mockSnapshotSpeakers = [speaker('sp1')]
+      await act(async () => { await result.current.reloadSegments() })
+      expect(onExternalChange).not.toHaveBeenCalled()
+      mockSnapshotSpeakers = after
+      await act(async () => { await result.current.reloadSegments() })
+      expect(onExternalChange).toHaveBeenCalledTimes(1)
+      expect(onExternalChange).toHaveBeenCalledWith(false)
+      expect(result.current.speakers).toEqual(after)
+    })
+
     it('requests one quiet retry for mismatched words and accepts the paired result', async () => {
       mockSnapshotRows.mockResolvedValue([withWords(seg('seg-1', 'saved', 1))])
       mockFetchWords.mockResolvedValueOnce([{ id: 'seg-1', revision: 0, words: [] }])

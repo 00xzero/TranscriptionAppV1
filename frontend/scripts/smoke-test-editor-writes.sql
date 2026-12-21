@@ -160,6 +160,29 @@ SELECT count(*) FROM public.split_segment(
   'One two three four!', NULL);
 RESET ROLE;
 
+-- --------------------------------------------------------------- snapshot ----
+-- The editor's reload: segments and speakers together, each in order.
+INSERT INTO public.speakers (id, transcript_id, user_id, ordinal, custom_label) VALUES
+  ('e1400000-0000-4000-8000-000000000001', 'e1100000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 2, 'Guest'),
+  ('e1400000-0000-4000-8000-000000000002', 'e1100000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 1, 'Host');
+UPDATE public.segments SET speaker_id = 'e1400000-0000-4000-8000-000000000001'
+WHERE id = 'e1200000-0000-4000-8000-000000000004';
+CREATE FUNCTION pg_temp.snapshot() RETURNS jsonb LANGUAGE sql AS $$
+  SELECT public.get_editor_segment_snapshot('e1100000-0000-4000-8000-000000000001')
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.snapshot() TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.assert_true(
+  jsonb_path_query_array(pg_temp.snapshot(), '$.segments[*].speaker_id') = '[null, "e1400000-0000-4000-8000-000000000001"]'
+  AND jsonb_path_query_array(pg_temp.snapshot(), '$.speakers[*].custom_label') = '["Host", "Guest"]',
+  'the snapshot holds every speaker its segments name'
+);
+SELECT pg_temp.assert_true(
+  public.get_editor_segment_snapshot('e1100000-0000-4000-8000-0000000000ff') IS NULL,
+  'the snapshot of a transcript that is not there is null'
+);
+RESET ROLE;
+
 SET LOCAL request.jwt.claims = '{"sub":"user_e100000000004000800000000000000b","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.split_segment(
@@ -176,6 +199,7 @@ SELECT pg_temp.assert_true(
   (SELECT count(*) = 0 FROM public.segments) AND (SELECT count(*) = 0 FROM public.words),
   'another account reads no segment and no word'
 );
+SELECT pg_temp.assert_true(pg_temp.snapshot() IS NULL, 'another account gets no snapshot');
 RESET ROLE;
 
 SELECT pg_temp.assert_true(

@@ -1,7 +1,7 @@
 import { createClient } from '@/infra/supabase/client'
 import type { DbClient } from '@/infra/supabase/types'
 import type { SegmentTextEdit, Segment } from '@/contracts/db'
-import { SegmentSchema, SplitSegmentResultSchema } from '@/contracts/db'
+import { SegmentSchema, SpeakerSchema, SplitSegmentResultSchema } from '@/contracts/db'
 import { requestArgs, callRpc, emptyIfNull, SegmentTextEditsSchema, paginateRows, type PageResult } from './rpc'
 import { z } from 'zod'
 
@@ -73,10 +73,15 @@ export async function fetchSegments(transcriptId: string): Promise<Segment[]> {
     return fetchAllRows<Segment>('segments', transcriptId)
 }
 
-const EditorSegmentSnapshotSchema = z.array(SegmentSchema).nullable()
+const EditorSegmentSnapshotSchema = z.object({
+    segments: z.array(SegmentSchema),
+    speakers: z.array(SpeakerSchema),
+})
+export type EditorSegmentSnapshot = z.infer<typeof EditorSegmentSnapshotSchema>
 
-export async function fetchEditorSegmentSnapshot(transcriptId: string): Promise<Segment[] | null> {
-    return callRpc('get_editor_segment_snapshot', { p_transcript_id: transcriptId }, EditorSegmentSnapshotSchema)
+/** A transcript's segments and speakers as of one moment; null when it is gone. */
+export async function fetchEditorSegmentSnapshot(transcriptId: string): Promise<EditorSegmentSnapshot | null> {
+    return callRpc('get_editor_segment_snapshot', { p_transcript_id: transcriptId }, EditorSegmentSnapshotSchema.nullable())
 }
 
 const STORED_WORD_COLUMNS = 'id, start_ms, end_ms, text, punctuated_text, order_index'
