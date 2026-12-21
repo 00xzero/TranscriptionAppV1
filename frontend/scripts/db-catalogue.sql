@@ -8,8 +8,10 @@
 -- schema's grants, which the baseline leaves to the Supabase image. Grants are
 -- compared as sets: their order changes nothing. An extension's owner is left
 -- out: it only decides who may alter the extension, and the local image and
--- hosted differ there. The local image also installs pg_graphql and pg_net,
--- which hosted doesn't have and the app doesn't use. Read-only.
+-- hosted differ there. Expected difference: the pinned local image
+-- (17.6.1.063, and 15.8.1.085) installs pg_graphql and pg_net, which the
+-- hosted project doesn't have (as of December 2026) and the app doesn't use.
+-- Any other extension difference is news. Read-only.
 --
 --   Local:  docker exec -i <db container> psql -U postgres -d postgres -X --csv < frontend/scripts/db-catalogue.sql
 --   Hosted: supabase db query --linked -o csv -f frontend/scripts/db-catalogue.sql

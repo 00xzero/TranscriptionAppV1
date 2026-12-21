@@ -518,7 +518,9 @@ step runs only on the owner's word.
    is `baseline` and its statements are the baseline file's.
 5. `supabase db push --dry-run`: only the migrations from PRs 2–4 are pending.
    Then `supabase db push`.
-6. Start the new code. Check: the PR 1 comparisons against hosted; the Library
+6. Start the new code. Check: hosted's catalogue equals a clean build of the
+   final integration branch (`DB_CATALOGUE=… npm run test:db:clean`), apart
+   from the local image's `pg_graphql` and `pg_net`; the Library
    and two real transcripts; `VACUUM ANALYZE public.words` as its own
    statement if words were backfilled.
 
