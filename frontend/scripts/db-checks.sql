@@ -114,11 +114,13 @@ WITH actual AS (
 )
 INSERT INTO broken
 SELECT 'trigger function grants differ from the expected list',
-       coalesce(a.signature, e.signature) || ': ' || coalesce(a.acl::text, '(missing)')
+       coalesce(a.signature, e.signature) || ': '
+       || CASE WHEN a.signature IS NULL THEN '(missing)' ELSE coalesce(a.acl::text, '(default)') END
        || ' (expected ' || coalesce(e.acl, '(not listed)') || ')'
 FROM actual a
 FULL JOIN trigger_acls e ON e.signature = a.signature
-WHERE (SELECT array_agg(x::text ORDER BY x::text) FROM unnest(a.acl) x)
+WHERE a.signature IS NULL OR e.signature IS NULL  -- missing, or not listed
+   OR (SELECT array_agg(x::text ORDER BY x::text) FROM unnest(a.acl) x)
       IS DISTINCT FROM (SELECT array_agg(x::text ORDER BY x::text) FROM unnest(e.acl::aclitem[]) x);
 
 -- 5. Policies call current_user_id() only as (SELECT current_user_id()), which
