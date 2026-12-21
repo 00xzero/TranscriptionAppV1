@@ -94,6 +94,15 @@ SELECT pg_temp.assert_true(
   'a save stores each word and segment under its owner'
 );
 
+-- ------------------------------------------------------------- limits ----
+-- The delete route has removed the files by the time it waits for a save, so a
+-- delete must be allowed to wait as long as a save may run.
+SELECT pg_temp.assert_true(
+  (SELECT proconfig @> '{statement_timeout=2min}' FROM pg_proc WHERE oid = 'public.save_transcript_segments(uuid,uuid,jsonb)'::regprocedure)
+  AND (SELECT proconfig @> '{statement_timeout=2min,lock_timeout=2min}' FROM pg_proc WHERE oid = 'public.delete_transcript(uuid)'::regprocedure),
+  'a delete may wait as long as a save may run'
+);
+
 -- ------------------------------------------------------ wrong attempts ----
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.save_transcript_segments('d9100000-0000-4000-8000-000000000001',
   'd9200000-0000-4000-8000-000000000022', pg_temp.payload('x'))$sql$, 'SP005');

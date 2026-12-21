@@ -312,8 +312,11 @@ smallest one that meets its target.
    its own `statement_timeout` of 2 minutes. Under the API's 8 s, a 10-hour
    transcript could be transcribed and then fail to save. While a save runs, a
    speaker change or split in the same account waits, and past 8 s fails with
-   Retry; text edits don't wait. Deleting the transcript being saved can fail
-   the same way after its files are gone, and trying again finishes it.
+   Retry; text edits don't wait. `delete_transcript` gets the same 2 minutes,
+   for the statement and for waiting on a lock: its route removes the files
+   first, so it must outlast a save rather than leave a transcript without its
+   audio. Deleting the whole project during a save can still fail that way;
+   the project stays marked for deletion and trying again finishes it.
 4. **Speakers with the segment snapshot.** `get_editor_segment_snapshot`
    returns `{ segments, speakers }` from one statement, and every reload in the
    editor puts both in place together. People are read after them; if a reload
