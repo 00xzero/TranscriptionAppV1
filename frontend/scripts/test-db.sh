@@ -16,7 +16,9 @@
 # SUPABASE_WORKDIR names another local stack by its folder (the one holding
 # supabase/config.toml). Every test runs against that one stack: its container
 # comes from the folder's project_id, and its URL from the container's port.
-# SUPABASE_DB_CONTAINER and SUPABASE_DB_URL, if set, must name the same stack.
+# SUPABASE_DB_CONTAINER, if set, must name the same stack; SUPABASE_DB_URL, if
+# set, must be exactly the URL built from it (a URL can carry its own host or
+# database in its options, so its port alone proves nothing).
 set -euo pipefail
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -43,14 +45,18 @@ if ! docker inspect -f '{{.State.Running}}' "$SUPABASE_DB_CONTAINER" 2>/dev/null
 fi
 
 port="$(docker port "$SUPABASE_DB_CONTAINER" 5432/tcp | sed -n '1s/.*://p')"
-if [ -n "${SUPABASE_DB_URL:-}" ]; then
-  url_port="$(printf '%s' "$SUPABASE_DB_URL" | sed -nE 's#^postgres(ql)?://[^@/]*@(127\.0\.0\.1|localhost):([0-9]+)/.*#\3#p')"
-  if [ "$url_port" != "$port" ]; then
-    echo "SUPABASE_DB_URL does not point at $SUPABASE_DB_CONTAINER (127.0.0.1:$port)." >&2
-    exit 1
-  fi
+if [ -z "$port" ]; then
+  echo "$SUPABASE_DB_CONTAINER publishes no Postgres port." >&2
+  exit 1
 fi
-export SUPABASE_DB_URL="${SUPABASE_DB_URL:-postgresql://postgres:postgres@127.0.0.1:$port/postgres}"
+db_url="postgresql://postgres:postgres@127.0.0.1:$port/postgres"
+if [ -n "${SUPABASE_DB_URL:-}" ] && [ "$SUPABASE_DB_URL" != "$db_url" ]; then
+  echo "SUPABASE_DB_URL is not $SUPABASE_DB_CONTAINER's URL ($db_url). Leave it unset." >&2
+  exit 1
+fi
+export SUPABASE_DB_URL="$db_url"
+# The Node tests connect with this URL; libpq-style variables must not add to it.
+unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS
 
 failures=()
 run() {

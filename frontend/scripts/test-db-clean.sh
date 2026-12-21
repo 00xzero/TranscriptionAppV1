@@ -67,7 +67,7 @@ fi
 
 export SUPABASE_WORKDIR="$WORK"
 export SUPABASE_DB_CONTAINER="supabase_db_$PROJECT_ID"
-export SUPABASE_DB_URL="postgresql://postgres:postgres@127.0.0.1:55322/postgres"
+unset SUPABASE_DB_URL  # test-db.sh builds it from the container
 
 if [ -n "${DB_CATALOGUE:-}" ]; then
   docker exec -i "$SUPABASE_DB_CONTAINER" psql -U postgres -d postgres -X --csv -v ON_ERROR_STOP=1 \
