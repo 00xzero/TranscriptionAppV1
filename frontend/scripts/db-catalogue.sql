@@ -1,9 +1,10 @@
 -- What the schema is made of, one sorted row per object, so two databases can
--- be compared with diff: public tables, columns, constraints, indexes,
--- triggers, functions (body hash, security, settings, grants) and table
--- grants, plus the policies on public/storage/realtime, the storage buckets,
--- the realtime publication and default privileges, which a plain schema dump
--- misses. Read-only.
+-- be compared with diff: public tables (owner, grants), columns, constraints,
+-- indexes, views (definition), triggers (enabled state), functions (owner,
+-- arguments with names and defaults, full definition hash, body hash,
+-- security, settings, grants), plus the policies on public/storage/realtime,
+-- the storage buckets, the realtime publication and default privileges, which
+-- a plain schema dump misses. Read-only.
 --
 --   Local:  docker exec -i <db container> psql -U postgres -d postgres -X --csv < frontend/scripts/db-catalogue.sql
 --   Hosted: supabase db query --linked -o csv -f frontend/scripts/db-catalogue.sql
@@ -20,10 +21,16 @@ SELECT kind, name, detail FROM (
   UNION ALL
   SELECT 'table', c.relname,
          c.relkind::text || CASE WHEN c.relrowsecurity THEN ' rls' ELSE '' END
+         || ' owner ' || pg_get_userbyid(c.relowner)
          || ' grants ' || coalesce(c.relacl::text, '(default)')
          || coalesce(' options ' || c.reloptions::text, '')
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'p', 'S')
+
+  UNION ALL
+  SELECT 'view', c.relname, regexp_replace(pg_get_viewdef(c.oid), '\s+', ' ', 'g')
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm')
 
   UNION ALL
   SELECT 'column grant', c.relname || '.' || a.attname, a.attacl::text
@@ -44,7 +51,7 @@ SELECT kind, name, detail FROM (
   FROM pg_indexes i WHERE i.schemaname = 'public'
 
   UNION ALL
-  SELECT 'trigger', c.relname || '.' || t.tgname, pg_get_triggerdef(t.oid)
+  SELECT 'trigger', c.relname || '.' || t.tgname, pg_get_triggerdef(t.oid) || ' enabled ' || t.tgenabled::text
   FROM pg_trigger t
   JOIN pg_class c ON c.oid = t.tgrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -52,12 +59,15 @@ SELECT kind, name, detail FROM (
 
   UNION ALL
   SELECT 'function', p.oid::regprocedure::text,
-         'returns ' || pg_get_function_result(p.oid)
+         'args (' || pg_get_function_arguments(p.oid) || ')'
+         || ' returns ' || pg_get_function_result(p.oid)
          || CASE WHEN p.prosecdef THEN ' definer' ELSE ' invoker' END
          || ' ' || p.provolatile::text
          || coalesce(' config ' || p.proconfig::text, '')
+         || ' owner ' || pg_get_userbyid(p.proowner)
          || ' grants ' || coalesce(p.proacl::text, '(default)')
          || ' body ' || md5(p.prosrc)
+         || ' definition ' || md5(pg_get_functiondef(p.oid))
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public'
 
