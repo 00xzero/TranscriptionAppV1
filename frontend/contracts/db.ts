@@ -1,6 +1,8 @@
 /**
- * Zod schemas for all DB row types.
- * Source of truth: infra/supabase/migrations/
+ * Zod schemas for the database rows the app reads: the runtime check on what
+ * comes back. The schema itself lives in infra/supabase/migrations/; the row
+ * schemas' columns are held to the generated infra/supabase/database.types.ts
+ * by __tests__/contracts/dbRowSchemas.test.ts.
  */
 
 import { z } from 'zod'
