@@ -318,6 +318,7 @@ export type Database = {
           text: string
           transcript_id: string
           updated_at: string
+          user_id: string
         }
         Insert: {
           algo_version?: string
@@ -333,6 +334,7 @@ export type Database = {
           text?: string
           transcript_id: string
           updated_at?: string
+          user_id: string
         }
         Update: {
           algo_version?: string
@@ -348,6 +350,7 @@ export type Database = {
           text?: string
           transcript_id?: string
           updated_at?: string
+          user_id?: string
         }
         Relationships: [
           {
@@ -358,11 +361,11 @@ export type Database = {
             referencedColumns: ["transcript_id", "diarization_index"]
           },
           {
-            foreignKeyName: "segments_transcript_id_fkey"
-            columns: ["transcript_id"]
+            foreignKeyName: "segments_transcript_owner_fk"
+            columns: ["transcript_id", "user_id"]
             isOneToOne: false
             referencedRelation: "transcripts"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
           {
             foreignKeyName: "segments_transcript_speaker_fk"
@@ -631,60 +634,42 @@ export type Database = {
       }
       words: {
         Row: {
-          confidence: number | null
-          created_at: string
           end_ms: number
           id: string
           order_index: number
-          paragraph_index: number | null
           punctuated_text: string | null
           segment_id: string
-          sentence_end: boolean
-          speaker: number | null
-          speaker_confidence: number | null
           start_ms: number
           text: string
-          updated_at: string
+          user_id: string
         }
         Insert: {
-          confidence?: number | null
-          created_at?: string
           end_ms: number
           id?: string
           order_index?: number
-          paragraph_index?: number | null
           punctuated_text?: string | null
           segment_id: string
-          sentence_end?: boolean
-          speaker?: number | null
-          speaker_confidence?: number | null
           start_ms: number
           text: string
-          updated_at?: string
+          user_id: string
         }
         Update: {
-          confidence?: number | null
-          created_at?: string
           end_ms?: number
           id?: string
           order_index?: number
-          paragraph_index?: number | null
           punctuated_text?: string | null
           segment_id?: string
-          sentence_end?: boolean
-          speaker?: number | null
-          speaker_confidence?: number | null
           start_ms?: number
           text?: string
-          updated_at?: string
+          user_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "words_segment_id_fkey"
-            columns: ["segment_id"]
+            foreignKeyName: "words_segment_owner_fk"
+            columns: ["segment_id", "user_id"]
             isOneToOne: false
             referencedRelation: "segments"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "user_id"]
           },
         ]
       }
@@ -952,6 +937,7 @@ export type Database = {
           text: string
           transcript_id: string
           updated_at: string
+          user_id: string
         }
         SetofOptions: {
           from: "*"
@@ -1106,6 +1092,7 @@ export type Database = {
           text: string
           transcript_id: string
           updated_at: string
+          user_id: string
         }[]
         SetofOptions: {
           from: "*"
@@ -1182,6 +1169,7 @@ export type Database = {
           text: string
           transcript_id: string
           updated_at: string
+          user_id: string
         }[]
         SetofOptions: {
           from: "*"

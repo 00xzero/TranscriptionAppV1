@@ -41,14 +41,14 @@ INSERT INTO public.app_users (id, workos_user_id) VALUES
   ('e1000000-0000-4000-8000-00000000000b', 'user_e100000000004000800000000000000b');
 INSERT INTO public.transcripts (id, user_id, title, status) VALUES
   ('e1100000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 'Old', 'completed');
-INSERT INTO public.segments (id, transcript_id, start_ms, end_ms, text) VALUES
-  ('e1200000-0000-4000-8000-000000000001', 'e1100000-0000-4000-8000-000000000001', 0, 2000,
+INSERT INTO public.segments (id, transcript_id, user_id, start_ms, end_ms, text) VALUES
+  ('e1200000-0000-4000-8000-000000000001', 'e1100000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 0, 2000,
    'One two three four.');
-INSERT INTO public.words (id, segment_id, start_ms, end_ms, text, order_index) VALUES
-  ('e1300000-0000-4000-8000-000000000001', 'e1200000-0000-4000-8000-000000000001', 0, 400, 'One', 0),
-  ('e1300000-0000-4000-8000-000000000002', 'e1200000-0000-4000-8000-000000000001', 500, 900, 'two', 1),
-  ('e1300000-0000-4000-8000-000000000003', 'e1200000-0000-4000-8000-000000000001', 1000, 1400, 'three', 2),
-  ('e1300000-0000-4000-8000-000000000004', 'e1200000-0000-4000-8000-000000000001', 1500, 2000, 'four.', 3);
+INSERT INTO public.words (id, segment_id, user_id, start_ms, end_ms, text, order_index) VALUES
+  ('e1300000-0000-4000-8000-000000000001', 'e1200000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 0, 400, 'One', 0),
+  ('e1300000-0000-4000-8000-000000000002', 'e1200000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 500, 900, 'two', 1),
+  ('e1300000-0000-4000-8000-000000000003', 'e1200000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 1000, 1400, 'three', 2),
+  ('e1300000-0000-4000-8000-000000000004', 'e1200000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000a', 1500, 2000, 'four.', 3);
 
 CREATE TEMP TABLE calls (name text PRIMARY KEY, statement text) ON COMMIT DROP;
 GRANT SELECT ON calls TO authenticated;
@@ -86,8 +86,9 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.call(text) TO authenticated;
 
 -- What account A's transcript holds, in display order: id suffix, revision,
--- text, start-end, and the ids of its words.
-CREATE FUNCTION pg_temp.shape() RETURNS text LANGUAGE sql SECURITY DEFINER AS $$
+-- text, start-end, and the ids of its words. read_shape() sees only what the
+-- caller may read, as the editor does; shape() sees everything.
+CREATE FUNCTION pg_temp.read_shape() RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(
     right(sg.id::text, 2) || ' r' || sg.revision || ' ' || sg.text || ' ' || sg.start_ms || '-' || sg.end_ms
     || ' [' || coalesce((SELECT string_agg(right(w.id::text, 1), ',' ORDER BY w.order_index, w.id)
@@ -96,7 +97,14 @@ CREATE FUNCTION pg_temp.shape() RETURNS text LANGUAGE sql SECURITY DEFINER AS $$
   FROM public.segments AS sg
   WHERE sg.transcript_id = 'e1100000-0000-4000-8000-000000000001'
 $$;
-GRANT EXECUTE ON FUNCTION pg_temp.shape() TO authenticated;
+CREATE FUNCTION pg_temp.shape() RETURNS text LANGUAGE sql SECURITY DEFINER AS $$ SELECT pg_temp.read_shape() $$;
+GRANT EXECUTE ON FUNCTION pg_temp.read_shape(), pg_temp.shape() TO authenticated;
+
+-- A segment's owner is its transcript's, and a word's is its segment's.
+SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.segments (transcript_id, user_id, start_ms, end_ms, text)
+  VALUES ('e1100000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000b', 0, 1, 'x')$sql$, '23503');
+SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.words (segment_id, user_id, start_ms, end_ms, text)
+  VALUES ('e1200000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-00000000000b', 0, 1, 'x')$sql$, '23503');
 
 -- ------------------------------------------------------------------ split ----
 SET LOCAL request.jwt.claims = '{"sub":"user_e100000000004000800000000000000a","role":"authenticated"}';
@@ -107,6 +115,7 @@ SELECT pg_temp.assert_true(
   pg_temp.shape() = '01 r1 One two. 0-900 [1,2] | 02 r0 Three four. 1000-2000 [3,4]',
   'split moves the words from the split word on into the new segment: ' || pg_temp.shape()
 );
+SELECT pg_temp.assert_true(pg_temp.read_shape() = pg_temp.shape(), 'the owner reads both halves and their words');
 
 DO $$ BEGIN EXECUTE pg_temp.call('split'); END $$;
 SELECT pg_temp.assert_true(
@@ -122,6 +131,7 @@ SELECT pg_temp.assert_true(
   pg_temp.shape() = '01 r2 One two three four! 0-2000 [1,2,3,4]',
   'rejoin moves the words back and removes the second segment: ' || pg_temp.shape()
 );
+SELECT pg_temp.assert_true(pg_temp.read_shape() = pg_temp.shape(), 'the owner reads the joined segment and its words');
 
 DO $$ BEGIN EXECUTE pg_temp.call('rejoin'); END $$;
 SELECT pg_temp.assert_true(
@@ -162,6 +172,10 @@ SELECT pg_temp.assert_sqlstate(pg_temp.call('title by B'), 'SP002');
 SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.set_segment_texts_guarded(jsonb_build_array(
   jsonb_build_object('segment_id', 'e1200000-0000-4000-8000-000000000001', 'expected_revision', 3,
                      'expected_text', 'One two.', 'text', 'Taken.')))$sql$, 'SP002');
+SELECT pg_temp.assert_true(
+  (SELECT count(*) = 0 FROM public.segments) AND (SELECT count(*) = 0 FROM public.words),
+  'another account reads no segment and no word'
+);
 RESET ROLE;
 
 SELECT pg_temp.assert_true(

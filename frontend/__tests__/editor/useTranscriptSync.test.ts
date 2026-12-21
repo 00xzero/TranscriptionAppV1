@@ -9,6 +9,7 @@ function makeSegment(overrides: Partial<Seg> = {}): Seg {
   return {
     id: 's1',
     transcript_id: 'p1',
+    user_id: 'u1',
     speaker_id: 'sp1',
     diarization_index: null,
     start_ms: 0,

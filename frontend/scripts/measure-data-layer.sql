@@ -95,8 +95,8 @@ SELECT md5('normal-5eed0000-0000-4000-8000-00000000000a-1')::uuid AS transcript_
 
 -- The editor's words read as PostgREST builds it for
 -- segments?select=id,revision,words(id,start_ms,end_ms,text,punctuated_text,order_index)
--- (first page of 1,000 segments).
-\set words_query 'SELECT s.id, s.revision, coalesce(w.words, ''[]''::json) FROM public.segments s LEFT JOIN LATERAL (SELECT json_agg(json_build_object(''id'', x.id, ''start_ms'', x.start_ms, ''end_ms'', x.end_ms, ''text'', x.text, ''punctuated_text'', x.punctuated_text, ''order_index'', x.order_index)) AS words FROM public.words x WHERE x.segment_id = s.id) w ON true WHERE s.transcript_id = md5(''normal-5eed0000-0000-4000-8000-00000000000a-1'')::uuid ORDER BY s.start_ms, s.id LIMIT 1000'
+-- (first page of 1,000 segments); it joins on every column of the foreign key.
+\set words_query 'SELECT s.id, s.revision, coalesce(w.words, ''[]''::json) FROM public.segments s LEFT JOIN LATERAL (SELECT json_agg(json_build_object(''id'', x.id, ''start_ms'', x.start_ms, ''end_ms'', x.end_ms, ''text'', x.text, ''punctuated_text'', x.punctuated_text, ''order_index'', x.order_index)) AS words FROM public.words x WHERE x.segment_id = s.id AND x.user_id = s.user_id) w ON true WHERE s.transcript_id = md5(''normal-5eed0000-0000-4000-8000-00000000000a-1'')::uuid ORDER BY s.start_ms, s.id LIMIT 1000'
 
 -- One statement per measure: the timeout applies to each on its own.
 \pset tuples_only on

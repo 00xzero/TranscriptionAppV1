@@ -26,7 +26,7 @@ jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => moc
 
 const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, text: string, revision = 0): Seg => ({
-  id, transcript_id: 't1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text,
+  id, transcript_id: 't1', user_id: 'u1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text,
   is_edited: false, is_filler: false, algo_version: 'test', revision, created_at: stamp, updated_at: stamp,
 })
 /** A segment as the reload reads it: its words in the same row. */

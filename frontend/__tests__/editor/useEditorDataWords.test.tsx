@@ -15,7 +15,7 @@ const fetchTranscriptById = supabaseQueries.fetchTranscriptById as jest.Mock
 const SEG = '11111111-1111-4111-8111-111111111111'
 const SEG_B = '22222222-2222-4222-8222-222222222222'
 const segment = (id: string, revision: number) => ({
-  id, transcript_id: 't1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text: 'hello world',
+  id, transcript_id: 't1', user_id: 'u1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text: 'hello world',
   is_edited: false, is_filler: false, algo_version: 'test', revision,
   created_at: '2026-10-13T00:00:00Z', updated_at: '2026-10-13T00:00:00Z',
 })

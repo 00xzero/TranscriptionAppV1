@@ -6,7 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Seg } from '@/app/(app)/editor/[id]/types'
 
 const segment: Seg = {
-  id: 's1', transcript_id: 't1', speaker_id: null, diarization_index: null,
+  id: 's1', transcript_id: 't1', user_id: 'u1', speaker_id: null, diarization_index: null,
   start_ms: 1000, end_ms: 3000, text: 'Hello there, friend.',
   is_edited: false, is_filler: false, algo_version: 'test', revision: 0,
   created_at: '2026-10-12T00:00:00Z', updated_at: '2026-10-12T00:00:00Z',

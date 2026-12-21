@@ -59,14 +59,14 @@ CREATE FUNCTION pg_temp.seed_transcripts(
          md5('person-' || p_user || '-' || (1 + (nt.n * 2 + k) % p_people))::uuid
   FROM new_transcripts nt CROSS JOIN generate_series(0, 1) AS k;
 
-  INSERT INTO public.segments (id, transcript_id, speaker_id, start_ms, end_ms, text)
-  SELECT md5(nt.id || '-' || i)::uuid, nt.id, md5(nt.id || '-speaker-' || (i % 2))::uuid,
+  INSERT INTO public.segments (id, transcript_id, user_id, speaker_id, start_ms, end_ms, text)
+  SELECT md5(nt.id || '-' || i)::uuid, nt.id, p_user, md5(nt.id || '-speaker-' || (i % 2))::uuid,
          i * 7200, i * 7200 + 7000,
          (SELECT string_agg('word' || w, ' ') FROM generate_series(1, p_words) AS w) || '.'
   FROM new_transcripts nt CROSS JOIN generate_series(0, p_segments - 1) AS i;
 
-  INSERT INTO public.words (segment_id, start_ms, end_ms, text, punctuated_text, order_index)
-  SELECT md5(nt.id || '-' || i)::uuid,
+  INSERT INTO public.words (segment_id, user_id, start_ms, end_ms, text, punctuated_text, order_index)
+  SELECT md5(nt.id || '-' || i)::uuid, p_user,
          i * 7200 + w * (7000 / p_words), i * 7200 + (w + 1) * (7000 / p_words) - 50,
          'word' || (w + 1), 'word' || (w + 1), w
   FROM new_transcripts nt

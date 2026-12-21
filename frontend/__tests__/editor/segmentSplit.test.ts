@@ -8,7 +8,7 @@ import type { EditorWord, Seg, WordsBySegment } from '@/app/(app)/editor/[id]/ty
 
 const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, start_ms: number, end_ms: number, text: string, revision = 0): Seg => ({
-  id, transcript_id: 't1', speaker_id: 'sp1', diarization_index: 0, start_ms, end_ms, text,
+  id, transcript_id: 't1', user_id: 'u1', speaker_id: 'sp1', diarization_index: 0, start_ms, end_ms, text,
   is_edited: false, is_filler: false, algo_version: 'test', revision, created_at: stamp, updated_at: stamp,
 })
 const word = (id: string, startMs: number): EditorWord => ({ id, text: id, startMs, endMs: startMs + 100 })

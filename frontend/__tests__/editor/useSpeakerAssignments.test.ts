@@ -39,7 +39,7 @@ const named = (id: string, ordinal: number, patch: Pick<Speaker, 'custom_label' 
   ...detected(id, ordinal), diarization_index: null, ...patch,
 })
 const segment = (id: string, speaker_id: string | null, start_ms: number, diarization_index: number | null = 0): Seg => ({
-  id, transcript_id: 't1', speaker_id, diarization_index, start_ms, end_ms: start_ms + 1000, text: `text ${id}`,
+  id, transcript_id: 't1', user_id: 'u1', speaker_id, diarization_index, start_ms, end_ms: start_ms + 1000, text: `text ${id}`,
   is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
 })
 const alex: EditorPerson = {

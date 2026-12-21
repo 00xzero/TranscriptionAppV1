@@ -870,7 +870,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const actualToaster = jest.requireActual<typeof import('@/components/ui/toaster')>('@/components/ui/toaster')
     const stamp = '2024-01-01T00:00:00Z'
     const rows = ['sp1', 'sp2'].map((speaker_id, index) => ({
-      id: `s${index + 1}`, transcript_id: 'p1', speaker_id, diarization_index: index,
+      id: `s${index + 1}`, transcript_id: 'p1', user_id: 'u1', speaker_id, diarization_index: index,
       start_ms: index * 2000, end_ms: (index + 1) * 2000, text: `Original text ${index + 1}`,
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))
@@ -933,7 +933,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   test.each(['speakers', 'title'] as const)('a recovered draft still reports %s that could not be refreshed', async (failedRead) => {
     const stamp = '2024-01-01T00:00:00Z'
     const rows = ['sp1', 'sp2'].map((speaker_id, index) => ({
-      id: `s${index + 1}`, transcript_id: 'p1', speaker_id, diarization_index: index,
+      id: `s${index + 1}`, transcript_id: 'p1', user_id: 'u1', speaker_id, diarization_index: index,
       start_ms: index * 2000, end_ms: (index + 1) * 2000, text: `Original text ${index + 1}`,
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))

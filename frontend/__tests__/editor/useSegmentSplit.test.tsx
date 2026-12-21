@@ -35,7 +35,7 @@ const SPEAKER = uuid(0x80)
 
 const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, start_ms: number, end_ms: number, text: string): Seg => ({
-  id, transcript_id: uuid(0x70), speaker_id: SPEAKER, diarization_index: 0, start_ms, end_ms, text,
+  id, transcript_id: uuid(0x70), user_id: 'u1', speaker_id: SPEAKER, diarization_index: 0, start_ms, end_ms, text,
   is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
 })
 type WordRow = { id: string; segment_id: string; start_ms: number; end_ms: number; text: string; punctuated_text: null; order_index: number }
