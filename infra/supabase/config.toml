@@ -15,7 +15,12 @@ max_rows = 1000
 # Database Configuration
 [db]
 port = 54322
-major_version = 15
+# Hosted's major version. A linked checkout runs hosted's exact build, from
+# .temp/postgres-version. Without the link the CLI uses its default build
+# (17.6.1.106 with CLI 2.98), whose supautils crashes the server when a role
+# calls a function it may not execute: link first, or write hosted's version
+# (17.6.1.063) to .temp/postgres-version, as scripts/test-db-clean.sh does.
+major_version = 17
 
 # Connection pooler (disabled for local dev)
 [db.pooler]
