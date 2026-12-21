@@ -678,7 +678,6 @@ export type Database = {
       person_appearances: {
         Row: {
           person_id: string | null
-          segment_count: number | null
           transcript_id: string | null
           user_id: string | null
         }
