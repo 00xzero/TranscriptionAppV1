@@ -20,8 +20,8 @@ GRANT EXECUTE ON FUNCTION pg_temp.assert_true(boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION pg_temp.assert_sqlstate(text, text) TO authenticated;
 
 -- ------------------------------------------------------------- fixtures ----
--- User A owns T1 (completed, linked media plus an unlinked waveform), T2 (no
--- media yet) and T3 (inside project P). User B owns TB.
+-- User A owns T1 (completed, linked media plus an unlinked waveform), T2, T4
+-- and T5 (uploaded, not linked yet) and T3 (inside project P). User B owns TB.
 
 INSERT INTO public.app_users (id, workos_user_id) VALUES
   ('f1000000-0000-4000-8000-000000000001', 'user_f1000000000040008000000000000001'),
@@ -37,6 +37,8 @@ INSERT INTO public.transcripts (id, user_id, project_id, title, source_object_ke
   ('f3000000-0000-4000-8000-000000000003', 'f1000000-0000-4000-8000-000000000001',
    'f2000000-0000-4000-8000-000000000001', 'T3',
    'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000003/audio.webm'),
+  ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'T4', NULL),
+  ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'T5', NULL),
   ('f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000002', NULL, 'TB',
    'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm');
 
@@ -51,7 +53,10 @@ INSERT INTO storage.objects (bucket_id, name) VALUES
   ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm'),
   ('waveforms', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/waveform.json'),
   ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000003/audio.webm'),
-  ('media', 'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm');
+  ('media', 'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm'),
+  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm'),
+  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000004/audio.webm'),
+  ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000005/audio.webm');
 
 -- ----------------------------------------------------------- privileges ----
 
@@ -78,7 +83,7 @@ SELECT pg_temp.assert_true(
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'status', 'INSERT')
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'duration_seconds', 'UPDATE')
   AND has_column_privilege('authenticated', 'public.transcripts', 'title', 'UPDATE')
-  AND has_column_privilege('authenticated', 'public.transcripts', 'source_object_key', 'UPDATE')
+  AND NOT has_column_privilege('authenticated', 'public.transcripts', 'source_object_key', 'UPDATE')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'INSERT')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'DELETE')
   AND NOT has_table_privilege('authenticated', 'public.watchlist', 'UPDATE')
@@ -132,25 +137,76 @@ SELECT pg_temp.assert_true(
   'title, project, segment text and watchlist inserts stay writable'
 );
 
--- ----------------------------------------- media is linked once, in-folder ----
+-- ------------------------------------- media is linked once, by its function ----
+-- The browser writes source_object_key only through link_transcript_source.
 
 SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts
-  SET source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm'
-  WHERE id = 'f3000000-0000-4000-8000-000000000002'$sql$, '23514');
-SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts
-  SET source_object_key = 'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-000000000002/audio.webm'
-  WHERE id = 'f3000000-0000-4000-8000-000000000002'$sql$, '23514');
-UPDATE public.transcripts
   SET source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm'
-  WHERE id = 'f3000000-0000-4000-8000-000000000002';
-UPDATE public.transcripts
-  SET source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm'
-  WHERE id = 'f3000000-0000-4000-8000-000000000002';
-SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts
-  SET source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/other.webm'
   WHERE id = 'f3000000-0000-4000-8000-000000000002'$sql$, '42501');
-SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts SET source_object_key = NULL
-  WHERE id = 'f3000000-0000-4000-8000-000000000002'$sql$, '42501');
+
+-- Bad keys are refused before anything is written.
+SELECT pg_temp.assert_sqlstate(format('SELECT public.link_transcript_source(%L, %L, %L, %L)',
+  'f3000000-0000-4000-8000-000000000002', key, 'Recovered', 'T2'), 'SP003')
+FROM unnest(ARRAY[
+  NULL,
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/',
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/sub/audio.webm',
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm',
+  'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-000000000002/audio.webm'
+]) AS key;
+-- A file that was never uploaded is not linked.
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
+  'f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/missing.webm', 'Recovered', 'T2')$sql$, 'SP001');
+SELECT pg_temp.assert_true(
+  (SELECT source_object_key IS NULL AND title = 'T2' FROM public.transcripts
+   WHERE id = 'f3000000-0000-4000-8000-000000000002'),
+  'refused links change nothing'
+);
+
+-- The first link, with a recovered title.
+SELECT public.link_transcript_source('f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm', 'Recovered', 'T2');
+SELECT pg_temp.assert_true(
+  (SELECT source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm' AND title = 'Recovered'
+   FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002'),
+  'the first link sets the key and the recovered title'
+);
+-- A retry after a lost answer writes nothing: the row stays where it is (in
+-- one transaction now() doesn't move, so updated_at couldn't show a rewrite).
+CREATE TEMP TABLE linked_row ON COMMIT DROP AS
+  SELECT ctid AS row_ctid FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002';
+SELECT public.link_transcript_source('f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm', 'Again', 'Recovered');
+SELECT pg_temp.assert_true(
+  (SELECT t.ctid = l.row_ctid AND t.title = 'Recovered'
+   FROM public.transcripts t, linked_row l WHERE t.id = 'f3000000-0000-4000-8000-000000000002'),
+  'a same-key retry writes nothing'
+);
+-- Another tab renames it, then the retry arrives: the newer title stays.
+SELECT public.update_transcript_title_guarded('f3000000-0000-4000-8000-000000000002', 'Recovered', 'Newer');
+SELECT public.link_transcript_source('f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/audio.webm', 'Recovered', 'T2');
+SELECT pg_temp.assert_true(
+  (SELECT title = 'Newer' FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002'),
+  'a retry after a rename keeps the newer title'
+);
+-- A different key is refused.
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
+  'f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000002/other.webm')$sql$, 'SP002');
+
+-- A rename during the upload: the media links and the rename stays.
+SELECT public.update_transcript_title_guarded('f3000000-0000-4000-8000-000000000004', 'T4', 'T4 renamed');
+SELECT public.link_transcript_source('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000004/audio.webm', 'Recovered', 'T4');
+-- A first link without a recovered title.
+SELECT public.link_transcript_source('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000005/audio.webm');
+SELECT pg_temp.assert_true(
+  (SELECT source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000004/audio.webm' AND title = 'T4 renamed'
+   FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000004')
+  AND (SELECT source_object_key = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000005/audio.webm' AND title = 'T5'
+   FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000005'),
+  'a rename made during the upload is kept; no title leaves the title alone'
+);
+
+-- Another account's transcript is not found.
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
+  'f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000b/audio.webm')$sql$, 'SP001');
 
 -- ------------------------------------------------------ delete_transcript ----
 

@@ -43,24 +43,25 @@ function fakeSupabase() {
         },
       }),
     },
+    // link_transcript_source, as the database runs it.
+    rpc: (_name: string, args: { p_transcript_id: string; p_key: string; p_title?: string; p_expected_title?: string }) => ({
+      abortSignal: async () => {
+        if (server.failNextLink > 0) {
+          // The request never reached the database: nothing was written.
+          server.failNextLink--
+          return { data: null, error: NETWORK_DROP }
+        }
+        const row = server.transcripts.get(args.p_transcript_id)
+        if (!row) return { data: null, error: { code: 'SP001', message: 'transcript not found' } }
+        if (row.sourceObjectKey === args.p_key) return { data: null, error: null }
+        if (row.sourceObjectKey !== null) return { data: null, error: { code: 'SP002', message: 'other media' } }
+        if (!server.objects.has(args.p_key)) return { data: null, error: { code: 'SP001', message: 'media not uploaded' } }
+        row.sourceObjectKey = args.p_key
+        if (args.p_title !== undefined && row.title === (args.p_expected_title ?? null)) row.title = args.p_title
+        return { data: null, error: null }
+      },
+    }),
     from: () => ({
-      update: (patch: { source_object_key: string; title?: string }) => ({
-        eq: (_col: string, id: string) => {
-          const single = async () => {
-            if (server.failNextLink > 0) {
-              // The request never reached the database: nothing was written.
-              server.failNextLink--
-              return { data: null, error: NETWORK_DROP }
-            }
-            const row = server.transcripts.get(id)
-            if (!row) return { data: null, error: { code: 'PGRST116', message: 'no rows' } }
-            row.sourceObjectKey = patch.source_object_key
-            if (patch.title !== undefined) row.title = patch.title
-            return { data: { id }, error: null }
-          }
-          return { select: () => ({ single, abortSignal: () => ({ single }) }) }
-        },
-      }),
       select: (columns: string) => ({
         eq: (_col: string, id: string) => ({
           abortSignal: () => ({ maybeSingle: async () => {

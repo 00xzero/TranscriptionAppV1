@@ -409,13 +409,16 @@ export async function runCaptureUpload(
             signal = undefined // Link/start own deadlines, no user cancellation beyond here.
             context.linkingBegan = true
             options.onTransferPhase?.('linking')
-            const { data: linked, error: linkError } = await withCaptureConnection(requestSignal =>
-                supabase.from('transcripts').update({ source_object_key: storagePath,
-                    ...(options.recoveredTitle !== undefined && options.recoveredTitle !== canonicalTitle
-                        ? { title: options.recoveredTitle } : {}) })
-                    .eq('id', transcriptId!).select('id').abortSignal(requestSignal).single()
-            ).catch(error => ({ data: null, error }))
-            if (linkError || !linked) {
+            // The recovered title replaces only the title read before the
+            // upload; a rename made since is kept. A left-out argument is null.
+            const recoveredTitle = options.recoveredTitle !== undefined && options.recoveredTitle !== canonicalTitle
+                ? { p_title: options.recoveredTitle, ...(canonicalTitle != null ? { p_expected_title: canonicalTitle } : {}) }
+                : {}
+            const { error: linkError } = await withCaptureConnection(requestSignal =>
+                supabase.rpc('link_transcript_source', { p_transcript_id: transcriptId!, p_key: storagePath!, ...recoveredTitle })
+                    .abortSignal(requestSignal)
+            ).catch(error => ({ error }))
+            if (linkError) {
                 if (isAccountChangedError(linkError)) throw new AccountChangedError()
                 const rejection = classifyProjectLinkWriteRejection(linkError)
                 if (rejection === 'deleting') throw new Error(mapProjectWriteError(linkError))

@@ -176,9 +176,8 @@ SELECT pg_temp.assert_sqlstate(
   'PJ002'
 );
 SELECT pg_temp.assert_sqlstate(
-  $sql$UPDATE public.transcripts
-       SET source_object_key = '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000002/nested.mp3'
-       WHERE id = '30000000-0000-0000-0000-000000000002'$sql$,
+  $sql$SELECT public.link_transcript_source('30000000-0000-0000-0000-000000000002',
+       '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000002/nested.mp3')$sql$,
   'PJ002'
 );
 SELECT pg_temp.assert_sqlstate(

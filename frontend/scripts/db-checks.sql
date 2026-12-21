@@ -46,6 +46,7 @@ INSERT INTO browser_rpcs VALUES
   ('editor_people_context(uuid)'),
   ('finish_project_delete(uuid,uuid[])'),
   ('get_editor_segment_snapshot(uuid)'),
+  ('link_transcript_source(uuid,text,text,text)'),
   ('list_person_appearances(uuid)'),
   ('merge_people(uuid,uuid[],jsonb)'),
   ('merge_people_preview(uuid,uuid[])'),

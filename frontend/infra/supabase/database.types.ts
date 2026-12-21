@@ -876,6 +876,15 @@ export type Database = {
         Args: { p_transcript_id: string }
         Returns: Json
       }
+      link_transcript_source: {
+        Args: {
+          p_expected_title?: string
+          p_key: string
+          p_title?: string
+          p_transcript_id: string
+        }
+        Returns: undefined
+      }
       list_person_appearances: { Args: { p_person_id: string }; Returns: Json }
       lock_speaker_identity_writes: {
         Args: { p_user_id: string }
