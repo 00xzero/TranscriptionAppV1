@@ -1,4 +1,9 @@
-
+-- The whole database schema in one file. Later changes go in their own
+-- migrations after it.
+--
+-- The header comes from pg_dump: every name below is written in full, so the
+-- search path is empty, and function bodies aren't checked when created, so a
+-- function may name an object defined after it.
 
 
 SET statement_timeout = 0;
@@ -11,62 +16,493 @@ SET check_function_bodies = false;
 SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
+SET default_tablespace = '';
+SET default_table_access_method = "heap";
 
--- Added by hand: pg_dump writes default privileges as grants at the end, which
--- can't remove the defaults the Supabase image starts with. Set before
--- anything is created, so each object starts with no privileges for the API
--- roles and gets exactly the grants below.
+
+-- ===========================================================================
+-- Default privileges
+-- ===========================================================================
+-- Set before anything is created: new tables, sequences and functions in
+-- public give the API roles nothing, and no new function is executable by
+-- PUBLIC. Every object below gets exactly the grants listed for it.
+
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL PRIVILEGES ON TABLES FROM "anon", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE ALL PRIVILEGES ON SEQUENCES FROM "anon", "authenticated", "service_role";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" REVOKE EXECUTE ON FUNCTIONS FROM "anon", "authenticated", "service_role";
 
 
-CREATE EXTENSION IF NOT EXISTS "pg_net" WITH SCHEMA "extensions";
+-- ===========================================================================
+-- The speaker palette
+-- ===========================================================================
+-- Defined before the tables: the tags and people colour CHECKs call it.
+
+CREATE OR REPLACE FUNCTION "public"."speaker_palette"() RETURNS "text"[]
+    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
+    SET "search_path" TO ''
+    AS $$
+  SELECT ARRAY[
+    '#4F638C', '#C73E1D', '#CA8A04', '#0D9488', '#7C3AED',
+    '#64748B', '#B45309', '#059669', '#DB2777', '#2563EB'
+  ]::text[]
+$$;
 
 
+-- ===========================================================================
+-- Tables
+-- ===========================================================================
+
+CREATE TABLE IF NOT EXISTS "public"."people" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "organisation_id" "uuid",
+    "preferred_color" "text" NOT NULL,
+    "hidden" boolean DEFAULT false NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "people_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50)))),
+    CONSTRAINT "people_preferred_color_valid" CHECK (("preferred_color" = ANY ("public"."speaker_palette"())))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."speakers" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "transcript_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "ordinal" integer NOT NULL,
+    "custom_label" "text",
+    "diarization_index" integer,
+    "person_id" "uuid",
+    CONSTRAINT "speakers_custom_label_not_blank" CHECK (("custom_label" ~ '\S'::"text")),
+    CONSTRAINT "speakers_detected_unnamed" CHECK ((("diarization_index" IS NULL) OR (("custom_label" IS NULL) AND ("person_id" IS NULL)))),
+    CONSTRAINT "speakers_diarization_index_nonnegative" CHECK (("diarization_index" >= 0)),
+    CONSTRAINT "speakers_ordinal_nonnegative" CHECK (("ordinal" >= 0))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."segments" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "transcript_id" "uuid" NOT NULL,
+    "speaker_id" "uuid",
+    "start_ms" integer NOT NULL,
+    "end_ms" integer NOT NULL,
+    "text" "text" DEFAULT ''::"text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "is_edited" boolean DEFAULT false NOT NULL,
+    "is_filler" boolean DEFAULT false NOT NULL,
+    "algo_version" "text" DEFAULT 'v1.0'::"text" NOT NULL,
+    "diarization_index" integer,
+    "revision" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "segments_diarization_index_nonnegative" CHECK (("diarization_index" >= 0))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."organisations" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "organisations_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50))))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."tags" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "name" "text" NOT NULL,
+    "color" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "tags_color_valid" CHECK (("color" = ANY ("public"."speaker_palette"()))),
+    CONSTRAINT "tags_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50))))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."transcripts" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "title" "text",
+    "status" "text" DEFAULT 'created'::"text" NOT NULL,
+    "source_object_key" "text",
+    "duration_seconds" integer,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "waveform_object_key" "text",
+    "waveform_status" "text" DEFAULT 'skipped'::"text" NOT NULL,
+    "waveform_points_per_second" real,
+    "waveform_version" smallint,
+    "upload_intent_id" "text",
+    "project_id" "uuid",
+    "language" "text" DEFAULT 'en'::"text" NOT NULL,
+    "detect_speakers" boolean DEFAULT true NOT NULL,
+    "keep_filler_words" boolean DEFAULT true,
+    "mask_profanity" boolean DEFAULT false NOT NULL,
+    "engine" "text" DEFAULT 'deepgram'::"text" NOT NULL,
+    "engine_model" "text",
+    CONSTRAINT "chk_transcripts_status" CHECK (("status" = ANY (ARRAY['created'::"text", 'queued'::"text", 'processing'::"text", 'completed'::"text", 'error'::"text"]))),
+    CONSTRAINT "transcripts_engine_check" CHECK (("engine" = ANY (ARRAY['deepgram'::"text", 'soniox'::"text", 'assemblyai'::"text"]))),
+    CONSTRAINT "transcripts_filler_words_always_kept" CHECK ((("engine" <> 'assemblyai'::"text") OR ("keep_filler_words" IS TRUE))),
+    CONSTRAINT "transcripts_filler_words_supported" CHECK ((("keep_filler_words" IS NOT TRUE) OR (("engine" = 'deepgram'::"text") AND ("language" = 'en'::"text")) OR ("engine" = 'assemblyai'::"text"))),
+    CONSTRAINT "transcripts_language_check" CHECK (("language" = ANY (ARRAY['en'::"text", 'es'::"text", 'fr'::"text", 'de'::"text", 'pt'::"text", 'it'::"text", 'nl'::"text", 'ja'::"text", 'hi'::"text", 'ru'::"text", 'multi'::"text"]))),
+    CONSTRAINT "transcripts_profanity_supported" CHECK ((("mask_profanity" = false) OR ("engine" = 'deepgram'::"text") OR (("engine" = 'assemblyai'::"text") AND ("language" <> 'ru'::"text")))),
+    CONSTRAINT "transcripts_source_object_key_in_folder" CHECK ((("source_object_key" IS NULL) OR "starts_with"("source_object_key", (((("user_id")::"text" || '/'::"text") || ("id")::"text") || '/'::"text")))),
+    CONSTRAINT "transcripts_waveform_object_key_in_folder" CHECK ((("waveform_object_key" IS NULL) OR ("waveform_object_key" = (((("user_id")::"text" || '/'::"text") || ("id")::"text") || '/waveform.json'::"text")))),
+    CONSTRAINT "transcripts_waveform_points_per_second_positive" CHECK (("waveform_points_per_second" > (0)::double precision)),
+    CONSTRAINT "transcripts_waveform_status_check" CHECK (("waveform_status" = ANY (ARRAY['pending'::"text", 'processing'::"text", 'ready'::"text", 'error'::"text", 'skipped'::"text"]))),
+    CONSTRAINT "transcripts_waveform_version_positive" CHECK (("waveform_version" > 0))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."app_users" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "workos_user_id" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "app_users_workos_user_id_shape" CHECK (("workos_user_id" ~ '^user_[A-Za-z0-9_]+$'::"text"))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."failed_events" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "event_name" "text" NOT NULL,
+    "event_data" "jsonb" NOT NULL,
+    "error_message" "text" NOT NULL,
+    "error_stack" "text",
+    "transcript_id" "uuid",
+    "job_id" "uuid",
+    "failed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "resolved_at" timestamp with time zone,
+    "resolved_by" "text",
+    "resolution_notes" "text"
+);
+
+CREATE TABLE IF NOT EXISTS "public"."job_events" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "job_id" "uuid" NOT NULL,
+    "from_status" "text",
+    "to_status" "text" NOT NULL,
+    "metadata" "jsonb" DEFAULT '{}'::"jsonb",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "public"."jobs" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "transcript_id" "uuid" NOT NULL,
+    "inngest_event_id" "text",
+    "type" "text" DEFAULT 'transcription'::"text" NOT NULL,
+    "status" "text" DEFAULT 'queued'::"text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "started_at" timestamp with time zone,
+    "finished_at" timestamp with time zone,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "idempotency_key" "text",
+    "result_object_key" "text",
+    "error_message" "text",
+    "error_type" "text",
+    "error_detail" "text",
+    CONSTRAINT "chk_jobs_status" CHECK (("status" = ANY (ARRAY['queued'::"text", 'processing'::"text", 'completed'::"text", 'error'::"text"]))),
+    CONSTRAINT "jobs_error_detail_length" CHECK (("char_length"("error_detail") <= 500)),
+    CONSTRAINT "jobs_result_object_key_in_folder" CHECK ((("result_object_key" IS NULL) OR ("result_object_key" ~ (((('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'::"text" || ("transcript_id")::"text") || '/'::"text") || ("id")::"text") || '\.json\.gz$'::"text"))))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."projects" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "parent_id" "uuid",
+    "name" "text" NOT NULL,
+    "deleting_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "projects_name_length" CHECK ((("char_length"("name") >= 1) AND ("char_length"("name") <= 80))),
+    CONSTRAINT "projects_name_trimmed" CHECK (("name" = "btrim"("name")))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."transcript_tags" (
+    "transcript_id" "uuid" NOT NULL,
+    "tag_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "public"."watchlist" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "transcript_id" "uuid" NOT NULL,
+    "term" "text" NOT NULL,
+    "canonical" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS "public"."webhook_receipts" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "provider" "text" DEFAULT 'deepgram'::"text" NOT NULL,
+    "request_id" "text" NOT NULL,
+    "transcript_id" "uuid",
+    "status" "text" DEFAULT 'processing'::"text" NOT NULL,
+    "attempt_id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "claimed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "processed_at" timestamp with time zone,
+    "last_error" "text",
+    "received_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "webhook_receipts_status_check" CHECK (("status" = ANY (ARRAY['processing'::"text", 'completed'::"text", 'failed'::"text"])))
+);
+
+CREATE TABLE IF NOT EXISTS "public"."words" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "segment_id" "uuid" NOT NULL,
+    "start_ms" integer NOT NULL,
+    "end_ms" integer NOT NULL,
+    "text" "text" NOT NULL,
+    "confidence" real,
+    "order_index" integer DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "speaker" integer,
+    "speaker_confidence" real,
+    "punctuated_text" "text",
+    "paragraph_index" integer,
+    "sentence_end" boolean DEFAULT false NOT NULL
+);
 
 
+-- ===========================================================================
+-- Views
+-- ===========================================================================
+
+CREATE OR REPLACE VIEW "public"."person_appearances" WITH ("security_invoker"='true') AS
+ SELECT "sp"."user_id",
+    "sp"."person_id",
+    "sp"."transcript_id",
+    ("count"(*))::integer AS "segment_count"
+   FROM ("public"."speakers" "sp"
+     JOIN "public"."segments" "sg" ON ((("sg"."transcript_id" = "sp"."transcript_id") AND ("sg"."speaker_id" = "sp"."id"))))
+  WHERE ("sp"."person_id" IS NOT NULL)
+  GROUP BY "sp"."user_id", "sp"."person_id", "sp"."transcript_id";
 
 
-COMMENT ON SCHEMA "public" IS 'standard public schema';
+-- ===========================================================================
+-- Keys and checks
+-- ===========================================================================
+
+ALTER TABLE ONLY "public"."app_users"
+    ADD CONSTRAINT "app_users_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."app_users"
+    ADD CONSTRAINT "app_users_workos_user_id_key" UNIQUE ("workos_user_id");
+
+ALTER TABLE ONLY "public"."failed_events"
+    ADD CONSTRAINT "failed_events_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."job_events"
+    ADD CONSTRAINT "job_events_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."jobs"
+    ADD CONSTRAINT "jobs_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."organisations"
+    ADD CONSTRAINT "organisations_id_user_unique" UNIQUE ("id", "user_id");
+
+ALTER TABLE ONLY "public"."organisations"
+    ADD CONSTRAINT "organisations_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."people"
+    ADD CONSTRAINT "people_id_user_unique" UNIQUE ("id", "user_id");
+
+ALTER TABLE ONLY "public"."people"
+    ADD CONSTRAINT "people_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."projects"
+    ADD CONSTRAINT "projects_id_user_unique" UNIQUE ("id", "user_id");
+
+ALTER TABLE ONLY "public"."projects"
+    ADD CONSTRAINT "projects_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."segments"
+    ADD CONSTRAINT "segments_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_transcript_diarization_unique" UNIQUE ("transcript_id", "diarization_index");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_transcript_id_id_unique" UNIQUE ("transcript_id", "id");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_transcript_ordinal_unique" UNIQUE ("transcript_id", "ordinal");
+
+ALTER TABLE ONLY "public"."tags"
+    ADD CONSTRAINT "tags_id_user_unique" UNIQUE ("id", "user_id");
+
+ALTER TABLE ONLY "public"."tags"
+    ADD CONSTRAINT "tags_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."transcript_tags"
+    ADD CONSTRAINT "transcript_tags_pkey" PRIMARY KEY ("transcript_id", "tag_id");
+
+ALTER TABLE ONLY "public"."transcripts"
+    ADD CONSTRAINT "transcripts_id_user_unique" UNIQUE ("id", "user_id");
+
+ALTER TABLE ONLY "public"."transcripts"
+    ADD CONSTRAINT "transcripts_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."webhook_receipts"
+    ADD CONSTRAINT "uq_webhook_receipt" UNIQUE ("provider", "request_id");
+
+ALTER TABLE ONLY "public"."watchlist"
+    ADD CONSTRAINT "watchlist_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."webhook_receipts"
+    ADD CONSTRAINT "webhook_receipts_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."words"
+    ADD CONSTRAINT "words_pkey" PRIMARY KEY ("id");
 
 
+-- ===========================================================================
+-- Indexes
+-- ===========================================================================
 
-CREATE EXTENSION IF NOT EXISTS "pg_graphql" WITH SCHEMA "graphql";
+CREATE INDEX "idx_failed_events_job" ON "public"."failed_events" USING "btree" ("job_id") WHERE ("job_id" IS NOT NULL);
+
+CREATE INDEX "idx_failed_events_transcript" ON "public"."failed_events" USING "btree" ("transcript_id") WHERE ("transcript_id" IS NOT NULL);
+
+CREATE INDEX "idx_failed_events_unresolved" ON "public"."failed_events" USING "btree" ("failed_at" DESC) WHERE ("resolved_at" IS NULL);
+
+CREATE INDEX "idx_job_events_created_at" ON "public"."job_events" USING "btree" ("created_at");
+
+CREATE INDEX "idx_job_events_job_id" ON "public"."job_events" USING "btree" ("job_id");
+
+CREATE UNIQUE INDEX "idx_jobs_idempotency_key" ON "public"."jobs" USING "btree" ("transcript_id", "idempotency_key") WHERE ("idempotency_key" IS NOT NULL);
+
+CREATE INDEX "idx_jobs_inngest_event_id" ON "public"."jobs" USING "btree" ("inngest_event_id");
+
+CREATE UNIQUE INDEX "idx_jobs_one_active_per_transcript" ON "public"."jobs" USING "btree" ("transcript_id") WHERE (("type" = 'transcription'::"text") AND ("status" = ANY (ARRAY['queued'::"text", 'processing'::"text"])));
+
+CREATE INDEX "idx_jobs_transcript_id" ON "public"."jobs" USING "btree" ("transcript_id");
+
+CREATE INDEX "idx_jobs_type_status_created_at" ON "public"."jobs" USING "btree" ("type", "status", "created_at");
+
+CREATE INDEX "idx_jobs_type_status_started_at" ON "public"."jobs" USING "btree" ("type", "status", "started_at");
+
+CREATE INDEX "idx_segments_speaker_id" ON "public"."segments" USING "btree" ("speaker_id");
+
+CREATE INDEX "idx_segments_transcript_id" ON "public"."segments" USING "btree" ("transcript_id");
+
+CREATE INDEX "idx_segments_transcript_order" ON "public"."segments" USING "btree" ("transcript_id", "start_ms", "id");
+
+CREATE INDEX "idx_segments_transcript_speaker" ON "public"."segments" USING "btree" ("transcript_id", "speaker_id") WHERE ("speaker_id" IS NOT NULL);
+
+CREATE INDEX "idx_transcripts_status" ON "public"."transcripts" USING "btree" ("status");
+
+CREATE INDEX "idx_transcripts_user_id" ON "public"."transcripts" USING "btree" ("user_id");
+
+CREATE UNIQUE INDEX "idx_transcripts_user_id_upload_intent_id" ON "public"."transcripts" USING "btree" ("user_id", "upload_intent_id") WHERE ("upload_intent_id" IS NOT NULL);
+
+CREATE INDEX "idx_watchlist_transcript_id" ON "public"."watchlist" USING "btree" ("transcript_id");
+
+CREATE INDEX "idx_webhook_receipts_transcript" ON "public"."webhook_receipts" USING "btree" ("transcript_id");
+
+CREATE INDEX "idx_words_segment_id" ON "public"."words" USING "btree" ("segment_id");
+
+CREATE UNIQUE INDEX "organisations_user_name_unique" ON "public"."organisations" USING "btree" ("user_id", "lower"("name"));
+
+CREATE INDEX "people_user_organisation_idx" ON "public"."people" USING "btree" ("user_id", "organisation_id");
+
+CREATE UNIQUE INDEX "projects_sibling_name_unique" ON "public"."projects" USING "btree" ("user_id", "parent_id", "lower"("name")) NULLS NOT DISTINCT;
+
+CREATE INDEX "speakers_person_id_idx" ON "public"."speakers" USING "btree" ("person_id") WHERE ("person_id" IS NOT NULL);
+
+CREATE UNIQUE INDEX "tags_user_name_unique" ON "public"."tags" USING "btree" ("user_id", "lower"("name"));
+
+CREATE INDEX "transcript_tags_tag_id_idx" ON "public"."transcript_tags" USING "btree" ("tag_id");
+
+CREATE INDEX "transcript_tags_user_id_idx" ON "public"."transcript_tags" USING "btree" ("user_id");
+
+CREATE INDEX "transcripts_project_id_idx" ON "public"."transcripts" USING "btree" ("project_id") WHERE ("project_id" IS NOT NULL);
 
 
+-- ===========================================================================
+-- Foreign keys
+-- ===========================================================================
+-- Owner columns point at app_users, never auth.users: people sign in with
+-- WorkOS, and public.current_user_id() maps them to these ids. Webhook
+-- receipts and failed events keep ON DELETE SET NULL on purpose: a cascade
+-- would race the callback hand-off, which reads the receipt after the
+-- transcript may be gone.
+
+ALTER TABLE ONLY "public"."failed_events"
+    ADD CONSTRAINT "failed_events_job_id_fkey" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE SET NULL;
+
+ALTER TABLE ONLY "public"."failed_events"
+    ADD CONSTRAINT "failed_events_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE SET NULL;
+
+ALTER TABLE ONLY "public"."job_events"
+    ADD CONSTRAINT "job_events_job_id_fkey" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."jobs"
+    ADD CONSTRAINT "jobs_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."organisations"
+    ADD CONSTRAINT "organisations_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."people"
+    ADD CONSTRAINT "people_organisation_owner_fk" FOREIGN KEY ("organisation_id", "user_id") REFERENCES "public"."organisations"("id", "user_id") ON DELETE SET NULL ("organisation_id");
+
+ALTER TABLE ONLY "public"."people"
+    ADD CONSTRAINT "people_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."projects"
+    ADD CONSTRAINT "projects_parent_fk" FOREIGN KEY ("parent_id", "user_id") REFERENCES "public"."projects"("id", "user_id");
+
+ALTER TABLE ONLY "public"."projects"
+    ADD CONSTRAINT "projects_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."segments"
+    ADD CONSTRAINT "segments_detected_speaker_fk" FOREIGN KEY ("transcript_id", "diarization_index") REFERENCES "public"."speakers"("transcript_id", "diarization_index");
+
+ALTER TABLE ONLY "public"."segments"
+    ADD CONSTRAINT "segments_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."segments"
+    ADD CONSTRAINT "segments_transcript_speaker_fk" FOREIGN KEY ("transcript_id", "speaker_id") REFERENCES "public"."speakers"("transcript_id", "id") ON DELETE SET NULL ("speaker_id");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_person_owner_fk" FOREIGN KEY ("person_id", "user_id") REFERENCES "public"."people"("id", "user_id") ON DELETE SET NULL ("person_id");
+
+ALTER TABLE ONLY "public"."speakers"
+    ADD CONSTRAINT "speakers_transcript_owner_fk" FOREIGN KEY ("transcript_id", "user_id") REFERENCES "public"."transcripts"("id", "user_id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."tags"
+    ADD CONSTRAINT "tags_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."transcript_tags"
+    ADD CONSTRAINT "transcript_tags_tag_owner_fk" FOREIGN KEY ("tag_id", "user_id") REFERENCES "public"."tags"("id", "user_id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."transcript_tags"
+    ADD CONSTRAINT "transcript_tags_transcript_owner_fk" FOREIGN KEY ("transcript_id", "user_id") REFERENCES "public"."transcripts"("id", "user_id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."transcripts"
+    ADD CONSTRAINT "transcripts_project_fk" FOREIGN KEY ("project_id", "user_id") REFERENCES "public"."projects"("id", "user_id") ON DELETE SET NULL ("project_id");
+
+ALTER TABLE ONLY "public"."transcripts"
+    ADD CONSTRAINT "transcripts_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."watchlist"
+    ADD CONSTRAINT "watchlist_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."webhook_receipts"
+    ADD CONSTRAINT "webhook_receipts_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE SET NULL;
+
+ALTER TABLE ONLY "public"."words"
+    ADD CONSTRAINT "words_segment_id_fkey" FOREIGN KEY ("segment_id") REFERENCES "public"."segments"("id") ON DELETE CASCADE;
 
 
-
-
-CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA "extensions";
-
-
-
-
-
-
-CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA "extensions";
-
-
-
-
-
-
-CREATE EXTENSION IF NOT EXISTS "supabase_vault" WITH SCHEMA "vault";
-
-
-
-
-
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
-
-
-
-
-
+-- ===========================================================================
+-- Functions
+-- ===========================================================================
+-- Browser RPCs filter by owner themselves; scripts/db-checks.sql lists which
+-- ones authenticated may call. Function bodies are kept exactly as hosted
+-- runs them.
 
 CREATE OR REPLACE FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -85,10 +521,6 @@ BEGIN
   ON CONFLICT DO NOTHING;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."apply_segment_speaker_changes"("p_transcript_id" "uuid", "p_changes" "jsonb") RETURNS TABLE("segment_id" "uuid", "speaker_id" "uuid")
     LANGUAGE "plpgsql"
@@ -194,10 +626,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."apply_segment_speaker_changes"("p_transcript_id" "uuid", "p_changes" "jsonb") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."begin_project_delete"("p_id" "uuid") RETURNS TABLE("project_ids" "uuid"[], "transcript_ids" "uuid"[], "media_keys" "text"[], "waveform_keys" "text"[], "result_keys" "text"[])
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -232,10 +660,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."begin_project_delete"("p_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."broadcast_projects_v1_deletes"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -254,10 +678,6 @@ BEGIN
   RETURN NULL;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."broadcast_projects_v1_deletes"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."check_merge_request"("p_user_id" "uuid", "p_survivor_id" "uuid", "p_person_ids" "uuid"[]) RETURNS "void"
     LANGUAGE "plpgsql" STABLE
@@ -279,10 +699,6 @@ BEGIN
   END IF;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."check_merge_request"("p_user_id" "uuid", "p_survivor_id" "uuid", "p_person_ids" "uuid"[]) OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid" DEFAULT NULL::"uuid", "p_new_person_name" "text" DEFAULT NULL::"text", "p_new_person_id" "uuid" DEFAULT NULL::"uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -354,10 +770,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid", "p_new_person_name" "text", "p_new_person_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -402,45 +814,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."speaker_palette"() RETURNS "text"[]
-    LANGUAGE "sql" IMMUTABLE PARALLEL SAFE
-    SET "search_path" TO ''
-    AS $$
-  SELECT ARRAY[
-    '#4F638C', '#C73E1D', '#CA8A04', '#0D9488', '#7C3AED',
-    '#64748B', '#B45309', '#059669', '#DB2777', '#2563EB'
-  ]::text[]
-$$;
-
-
-ALTER FUNCTION "public"."speaker_palette"() OWNER TO "postgres";
-
-SET default_tablespace = '';
-
-SET default_table_access_method = "heap";
-
-
-CREATE TABLE IF NOT EXISTS "public"."people" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "name" "text" NOT NULL,
-    "organisation_id" "uuid",
-    "preferred_color" "text" NOT NULL,
-    "hidden" boolean DEFAULT false NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "people_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50)))),
-    CONSTRAINT "people_preferred_color_valid" CHECK (("preferred_color" = ANY ("public"."speaker_palette"())))
-);
-
-
-ALTER TABLE "public"."people" OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."create_person"("p_name" "text") RETURNS "public"."people"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -456,30 +829,6 @@ BEGIN
   RETURN v_person;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."create_person"("p_name" "text") OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."speakers" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "transcript_id" "uuid" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "ordinal" integer NOT NULL,
-    "custom_label" "text",
-    "diarization_index" integer,
-    "person_id" "uuid",
-    CONSTRAINT "speakers_custom_label_not_blank" CHECK (("custom_label" ~ '\S'::"text")),
-    CONSTRAINT "speakers_detected_unnamed" CHECK ((("diarization_index" IS NULL) OR (("custom_label" IS NULL) AND ("person_id" IS NULL)))),
-    CONSTRAINT "speakers_diarization_index_nonnegative" CHECK (("diarization_index" >= 0)),
-    CONSTRAINT "speakers_ordinal_nonnegative" CHECK (("ordinal" >= 0))
-);
-
-
-ALTER TABLE "public"."speakers" OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."create_transcript_speaker"("p_transcript_id" "uuid", "p_user_id" "uuid", "p_custom_label" "text", "p_speaker_id" "uuid" DEFAULT NULL::"uuid") RETURNS "public"."speakers"
     LANGUAGE "plpgsql"
@@ -500,10 +849,6 @@ BEGIN
   RETURN v_speaker;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."create_transcript_speaker"("p_transcript_id" "uuid", "p_user_id" "uuid", "p_custom_label" "text", "p_speaker_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -564,20 +909,12 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."current_user_id"() RETURNS "uuid"
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
   SELECT id FROM public.app_users WHERE workos_user_id = (SELECT auth.jwt() ->> 'sub')
 $$;
-
-
-ALTER FUNCTION "public"."current_user_id"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -591,10 +928,6 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'organisation not found' USING ERRCODE = 'SP001'; END IF;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."delete_person"("p_person_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -613,10 +946,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."delete_person"("p_person_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."delete_tag"("p_tag_id" "uuid") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -631,10 +960,6 @@ BEGIN
   RETURN true;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."delete_tag"("p_tag_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."delete_transcript"("p_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -678,10 +1003,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."delete_transcript"("p_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."derive_transcript_status"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -718,10 +1039,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."derive_transcript_status"() OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."editor_create_person"("p_user_id" "uuid", "p_name" "text", "p_person_id" "uuid" DEFAULT NULL::"uuid") RETURNS "uuid"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -748,10 +1065,6 @@ BEGIN
   RETURN v_person_id;
 END;
 $_$;
-
-
-ALTER FUNCTION "public"."editor_create_person"("p_user_id" "uuid", "p_name" "text", "p_person_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -792,10 +1105,6 @@ BEGIN
   );
 END;
 $$;
-
-
-ALTER FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) RETURNS TABLE("deleted_projects" integer, "deleted_transcripts" integer)
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -856,10 +1165,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") RETURNS "jsonb"
     LANGUAGE "sql" STABLE
     SET "search_path" TO ''
@@ -872,10 +1177,6 @@ CREATE OR REPLACE FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_
   FROM public.transcripts t
   WHERE t.id = p_transcript_id;
 $$;
-
-
-ALTER FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -907,20 +1208,12 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."lock_speaker_identity_writes"("p_user_id" "uuid") RETURNS "void"
     LANGUAGE "sql"
     SET "search_path" TO 'public'
     AS $$
   SELECT pg_advisory_xact_lock(hashtextextended('speaker-identity:' || p_user_id::text, 0))
 $$;
-
-
-ALTER FUNCTION "public"."lock_speaker_identity_writes"("p_user_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."log_job_insert"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -932,10 +1225,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."log_job_insert"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") RETURNS "public"."people"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -992,10 +1281,6 @@ BEGIN
   RETURN v_survivor;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -1063,10 +1348,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1098,10 +1379,6 @@ BEGIN
   RETURN jsonb_build_object('tag', to_jsonb(v_into), 'merged', true);
 END;
 $$;
-
-
-ALTER FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."people_directory"() RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -1142,10 +1419,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."people_directory"() OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."project_branch_ids"("p_user" "uuid", "p_id" "uuid") RETURNS "uuid"[]
     LANGUAGE "sql" STABLE
     SET "search_path" TO 'public'
@@ -1166,10 +1439,6 @@ CREATE OR REPLACE FUNCTION "public"."project_branch_ids"("p_user" "uuid", "p_id"
   )
   FROM branch;
 $$;
-
-
-ALTER FUNCTION "public"."project_branch_ids"("p_user" "uuid", "p_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."project_branch_inventory"("p_user" "uuid", "p_project_ids" "uuid"[]) RETURNS TABLE("transcript_ids" "uuid"[], "media_keys" "text"[], "waveform_keys" "text"[], "result_keys" "text"[])
     LANGUAGE "sql" STABLE
@@ -1197,10 +1466,6 @@ CREATE OR REPLACE FUNCTION "public"."project_branch_inventory"("p_user" "uuid", 
   FROM branch;
 $$;
 
-
-ALTER FUNCTION "public"."project_branch_inventory"("p_user" "uuid", "p_project_ids" "uuid"[]) OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") RETURNS integer
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1223,10 +1488,6 @@ BEGIN
   RETURN v_count;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."project_people"("p_project_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
@@ -1334,14 +1595,8 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."project_people"("p_project_id" "uuid") OWNER TO "postgres";
-
-
 COMMENT ON FUNCTION "public"."project_people"("p_project_id" "uuid") IS 'The people and unlinked voices in a project''s active branch, counted as
 project_speaker_summaries counts them, for the project page''s people dialog.';
-
-
 
 CREATE OR REPLACE FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer DEFAULT 4) RETURNS TABLE("project_id" "uuid", "speaker_count" integer, "preview" "jsonb")
     LANGUAGE "sql" STABLE
@@ -1489,16 +1744,10 @@ CREATE OR REPLACE FUNCTION "public"."project_speaker_summaries"("p_project_ids" 
   LEFT JOIN aggregated AS a ON a.root_id = e.id;
 $$;
 
-
-ALTER FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) OWNER TO "postgres";
-
-
 COMMENT ON FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) IS 'Per-project speaker avatar summary over a project''s direct transcripts (or its
 whole active branch): each linked person once and each unlinked voice with
 segments, people first by most recent appearance, plus a bounded preview.
 SECURITY INVOKER -- RLS performs the ownership filtering.';
-
-
 
 CREATE OR REPLACE FUNCTION "public"."projects_before_delete"() RETURNS "trigger"
     LANGUAGE "plpgsql"
@@ -1512,10 +1761,6 @@ BEGIN
   RETURN OLD;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."projects_before_delete"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."projects_before_insert"() RETURNS "trigger"
     LANGUAGE "plpgsql"
@@ -1552,10 +1797,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."projects_before_insert"() OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."projects_before_update"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -1577,10 +1818,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."projects_before_update"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."protect_transcript_server_columns"() RETURNS "trigger"
     LANGUAGE "plpgsql"
@@ -1621,10 +1858,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."protect_transcript_server_columns"() OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") RETURNS TABLE("segment_id" "uuid", "speaker_id" "uuid")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1650,10 +1883,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."refuse_completed_transcript_restart"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -1671,31 +1900,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."refuse_completed_transcript_restart"() OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."segments" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "transcript_id" "uuid" NOT NULL,
-    "speaker_id" "uuid",
-    "start_ms" integer NOT NULL,
-    "end_ms" integer NOT NULL,
-    "text" "text" DEFAULT ''::"text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_edited" boolean DEFAULT false NOT NULL,
-    "is_filler" boolean DEFAULT false NOT NULL,
-    "algo_version" "text" DEFAULT 'v1.0'::"text" NOT NULL,
-    "diarization_index" integer,
-    "revision" integer DEFAULT 0 NOT NULL,
-    CONSTRAINT "segments_diarization_index_nonnegative" CHECK (("diarization_index" >= 0))
-);
-
-
-ALTER TABLE "public"."segments" OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") RETURNS "public"."segments"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -1823,10 +2027,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1865,10 +2065,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1882,23 +2078,6 @@ BEGIN
   WHERE transcript_id = p_transcript_id AND tag_id = p_tag_id AND user_id = v_user;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."organisations" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "name" "text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "organisations_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50))))
-);
-
-
-ALTER TABLE "public"."organisations" OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") RETURNS "public"."organisations"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -1926,10 +2105,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") RETURNS "public"."people"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1955,25 +2130,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."tags" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "name" "text" NOT NULL,
-    "color" "text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "tags_color_valid" CHECK (("color" = ANY ("public"."speaker_palette"()))),
-    CONSTRAINT "tags_name_valid" CHECK ((("name" = "btrim"("name")) AND (("char_length"("name") >= 1) AND ("char_length"("name") <= 50))))
-);
-
-
-ALTER TABLE "public"."tags" OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") RETURNS "public"."tags"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -1998,10 +2154,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."require_completed_transcript"("p_transcript_id" "uuid", "p_user_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql"
     SET "search_path" TO 'public'
@@ -2018,10 +2170,6 @@ BEGIN
   END IF;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."require_completed_transcript"("p_transcript_id" "uuid", "p_user_id" "uuid") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2078,10 +2226,6 @@ BEGIN
   RETURN jsonb_build_object('speaker', to_jsonb(v_speaker), 'person', to_jsonb(v_person), 'assignments', v_assignments);
 END;
 $_$;
-
-
-ALTER FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2269,17 +2413,11 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") OWNER TO "postgres";
-
-
 COMMENT ON FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") IS 'Atomically replaces the transcript content (segments + words) for a transcript
 from a JSONB payload built by the Inngest webhook handler, creating transcript
 speakers keyed on (transcript_id, diarization_index). Never creates people.
 Refused (SP005) once the transcript is completed, or unless p_job_id is the
 transcript''s job and still processing.';
-
-
 
 CREATE OR REPLACE FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") RETURNS "public"."people"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2305,10 +2443,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) RETURNS "public"."people"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2325,10 +2459,6 @@ BEGIN
   RETURN v_person;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid" DEFAULT NULL::"uuid", "p_new_organisation_name" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2376,10 +2506,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid", "p_new_organisation_name" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") RETURNS SETOF "public"."segments"
     LANGUAGE "plpgsql"
     SET "search_path" TO ''
@@ -2413,10 +2539,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") RETURNS "public"."speakers"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2447,10 +2569,6 @@ BEGIN
 END;
 $_$;
 
-
-ALTER FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") RETURNS "public"."tags"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2474,20 +2592,12 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."sorted_distinct"("p_values" "anyarray") RETURNS "anyarray"
     LANGUAGE "sql" IMMUTABLE
     SET "search_path" TO 'public'
     AS $$
   SELECT ARRAY(SELECT DISTINCT v FROM unnest(p_values) AS v WHERE v IS NOT NULL ORDER BY v);
 $$;
-
-
-ALTER FUNCTION "public"."sorted_distinct"("p_values" "anyarray") OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") RETURNS SETOF "public"."segments"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2631,10 +2741,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) RETURNS TABLE("media_keys" "text"[], "waveform_keys" "text"[], "result_keys" "text"[])
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -2655,10 +2761,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."transcript_folder_objects"("p_user" "uuid", "p_transcript_ids" "uuid"[]) RETURNS TABLE("bucket_id" "text", "name" "text")
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -2673,10 +2775,6 @@ CREATE OR REPLACE FUNCTION "public"."transcript_folder_objects"("p_user" "uuid",
     AND o.name COLLATE "C" >= f.prefix
     AND o.name COLLATE "C" < left(f.prefix, -1) || '0';
 $$;
-
-
-ALTER FUNCTION "public"."transcript_folder_objects"("p_user" "uuid", "p_transcript_ids" "uuid"[]) OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."transcripts_project_guard"() RETURNS "trigger"
     LANGUAGE "plpgsql"
@@ -2731,10 +2829,6 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
-
-ALTER FUNCTION "public"."transcripts_project_guard"() OWNER TO "postgres";
-
 
 CREATE OR REPLACE FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb" DEFAULT '{}'::"jsonb", "p_metadata" "jsonb" DEFAULT '{}'::"jsonb", "p_context" "text" DEFAULT NULL::"text") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -2833,10 +2927,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb", "p_metadata" "jsonb", "p_context" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2891,10 +2981,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2917,48 +3003,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."transcripts" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "title" "text",
-    "status" "text" DEFAULT 'created'::"text" NOT NULL,
-    "source_object_key" "text",
-    "duration_seconds" integer,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "waveform_object_key" "text",
-    "waveform_status" "text" DEFAULT 'skipped'::"text" NOT NULL,
-    "waveform_points_per_second" real,
-    "waveform_version" smallint,
-    "upload_intent_id" "text",
-    "project_id" "uuid",
-    "language" "text" DEFAULT 'en'::"text" NOT NULL,
-    "detect_speakers" boolean DEFAULT true NOT NULL,
-    "keep_filler_words" boolean DEFAULT true,
-    "mask_profanity" boolean DEFAULT false NOT NULL,
-    "engine" "text" DEFAULT 'deepgram'::"text" NOT NULL,
-    "engine_model" "text",
-    CONSTRAINT "chk_transcripts_status" CHECK (("status" = ANY (ARRAY['created'::"text", 'queued'::"text", 'processing'::"text", 'completed'::"text", 'error'::"text"]))),
-    CONSTRAINT "transcripts_engine_check" CHECK (("engine" = ANY (ARRAY['deepgram'::"text", 'soniox'::"text", 'assemblyai'::"text"]))),
-    CONSTRAINT "transcripts_filler_words_always_kept" CHECK ((("engine" <> 'assemblyai'::"text") OR ("keep_filler_words" IS TRUE))),
-    CONSTRAINT "transcripts_filler_words_supported" CHECK ((("keep_filler_words" IS NOT TRUE) OR (("engine" = 'deepgram'::"text") AND ("language" = 'en'::"text")) OR ("engine" = 'assemblyai'::"text"))),
-    CONSTRAINT "transcripts_language_check" CHECK (("language" = ANY (ARRAY['en'::"text", 'es'::"text", 'fr'::"text", 'de'::"text", 'pt'::"text", 'it'::"text", 'nl'::"text", 'ja'::"text", 'hi'::"text", 'ru'::"text", 'multi'::"text"]))),
-    CONSTRAINT "transcripts_profanity_supported" CHECK ((("mask_profanity" = false) OR ("engine" = 'deepgram'::"text") OR (("engine" = 'assemblyai'::"text") AND ("language" <> 'ru'::"text")))),
-    CONSTRAINT "transcripts_source_object_key_in_folder" CHECK ((("source_object_key" IS NULL) OR "starts_with"("source_object_key", (((("user_id")::"text" || '/'::"text") || ("id")::"text") || '/'::"text")))),
-    CONSTRAINT "transcripts_waveform_object_key_in_folder" CHECK ((("waveform_object_key" IS NULL) OR ("waveform_object_key" = (((("user_id")::"text" || '/'::"text") || ("id")::"text") || '/waveform.json'::"text")))),
-    CONSTRAINT "transcripts_waveform_points_per_second_positive" CHECK (("waveform_points_per_second" > (0)::double precision)),
-    CONSTRAINT "transcripts_waveform_status_check" CHECK (("waveform_status" = ANY (ARRAY['pending'::"text", 'processing'::"text", 'ready'::"text", 'error'::"text", 'skipped'::"text"]))),
-    CONSTRAINT "transcripts_waveform_version_positive" CHECK (("waveform_version" > 0))
-);
-
-
-ALTER TABLE "public"."transcripts" OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") RETURNS "public"."transcripts"
     LANGUAGE "plpgsql"
     SET "search_path" TO ''
@@ -2975,10 +3019,6 @@ BEGIN
 END;
 $$;
 
-
-ALTER FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."update_updated_at_column"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -2990,628 +3030,433 @@ END;
 $$;
 
 
-ALTER FUNCTION "public"."update_updated_at_column"() OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."app_users" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "workos_user_id" "text",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "app_users_workos_user_id_shape" CHECK (("workos_user_id" ~ '^user_[A-Za-z0-9_]+$'::"text"))
-);
-
-
-ALTER TABLE "public"."app_users" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."failed_events" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "event_name" "text" NOT NULL,
-    "event_data" "jsonb" NOT NULL,
-    "error_message" "text" NOT NULL,
-    "error_stack" "text",
-    "transcript_id" "uuid",
-    "job_id" "uuid",
-    "failed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "resolved_at" timestamp with time zone,
-    "resolved_by" "text",
-    "resolution_notes" "text"
-);
-
-
-ALTER TABLE "public"."failed_events" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."job_events" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "job_id" "uuid" NOT NULL,
-    "from_status" "text",
-    "to_status" "text" NOT NULL,
-    "metadata" "jsonb" DEFAULT '{}'::"jsonb",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."job_events" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."jobs" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "transcript_id" "uuid" NOT NULL,
-    "inngest_event_id" "text",
-    "type" "text" DEFAULT 'transcription'::"text" NOT NULL,
-    "status" "text" DEFAULT 'queued'::"text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "started_at" timestamp with time zone,
-    "finished_at" timestamp with time zone,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "idempotency_key" "text",
-    "result_object_key" "text",
-    "error_message" "text",
-    "error_type" "text",
-    "error_detail" "text",
-    CONSTRAINT "chk_jobs_status" CHECK (("status" = ANY (ARRAY['queued'::"text", 'processing'::"text", 'completed'::"text", 'error'::"text"]))),
-    CONSTRAINT "jobs_error_detail_length" CHECK (("char_length"("error_detail") <= 500)),
-    CONSTRAINT "jobs_result_object_key_in_folder" CHECK ((("result_object_key" IS NULL) OR ("result_object_key" ~ (((('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/'::"text" || ("transcript_id")::"text") || '/'::"text") || ("id")::"text") || '\.json\.gz$'::"text"))))
-);
-
-
-ALTER TABLE "public"."jobs" OWNER TO "postgres";
-
-
-CREATE OR REPLACE VIEW "public"."person_appearances" WITH ("security_invoker"='true') AS
- SELECT "sp"."user_id",
-    "sp"."person_id",
-    "sp"."transcript_id",
-    ("count"(*))::integer AS "segment_count"
-   FROM ("public"."speakers" "sp"
-     JOIN "public"."segments" "sg" ON ((("sg"."transcript_id" = "sp"."transcript_id") AND ("sg"."speaker_id" = "sp"."id"))))
-  WHERE ("sp"."person_id" IS NOT NULL)
-  GROUP BY "sp"."user_id", "sp"."person_id", "sp"."transcript_id";
-
-
-ALTER VIEW "public"."person_appearances" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."projects" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "parent_id" "uuid",
-    "name" "text" NOT NULL,
-    "deleting_at" timestamp with time zone,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "projects_name_length" CHECK ((("char_length"("name") >= 1) AND ("char_length"("name") <= 80))),
-    CONSTRAINT "projects_name_trimmed" CHECK (("name" = "btrim"("name")))
-);
-
-
-ALTER TABLE "public"."projects" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."transcript_tags" (
-    "transcript_id" "uuid" NOT NULL,
-    "tag_id" "uuid" NOT NULL,
-    "user_id" "uuid" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."transcript_tags" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."watchlist" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "transcript_id" "uuid" NOT NULL,
-    "term" "text" NOT NULL,
-    "canonical" "text" NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
-);
-
-
-ALTER TABLE "public"."watchlist" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."webhook_receipts" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "provider" "text" DEFAULT 'deepgram'::"text" NOT NULL,
-    "request_id" "text" NOT NULL,
-    "transcript_id" "uuid",
-    "status" "text" DEFAULT 'processing'::"text" NOT NULL,
-    "attempt_id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "claimed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "processed_at" timestamp with time zone,
-    "last_error" "text",
-    "received_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "webhook_receipts_status_check" CHECK (("status" = ANY (ARRAY['processing'::"text", 'completed'::"text", 'failed'::"text"])))
-);
-
-
-ALTER TABLE "public"."webhook_receipts" OWNER TO "postgres";
-
-
-CREATE TABLE IF NOT EXISTS "public"."words" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "segment_id" "uuid" NOT NULL,
-    "start_ms" integer NOT NULL,
-    "end_ms" integer NOT NULL,
-    "text" "text" NOT NULL,
-    "confidence" real,
-    "order_index" integer DEFAULT 0 NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "speaker" integer,
-    "speaker_confidence" real,
-    "punctuated_text" "text",
-    "paragraph_index" integer,
-    "sentence_end" boolean DEFAULT false NOT NULL
-);
-
-
-ALTER TABLE "public"."words" OWNER TO "postgres";
-
-
-ALTER TABLE ONLY "public"."app_users"
-    ADD CONSTRAINT "app_users_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."app_users"
-    ADD CONSTRAINT "app_users_workos_user_id_key" UNIQUE ("workos_user_id");
-
-
-
-ALTER TABLE ONLY "public"."failed_events"
-    ADD CONSTRAINT "failed_events_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."job_events"
-    ADD CONSTRAINT "job_events_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."jobs"
-    ADD CONSTRAINT "jobs_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."organisations"
-    ADD CONSTRAINT "organisations_id_user_unique" UNIQUE ("id", "user_id");
-
-
-
-ALTER TABLE ONLY "public"."organisations"
-    ADD CONSTRAINT "organisations_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."people"
-    ADD CONSTRAINT "people_id_user_unique" UNIQUE ("id", "user_id");
-
-
-
-ALTER TABLE ONLY "public"."people"
-    ADD CONSTRAINT "people_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."projects"
-    ADD CONSTRAINT "projects_id_user_unique" UNIQUE ("id", "user_id");
-
-
-
-ALTER TABLE ONLY "public"."projects"
-    ADD CONSTRAINT "projects_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."segments"
-    ADD CONSTRAINT "segments_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_transcript_diarization_unique" UNIQUE ("transcript_id", "diarization_index");
-
-
-
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_transcript_id_id_unique" UNIQUE ("transcript_id", "id");
-
-
-
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_transcript_ordinal_unique" UNIQUE ("transcript_id", "ordinal");
-
-
-
-ALTER TABLE ONLY "public"."tags"
-    ADD CONSTRAINT "tags_id_user_unique" UNIQUE ("id", "user_id");
-
-
-
-ALTER TABLE ONLY "public"."tags"
-    ADD CONSTRAINT "tags_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."transcript_tags"
-    ADD CONSTRAINT "transcript_tags_pkey" PRIMARY KEY ("transcript_id", "tag_id");
-
-
-
-ALTER TABLE ONLY "public"."transcripts"
-    ADD CONSTRAINT "transcripts_id_user_unique" UNIQUE ("id", "user_id");
-
-
-
-ALTER TABLE ONLY "public"."transcripts"
-    ADD CONSTRAINT "transcripts_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."webhook_receipts"
-    ADD CONSTRAINT "uq_webhook_receipt" UNIQUE ("provider", "request_id");
-
-
-
-ALTER TABLE ONLY "public"."watchlist"
-    ADD CONSTRAINT "watchlist_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."webhook_receipts"
-    ADD CONSTRAINT "webhook_receipts_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."words"
-    ADD CONSTRAINT "words_pkey" PRIMARY KEY ("id");
-
-
-
-CREATE INDEX "idx_failed_events_job" ON "public"."failed_events" USING "btree" ("job_id") WHERE ("job_id" IS NOT NULL);
-
-
-
-CREATE INDEX "idx_failed_events_transcript" ON "public"."failed_events" USING "btree" ("transcript_id") WHERE ("transcript_id" IS NOT NULL);
-
-
-
-CREATE INDEX "idx_failed_events_unresolved" ON "public"."failed_events" USING "btree" ("failed_at" DESC) WHERE ("resolved_at" IS NULL);
-
-
-
-CREATE INDEX "idx_job_events_created_at" ON "public"."job_events" USING "btree" ("created_at");
-
-
-
-CREATE INDEX "idx_job_events_job_id" ON "public"."job_events" USING "btree" ("job_id");
-
-
-
-CREATE UNIQUE INDEX "idx_jobs_idempotency_key" ON "public"."jobs" USING "btree" ("transcript_id", "idempotency_key") WHERE ("idempotency_key" IS NOT NULL);
-
-
-
-CREATE INDEX "idx_jobs_inngest_event_id" ON "public"."jobs" USING "btree" ("inngest_event_id");
-
-
-
-CREATE UNIQUE INDEX "idx_jobs_one_active_per_transcript" ON "public"."jobs" USING "btree" ("transcript_id") WHERE (("type" = 'transcription'::"text") AND ("status" = ANY (ARRAY['queued'::"text", 'processing'::"text"])));
-
-
-
-CREATE INDEX "idx_jobs_transcript_id" ON "public"."jobs" USING "btree" ("transcript_id");
-
-
-
-CREATE INDEX "idx_jobs_type_status_created_at" ON "public"."jobs" USING "btree" ("type", "status", "created_at");
-
-
-
-CREATE INDEX "idx_jobs_type_status_started_at" ON "public"."jobs" USING "btree" ("type", "status", "started_at");
-
-
-
-CREATE INDEX "idx_segments_speaker_id" ON "public"."segments" USING "btree" ("speaker_id");
-
-
-
-CREATE INDEX "idx_segments_transcript_id" ON "public"."segments" USING "btree" ("transcript_id");
-
-
-
-CREATE INDEX "idx_segments_transcript_order" ON "public"."segments" USING "btree" ("transcript_id", "start_ms", "id");
-
-
-
-CREATE INDEX "idx_segments_transcript_speaker" ON "public"."segments" USING "btree" ("transcript_id", "speaker_id") WHERE ("speaker_id" IS NOT NULL);
-
-
-
-CREATE INDEX "idx_transcripts_status" ON "public"."transcripts" USING "btree" ("status");
-
-
-
-CREATE INDEX "idx_transcripts_user_id" ON "public"."transcripts" USING "btree" ("user_id");
-
-
-
-CREATE UNIQUE INDEX "idx_transcripts_user_id_upload_intent_id" ON "public"."transcripts" USING "btree" ("user_id", "upload_intent_id") WHERE ("upload_intent_id" IS NOT NULL);
-
-
-
-CREATE INDEX "idx_watchlist_transcript_id" ON "public"."watchlist" USING "btree" ("transcript_id");
-
-
-
-CREATE INDEX "idx_webhook_receipts_transcript" ON "public"."webhook_receipts" USING "btree" ("transcript_id");
-
-
-
-CREATE INDEX "idx_words_segment_id" ON "public"."words" USING "btree" ("segment_id");
-
-
-
-CREATE UNIQUE INDEX "organisations_user_name_unique" ON "public"."organisations" USING "btree" ("user_id", "lower"("name"));
-
-
-
-CREATE INDEX "people_user_organisation_idx" ON "public"."people" USING "btree" ("user_id", "organisation_id");
-
-
-
-CREATE UNIQUE INDEX "projects_sibling_name_unique" ON "public"."projects" USING "btree" ("user_id", "parent_id", "lower"("name")) NULLS NOT DISTINCT;
-
-
-
-CREATE INDEX "speakers_person_id_idx" ON "public"."speakers" USING "btree" ("person_id") WHERE ("person_id" IS NOT NULL);
-
-
-
-CREATE UNIQUE INDEX "tags_user_name_unique" ON "public"."tags" USING "btree" ("user_id", "lower"("name"));
-
-
-
-CREATE INDEX "transcript_tags_tag_id_idx" ON "public"."transcript_tags" USING "btree" ("tag_id");
-
-
-
-CREATE INDEX "transcript_tags_user_id_idx" ON "public"."transcript_tags" USING "btree" ("user_id");
-
-
-
-CREATE INDEX "transcripts_project_id_idx" ON "public"."transcripts" USING "btree" ("project_id") WHERE ("project_id" IS NOT NULL);
-
-
+-- ===========================================================================
+-- Triggers
+-- ===========================================================================
 
 CREATE OR REPLACE TRIGGER "projects_delete_invalidation" AFTER DELETE ON "public"."projects" REFERENCING OLD TABLE AS "deleted_rows" FOR EACH STATEMENT EXECUTE FUNCTION "public"."broadcast_projects_v1_deletes"();
 
-
-
 CREATE OR REPLACE TRIGGER "projects_validate_delete" BEFORE DELETE ON "public"."projects" FOR EACH ROW EXECUTE FUNCTION "public"."projects_before_delete"();
-
-
 
 CREATE OR REPLACE TRIGGER "projects_validate_insert" BEFORE INSERT ON "public"."projects" FOR EACH ROW EXECUTE FUNCTION "public"."projects_before_insert"();
 
-
-
 CREATE OR REPLACE TRIGGER "projects_validate_update" BEFORE UPDATE ON "public"."projects" FOR EACH ROW EXECUTE FUNCTION "public"."projects_before_update"();
-
-
 
 CREATE OR REPLACE TRIGGER "protect_transcript_server_columns_trigger" BEFORE INSERT OR UPDATE ON "public"."transcripts" FOR EACH ROW EXECUTE FUNCTION "public"."protect_transcript_server_columns"();
 
-
-
 CREATE OR REPLACE TRIGGER "refuse_completed_transcript_restart" BEFORE INSERT ON "public"."jobs" FOR EACH ROW EXECUTE FUNCTION "public"."refuse_completed_transcript_restart"();
-
-
 
 CREATE OR REPLACE TRIGGER "transcripts_delete_invalidation" AFTER DELETE ON "public"."transcripts" REFERENCING OLD TABLE AS "deleted_rows" FOR EACH STATEMENT EXECUTE FUNCTION "public"."broadcast_projects_v1_deletes"();
 
-
-
 CREATE OR REPLACE TRIGGER "transcripts_project_guard_trigger" BEFORE INSERT OR DELETE OR UPDATE OF "project_id", "source_object_key", "waveform_object_key" ON "public"."transcripts" FOR EACH ROW EXECUTE FUNCTION "public"."transcripts_project_guard"();
-
-
 
 CREATE OR REPLACE TRIGGER "trg_derive_transcript_status" AFTER INSERT OR DELETE ON "public"."jobs" FOR EACH ROW EXECUTE FUNCTION "public"."derive_transcript_status"();
 
-
-
 CREATE OR REPLACE TRIGGER "trg_derive_transcript_status_update" AFTER UPDATE OF "status" ON "public"."jobs" FOR EACH ROW EXECUTE FUNCTION "public"."derive_transcript_status"();
-
-
 
 CREATE OR REPLACE TRIGGER "trg_log_job_insert" AFTER INSERT ON "public"."jobs" FOR EACH ROW EXECUTE FUNCTION "public"."log_job_insert"();
 
-
-
 CREATE OR REPLACE TRIGGER "update_jobs_updated_at" BEFORE UPDATE ON "public"."jobs" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
-
-
 
 CREATE OR REPLACE TRIGGER "update_organisations_updated_at" BEFORE UPDATE ON "public"."organisations" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
-
-
 CREATE OR REPLACE TRIGGER "update_people_updated_at" BEFORE UPDATE ON "public"."people" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
-
-
 
 CREATE OR REPLACE TRIGGER "update_projects_updated_at" BEFORE UPDATE ON "public"."projects" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
-
-
 CREATE OR REPLACE TRIGGER "update_segments_updated_at" BEFORE UPDATE ON "public"."segments" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
-
-
 
 CREATE OR REPLACE TRIGGER "update_speakers_updated_at" BEFORE UPDATE ON "public"."speakers" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
-
-
 CREATE OR REPLACE TRIGGER "update_tags_updated_at" BEFORE UPDATE ON "public"."tags" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
-
-
 
 CREATE OR REPLACE TRIGGER "update_transcripts_updated_at" BEFORE UPDATE ON "public"."transcripts" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
-
-
 CREATE OR REPLACE TRIGGER "update_watchlist_updated_at" BEFORE UPDATE ON "public"."watchlist" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
-
-
 
 CREATE OR REPLACE TRIGGER "update_words_updated_at" BEFORE UPDATE ON "public"."words" FOR EACH ROW EXECUTE FUNCTION "public"."update_updated_at_column"();
 
 
+-- ===========================================================================
+-- Grants
+-- ===========================================================================
+-- Every privilege is granted explicitly. Four trigger functions
+-- (derive_transcript_status, log_job_insert, protect_transcript_server_columns,
+-- update_updated_at_column) keep a PUBLIC grant from before the default revoke,
+-- rebuilt in the order hosted lists it: a trigger function can't be called
+-- directly, so it exposes nothing (scripts/db-checks.sql lists them). The
+-- person_appearances view is read only through the People functions.
 
-ALTER TABLE ONLY "public"."failed_events"
-    ADD CONSTRAINT "failed_events_job_id_fkey" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE SET NULL;
+REVOKE ALL ON FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."apply_segment_speaker_changes"("p_transcript_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."failed_events"
-    ADD CONSTRAINT "failed_events_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE SET NULL;
+REVOKE ALL ON FUNCTION "public"."begin_project_delete"("p_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."begin_project_delete"("p_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."broadcast_projects_v1_deletes"() FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."job_events"
-    ADD CONSTRAINT "job_events_job_id_fkey" FOREIGN KEY ("job_id") REFERENCES "public"."jobs"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."check_merge_request"("p_user_id" "uuid", "p_survivor_id" "uuid", "p_person_ids" "uuid"[]) FROM PUBLIC;
 
+REVOKE ALL ON FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid", "p_new_person_name" "text", "p_new_person_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid", "p_new_person_name" "text", "p_new_person_id" "uuid") TO "authenticated";
 
-ALTER TABLE ONLY "public"."jobs"
-    ADD CONSTRAINT "jobs_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."speaker_palette"() FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."organisations"
-    ADD CONSTRAINT "organisations_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+GRANT SELECT ON TABLE "public"."people" TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."create_person"("p_name" "text") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."create_person"("p_name" "text") TO "authenticated";
 
-ALTER TABLE ONLY "public"."people"
-    ADD CONSTRAINT "people_organisation_owner_fk" FOREIGN KEY ("organisation_id", "user_id") REFERENCES "public"."organisations"("id", "user_id") ON DELETE SET NULL ("organisation_id");
+GRANT SELECT ON TABLE "public"."speakers" TO "authenticated";
 
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."speakers" TO "service_role";
 
+REVOKE ALL ON FUNCTION "public"."create_transcript_speaker"("p_transcript_id" "uuid", "p_user_id" "uuid", "p_custom_label" "text", "p_speaker_id" "uuid") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."people"
-    ADD CONSTRAINT "people_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."current_user_id"() FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."projects"
-    ADD CONSTRAINT "projects_parent_fk" FOREIGN KEY ("parent_id", "user_id") REFERENCES "public"."projects"("id", "user_id");
+GRANT ALL ON FUNCTION "public"."current_user_id"() TO "authenticated";
 
+GRANT ALL ON FUNCTION "public"."current_user_id"() TO "service_role";
 
+REVOKE ALL ON FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."projects"
-    ADD CONSTRAINT "projects_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."delete_person"("p_person_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."delete_person"("p_person_id" "uuid") TO "authenticated";
 
-ALTER TABLE ONLY "public"."segments"
-    ADD CONSTRAINT "segments_detected_speaker_fk" FOREIGN KEY ("transcript_id", "diarization_index") REFERENCES "public"."speakers"("transcript_id", "diarization_index");
+REVOKE ALL ON FUNCTION "public"."delete_tag"("p_tag_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."delete_tag"("p_tag_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."segments"
-    ADD CONSTRAINT "segments_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."derive_transcript_status"() FROM "postgres";
 
+GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO PUBLIC;
 
-ALTER TABLE ONLY "public"."segments"
-    ADD CONSTRAINT "segments_transcript_speaker_fk" FOREIGN KEY ("transcript_id", "speaker_id") REFERENCES "public"."speakers"("transcript_id", "id") ON DELETE SET NULL ("speaker_id");
+GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "postgres";
 
+GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "anon";
 
+GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "authenticated";
 
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_person_owner_fk" FOREIGN KEY ("person_id", "user_id") REFERENCES "public"."people"("id", "user_id") ON DELETE SET NULL ("person_id");
+GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "service_role";
 
+REVOKE ALL ON FUNCTION "public"."editor_create_person"("p_user_id" "uuid", "p_name" "text", "p_person_id" "uuid") FROM PUBLIC;
 
+REVOKE ALL ON FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."speakers"
-    ADD CONSTRAINT "speakers_transcript_owner_fk" FOREIGN KEY ("transcript_id", "user_id") REFERENCES "public"."transcripts"("id", "user_id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) TO "authenticated";
 
-ALTER TABLE ONLY "public"."tags"
-    ADD CONSTRAINT "tags_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."transcript_tags"
-    ADD CONSTRAINT "transcript_tags_tag_owner_fk" FOREIGN KEY ("tag_id", "user_id") REFERENCES "public"."tags"("id", "user_id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."lock_speaker_identity_writes"("p_user_id" "uuid") FROM PUBLIC;
 
+REVOKE ALL ON FUNCTION "public"."log_job_insert"() FROM "postgres";
 
-ALTER TABLE ONLY "public"."transcript_tags"
-    ADD CONSTRAINT "transcript_tags_transcript_owner_fk" FOREIGN KEY ("transcript_id", "user_id") REFERENCES "public"."transcripts"("id", "user_id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."log_job_insert"() TO PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "postgres";
 
+GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "anon";
 
-ALTER TABLE ONLY "public"."transcripts"
-    ADD CONSTRAINT "transcripts_project_fk" FOREIGN KEY ("project_id", "user_id") REFERENCES "public"."projects"("id", "user_id") ON DELETE SET NULL ("project_id");
+GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "authenticated";
 
+GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "service_role";
 
+REVOKE ALL ON FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."transcripts"
-    ADD CONSTRAINT "transcripts_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."app_users"("id") ON DELETE CASCADE;
+GRANT ALL ON FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) TO "authenticated";
 
-ALTER TABLE ONLY "public"."watchlist"
-    ADD CONSTRAINT "watchlist_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."people_directory"() FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."webhook_receipts"
-    ADD CONSTRAINT "webhook_receipts_transcript_id_fkey" FOREIGN KEY ("transcript_id") REFERENCES "public"."transcripts"("id") ON DELETE SET NULL;
+GRANT ALL ON FUNCTION "public"."people_directory"() TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."project_branch_ids"("p_user" "uuid", "p_id" "uuid") FROM PUBLIC;
 
+REVOKE ALL ON FUNCTION "public"."project_branch_inventory"("p_user" "uuid", "p_project_ids" "uuid"[]) FROM PUBLIC;
 
-ALTER TABLE ONLY "public"."words"
-    ADD CONSTRAINT "words_segment_id_fkey" FOREIGN KEY ("segment_id") REFERENCES "public"."segments"("id") ON DELETE CASCADE;
+REVOKE ALL ON FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") FROM PUBLIC;
 
+GRANT ALL ON FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") TO "authenticated";
 
+REVOKE ALL ON FUNCTION "public"."project_people"("p_project_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."project_people"("p_project_id" "uuid") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."projects_before_delete"() FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."projects_before_insert"() FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."projects_before_update"() FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."protect_transcript_server_columns"() FROM "postgres";
+
+GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "postgres";
+
+GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "anon";
+
+GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "authenticated";
+
+GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "service_role";
+
+REVOKE ALL ON FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."refuse_completed_transcript_restart"() FROM PUBLIC;
+
+GRANT SELECT ON TABLE "public"."segments" TO "authenticated";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."segments" TO "service_role";
+
+GRANT UPDATE("text") ON TABLE "public"."segments" TO "authenticated";
+
+GRANT UPDATE("is_edited") ON TABLE "public"."segments" TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
+
+GRANT SELECT ON TABLE "public"."organisations" TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
+
+GRANT SELECT ON TABLE "public"."tags" TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."require_completed_transcript"("p_transcript_id" "uuid", "p_user_id" "uuid") FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") TO "service_role";
+
+REVOKE ALL ON FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid", "p_new_organisation_name" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid", "p_new_organisation_name" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."sorted_distinct"("p_values" "anyarray") FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."transcript_folder_objects"("p_user" "uuid", "p_transcript_ids" "uuid"[]) FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."transcripts_project_guard"() FROM PUBLIC;
+
+REVOKE ALL ON FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb", "p_metadata" "jsonb", "p_context" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb", "p_metadata" "jsonb", "p_context" "text") TO "service_role";
+
+REVOKE ALL ON FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
+
+GRANT SELECT ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."transcripts" TO "service_role";
+
+GRANT INSERT("user_id") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("title"),UPDATE("title") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT UPDATE("source_object_key") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("upload_intent_id") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("project_id"),UPDATE("project_id") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("language") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("detect_speakers") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("keep_filler_words") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("mask_profanity") ON TABLE "public"."transcripts" TO "authenticated";
+
+GRANT INSERT("engine") ON TABLE "public"."transcripts" TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") FROM PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") TO "authenticated";
+
+REVOKE ALL ON FUNCTION "public"."update_updated_at_column"() FROM "postgres";
+
+GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO PUBLIC;
+
+GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "postgres";
+
+GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "anon";
+
+GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "authenticated";
+
+GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "service_role";
+
+GRANT SELECT ON TABLE "public"."app_users" TO "authenticated";
+
+GRANT SELECT,INSERT,UPDATE ON TABLE "public"."app_users" TO "service_role";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."failed_events" TO "service_role";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."job_events" TO "service_role";
+
+REVOKE ALL ON TABLE "public"."person_appearances" FROM PUBLIC, "anon", "authenticated", "service_role";
+
+GRANT SELECT ON TABLE "public"."jobs" TO "authenticated";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."jobs" TO "service_role";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."projects" TO "authenticated";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."projects" TO "service_role";
+
+GRANT SELECT ON TABLE "public"."transcript_tags" TO "authenticated";
+
+GRANT SELECT,INSERT ON TABLE "public"."watchlist" TO "authenticated";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."watchlist" TO "service_role";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."webhook_receipts" TO "service_role";
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."words" TO "service_role";
+
+GRANT SELECT ON TABLE "public"."words" TO "authenticated";
+
+
+-- ===========================================================================
+-- Row level security
+-- ===========================================================================
+-- Policies call (SELECT public.current_user_id()) so Postgres evaluates it
+-- once per statement; auth.uid() is NULL under WorkOS and is never used.
+
+ALTER TABLE "public"."app_users" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can read own app user" ON "public"."app_users" FOR SELECT TO "authenticated" USING (("id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+ALTER TABLE "public"."failed_events" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Service role has full access to failed_events" ON "public"."failed_events" TO "service_role" USING (true) WITH CHECK (true);
 
+ALTER TABLE "public"."job_events" ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE "public"."jobs" ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Service role has full access to webhook_receipts" ON "public"."webhook_receipts" TO "service_role" USING (true) WITH CHECK (true);
-
-
-
-CREATE POLICY "Users can add own transcript watchlist terms" ON "public"."watchlist" FOR INSERT TO "authenticated" WITH CHECK (("transcript_id" IN ( SELECT "t"."id"
+CREATE POLICY "Users can read own transcript jobs" ON "public"."jobs" FOR SELECT TO "authenticated" USING (("transcript_id" IN ( SELECT "t"."id"
    FROM "public"."transcripts" "t"
   WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
+ALTER TABLE "public"."organisations" ENABLE ROW LEVEL SECURITY;
 
+CREATE POLICY "Users can view own organisations" ON "public"."organisations" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
+
+ALTER TABLE "public"."people" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own people" ON "public"."people" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
+
+ALTER TABLE "public"."projects" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Users can create own projects" ON "public"."projects" FOR INSERT WITH CHECK (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
 
-
-
-CREATE POLICY "Users can create own transcripts" ON "public"."transcripts" FOR INSERT WITH CHECK (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
 CREATE POLICY "Users can delete own projects" ON "public"."projects" FOR DELETE USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
 
+CREATE POLICY "Users can update own projects" ON "public"."projects" FOR UPDATE USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id"))) WITH CHECK (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
 
+CREATE POLICY "Users can view own projects" ON "public"."projects" FOR SELECT USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+ALTER TABLE "public"."segments" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Users can edit own transcript segments" ON "public"."segments" FOR UPDATE TO "authenticated" USING (("transcript_id" IN ( SELECT "t"."id"
    FROM "public"."transcripts" "t"
@@ -3619,29 +3464,45 @@ CREATE POLICY "Users can edit own transcript segments" ON "public"."segments" FO
    FROM "public"."transcripts" "t"
   WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
-
-
-CREATE POLICY "Users can read own app user" ON "public"."app_users" FOR SELECT TO "authenticated" USING (("id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can read own transcript jobs" ON "public"."jobs" FOR SELECT TO "authenticated" USING (("transcript_id" IN ( SELECT "t"."id"
-   FROM "public"."transcripts" "t"
-  WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
-
-
-
 CREATE POLICY "Users can read own transcript segments" ON "public"."segments" FOR SELECT TO "authenticated" USING (("transcript_id" IN ( SELECT "t"."id"
    FROM "public"."transcripts" "t"
   WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
+ALTER TABLE "public"."speakers" ENABLE ROW LEVEL SECURITY;
 
+CREATE POLICY "Users can view own transcript speakers" ON "public"."speakers" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
+
+ALTER TABLE "public"."tags" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own tags" ON "public"."tags" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+ALTER TABLE "public"."transcript_tags" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can view own transcript tags" ON "public"."transcript_tags" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+ALTER TABLE "public"."transcripts" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can create own transcripts" ON "public"."transcripts" FOR INSERT WITH CHECK (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+CREATE POLICY "Users can update own transcripts" ON "public"."transcripts" FOR UPDATE USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+CREATE POLICY "Users can view own transcripts" ON "public"."transcripts" FOR SELECT USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
+
+ALTER TABLE "public"."watchlist" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Users can add own transcript watchlist terms" ON "public"."watchlist" FOR INSERT TO "authenticated" WITH CHECK (("transcript_id" IN ( SELECT "t"."id"
+   FROM "public"."transcripts" "t"
+  WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
 CREATE POLICY "Users can read own transcript watchlist" ON "public"."watchlist" FOR SELECT TO "authenticated" USING (("transcript_id" IN ( SELECT "t"."id"
    FROM "public"."transcripts" "t"
   WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
+ALTER TABLE "public"."webhook_receipts" ENABLE ROW LEVEL SECURITY;
 
+CREATE POLICY "Service role has full access to webhook_receipts" ON "public"."webhook_receipts" TO "service_role" USING (true) WITH CHECK (true);
+
+ALTER TABLE "public"."words" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Users can read own transcript words" ON "public"."words" FOR SELECT TO "authenticated" USING (("segment_id" IN ( SELECT "s"."id"
    FROM ("public"."segments" "s"
@@ -3649,831 +3510,44 @@ CREATE POLICY "Users can read own transcript words" ON "public"."words" FOR SELE
   WHERE ("t"."user_id" = ( SELECT "public"."current_user_id"() AS "uid")))));
 
 
-
-CREATE POLICY "Users can update own projects" ON "public"."projects" FOR UPDATE USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id"))) WITH CHECK (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can update own transcripts" ON "public"."transcripts" FOR UPDATE USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can view own organisations" ON "public"."organisations" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
-
-
-
-CREATE POLICY "Users can view own people" ON "public"."people" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
-
-
-
-CREATE POLICY "Users can view own projects" ON "public"."projects" FOR SELECT USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can view own tags" ON "public"."tags" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can view own transcript speakers" ON "public"."speakers" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "uid")));
-
-
-
-CREATE POLICY "Users can view own transcript tags" ON "public"."transcript_tags" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-CREATE POLICY "Users can view own transcripts" ON "public"."transcripts" FOR SELECT USING (("user_id" = ( SELECT "public"."current_user_id"() AS "current_user_id")));
-
-
-
-ALTER TABLE "public"."app_users" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."failed_events" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."job_events" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."jobs" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."organisations" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."people" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."projects" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."segments" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."speakers" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."tags" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."transcript_tags" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."transcripts" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."watchlist" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."webhook_receipts" ENABLE ROW LEVEL SECURITY;
-
-
-ALTER TABLE "public"."words" ENABLE ROW LEVEL SECURITY;
-
-
-
-
-ALTER PUBLICATION "supabase_realtime" OWNER TO "postgres";
-
-
-ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."jobs";
-
-
-
-ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."projects";
-
-
-
-ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."speakers";
-
-
-
-ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."transcripts";
-
-
-
-
-
-
-GRANT USAGE ON SCHEMA "public" TO "postgres";
-GRANT USAGE ON SCHEMA "public" TO "anon";
-GRANT USAGE ON SCHEMA "public" TO "authenticated";
-GRANT USAGE ON SCHEMA "public" TO "service_role";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-REVOKE ALL ON FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."apply_segment_speaker_changes"("p_transcript_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."begin_project_delete"("p_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."begin_project_delete"("p_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."broadcast_projects_v1_deletes"() FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."check_merge_request"("p_user_id" "uuid", "p_survivor_id" "uuid", "p_person_ids" "uuid"[]) FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid", "p_new_person_name" "text", "p_new_person_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."correct_segments_to_person"("p_transcript_id" "uuid", "p_changes" "jsonb", "p_person_id" "uuid", "p_new_person_name" "text", "p_new_person_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."create_local_speaker"("p_transcript_id" "uuid", "p_custom_label" "text", "p_changes" "jsonb", "p_speaker_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."speaker_palette"() FROM PUBLIC;
-
-
-
-GRANT SELECT ON TABLE "public"."people" TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."create_person"("p_name" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."create_person"("p_name" "text") TO "authenticated";
-
-
-
-GRANT SELECT ON TABLE "public"."speakers" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."speakers" TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."create_transcript_speaker"("p_transcript_id" "uuid", "p_user_id" "uuid", "p_custom_label" "text", "p_speaker_id" "uuid") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."create_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid", "p_name" "text", "p_color" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."current_user_id"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."current_user_id"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."current_user_id"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."delete_organisation"("p_organisation_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."delete_person"("p_person_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."delete_person"("p_person_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."delete_tag"("p_tag_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."delete_tag"("p_tag_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") TO "authenticated";
-
-
-
--- Added by hand: derive_transcript_status() predates the default revoke and keeps its PUBLIC
--- grant, as on hosted. A trigger function can't be called directly, so it
--- exposes nothing. Rebuilt in hosted's order: PUBLIC, owner, then the rest.
-REVOKE ALL ON FUNCTION "public"."derive_transcript_status"() FROM "postgres";
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO PUBLIC;
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "postgres";
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "anon";
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."editor_create_person"("p_user_id" "uuid", "p_name" "text", "p_person_id" "uuid") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."editor_people_context"("p_transcript_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."finish_project_delete"("p_id" "uuid", "p_transcript_ids" "uuid"[]) TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."get_editor_segment_snapshot"("p_transcript_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."lock_speaker_identity_writes"("p_user_id" "uuid") FROM PUBLIC;
-
-
-
--- Added by hand: log_job_insert() predates the default revoke and keeps its PUBLIC
--- grant, as on hosted. A trigger function can't be called directly, so it
--- exposes nothing. Rebuilt in hosted's order: PUBLIC, owner, then the rest.
-REVOKE ALL ON FUNCTION "public"."log_job_insert"() FROM "postgres";
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO PUBLIC;
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "postgres";
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "anon";
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."merge_people"("p_survivor_id" "uuid", "p_person_ids" "uuid"[], "p_expected_preview" "jsonb") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."merge_people_preview"("p_survivor_id" "uuid", "p_person_ids" "uuid"[]) TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."merge_tags"("p_from" "uuid", "p_into" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."people_directory"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."people_directory"() TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."project_branch_ids"("p_user" "uuid", "p_id" "uuid") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."project_branch_inventory"("p_user" "uuid", "p_project_ids" "uuid"[]) FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."project_branch_transcript_count"("p_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."project_people"("p_project_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."project_people"("p_project_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."project_speaker_summaries"("p_project_ids" "uuid"[], "p_include_descendants" boolean, "p_preview_limit" integer) TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."projects_before_delete"() FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."projects_before_insert"() FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."projects_before_update"() FROM PUBLIC;
-
-
-
--- Added by hand: protect_transcript_server_columns() predates the default revoke and keeps its PUBLIC
--- grant, as on hosted. A trigger function can't be called directly, so it
--- exposes nothing. Rebuilt in hosted's order: PUBLIC, owner, then the rest.
-REVOKE ALL ON FUNCTION "public"."protect_transcript_server_columns"() FROM "postgres";
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO PUBLIC;
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "postgres";
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "anon";
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."reassign_segments"("p_transcript_id" "uuid", "p_changes" "jsonb") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."refuse_completed_transcript_restart"() FROM PUBLIC;
-
-
-
-GRANT SELECT ON TABLE "public"."segments" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."segments" TO "service_role";
-
-
-
-GRANT UPDATE("text") ON TABLE "public"."segments" TO "authenticated";
-
-
-
-GRANT UPDATE("is_edited") ON TABLE "public"."segments" TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."rejoin_segments"("p_segment_id" "uuid", "p_expected_revision" integer, "p_next_segment_id" "uuid", "p_expected_next_revision" integer, "p_next_first_word_id" "uuid", "p_text" "text", "p_expected_text" "text", "p_expected_next_text" "text", "p_expected_speaker_id" "uuid", "p_expected_next_speaker_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."remove_person_from_transcript"("p_person_id" "uuid", "p_transcript_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."remove_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
-
-
-
-GRANT SELECT ON TABLE "public"."organisations" TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."rename_organisation"("p_organisation_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."rename_person_guarded"("p_person_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
-
-
-
-GRANT SELECT ON TABLE "public"."tags" TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."rename_tag"("p_tag_id" "uuid", "p_expected_name" "text", "p_name" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."require_completed_transcript"("p_transcript_id" "uuid", "p_user_id" "uuid") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."restore_created_person"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_name" "text", "p_preferred_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_person_color"("p_person_id" "uuid", "p_expected_color" "text", "p_color" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_person_hidden"("p_person_id" "uuid", "p_hidden" boolean) TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid", "p_new_organisation_name" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_person_organisation"("p_person_id" "uuid", "p_expected_organisation_id" "uuid", "p_organisation_id" "uuid", "p_new_organisation_name" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_segment_texts_guarded"("p_edits" "jsonb") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_speaker_custom_label"("p_speaker_id" "uuid", "p_expected_custom_label" "text", "p_custom_label" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_tag_color"("p_tag_id" "uuid", "p_expected_color" "text", "p_color" "text") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."sorted_distinct"("p_values" "anyarray") FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."split_segment"("p_segment_id" "uuid", "p_expected_revision" integer, "p_split_word_id" "uuid", "p_first_text" "text", "p_second_text" "text", "p_new_segment_id" "uuid", "p_expected_text" "text", "p_expected_speaker_id" "uuid") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."transcript_delete_inventory"("p_ids" "uuid"[]) TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."transcript_folder_objects"("p_user" "uuid", "p_transcript_ids" "uuid"[]) FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."transcripts_project_guard"() FROM PUBLIC;
-
-
-
-REVOKE ALL ON FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb", "p_metadata" "jsonb", "p_context" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."transition_job_status"("p_job_id" "uuid", "p_to_status" "text", "p_extra_fields" "jsonb", "p_metadata" "jsonb", "p_context" "text") TO "service_role";
-
-
-
-REVOKE ALL ON FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."undo_created_person_action"("p_transcript_id" "uuid", "p_person_id" "uuid", "p_expected_name" "text", "p_expected_color" "text", "p_speaker_id" "uuid", "p_changes" "jsonb") TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."undo_created_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") TO "authenticated";
-
-
-
-GRANT SELECT ON TABLE "public"."transcripts" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."transcripts" TO "service_role";
-
-
-
-GRANT INSERT("user_id") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("title"),UPDATE("title") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT UPDATE("source_object_key") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("upload_intent_id") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("project_id"),UPDATE("project_id") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("language") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("detect_speakers") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("keep_filler_words") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("mask_profanity") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-GRANT INSERT("engine") ON TABLE "public"."transcripts" TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") TO "authenticated";
-
-
-
--- Added by hand: update_updated_at_column() predates the default revoke and keeps its PUBLIC
--- grant, as on hosted. A trigger function can't be called directly, so it
--- exposes nothing. Rebuilt in hosted's order: PUBLIC, owner, then the rest.
-REVOKE ALL ON FUNCTION "public"."update_updated_at_column"() FROM "postgres";
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO PUBLIC;
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "postgres";
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "anon";
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "service_role";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-GRANT SELECT ON TABLE "public"."app_users" TO "authenticated";
-GRANT SELECT,INSERT,UPDATE ON TABLE "public"."app_users" TO "service_role";
-
-
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."failed_events" TO "service_role";
-
-
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."job_events" TO "service_role";
-
-
-
--- Added by hand: the view is read only through the People functions.
-REVOKE ALL ON TABLE "public"."person_appearances" FROM PUBLIC, "anon", "authenticated", "service_role";
-
-GRANT SELECT ON TABLE "public"."jobs" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."jobs" TO "service_role";
-
-
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."projects" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."projects" TO "service_role";
-
-
-
-GRANT SELECT ON TABLE "public"."transcript_tags" TO "authenticated";
-
-
-
-GRANT SELECT,INSERT ON TABLE "public"."watchlist" TO "authenticated";
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."watchlist" TO "service_role";
-
-
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."webhook_receipts" TO "service_role";
-
-
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."words" TO "service_role";
-GRANT SELECT ON TABLE "public"."words" TO "authenticated";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
---
--- Dumped schema changes for auth and storage
---
+-- ===========================================================================
+-- Storage
+-- ===========================================================================
+-- A transcript's files live under {user_id}/{transcript_id}/ in each bucket.
+-- transcription-results has no user policies: only the server reads and
+-- writes it.
 
 CREATE POLICY "Users can delete own files" ON "storage"."objects" FOR DELETE USING ((("bucket_id" = 'media'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
 
-
-
 CREATE POLICY "Users can delete own waveforms" ON "storage"."objects" FOR DELETE USING ((("bucket_id" = 'waveforms'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
-
-
 
 CREATE POLICY "Users can read own files" ON "storage"."objects" FOR SELECT USING ((("bucket_id" = 'media'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
 
-
-
 CREATE POLICY "Users can read own waveforms" ON "storage"."objects" FOR SELECT USING ((("bucket_id" = 'waveforms'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
-
-
 
 CREATE POLICY "Users can update own files" ON "storage"."objects" FOR UPDATE USING ((("bucket_id" = 'media'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
 
-
-
 CREATE POLICY "Users can upload to own folder" ON "storage"."objects" FOR INSERT WITH CHECK ((("bucket_id" = 'media'::"text") AND ((( SELECT "public"."current_user_id"() AS "current_user_id"))::"text" = ("storage"."foldername"("name"))[1])));
-
-
-
-
---
--- Added by hand: what the squash leaves out
---
 
 INSERT INTO "storage"."buckets" ("id", "name", "public", "file_size_limit", "allowed_mime_types") VALUES
   ('media', 'media', false, 524288000, ARRAY['audio/aac', 'audio/flac', 'audio/m4a', 'audio/mp3', 'audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/x-flac', 'audio/x-m4a', 'audio/x-wav', 'video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v', 'video/x-msvideo']),
   ('waveforms', 'waveforms', false, 1048576, ARRAY['application/json']),
   ('transcription-results', 'transcription-results', false, 10485760, ARRAY['application/gzip']);
+
+
+-- ===========================================================================
+-- Realtime
+-- ===========================================================================
+-- Deleted projects reach other tabs as a private broadcast on the owner's own
+-- topic; nothing else is sent over realtime.messages.
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."jobs";
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."projects";
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."speakers";
+
+ALTER PUBLICATION "supabase_realtime" ADD TABLE ONLY "public"."transcripts";
 
 CREATE POLICY "Users can receive own Projects v1 delete invalidations" ON "realtime"."messages"
   AS PERMISSIVE
