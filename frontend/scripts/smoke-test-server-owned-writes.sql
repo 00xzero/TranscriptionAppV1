@@ -82,7 +82,10 @@ SELECT pg_temp.assert_true(
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'status', 'UPDATE')
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'status', 'INSERT')
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'duration_seconds', 'UPDATE')
-  AND has_column_privilege('authenticated', 'public.transcripts', 'title', 'UPDATE')
+  AND NOT has_column_privilege('authenticated', 'public.transcripts', 'title', 'UPDATE')
+  AND has_column_privilege('authenticated', 'public.transcripts', 'title', 'INSERT')
+  AND NOT has_column_privilege('authenticated', 'public.segments', 'text', 'UPDATE')
+  AND NOT has_column_privilege('authenticated', 'public.segments', 'is_edited', 'UPDATE')
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'source_object_key', 'UPDATE')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'INSERT')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'DELETE')
@@ -121,20 +124,26 @@ SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.watchlist
 SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.transcripts
   WHERE id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 
--- ------------------------------------------------ allowed writes still work ----
+-- ------------------------------------------ what the browser may still write ----
 
-UPDATE public.transcripts SET title = 'T1 renamed' WHERE id = 'f3000000-0000-4000-8000-000000000001';
+-- Text and titles go only through the editor's guarded functions.
+SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts SET title = 'T1 renamed'
+  WHERE id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
+SELECT pg_temp.assert_sqlstate($sql$UPDATE public.segments SET text = 'edited', is_edited = true
+  WHERE id = 'f6000000-0000-4000-8000-000000000001'$sql$, '42501');
+SELECT pg_temp.assert_sqlstate($sql$UPDATE public.segments SET is_edited = true
+  WHERE id = 'f6000000-0000-4000-8000-000000000001'$sql$, '42501');
 UPDATE public.transcripts SET project_id = 'f2000000-0000-4000-8000-000000000001'
   WHERE id = 'f3000000-0000-4000-8000-000000000002';
 UPDATE public.transcripts SET project_id = NULL WHERE id = 'f3000000-0000-4000-8000-000000000002';
-UPDATE public.segments SET text = 'edited', is_edited = true WHERE id = 'f6000000-0000-4000-8000-000000000001';
 INSERT INTO public.watchlist (transcript_id, term, canonical)
   VALUES ('f3000000-0000-4000-8000-000000000001', 'Globex', 'globex');
 SELECT pg_temp.assert_true(
-  (SELECT title = 'T1 renamed' FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000001')
-  AND (SELECT text = 'edited' FROM public.segments WHERE id = 'f6000000-0000-4000-8000-000000000001')
+  (SELECT title = 'T1' FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000001')
+  AND (SELECT text = 'hello' FROM public.segments WHERE id = 'f6000000-0000-4000-8000-000000000001')
+  AND (SELECT project_id IS NULL FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002')
   AND (SELECT count(*) = 2 FROM public.watchlist WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'),
-  'title, project, segment text and watchlist inserts stay writable'
+  'project moves and watchlist inserts stay writable; text and title are untouched'
 );
 
 -- ------------------------------------- media is linked once, by its function ----

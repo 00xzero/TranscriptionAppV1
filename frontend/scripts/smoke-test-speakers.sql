@@ -246,10 +246,9 @@ SELECT pg_temp.assert_sqlstate(
   '42501'
 );
 
-UPDATE public.segments SET text = 'one, edited', is_edited = true WHERE id = 'c3000000-0000-0000-0000-000000000011';
-SELECT pg_temp.assert_true(
-  (SELECT text FROM public.segments WHERE id = 'c3000000-0000-0000-0000-000000000011') = 'one, edited',
-  'segment text stays directly editable'
+SELECT pg_temp.assert_sqlstate(
+  $sql$UPDATE public.segments SET text = 'one, edited', is_edited = true WHERE id = 'c3000000-0000-0000-0000-000000000011'$sql$,
+  '42501'
 );
 
 SELECT pg_temp.assert_true(

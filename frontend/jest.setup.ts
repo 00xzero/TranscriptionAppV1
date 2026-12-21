@@ -82,7 +82,6 @@ jest.mock('./lib/supabase/queries', () => ({
   }),
   fetchTranscriptWaveformStatus: jest.fn().mockResolvedValue('skipped'),
   fetchSegments: jest.fn().mockResolvedValue([]),
-  updateTranscript: jest.fn().mockResolvedValue({}),
   // The editor's guarded writes answer with what they wrote.
   updateTranscriptTitleGuarded: jest.fn(async (id: string, _expected: string | null, title: string | null) => ({ id, title })),
   setSegmentTexts: jest.fn(async (edits: { segment_id: string; text: string; expected_revision: number }[]) =>

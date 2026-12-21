@@ -6,7 +6,6 @@
  */
 
 import { z } from 'zod'
-import { TEXT_LIMITS } from './limits'
 import { ProjectNameSchema, UuidSchema } from './primitives'
 import { TranscriptionEngineSchema, TranscriptionLanguageSchema } from './transcription-options'
 
@@ -200,10 +199,6 @@ export const WatchlistTermSchema = z.object({
 })
 
 // Insert/update schemas (DB mutations)
-export const TranscriptUpdateSchema = z.object({
-  title: z.string().max(TEXT_LIMITS.transcriptTitle).nullable().optional(),
-})
-
 export const ProjectInsertSchema = z.object({
   id: UuidSchema.optional(),
   user_id: UuidSchema,
@@ -217,8 +212,7 @@ export const ProjectUpdateSchema = z.object({
 
 // Server-only update schema for waveform fields. Must NOT be used by browser-facing
 // code paths — these fields are populated by the Inngest worker via the admin client.
-// Excluding them from TranscriptUpdateSchema prevents a client from forging waveform_status
-// or pointing waveform_object_key at an arbitrary blob.
+// The browser's role can't write them: the database refuses it.
 export const TranscriptWaveformInternalUpdateSchema = z.object({
   waveform_object_key: z.string().nullable().optional(),
   waveform_status: WaveformStatusSchema.optional(),
@@ -520,7 +514,6 @@ export type LocalSpeakerResult = z.infer<typeof LocalSpeakerResultSchema>
 export type Word = z.infer<typeof WordSchema>
 export type Segment = z.infer<typeof SegmentSchema>
 export type WatchlistTerm = z.infer<typeof WatchlistTermSchema>
-export type TranscriptUpdate = z.infer<typeof TranscriptUpdateSchema>
 export type ProjectInsert = z.infer<typeof ProjectInsertSchema>
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>
 export type TranscriptWaveformInternalUpdate = z.infer<typeof TranscriptWaveformInternalUpdateSchema>
