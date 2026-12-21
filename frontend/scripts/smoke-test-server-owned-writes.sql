@@ -48,8 +48,6 @@ INSERT INTO public.jobs (transcript_id, type, status) VALUES
   ('f3000000-0000-4000-8000-000000000001', 'transcription', 'completed');
 INSERT INTO public.segments (id, transcript_id, start_ms, end_ms, text) VALUES
   ('f6000000-0000-4000-8000-000000000001', 'f3000000-0000-4000-8000-000000000001', 0, 1000, 'hello');
-INSERT INTO public.watchlist (transcript_id, term, canonical) VALUES
-  ('f3000000-0000-4000-8000-000000000001', 'Acme', 'acme');
 
 INSERT INTO storage.objects (bucket_id, name) VALUES
   ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm'),
@@ -91,8 +89,9 @@ SELECT pg_temp.assert_true(
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'source_object_key', 'UPDATE')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'INSERT')
   AND NOT has_table_privilege('authenticated', 'public.segments', 'DELETE')
-  AND NOT has_table_privilege('authenticated', 'public.watchlist', 'UPDATE')
-  AND NOT has_table_privilege('authenticated', 'public.watchlist', 'DELETE'),
+  AND has_column_privilege('authenticated', 'public.transcripts', 'key_terms', 'INSERT')
+  AND NOT has_column_privilege('authenticated', 'public.transcripts', 'key_terms', 'UPDATE')
+  AND to_regclass('public.watchlist') IS NULL,
   'the authenticated role keeps only the writes the app makes'
 );
 
@@ -119,10 +118,8 @@ SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.segments
   WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$UPDATE public.segments SET start_ms = 5
   WHERE id = 'f6000000-0000-4000-8000-000000000001'$sql$, '42501');
-SELECT pg_temp.assert_sqlstate($sql$UPDATE public.watchlist SET term = 'Forged'
-  WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
-SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.watchlist
-  WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
+SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts SET key_terms = '{Forged}'
+  WHERE id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.transcripts
   WHERE id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 
@@ -138,14 +135,56 @@ SELECT pg_temp.assert_sqlstate($sql$UPDATE public.segments SET is_edited = true
 UPDATE public.transcripts SET project_id = 'f2000000-0000-4000-8000-000000000001'
   WHERE id = 'f3000000-0000-4000-8000-000000000002';
 UPDATE public.transcripts SET project_id = NULL WHERE id = 'f3000000-0000-4000-8000-000000000002';
-INSERT INTO public.watchlist (transcript_id, term, canonical)
-  VALUES ('f3000000-0000-4000-8000-000000000001', 'Globex', 'globex');
 SELECT pg_temp.assert_true(
   (SELECT title = 'T1' FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000001')
   AND (SELECT text = 'hello' FROM public.segments WHERE id = 'f6000000-0000-4000-8000-000000000001')
-  AND (SELECT project_id IS NULL FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002')
-  AND (SELECT count(*) = 2 FROM public.watchlist WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'),
-  'project moves and watchlist inserts stay writable; text and title are untouched'
+  AND (SELECT project_id IS NULL FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002'),
+  'project moves stay writable; text and title are untouched'
+);
+
+-- ------------------------------------------------------------ key terms ----
+-- The create route's limits, held by the database too: at most 100 terms, each
+-- at most 100 UTF-16 units and 6 words (split as JavaScript's \s splits).
+
+CREATE FUNCTION pg_temp.create_with_terms(p_title text, p_terms text[]) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO public.transcripts (user_id, title, key_terms) VALUES (%L, %L, %L)',
+                'f1000000-0000-4000-8000-000000000001', p_title, p_terms)
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_with_terms(text, text[]) TO authenticated;
+
+DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K terms', array_fill('t'::text, ARRAY[100])); END $$;
+DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K length', ARRAY[repeat('x', 100), repeat(chr(128512), 50)]); END $$;
+-- Blank and untrimmed terms pass, as the route lets them.
+DO $$ BEGIN EXECUTE pg_temp.create_with_terms('K words', ARRAY['one two three four five six', '  padded  ', '']); END $$;
+SELECT pg_temp.assert_sqlstate(pg_temp.create_with_terms('K refused', terms), '23514')
+FROM (VALUES
+  (array_fill('t'::text, ARRAY[101])),
+  (ARRAY[repeat('x', 101)]),
+  (ARRAY[repeat(chr(128512), 51)]),                                        -- 102 UTF-16 units
+  (ARRAY['one two three four five six seven']),
+  (ARRAY[array_to_string(array_fill('w'::text, ARRAY[7]), chr(160))]),     -- no-break spaces
+  (ARRAY[array_to_string(array_fill('w'::text, ARRAY[7]), chr(12288))]),   -- ideographic spaces
+  (ARRAY[NULL::text]),
+  ('{{a},{b}}'::text[])
+) AS v(terms);
+
+-- Writes under each role that writes transcripts run the check too.
+UPDATE public.transcripts SET project_id = 'f2000000-0000-4000-8000-000000000001' WHERE title = 'K length';
+RESET ROLE;
+SET LOCAL ROLE service_role;
+UPDATE public.transcripts SET status = 'error' WHERE title = 'K length';
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+UPDATE public.transcripts SET project_id = NULL WHERE title = 'K length';
+SELECT pg_temp.assert_true(
+  (SELECT key_terms = ARRAY[repeat('x', 100), repeat(chr(128512), 50)] AND status = 'error'
+      AND project_id IS NULL
+   FROM public.transcripts WHERE title = 'K length')
+  AND (SELECT cardinality(key_terms) = 100 FROM public.transcripts WHERE title = 'K terms')
+  AND (SELECT key_terms = ARRAY['one two three four five six', '  padded  ', '']
+       FROM public.transcripts WHERE title = 'K words')
+  AND NOT EXISTS (SELECT 1 FROM public.transcripts WHERE title = 'K refused'),
+  'valid key terms are stored as sent; every write runs the check'
 );
 
 -- ------------------------------------- media is linked once, by its function ----

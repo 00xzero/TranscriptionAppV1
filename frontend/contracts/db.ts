@@ -34,6 +34,8 @@ export const TranscriptSchema = z.object({
   detect_speakers: z.boolean(),
   keep_filler_words: z.boolean().nullable(),
   mask_profanity: z.boolean(),
+  // Words the engine should listen for, as the create route accepted them.
+  key_terms: z.array(z.string()),
   duration_seconds: z.number().nullable(),
   waveform_object_key: z.string().nullable(),
   waveform_status: WaveformStatusSchema,
@@ -185,15 +187,6 @@ export const SegmentSchema = z.object({
   algo_version: z.string(),
   /** Counts shape changes (split, rejoin); every write names the revision it was made against. */
   revision: z.number().int().nonnegative(),
-  created_at: z.string(),
-  updated_at: z.string(),
-})
-
-export const WatchlistTermSchema = z.object({
-  id: UuidSchema,
-  transcript_id: UuidSchema,
-  term: z.string(),
-  canonical: z.string(),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -513,7 +506,6 @@ export type PersonCorrectionResult = z.infer<typeof PersonCorrectionResultSchema
 export type LocalSpeakerResult = z.infer<typeof LocalSpeakerResultSchema>
 export type Word = z.infer<typeof WordSchema>
 export type Segment = z.infer<typeof SegmentSchema>
-export type WatchlistTerm = z.infer<typeof WatchlistTermSchema>
 export type ProjectInsert = z.infer<typeof ProjectInsertSchema>
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>
 export type TranscriptWaveformInternalUpdate = z.infer<typeof TranscriptWaveformInternalUpdateSchema>

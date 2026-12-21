@@ -157,6 +157,7 @@ describe('project schemas', () => {
         detect_speakers: true,
         keep_filler_words: null,
         mask_profanity: false,
+        key_terms: [],
         duration_seconds: null,
         waveform_object_key: null,
         waveform_status: 'skipped',

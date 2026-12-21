@@ -46,6 +46,7 @@ INSERT INTO browser_rpcs VALUES
   ('editor_people_context(uuid)'),
   ('finish_project_delete(uuid,uuid[])'),
   ('get_editor_segment_snapshot(uuid)'),
+  ('key_terms_valid(text[])'),  -- not an RPC: the transcripts CHECK calls it as the writing role
   ('link_transcript_source(uuid,text,text,text)'),
   ('list_person_appearances(uuid)'),
   ('merge_people(uuid,uuid[],jsonb)'),

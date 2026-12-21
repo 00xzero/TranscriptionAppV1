@@ -32,14 +32,15 @@ BEGIN
     -- ========================================================================
     -- Transcript 1: Completed transcription
     -- ========================================================================
-    INSERT INTO transcripts (id, user_id, title, status, duration_seconds, source_object_key)
+    INSERT INTO transcripts (id, user_id, title, status, duration_seconds, source_object_key, key_terms)
     VALUES (
         transcript_1_id,
         test_user_id,
         'Sample Interview',
         'completed',
         120,
-        test_user_id || '/' || transcript_1_id || '/interview.mp3'
+        test_user_id || '/' || transcript_1_id || '/interview.mp3',
+        ARRAY['AI', 'ML']
     ) ON CONFLICT (id) DO NOTHING;
 
     -- Speakers for Transcript 1: Deepgram detected voices 0 and 1, shown as
@@ -57,12 +58,6 @@ BEGIN
         (segment_1_id, transcript_1_id, interviewer_id, 0, 0, 5000, 'Welcome to the show. Today we have a special guest.'),
         (segment_2_id, transcript_1_id, speaker_2_id, 1, 5500, 10000, 'Thank you for having me. It is great to be here.')
     ON CONFLICT (id) DO NOTHING;
-
-    -- Watchlist for Transcript 1
-    INSERT INTO watchlist (transcript_id, term, canonical) VALUES
-        (transcript_1_id, 'AI', 'Artificial Intelligence'),
-        (transcript_1_id, 'ML', 'Machine Learning')
-    ON CONFLICT DO NOTHING;
 
     -- ========================================================================
     -- Transcript 2: Pending upload
