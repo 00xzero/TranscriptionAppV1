@@ -512,8 +512,10 @@ step runs only on the owner's word.
    otherwise only read.
 2. Confirm today's backup: `supabase backups list`.
 3. Stop the hosted app (`./dev.sh` and its Inngest) so no old code runs against
-   the new schema. Confirm no job is `queued` or `processing` and no callback
-   is pending.
+   the new schema. Close every app tab first, with no upload or recording in
+   progress: an open tab keeps the old code, which talks to Supabase directly
+   and can no longer link media once the schema changes. Confirm no job is
+   `queued` or `processing` and no callback is pending.
 4. Before this step and the next, print the linked project ref
    (`infra/supabase/.temp/project-ref`) and confirm it is hosted's, not the
    copy's. Right before the repair, check hosted is still the old schema and
