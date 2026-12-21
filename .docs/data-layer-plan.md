@@ -309,14 +309,14 @@ smallest one that meets its target.
    fields and `save_transcript_segments` ignores them, so the payload builder
    and the `deepgramPipelineBaseline` snapshot stay unchanged.
 3. **A longer limit for saving a transcript.** `save_transcript_segments` sets
-   its own `statement_timeout` of 2 minutes. Under the API's 8 s, a 10-hour
+   its own `statement_timeout` of 45 s. Under the API's 8 s, a 10-hour
    transcript could be transcribed and then fail to save. While a save runs, a
    speaker change or split in the same account waits, and past 8 s fails with
-   Retry; text edits don't wait. `delete_transcript` gets the same 2 minutes,
-   for the statement and for waiting on a lock: its route removes the files
-   first, so it must outlast a save rather than leave a transcript without its
-   audio. Deleting the whole project during a save can still fail that way;
-   the project stays marked for deletion and trying again finishes it.
+   Retry; text edits don't wait. `delete_transcript` and
+   `finish_project_delete` get 55 s, for the statement and for waiting on a
+   lock: their routes remove the files first, so they must outlast a save
+   rather than leave a transcript without its audio. All stay under the 60 s
+   an API request may take.
 4. **Speakers with the segment snapshot.** `get_editor_segment_snapshot`
    returns `{ segments, speakers }` from one statement, and every reload in the
    editor puts both in place together. People are read after them; if a reload

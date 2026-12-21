@@ -95,12 +95,13 @@ SELECT pg_temp.assert_true(
 );
 
 -- ------------------------------------------------------------- limits ----
--- The delete route has removed the files by the time it waits for a save, so a
--- delete must be allowed to wait as long as a save may run.
+-- The delete routes have removed the files by the time they wait for a save, so
+-- a delete must outlast one. An API request can't run past 60 s.
 SELECT pg_temp.assert_true(
-  (SELECT proconfig @> '{statement_timeout=2min}' FROM pg_proc WHERE oid = 'public.save_transcript_segments(uuid,uuid,jsonb)'::regprocedure)
-  AND (SELECT proconfig @> '{statement_timeout=2min,lock_timeout=2min}' FROM pg_proc WHERE oid = 'public.delete_transcript(uuid)'::regprocedure),
-  'a delete may wait as long as a save may run'
+  (SELECT proconfig @> '{statement_timeout=45s}' FROM pg_proc WHERE oid = 'public.save_transcript_segments(uuid,uuid,jsonb)'::regprocedure)
+  AND (SELECT count(*) = 2 AND bool_and(proconfig @> '{statement_timeout=55s,lock_timeout=55s}') FROM pg_proc
+    WHERE oid IN ('public.delete_transcript(uuid)'::regprocedure, 'public.finish_project_delete(uuid,uuid[])'::regprocedure)),
+  'a delete outlasts the longest save'
 );
 
 -- ------------------------------------------------------ wrong attempts ----

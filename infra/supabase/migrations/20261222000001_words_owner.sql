@@ -52,11 +52,12 @@ ALTER POLICY "Users can read own transcript words" ON public.words
 
 -- Writes the owner, and no longer stores the dropped word fields the payload
 -- still carries. The API's 8 s limit would refuse a recording of several
--- hours; PostgREST applies the function's own limit instead.
+-- hours; PostgREST applies the function's own limit instead. An API request
+-- can't run past 60 s, so this and the deletes that wait for it stay below.
 CREATE OR REPLACE FUNCTION "public"."save_transcript_segments"("p_transcript_id" "uuid", "p_job_id" "uuid", "p_payload" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
-    SET "statement_timeout" TO '2min'
+    SET "statement_timeout" TO '45s'
     AS $$
 DECLARE
     v_user_id UUID;
