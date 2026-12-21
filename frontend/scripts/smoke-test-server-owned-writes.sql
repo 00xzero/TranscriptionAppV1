@@ -21,7 +21,8 @@ GRANT EXECUTE ON FUNCTION pg_temp.assert_sqlstate(text, text) TO authenticated;
 
 -- ------------------------------------------------------------- fixtures ----
 -- User A owns T1 (completed, linked media plus an unlinked waveform), T2, T4
--- and T5 (uploaded, not linked yet) and T3 (inside project P). User B owns TB.
+-- and T5 (uploaded, not linked yet), T6 (nothing uploaded) and T3 (inside
+-- project P). User B owns TB.
 
 INSERT INTO public.app_users (id, workos_user_id) VALUES
   ('f1000000-0000-4000-8000-000000000001', 'user_f1000000000040008000000000000001'),
@@ -39,6 +40,7 @@ INSERT INTO public.transcripts (id, user_id, project_id, title, source_object_ke
    'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000003/audio.webm'),
   ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'T4', NULL),
   ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'T5', NULL),
+  ('f3000000-0000-4000-8000-000000000006', 'f1000000-0000-4000-8000-000000000001', NULL, 'T6', NULL),
   ('f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000002', NULL, 'TB',
    'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm');
 
@@ -216,6 +218,41 @@ SELECT pg_temp.assert_true(
 -- Another account's transcript is not found.
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
   'f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000b/audio.webm')$sql$, 'SP001');
+
+-- ------------------------------------ uploads only into unlinked media ----
+-- What the Storage API (v1.80.2) checks as the signed-in user before an
+-- upload: an INSERT, or with upsert this exact INSERT ... ON CONFLICT.
+
+INSERT INTO storage.objects (bucket_id, name) VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm');
+INSERT INTO storage.objects (bucket_id, name) VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm')
+  ON CONFLICT (bucket_id, name COLLATE "C") WHERE archived_at IS NULL
+  DO UPDATE SET metadata = EXCLUDED.metadata RETURNING 1;
+SELECT pg_temp.assert_sqlstate(format(
+  'INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)', 'media', name), '42501')
+FROM unnest(ARRAY[
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/upload.webm',                                                          -- linked
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-0000000000ff/upload.webm',                      -- no transcript
+  'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000b/upload.webm',                      -- another account's transcript
+  'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/upload.webm', -- another account's folder
+  'f1000000-0000-4000-8000-000000000001/not-a-uuid/upload.webm'
+]) AS name;
+SELECT pg_temp.assert_sqlstate($sql$INSERT INTO storage.objects (bucket_id, name)
+  VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm')
+  ON CONFLICT (bucket_id, name COLLATE "C") WHERE archived_at IS NULL
+  DO UPDATE SET metadata = EXCLUDED.metadata RETURNING 1$sql$, '42501');
+
+-- The UPDATE policy on its own: linked media is out of reach, and nothing can
+-- be moved into a linked folder.
+WITH changed AS (
+  UPDATE storage.objects SET metadata = '{"overwrite": true}'
+  WHERE bucket_id = 'media' AND name = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm' RETURNING 1)
+SELECT pg_temp.assert_true((SELECT count(*) = 0 FROM changed), 'linked media can''t be updated');
+SELECT pg_temp.assert_sqlstate($sql$UPDATE storage.objects SET name = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/moved.webm'
+  WHERE bucket_id = 'media' AND name = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm'$sql$, '42501');
+WITH changed AS (
+  UPDATE storage.objects SET metadata = '{"again": true}'
+  WHERE bucket_id = 'media' AND name = 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm' RETURNING 1)
+SELECT pg_temp.assert_true((SELECT count(*) = 1 FROM changed), 'unlinked media can be updated');
 
 -- ------------------------------------------------------ delete_transcript ----
 

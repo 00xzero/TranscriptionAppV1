@@ -241,9 +241,12 @@ Goal: the database itself enforces what today holds only by convention.
    and UPDATE policies require `(storage.foldername(name))[2] = t.id::text`
    for one of the caller's transcripts with `source_object_key IS NULL` (text
    comparison, no uuid cast); the UPDATE policy checks it in both `USING` (the
-   existing object) and `WITH CHECK` (the new one). Linked media can then no longer be overwritten
-   from the browser; media preparation's replacement uses the admin client and
-   is unaffected. Check on the local stack: small single PUT, a same-key retry
+   existing object) and `WITH CHECK` (the new one). Storage checks policies
+   when an upload starts and finalises as superuser, so once media is linked no
+   new upload into its folder can start from the browser; one already under way
+   can still finish (capture never does this: it links only after its own
+   upload). Media preparation's replacement uses the admin client and is
+   unaffected. Check on the local stack: small single PUT, a same-key retry
    of it, TUS over 6 MiB with a same-page resume, recording save, recovery
    save, and an overwrite attempt after linking (refused).
 4. **Key terms on the transcript.** Add `transcripts.key_terms text[] NOT NULL
@@ -273,7 +276,7 @@ Goal: the database itself enforces what today holds only by convention.
   undo; file upload; recording save; recovery save with a recovered title;
   Retry after a link whose answer was lost.
 - Every upload path in item 3 works; an upload into a folder with no
-  transcript, or over linked media, is refused.
+  transcript, or one started after the media is linked, is refused.
 - A create with key terms over any limit is refused by the database as well as
   the route; every existing key term is copied over unchanged.
 - One full transcription completes on the local stack with key terms.
