@@ -4,13 +4,14 @@
 #
 # The stack runs from a temp copy of infra/supabase with its own project id and
 # ports (553xx), so it never touches the developer's own stack. The copy leaves
-# out .temp (the hosted link) and .env, runs hosted's Postgres build, and
-# switches off WorkOS (the SQL tests set their own JWT claims) and the seed,
+# out .temp (the hosted link) and .env, runs hosted's Postgres and Storage
+# builds, and switches off WorkOS (the SQL tests set their own JWT claims) and the seed,
 # so it needs no secrets.
 #
 #   npm run test:db:clean
 #   DB_CATALOGUE=/tmp/build-a.csv npm run test:db:clean   # also write the catalogue
 #   DB_POSTGRES_VERSION=15.8.1.085 npm run test:db:clean   # another Postgres build
+#   DB_STORAGE_VERSION=v1.54.1 npm run test:db:clean       # another Storage build
 set -euo pipefail
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -35,6 +36,10 @@ cp -R "$REPO/infra/supabase/migrations" "$WORK/supabase/"
 POSTGRES_VERSION="${DB_POSTGRES_VERSION:-17.6.1.063}"
 mkdir -p "$WORK/supabase/.temp"
 printf '%s' "$POSTGRES_VERSION" > "$WORK/supabase/.temp/postgres-version"
+# Hosted's Storage too: the media upload policies depend on when Storage checks
+# them. Update it the same way (.temp/storage-version on a linked checkout).
+STORAGE_VERSION="${DB_STORAGE_VERSION:-v1.80.2}"
+printf '%s' "$STORAGE_VERSION" > "$WORK/supabase/.temp/storage-version"
 
 python3 - "$WORK/supabase/config.toml" "$PROJECT_ID" "${POSTGRES_VERSION%%.*}" <<'PY'
 import re, sys
@@ -57,7 +62,7 @@ for section in ('auth.third_party.workos', 'db.seed', 'studio', 'inbucket'):
 open(path, 'w').write(text)
 PY
 
-echo "Starting a throwaway stack ($PROJECT_ID, Postgres $POSTGRES_VERSION) from $(ls "$WORK/supabase/migrations" | wc -l | tr -d ' ') migrations..."
+echo "Starting a throwaway stack ($PROJECT_ID, Postgres $POSTGRES_VERSION, Storage $STORAGE_VERSION) from $(ls "$WORK/supabase/migrations" | wc -l | tr -d ' ') migrations..."
 if ! supabase start --workdir "$WORK" \
   -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta \
   > "$WORK/start.log" 2>&1; then
