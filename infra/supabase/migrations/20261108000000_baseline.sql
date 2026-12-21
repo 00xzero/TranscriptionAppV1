@@ -3082,9 +3082,9 @@ CREATE OR REPLACE TRIGGER "update_words_updated_at" BEFORE UPDATE ON "public"."w
 -- ===========================================================================
 -- Every privilege is granted explicitly. Four trigger functions
 -- (derive_transcript_status, log_job_insert, protect_transcript_server_columns,
--- update_updated_at_column) keep a PUBLIC grant from before the default revoke,
--- rebuilt in the order hosted lists it: a trigger function can't be called
--- directly, so it exposes nothing (scripts/db-checks.sql lists them). The
+-- update_updated_at_column) keep a PUBLIC grant from before the default revoke:
+-- a trigger function can't be called directly, so it exposes nothing
+-- (scripts/db-checks.sql lists them). The
 -- person_appearances view is read only through the People functions.
 
 REVOKE ALL ON FUNCTION "public"."add_transcript_tag"("p_transcript_id" "uuid", "p_tag_id" "uuid") FROM PUBLIC;
@@ -3149,11 +3149,7 @@ REVOKE ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") FROM PUBLIC;
 
 GRANT ALL ON FUNCTION "public"."delete_transcript"("p_id" "uuid") TO "authenticated";
 
-REVOKE ALL ON FUNCTION "public"."derive_transcript_status"() FROM "postgres";
-
 GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO PUBLIC;
-
-GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "postgres";
 
 GRANT ALL ON FUNCTION "public"."derive_transcript_status"() TO "anon";
 
@@ -3181,11 +3177,7 @@ GRANT ALL ON FUNCTION "public"."list_person_appearances"("p_person_id" "uuid") T
 
 REVOKE ALL ON FUNCTION "public"."lock_speaker_identity_writes"("p_user_id" "uuid") FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION "public"."log_job_insert"() FROM "postgres";
-
 GRANT ALL ON FUNCTION "public"."log_job_insert"() TO PUBLIC;
-
-GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "postgres";
 
 GRANT ALL ON FUNCTION "public"."log_job_insert"() TO "anon";
 
@@ -3231,11 +3223,7 @@ REVOKE ALL ON FUNCTION "public"."projects_before_insert"() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION "public"."projects_before_update"() FROM PUBLIC;
 
-REVOKE ALL ON FUNCTION "public"."protect_transcript_server_columns"() FROM "postgres";
-
 GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO PUBLIC;
-
-GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "postgres";
 
 GRANT ALL ON FUNCTION "public"."protect_transcript_server_columns"() TO "anon";
 
@@ -3373,11 +3361,7 @@ REVOKE ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_
 
 GRANT ALL ON FUNCTION "public"."update_transcript_title_guarded"("p_transcript_id" "uuid", "p_expected_title" "text", "p_title" "text") TO "authenticated";
 
-REVOKE ALL ON FUNCTION "public"."update_updated_at_column"() FROM "postgres";
-
 GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO PUBLIC;
-
-GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "postgres";
 
 GRANT ALL ON FUNCTION "public"."update_updated_at_column"() TO "anon";
 
