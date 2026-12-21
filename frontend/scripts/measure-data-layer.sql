@@ -3,12 +3,15 @@
 -- its RLS: median of 10 runs each, then the words query's plan with buffers.
 -- Deletes run once inside a block that is rolled back, under the 8 s timeout
 -- Supabase gives the authenticated role; a project delete times only
--- finish_project_delete, a request of its own in the app. LOCAL DATABASES ONLY; changes nothing.
+-- finish_project_delete, a request of its own in the app. Saving a 10-hour
+-- transcript runs as the service role with no timeout, to see how long it
+-- takes. LOCAL DATABASES ONLY; changes nothing.
 --
 --   docker exec -i <db container> psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
 --     < frontend/scripts/measure-data-layer.sql
 \set QUIET on
 BEGIN;
+SET LOCAL client_min_messages = warning;
 
 CREATE FUNCTION pg_temp.median_ms(p_sql text, p_runs integer DEFAULT 10)
 RETURNS numeric LANGUAGE plpgsql AS $$
@@ -49,7 +52,7 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION pg_temp.median_ms(text, integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION pg_temp.once_rolled_back_ms(text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION pg_temp.once_rolled_back_ms(text, text) TO authenticated, service_role;
 
 -- What there is to measure.
 SELECT 'heavy account: ' || count(*) FILTER (WHERE t.project_id IS NULL) || ' transcripts, '
@@ -57,6 +60,29 @@ SELECT 'heavy account: ' || count(*) FILTER (WHERE t.project_id IS NULL) || ' tr
        || (SELECT count(*) FROM public.segments s JOIN public.transcripts x ON x.id = s.transcript_id
            WHERE x.user_id = '5eed0000-0000-4000-8000-00000000000a') || ' segments' AS library
 FROM public.transcripts t WHERE t.user_id = '5eed0000-0000-4000-8000-00000000000a';
+
+-- A 10-hour transcript (5,000 segments x 30 words, four speakers) as
+-- buildRpcPayload sends it, for a transcript with a running job.
+INSERT INTO public.transcripts (id, user_id, title, status)
+SELECT '5eed0000-0000-4000-8000-0000000000c1', id, 'Saving', 'processing'
+FROM public.app_users WHERE id = '5eed0000-0000-4000-8000-00000000000a';
+INSERT INTO public.jobs (id, transcript_id, type, status) VALUES
+  ('5eed0000-0000-4000-8000-0000000000c2', '5eed0000-0000-4000-8000-0000000000c1', 'transcription', 'processing');
+CREATE TEMP TABLE save_payload AS
+SELECT jsonb_build_object(
+  'speakers', '[{"num": 0}, {"num": 1}, {"num": 2}, {"num": 3}]'::jsonb,
+  'segments', (SELECT jsonb_agg(jsonb_build_object(
+    'id', md5('saving-' || i)::uuid, 'speaker_num', i % 4, 'start_ms', i * 7200, 'end_ms', i * 7200 + 7000,
+    'text', w.text, 'is_filler', false, 'algo_version', 'scale', 'words', w.words) ORDER BY i)
+  FROM generate_series(0, 4999) AS i
+  CROSS JOIN LATERAL (
+    SELECT string_agg('word' || n, ' ' ORDER BY n) AS text, jsonb_agg(jsonb_build_object(
+      'start_ms', i * 7200 + n * 230, 'end_ms', i * 7200 + n * 230 + 200, 'text', 'word' || n,
+      'confidence', 0.98, 'order_index', n, 'speaker', i % 4, 'speaker_confidence', 0.9,
+      'punctuated_text', 'word' || n, 'paragraph_index', i / 5, 'sentence_end', n = 29) ORDER BY n) AS words
+    FROM generate_series(0, 29) AS n
+  ) AS w)) AS payload;
+GRANT SELECT ON save_payload TO service_role;
 
 SET LOCAL request.jwt.claims = '{"sub":"user_5eed_heavy","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
@@ -96,6 +122,16 @@ SELECT 'finish_project_delete (Big project, ' ||
                  (SELECT array_agg(id) FROM public.transcripts WHERE project_id = %1$L))',
               (SELECT project_id FROM subject)))
        ELSE 'no project seeded' END;
+
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SET LOCAL statement_timeout = 0;
+\set save_sql 'SELECT public.save_transcript_segments(''5eed0000-0000-4000-8000-0000000000c1'', ''5eed0000-0000-4000-8000-0000000000c2'', payload) FROM save_payload'
+SELECT 'save a 10-hour transcript:    ' || pg_temp.once_rolled_back_ms(NULL, :'save_sql')
+       || ' (payload ' || (SELECT pg_size_pretty(length(payload::text)::bigint) FROM save_payload) || ')';
+SELECT 'save it again (a retry):      ' || pg_temp.once_rolled_back_ms(:'save_sql', :'save_sql');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
 \pset tuples_only off
 
 \echo
