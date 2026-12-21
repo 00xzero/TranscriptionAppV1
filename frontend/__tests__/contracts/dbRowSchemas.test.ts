@@ -17,7 +17,6 @@ import type {
   TranscriptSchema,
   TranscriptSummarySchema,
   TranscriptTagSchema,
-  WatchlistTermSchema,
   WordSchema,
 } from '@/contracts/db'
 
@@ -36,7 +35,7 @@ function holds<T extends true>(): T | undefined {
 
 const COVERED = [
   'transcripts', 'projects', 'jobs', 'speakers', 'organisations', 'people',
-  'segments', 'words', 'tags', 'watchlist', 'transcript_tags',
+  'segments', 'words', 'tags', 'transcript_tags',
 ]
 
 holds<SameColumns<typeof TranscriptSchema, Tables<'transcripts'>>>()
@@ -48,7 +47,6 @@ holds<SameColumns<typeof PersonSchema, Tables<'people'>>>()
 holds<SameColumns<typeof SegmentSchema, Tables<'segments'>>>()
 holds<SameColumns<typeof WordSchema, Tables<'words'>>>()
 holds<SameColumns<typeof TagSchema, Tables<'tags'>>>()
-holds<SameColumns<typeof WatchlistTermSchema, Tables<'watchlist'>>>()
 
 holds<RealColumns<typeof TranscriptTagSchema, Tables<'transcript_tags'>>>()
 holds<RealColumns<typeof TranscriptSummarySchema, Tables<'transcripts'>>>()
@@ -57,6 +55,6 @@ holds<RealColumns<typeof TranscriptSummarySchema, Tables<'transcripts'>>>()
 test('lists the tables whose row schemas are checked', () => {
   expect(COVERED).toEqual([
     'transcripts', 'projects', 'jobs', 'speakers', 'organisations', 'people',
-    'segments', 'words', 'tags', 'watchlist', 'transcript_tags',
+    'segments', 'words', 'tags', 'transcript_tags',
   ])
 })

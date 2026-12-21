@@ -24,6 +24,15 @@ $$;
 GRANT EXECUTE ON FUNCTION pg_temp.assert_true(boolean, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION pg_temp.assert_sqlstate(text, text) TO authenticated;
 
+-- Both text writers run as their owner: the browser has no direct UPDATE on
+-- segment text or titles, so their own owner filters are what refuse others.
+SELECT pg_temp.assert_true(
+  (SELECT bool_and(prosecdef) FROM pg_proc WHERE oid IN (
+    'public.set_segment_texts_guarded(jsonb)'::regprocedure,
+    'public.update_transcript_title_guarded(uuid,text,text)'::regprocedure)),
+  'the guarded text and title writes are definer functions'
+);
+
 -- -------------------------------------------------------------- fixtures ----
 -- Account A owns one completed transcript with one four-word segment;
 -- account B owns nothing.
@@ -150,6 +159,9 @@ SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.rejoin_segments(
   'e1200000-0000-4000-8000-000000000001', 3, 'e1200000-0000-4000-8000-000000000004', 0,
   'e1300000-0000-4000-8000-000000000003', 'Joined.', 'One two.', 'Three four.', NULL, NULL)$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate(pg_temp.call('title by B'), 'SP002');
+SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.set_segment_texts_guarded(jsonb_build_array(
+  jsonb_build_object('segment_id', 'e1200000-0000-4000-8000-000000000001', 'expected_revision', 3,
+                     'expected_text', 'One two.', 'text', 'Taken.')))$sql$, 'SP002');
 RESET ROLE;
 
 SELECT pg_temp.assert_true(

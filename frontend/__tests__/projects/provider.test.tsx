@@ -46,6 +46,7 @@ const transcript = (id: string, projectId: string | null): Transcript => ({
   detect_speakers: true,
   keep_filler_words: true,
   mask_profanity: false,
+  key_terms: [],
   duration_seconds: null,
   waveform_object_key: null,
   waveform_status: 'skipped',

@@ -114,6 +114,16 @@ describe('CreateTranscriptBodySchema', () => {
     expect(tooLong.error?.issues[0]?.message).toBe('Key terms can be at most 6 words.')
   })
 
+  test('counts a key term in characters, not UTF-16 units, as the database does', () => {
+    const emoji = '\u{1F600}'
+    expect(
+      CreateTranscriptBodySchema.safeParse({ filename: 'audio.mp3', key_terms: [emoji.repeat(100)] }).success
+    ).toBe(true)
+    const tooLong = CreateTranscriptBodySchema.safeParse({ filename: 'audio.mp3', key_terms: [emoji.repeat(101)] })
+    expect(tooLong.success).toBe(false)
+    expect(tooLong.error?.issues[0]?.message).toBe('Key terms can be at most 100 characters.')
+  })
+
   test('accepts body with only filename', () => {
     const result = CreateTranscriptBodySchema.safeParse({ filename: 'audio.mp3' })
     expect(result.success).toBe(true)
@@ -157,6 +167,7 @@ describe('project schemas', () => {
         detect_speakers: true,
         keep_filler_words: null,
         mask_profanity: false,
+        key_terms: [],
         duration_seconds: null,
         waveform_object_key: null,
         waveform_status: 'skipped',

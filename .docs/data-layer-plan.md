@@ -241,18 +241,27 @@ Goal: the database itself enforces what today holds only by convention.
    and UPDATE policies require `(storage.foldername(name))[2] = t.id::text`
    for one of the caller's transcripts with `source_object_key IS NULL` (text
    comparison, no uuid cast); the UPDATE policy checks it in both `USING` (the
-   existing object) and `WITH CHECK` (the new one). Linked media can then no longer be overwritten
-   from the browser; media preparation's replacement uses the admin client and
-   is unaffected. Check on the local stack: small single PUT, a same-key retry
+   existing object) and `WITH CHECK` (the new one). Storage checks policies
+   when an upload starts and finalises as superuser, so once media is linked no
+   new upload into its folder can start from the browser; one already under way
+   can still finish (capture never does this: it links only after its own
+   upload). Media preparation's replacement uses the admin client and is
+   unaffected. Check on the local stack: small single PUT, a same-key retry
    of it, TUS over 6 MiB with a same-page resume, recording save, recovery
    save, and an overwrite attempt after linking (refused).
 4. **Key terms on the transcript.** Add `transcripts.key_terms text[] NOT NULL
    DEFAULT '{}'`. The limits stay the ones the route already applies
-   (`KeyTermSchema`: ≤ 100 terms, ≤ 100 characters, ≤ 6 words); the database
-   repeats them in a CHECK added `NOT VALID`, so it applies to new transcripts
-   only and existing key terms are copied over exactly as they are, whatever
-   limits applied when they were saved. `GRANT INSERT (key_terms)` to
-   `authenticated`. Backfill from `watchlist` in insertion order. Then drop
+   (`KeyTermSchema`: ≤ 100 terms, ≤ 100 characters counted as code points,
+   ≤ 6 words split as JavaScript's `\s` splits); the database repeats them in
+   a validated CHECK, through `key_terms_valid(text[])`, which both writing
+   roles may run. Not `NOT VALID`: Postgres would still check every later
+   update of an old row, so an over-limit term would freeze its transcript.
+   Existing terms are copied over exactly, duplicates kept; an existing term
+   over the limits fails the migration as a whole, leaving `watchlist` as it
+   was. `GRANT INSERT (key_terms)` to `authenticated`. Backfill from
+   `watchlist` ordered by `created_at`, then `ctid` (no order was ever
+   promised, and terms saved together share `created_at`), with
+   `updated_at` left as it was. Then drop
    `watchlist`, its policies, grants and contract types. `createTranscript`
    writes them in the row insert (a failure fails the create instead of being
    logged); `startTranscription` reads them from the row it already loads.
@@ -273,7 +282,7 @@ Goal: the database itself enforces what today holds only by convention.
   undo; file upload; recording save; recovery save with a recovered title;
   Retry after a link whose answer was lost.
 - Every upload path in item 3 works; an upload into a folder with no
-  transcript, or over linked media, is refused.
+  transcript, or one started after the media is linked, is refused.
 - A create with key terms over any limit is refused by the database as well as
   the route; every existing key term is copied over unchanged.
 - One full transcription completes on the local stack with key terms.
@@ -503,8 +512,10 @@ step runs only on the owner's word.
    otherwise only read.
 2. Confirm today's backup: `supabase backups list`.
 3. Stop the hosted app (`./dev.sh` and its Inngest) so no old code runs against
-   the new schema. Confirm no job is `queued` or `processing` and no callback
-   is pending.
+   the new schema. Close every app tab first, with no upload or recording in
+   progress: an open tab keeps the old code, which talks to Supabase directly
+   and can no longer link media once the schema changes. Confirm no job is
+   `queued` or `processing` and no callback is pending.
 4. Before this step and the next, print the linked project ref
    (`infra/supabase/.temp/project-ref`) and confirm it is hosted's, not the
    copy's. Right before the repair, check hosted is still the old schema and

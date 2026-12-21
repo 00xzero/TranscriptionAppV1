@@ -81,9 +81,9 @@ const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit): 
     if (switchDuringUpload) switchToB()
     return json({ Key: `media/${USER_A}/${TRANSCRIPT}/clip.wav`, Id: 'object-id' })
   }
-  if (url.includes('/rest/v1/transcripts') && init?.method === 'PATCH') {
+  if (url.includes('/rest/v1/rpc/link_transcript_source')) {
     link(subject)
-    return json({ id: TRANSCRIPT })
+    return new Response(null, { status: 204 })
   }
   if (url === `/api/transcripts/${TRANSCRIPT}/start`) {
     startAccounts.push(headers.get(EXPECTED_USER_HEADER))

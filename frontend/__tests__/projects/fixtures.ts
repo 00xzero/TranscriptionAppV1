@@ -28,6 +28,7 @@ export const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript 
   detect_speakers: true,
   keep_filler_words: true,
   mask_profanity: false,
+  key_terms: [],
   duration_seconds: 120,
   waveform_object_key: null,
   waveform_status: 'skipped',

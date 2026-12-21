@@ -504,6 +504,7 @@ export type Database = {
           engine_model: string | null
           id: string
           keep_filler_words: boolean | null
+          key_terms: string[]
           language: string
           mask_profanity: boolean
           project_id: string | null
@@ -526,6 +527,7 @@ export type Database = {
           engine_model?: string | null
           id?: string
           keep_filler_words?: boolean | null
+          key_terms?: string[]
           language?: string
           mask_profanity?: boolean
           project_id?: string | null
@@ -548,6 +550,7 @@ export type Database = {
           engine_model?: string | null
           id?: string
           keep_filler_words?: boolean | null
+          key_terms?: string[]
           language?: string
           mask_profanity?: boolean
           project_id?: string | null
@@ -575,41 +578,6 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "app_users"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      watchlist: {
-        Row: {
-          canonical: string
-          created_at: string
-          id: string
-          term: string
-          transcript_id: string
-          updated_at: string
-        }
-        Insert: {
-          canonical: string
-          created_at?: string
-          id?: string
-          term: string
-          transcript_id: string
-          updated_at?: string
-        }
-        Update: {
-          canonical?: string
-          created_at?: string
-          id?: string
-          term?: string
-          transcript_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "watchlist_transcript_id_fkey"
-            columns: ["transcript_id"]
-            isOneToOne: false
-            referencedRelation: "transcripts"
             referencedColumns: ["id"]
           },
         ]
@@ -875,6 +843,16 @@ export type Database = {
       get_editor_segment_snapshot: {
         Args: { p_transcript_id: string }
         Returns: Json
+      }
+      key_terms_valid: { Args: { p_terms: string[] }; Returns: boolean }
+      link_transcript_source: {
+        Args: {
+          p_expected_title?: string
+          p_key: string
+          p_title?: string
+          p_transcript_id: string
+        }
+        Returns: undefined
       }
       list_person_appearances: { Args: { p_person_id: string }; Returns: Json }
       lock_speaker_identity_writes: {
@@ -1266,6 +1244,7 @@ export type Database = {
           engine_model: string | null
           id: string
           keep_filler_words: boolean | null
+          key_terms: string[]
           language: string
           mask_profanity: boolean
           project_id: string | null

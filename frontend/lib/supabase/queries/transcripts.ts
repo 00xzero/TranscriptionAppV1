@@ -1,5 +1,5 @@
 import { createClient } from '@/infra/supabase/client'
-import type { Transcript, TranscriptSummary, TranscriptUpdate } from '@/contracts/db'
+import type { Transcript, TranscriptSummary } from '@/contracts/db'
 import { TranscriptSchema, TranscriptSummarySchema, WaveformStatusSchema } from '@/contracts/db'
 import { callRpc, paginateRows } from './rpc'
 import { z } from 'zod'
@@ -85,26 +85,6 @@ export async function fetchJobError(transcriptId: string): Promise<{
         error: data.error_message,
         error_type: data.error_type || 'transcription_error',
     }
-}
-
-/**
- * Update a transcript.
- */
-export async function updateTranscript(
-    id: string,
-    updates: TranscriptUpdate
-): Promise<Transcript> {
-    const supabase = createClient()
-    const { data, error } = await supabase
-        .from('transcripts')
-        .update(updates)
-        .eq('id', id)
-        .select()
-        .single()
-
-    if (error) throw error
-    // Unchecked, as before (see fetchTranscriptById).
-    return data as Transcript
 }
 
 /**

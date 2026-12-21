@@ -119,6 +119,7 @@ export async function createTranscript(
             .insert({
                 user_id: userId,
                 title: title || fitTranscriptTitle(filename),
+                key_terms: key_terms ?? [],
                 ...(upload_intent_id ? { upload_intent_id } : {}),
                 ...(projectId !== undefined ? { project_id: projectId } : {}),
                 // Unset leaves the column defaults, which are the default options.
@@ -151,24 +152,6 @@ export async function createTranscript(
     const { transcript, error: transcriptError, deduped } = insertResult
     if (transcriptError || !transcript) {
         throw new Error(transcriptError?.message ?? 'Failed to create transcript')
-    }
-
-    // Insert key terms into watchlist if provided (non-fatal). Skipped on dedup
-    // hits above so terms aren't duplicated (watchlist has no unique constraint).
-    if (!deduped && key_terms && key_terms.length > 0) {
-        const watchlistItems = key_terms.map(term => ({
-            transcript_id: transcript.id,
-            term: term,
-            canonical: term.toLowerCase(),
-        }))
-
-        const { error: watchlistError } = await supabase
-            .from('watchlist')
-            .insert(watchlistItems)
-
-        if (watchlistError) {
-            console.error('[createTranscript] Watchlist insert error:', watchlistError)
-        }
     }
 
     return buildResult(transcript, deduped)

@@ -19,11 +19,11 @@ jest.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
       if (readFailures) { readFailures--; return { data: null, error: { message: 'temporary read failure' } } }
       return { data: row, error: null }
     } }) }) }),
-    update: (patch: { source_object_key: string }) => ({ eq: () => ({ select: () => ({ abortSignal: () => ({ single: async () => {
-      if (row) Object.assign(row, patch)
-      return { data: row && { id: row.id }, error: null }
-    } }) }) }) }),
   }),
+  rpc: (_name: string, args: { p_key: string }) => ({ abortSignal: async () => {
+    if (row) row.source_object_key = args.p_key
+    return { data: null, error: null }
+  } }),
 }) }))
 
 const CHUNK = 6 * 1024 * 1024
