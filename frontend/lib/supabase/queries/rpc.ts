@@ -39,8 +39,13 @@ type RpcArgs<N extends RpcName> = {
         ? K extends NullableArgs[N] ? Functions[N]['Args'][K] | null : Functions[N]['Args'][K]
         : Functions[N]['Args'][K]
 }
-// A function without parameters takes no arguments object; any other requires one.
-type ArgsPart<N extends RpcName> = [Functions[N]['Args']] extends [never] ? [] : [args: RpcArgs<N>]
+// A function without parameters takes no arguments object; any other requires
+// one. The name must be one function: for a union of names the arguments would
+// be checked only against what the functions share, so a union takes nothing.
+type ArgsPart<N extends RpcName> = true extends IsUnion<N>
+    ? [arguments_need_a_single_function_name: never]
+    : [Functions[N]['Args']] extends [never] ? [] : [args: RpcArgs<N>]
+type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never
 
 function isSchema(value: unknown): value is z.ZodType {
     return typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function'
