@@ -65,6 +65,7 @@ if ! supabase start --workdir "$WORK" \
   exit 1
 fi
 
+export SUPABASE_WORKDIR="$WORK"
 export SUPABASE_DB_CONTAINER="supabase_db_$PROJECT_ID"
 export SUPABASE_DB_URL="postgresql://postgres:postgres@127.0.0.1:55322/postgres"
 
