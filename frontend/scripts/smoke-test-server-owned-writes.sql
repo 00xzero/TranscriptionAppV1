@@ -1,5 +1,5 @@
--- Local-only behavioural coverage for 20261010120000_server_owned_writes.sql:
--- the writes the browser keeps, link-once media, and folder-based deletion.
+-- Local-only behavioural coverage for server-owned writes: the writes the
+-- browser keeps, link-once media, and folder-based deletion.
 -- Run with psql -v ON_ERROR_STOP=1; all fixtures are rolled back.
 BEGIN;
 

@@ -957,7 +957,6 @@ export async function deleteOrganisation(organisationId: string): Promise<void> 
 
 // ============================================================================
 // Tags
-// See infra/supabase/migrations/20261101000000_transcript_tags.sql
 // ============================================================================
 
 const TagsSchema = z.array(TagSchema)

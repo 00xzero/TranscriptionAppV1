@@ -14,7 +14,6 @@ export const TranscriptStatusSchema = z.enum(['created', 'queued', 'processing',
 export const WaveformStatusSchema = z.enum(['pending', 'processing', 'ready', 'error', 'skipped'])
 
 // === Load-bearing schemas (used at validation boundaries) ===
-// Source of truth: infra/supabase/migrations/20260114000000_initial_schema.sql
 
 export const TranscriptSchema = z.object({
   id: UuidSchema,
@@ -86,7 +85,6 @@ export const JobSchema = z.object({
 // A transcript speaker: one local voice in one transcript. It displays its
 // custom_label, or `Speaker {ordinal}` without one; core/speakers/labels.ts is
 // the only place that turns these fields into a label.
-// Source of truth: infra/supabase/migrations/20260924000000_speaker_identity_foundations.sql
 export const SpeakerSchema = z.object({
   id: UuidSchema,
   transcript_id: UuidSchema,
@@ -133,7 +131,6 @@ export const EditorPersonSchema = PersonSchema.extend({
 // A person as the People directory lists them (people_directory). An
 // appearance is a transcript where one of their linked speakers has segments;
 // last_seen_at is the created_at of the newest such transcript.
-// Source of truth: infra/supabase/migrations/20260926000000_people_directory.sql
 export const DirectoryPersonSchema = PersonSchema.extend({
   organisation_name: z.string().nullable(),
   transcript_count: z.number().int().nonnegative(),
@@ -156,7 +153,6 @@ export const PersonAppearanceSchema = z.object({
 })
 
 // === Secondary schemas (type derivation only — not used for runtime validation) ===
-// Note: migration has order_index + updated_at; no speaker_label (stale types.ts had it wrong)
 export const WordSchema = z.object({
   id: UuidSchema,
   segment_id: UuidSchema,
@@ -237,15 +233,14 @@ export const SegmentUpdateSchema = z.object({
 
 // === RPC: segment split ===
 // Each call names the revision it was made against; the database refuses a
-// mismatch (SP002). A replay of a completed call returns its result. See:
-//   infra/supabase/migrations/20261013000000_segment_split.sql
+// mismatch (SP002). A replay of a completed call returns its result. See
+// public.split_segment and public.rejoin_segments.
 
 // split_segment returns the segment and its new second half, in display order.
 export const SplitSegmentResultSchema = z.array(SegmentSchema).length(2)
 
 // One edit of a set_segment_texts_guarded call: the text to write, and the
-// revision and text it replaces. See:
-//   infra/supabase/migrations/20261013120000_editor_history_guards.sql
+// revision and text it replaces.
 export const SegmentTextEditSchema = z.object({
   segment_id: UuidSchema,
   expected_revision: z.number().int().nonnegative(),
@@ -256,13 +251,11 @@ export type SegmentTextEdit = z.infer<typeof SegmentTextEditSchema>
 
 // === RPC: guarded speaker writes ===
 // Each call carries the values it expects to replace; the database refuses a
-// write whose expectation no longer holds (SQLSTATE SP002). See:
-//   infra/supabase/migrations/20260924000000_speaker_identity_foundations.sql
+// write whose expectation no longer holds (SQLSTATE SP002).
 
 // One segment of a reassign_segments call. speaker_id null means Unknown.
 // expected_revision is the segment's shape the change was chosen against: a
-// split or rejoin since refuses it, like a changed speaker. See
-//   infra/supabase/migrations/20261013000000_segment_split.sql
+// split or rejoin since refuses it, like a changed speaker.
 export const SegmentSpeakerChangeSchema = z.object({
   segment_id: UuidSchema,
   expected_speaker_id: UuidSchema.nullable(),
@@ -283,7 +276,6 @@ export const SegmentSpeakerAssignmentSchema = z.object({
 export const ReassignSegmentsResultSchema = z.array(SegmentSpeakerAssignmentSchema)
 
 // === RPC: people in the editor ===
-// See infra/supabase/migrations/20260924120000_people_editor.sql
 
 export const EditorPeopleContextSchema = z.object({
   people: z.array(EditorPersonSchema),
@@ -298,7 +290,6 @@ export const PersonCorrectionResultSchema = z.object({
 export const LocalSpeakerResultSchema = PersonCorrectionResultSchema.omit({ person: true })
 
 // === RPC: the People directory ===
-// See infra/supabase/migrations/20260926000000_people_directory.sql
 
 export const PeopleDirectorySchema = z.object({
   people: z.array(DirectoryPersonSchema),
@@ -356,8 +347,7 @@ export const MergePreviewSchema = z.object({
 // === RPC: save_transcript_segments ===
 // The webhook handler builds the full transcript in TypeScript (segment-builder) and
 // hands it to a single Postgres function that atomically replaces all segments + words
-// + speaker upserts for the transcript. See:
-//   infra/supabase/migrations/*_save_transcript_segments_rpc.sql
+// + speaker upserts for the transcript.
 
 const SaveTranscriptSegmentsWordSchema = z.object({
   start_ms: z.number().int().nonnegative(),
@@ -402,7 +392,6 @@ export const SaveTranscriptSegmentsResultSchema = z.object({
 // project_speaker_summaries RPC. Row columns stay snake_case like every other
 // row shape here; the preview entries are camelCase because they are a synthetic
 // view-model consumed straight by SpeakerAvatarGroup with no mapping layer.
-// See infra/supabase/migrations/20260926000000_people_directory.sql
 
 // A linked person, once per project scope however many transcripts carry them.
 export const ProjectPersonPreviewSchema = z.object({
@@ -449,7 +438,6 @@ export const ProjectSpeakerSummarySchema = z.object({
 export const ProjectSpeakerSummariesResultSchema = z.array(ProjectSpeakerSummarySchema)
 
 // project_people RPC: the project page's people dialog, over the whole branch.
-// See infra/supabase/migrations/20261017000000_project_people.sql
 export const ProjectPersonSchema = z.object({
   id: UuidSchema,
   name: z.string(),
@@ -478,7 +466,6 @@ export const ProjectPeopleSchema = z.object({
 })
 
 // === Tags ===
-// Source of truth: infra/supabase/migrations/20261101000000_transcript_tags.sql
 
 export const TagSchema = z.object({
   id: UuidSchema,

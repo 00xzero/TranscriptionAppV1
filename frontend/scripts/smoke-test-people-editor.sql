@@ -66,7 +66,7 @@ INSERT INTO public.segments (id, transcript_id, speaker_id, diarization_index, s
 
 -- Remove relies on this: every segment with a Deepgram number has a detected
 -- speaker for that number in its transcript. Holds for all data, not only the
--- fixtures, because the migration backfilled one for every number.
+-- fixtures, because existing data was backfilled with one for every number.
 SELECT pg_temp.assert_true(
   NOT EXISTS (
     SELECT 1 FROM public.segments AS sg

@@ -15,8 +15,8 @@ import {
 
 test('the palette matches speaker_palette() in the database, in allocation order', () => {
   const migration = fs.readFileSync(path.resolve(__dirname,
-    '../../../infra/supabase/migrations/20260924120000_people_editor.sql'), 'utf8')
-  const body = migration.match(/FUNCTION public\.speaker_palette\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]/)
+    '../../../infra/supabase/migrations/20261108000000_baseline.sql'), 'utf8')
+  const body = migration.match(/FUNCTION "public"\."speaker_palette"\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]/)
   expect(body).not.toBeNull()
   expect([...body![1].matchAll(/'(#[0-9A-F]{6})'/gi)].map((match) => match[1])).toEqual([...SPEAKER_COLORS])
 })

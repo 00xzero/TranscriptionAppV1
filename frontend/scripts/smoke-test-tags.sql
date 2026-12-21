@@ -1,6 +1,5 @@
--- Local-only behavioural coverage for transcript tags
--- (20261101000000_transcript_tags.sql). Run with psql -v ON_ERROR_STOP=1;
--- all fixtures are rolled back. Concurrency is covered separately by
+-- Local-only behavioural coverage for transcript tags. Run with
+-- psql -v ON_ERROR_STOP=1; all fixtures are rolled back. Concurrency is covered separately by
 -- scripts/concurrency-test-tags.sh, which needs two connections.
 BEGIN;
 
