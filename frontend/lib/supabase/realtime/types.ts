@@ -4,7 +4,7 @@
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'disconnected'
 
-export type TableName = 'transcripts' | 'projects' | 'jobs' | 'speakers'
+export type TableName = 'transcripts' | 'projects'
 export type InsertPosition = 'append' | 'prepend'
 
 export interface UseRealtimeOptions<T> {

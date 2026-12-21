@@ -166,7 +166,7 @@ WHERE NOT EXISTS (
 
 -- 8. The realtime publication carries exactly the expected tables.
 CREATE TEMP TABLE published (tablename text PRIMARY KEY) ON COMMIT DROP;
-INSERT INTO published VALUES ('jobs'), ('projects'), ('speakers'), ('transcripts');
+INSERT INTO published VALUES ('projects'), ('transcripts');
 
 WITH actual AS (
   SELECT tablename FROM pg_publication_tables
