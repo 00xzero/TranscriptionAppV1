@@ -4,7 +4,12 @@
 -- arguments with names and defaults, full definition hash, body hash,
 -- security, settings, grants), plus the policies on public/storage/realtime,
 -- the storage buckets, the realtime publication and default privileges, which
--- a plain schema dump misses. Read-only.
+-- a plain schema dump misses, and the installed extensions and the public
+-- schema's grants, which the baseline leaves to the Supabase image. Grants are
+-- compared as sets: their order changes nothing. An extension's owner is left
+-- out: it only decides who may alter the extension, and the local image and
+-- hosted differ there. The local image also installs pg_graphql and pg_net,
+-- which hosted doesn't have and the app doesn't use. Read-only.
 --
 --   Local:  docker exec -i <db container> psql -U postgres -d postgres -X --csv < frontend/scripts/db-catalogue.sql
 --   Hosted: supabase db query --linked -o csv -f frontend/scripts/db-catalogue.sql
@@ -22,7 +27,7 @@ SELECT kind, name, detail FROM (
   SELECT 'table', c.relname,
          c.relkind::text || CASE WHEN c.relrowsecurity THEN ' rls' ELSE '' END
          || ' owner ' || pg_get_userbyid(c.relowner)
-         || ' grants ' || coalesce(c.relacl::text, '(default)')
+         || ' grants ' || CASE WHEN c.relacl IS NULL THEN '(default)' ELSE '{' || coalesce((SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(c.relacl) x), '') || '}' END
          || coalesce(' options ' || c.reloptions::text, '')
   FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'p', 'S')
@@ -33,7 +38,7 @@ SELECT kind, name, detail FROM (
   WHERE n.nspname = 'public' AND c.relkind IN ('v', 'm')
 
   UNION ALL
-  SELECT 'column grant', c.relname || '.' || a.attname, a.attacl::text
+  SELECT 'column grant', c.relname || '.' || a.attname, CASE WHEN a.attacl IS NULL THEN '(default)' ELSE '{' || coalesce((SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(a.attacl) x), '') || '}' END
   FROM pg_attribute a
   JOIN pg_class c ON c.oid = a.attrelid
   JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -65,7 +70,7 @@ SELECT kind, name, detail FROM (
          || ' ' || p.provolatile::text
          || coalesce(' config ' || p.proconfig::text, '')
          || ' owner ' || pg_get_userbyid(p.proowner)
-         || ' grants ' || coalesce(p.proacl::text, '(default)')
+         || ' grants ' || CASE WHEN p.proacl IS NULL THEN '(default)' ELSE '{' || coalesce((SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(p.proacl) x), '') || '}' END
          || ' body ' || md5(p.prosrc)
          || ' definition ' || md5(pg_get_functiondef(p.oid))
   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
@@ -87,9 +92,18 @@ SELECT kind, name, detail FROM (
   FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
 
   UNION ALL
+  SELECT 'extension', e.extname, e.extversion || ' schema ' || en.nspname
+  FROM pg_extension e JOIN pg_namespace en ON en.oid = e.extnamespace
+
+  UNION ALL
+  SELECT 'schema', ns.nspname, 'owner ' || pg_get_userbyid(ns.nspowner) || ' grants ' || CASE WHEN ns.nspacl IS NULL THEN '(default)' ELSE '{' || coalesce((SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(ns.nspacl) x), '') || '}' END
+         || coalesce(' comment ' || obj_description(ns.oid, 'pg_namespace'), '')
+  FROM pg_namespace ns WHERE ns.nspname = 'public'
+
+  UNION ALL
   SELECT 'default privilege',
          pg_get_userbyid(d.defaclrole) || ' ' || coalesce(ns.nspname, '(all schemas)') || ' ' || d.defaclobjtype::text,
-         d.defaclacl::text
+         CASE WHEN d.defaclacl IS NULL THEN '(default)' ELSE '{' || coalesce((SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(d.defaclacl) x), '') || '}' END
   FROM pg_default_acl d LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
   WHERE ns.nspname IS NULL OR ns.nspname = 'public'
 ) AS catalogue
