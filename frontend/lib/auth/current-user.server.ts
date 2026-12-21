@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { withAuth } from '@workos-inc/authkit-nextjs'
 
 export interface CurrentUser {
@@ -19,7 +19,7 @@ export interface CurrentUser {
  * null rather than an id. A lookup that fails throws: an outage is not being
  * signed out, and answering 401 told signed-in people to sign in.
  */
-export async function getCurrentUser(supabase: SupabaseClient): Promise<CurrentUser | null> {
+export async function getCurrentUser(supabase: DbClient): Promise<CurrentUser | null> {
   const { user } = await withAuth()
   if (!user) return null
 

@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { TranscriptStatusSchema } from '@/contracts/db'
 import { EditorTranscriptSchema } from '@/contracts/editor'
 
 /** Seed editor metadata in the same account-bound read as the route guard. */
-export async function fetchEditorPageMetadata(supabase: SupabaseClient, transcriptId: string) {
+export async function fetchEditorPageMetadata(supabase: DbClient, transcriptId: string) {
   const { data } = await supabase
     .from('transcripts')
     .select('status, title, project_id, created_at, engine, engine_model, duration_seconds, waveform_status')

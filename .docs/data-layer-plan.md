@@ -507,10 +507,20 @@ step runs only on the owner's word.
    is pending.
 4. Before this step and the next, print the linked project ref
    (`infra/supabase/.temp/project-ref`) and confirm it is hosted's, not the
-   copy's. Mark history: `supabase migration repair --status reverted` for the 47 old
-   versions and `--status applied` for the baseline.
-5. `supabase db push` for the migrations from PRs 2–4.
-6. Start the new code. Check: the PR 1 comparisons against hosted; the Library
+   copy's. Right before the repair, check hosted is still the old schema and
+   history: its catalogue equals a clean build of the PR 1 baseline
+   (`DB_CATALOGUE=… npm run test:db:clean` at PR 1's merge), apart from the
+   local image's own `pg_graphql` and `pg_net`, and `migration list --linked`
+   shows the 47 old versions. Mark history: `supabase migration
+   repair --status reverted` for the 46 old versions the baseline replaced,
+   then `--status applied` for `20261108000000`, the version the baseline kept,
+   so its history row takes the baseline's name and SQL. Check that row's name
+   is `baseline` and its statements are the baseline file's.
+5. `supabase db push --dry-run`: only the migrations from PRs 2–4 are pending.
+   Then `supabase db push`.
+6. Start the new code. Check: hosted's catalogue equals a clean build of the
+   final integration branch (`DB_CATALOGUE=… npm run test:db:clean`), apart
+   from the local image's `pg_graphql` and `pg_net`; the Library
    and two real transcripts; `VACUUM ANALYZE public.words` as its own
    statement if words were backfilled.
 

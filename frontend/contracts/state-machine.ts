@@ -2,8 +2,7 @@ import { z } from 'zod'
 import { JobStatusSchema } from './db'
 import { uuidString } from './primitives'
 
-// What a failed job records. Mirrors the jobs.error_* columns
-// (infra/supabase/migrations/20261016000000_job_results_storage.sql).
+// What a failed job records. Mirrors the jobs.error_* columns.
 export const JobErrorFieldsSchema = z.object({
   error_message: z.string(),
   error_type: z.string(),

@@ -81,7 +81,7 @@ export const DeepgramErrorCallbackSchema = z.object({
   err_msg: z.string().min(1),
 })
 
-// Full receipt schema matching infra/supabase/migrations/20260321000000_webhook_receipts.sql
+// Full receipt schema, matching the webhook_receipts table.
 export const WebhookReceiptInsertSchema = z.object({
   // The engine whose callback this is.
   provider: TranscriptionEngineSchema,

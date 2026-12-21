@@ -7,7 +7,7 @@
  * are always reported. Callers decide what a failure means — before a row is
  * deleted it blocks the delete; after, it is only logged.
  */
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import {
   MEDIA_BUCKET,
   removeStorageObjectsBatched,
@@ -48,8 +48,8 @@ type InventoryRow = {
  * must sit under their folder.
  */
 export async function removeTranscriptFiles(
-  supabase: SupabaseClient,
-  verificationSupabase: SupabaseClient,
+  supabase: DbClient,
+  verificationSupabase: DbClient,
   userId: string,
   keys: TranscriptFileKeys,
   batchSize?: number
@@ -94,8 +94,8 @@ export async function removeTranscriptFiles(
  * folder inventory cannot be read.
  */
 export async function sweepTranscriptFolders(
-  supabase: SupabaseClient,
-  verificationSupabase: SupabaseClient,
+  supabase: DbClient,
+  verificationSupabase: DbClient,
   userId: string,
   transcriptIds: string[],
   batchSize?: number

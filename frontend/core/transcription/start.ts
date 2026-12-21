@@ -5,7 +5,7 @@
  * Receives an authenticated Supabase client and pre-extracted params — no NextRequest.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { getMediaUrlForEngine } from '@/infra/supabase/storage'
@@ -46,7 +46,7 @@ function optionsFromRow(row: {
 }
 
 export async function startTranscription(opts: {
-    supabase: SupabaseClient
+    supabase: DbClient
     transcriptId: string
     userId: string
     idempotencyKey: string | null

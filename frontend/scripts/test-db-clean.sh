@@ -10,7 +10,7 @@
 #
 #   npm run test:db:clean
 #   DB_CATALOGUE=/tmp/build-a.csv npm run test:db:clean   # also write the catalogue
-#   DB_POSTGRES_VERSION=17.6.1.106 npm run test:db:clean   # another Postgres build
+#   DB_POSTGRES_VERSION=15.8.1.085 npm run test:db:clean   # another Postgres build
 set -euo pipefail
 
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -36,15 +36,15 @@ POSTGRES_VERSION="${DB_POSTGRES_VERSION:-17.6.1.063}"
 mkdir -p "$WORK/supabase/.temp"
 printf '%s' "$POSTGRES_VERSION" > "$WORK/supabase/.temp/postgres-version"
 
-python3 - "$WORK/supabase/config.toml" "$PROJECT_ID" <<'PY'
+python3 - "$WORK/supabase/config.toml" "$PROJECT_ID" "${POSTGRES_VERSION%%.*}" <<'PY'
 import re, sys
-path, project_id = sys.argv[1], sys.argv[2]
+path, project_id, major = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(path).read()
 text = re.sub(r'^project_id = ".*"$', f'project_id = "{project_id}"', text, flags=re.M)
 text = re.sub(r'\b543(\d\d)\b', r'553\1', text)
-# Build on hosted's Postgres (see POSTGRES_VERSION below), whatever the
-# developer's own stack uses.
-text, count = re.subn(r'^major_version = \d+$', 'major_version = 17', text, flags=re.M)
+# Build on the pinned Postgres (POSTGRES_VERSION above: hosted's by default),
+# whatever the developer's own stack uses.
+text, count = re.subn(r'^major_version = \d+$', f'major_version = {major}', text, flags=re.M)
 if count != 1:
     sys.exit('test-db-clean: could not set major_version in config.toml')
 # Sections switched off in the copy: WorkOS (needs WORKOS_ISSUER_URL), the seed
@@ -65,8 +65,9 @@ if ! supabase start --workdir "$WORK" \
   exit 1
 fi
 
+export SUPABASE_WORKDIR="$WORK"
 export SUPABASE_DB_CONTAINER="supabase_db_$PROJECT_ID"
-export SUPABASE_DB_URL="postgresql://postgres:postgres@127.0.0.1:55322/postgres"
+unset SUPABASE_DB_URL  # test-db.sh builds it from the container
 
 if [ -n "${DB_CATALOGUE:-}" ]; then
   docker exec -i "$SUPABASE_DB_CONTAINER" psql -U postgres -d postgres -X --csv -v ON_ERROR_STOP=1 \

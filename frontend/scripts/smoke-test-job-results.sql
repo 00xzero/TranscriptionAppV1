@@ -1,6 +1,6 @@
--- Local-only behavioural coverage for 20261016000000_job_results_storage.sql
--- and 20261016010000_drop_job_payload.sql: the server-only results bucket, the
--- job result and error columns, transition_job_status, and folder deletion.
+-- Local-only behavioural coverage for job results: the server-only results
+-- bucket, the job result and error columns, transition_job_status, and folder
+-- deletion.
 -- Run with psql -v ON_ERROR_STOP=1; all fixtures are rolled back.
 BEGIN;
 

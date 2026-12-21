@@ -3,8 +3,7 @@ import { z } from 'zod'
 // How a transcript is made, chosen in the capture dialog and fixed once the
 // transcript exists. What each engine can do is in
 // core/transcription/engines/capabilities.ts. Source of truth: the columns of the same names on
-// `transcripts` (infra/supabase/migrations/20261018000000_transcription_options.sql),
-// whose CHECK repeats this language list.
+// `transcripts`, whose CHECK repeats this language list.
 
 // The engines a transcript can be made with, named by brand in the dialog.
 export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai'] as const

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Two-connection coverage for transcript tags (20261101000000_transcript_tags.sql):
+# Two-connection coverage for the transcript tag functions:
 # what each tag function does when another transaction holds the same rows.
 #
 # LOCAL DATABASE ONLY. It commits a throwaway account (and its transcripts and

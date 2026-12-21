@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import {
   DeleteTranscriptErrorSchema,
   DeleteTranscriptResponseSchema,
@@ -47,7 +47,7 @@ export async function POST(
   const transcriptId = parsedId.data
   const userId = user.id
 
-  let verificationSupabase: SupabaseClient
+  let verificationSupabase: DbClient
   try {
     verificationSupabase = createAdminClient()
   } catch (error) {

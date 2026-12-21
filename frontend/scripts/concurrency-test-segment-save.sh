@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Two-connection coverage for the segment save guard
-# (20261103000000_segment_save_guard.sql, audit finding pipeline-3): what a
-# save does when completion, another save, a new attempt or a delete holds the
+# Two-connection coverage for the segment save guard in
+# public.save_transcript_segments: what a save does when completion, another save, a new attempt or a delete holds the
 # same transcript.
 #
 # LOCAL DATABASE ONLY. It commits a throwaway account (and its transcripts and

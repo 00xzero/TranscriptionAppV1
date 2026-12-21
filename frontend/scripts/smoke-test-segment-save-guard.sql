@@ -1,7 +1,7 @@
--- Behavioural coverage for the segment save guard
--- (20261103000000_segment_save_guard.sql, audit finding pipeline-3): only the
--- transcript's running job may replace its segments, so a late duplicate run
--- can never wipe what the user edited after completion. Run with
+-- Behavioural coverage for the segment save guard in
+-- public.save_transcript_segments: only the transcript's running job may
+-- replace its segments, so a late duplicate run can never wipe what the user
+-- edited after completion. Run with
 -- psql -v ON_ERROR_STOP=1; all fixtures are rolled back. Races with
 -- completion are covered by scripts/concurrency-test-segment-save.sh.
 --

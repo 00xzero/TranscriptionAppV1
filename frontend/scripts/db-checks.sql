@@ -91,7 +91,8 @@ FROM browser_rpcs WHERE signature NOT IN (SELECT signature FROM callable);
 
 -- 4. Trigger functions can't be called directly, so their grants don't expose
 --    anything; some still carry the old PUBLIC grant. Listed exactly so a new
---    or changed one is seen.
+--    or changed one is seen; compared as sets, since the order of grants
+--    changes nothing.
 CREATE TEMP TABLE trigger_acls (signature text PRIMARY KEY, acl text) ON COMMIT DROP;
 INSERT INTO trigger_acls VALUES
   ('broadcast_projects_v1_deletes()', '{postgres=X/postgres}'),
@@ -106,18 +107,21 @@ INSERT INTO trigger_acls VALUES
   ('update_updated_at_column()', '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}');
 
 WITH actual AS (
-  SELECT p.oid::regprocedure::text AS signature, coalesce(p.proacl::text, '(default)') AS acl
+  SELECT p.oid::regprocedure::text AS signature, p.proacl AS acl
   FROM pg_proc p
   JOIN pg_namespace n ON n.oid = p.pronamespace
   WHERE n.nspname = 'public' AND p.prorettype = 'trigger'::regtype
 )
 INSERT INTO broken
 SELECT 'trigger function grants differ from the expected list',
-       coalesce(a.signature, e.signature) || ': ' || coalesce(a.acl, '(missing)')
+       coalesce(a.signature, e.signature) || ': '
+       || CASE WHEN a.signature IS NULL THEN '(missing)' ELSE coalesce(a.acl::text, '(default)') END
        || ' (expected ' || coalesce(e.acl, '(not listed)') || ')'
 FROM actual a
 FULL JOIN trigger_acls e ON e.signature = a.signature
-WHERE a.acl IS DISTINCT FROM e.acl;
+WHERE a.signature IS NULL OR e.signature IS NULL  -- missing, or not listed
+   OR (SELECT array_agg(x::text ORDER BY x::text) FROM unnest(a.acl) x)
+      IS DISTINCT FROM (SELECT array_agg(x::text ORDER BY x::text) FROM unnest(e.acl::aclitem[]) x);
 
 -- 5. Policies call current_user_id() only as (SELECT current_user_id()), which
 --    Postgres evaluates once per statement instead of once per row.

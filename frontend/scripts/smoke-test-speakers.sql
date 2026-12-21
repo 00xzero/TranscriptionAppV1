@@ -2,8 +2,7 @@
 -- Supabase database:
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f frontend/scripts/smoke-test-speakers.sql
 --
--- Covers infra/supabase/migrations/20260924000000_speaker_identity_foundations.sql:
--- save_transcript_segments keyed on the diarization index, the composite keys,
+-- Covers speaker identity: save_transcript_segments keyed on the diarization index, the composite keys,
 -- the closed direct-write paths, and the guarded speaker write functions.
 -- Everything runs in one transaction that is rolled back.
 
@@ -423,7 +422,7 @@ SELECT pg_temp.assert_sqlstate(
 
 SELECT pg_temp.assert_true(
   to_regprocedure('public.assign_segments_to_new_speaker(uuid,text,jsonb)') IS NULL,
-  'the people editor migration drops the local-label Tag function'
+  'the old local-label Tag function is gone'
 );
 
 -- ---------------------------------------------------------------- deletion ----
