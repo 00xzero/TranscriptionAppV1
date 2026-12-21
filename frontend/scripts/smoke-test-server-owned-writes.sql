@@ -259,13 +259,22 @@ SELECT pg_temp.assert_sqlstate($sql$SELECT public.link_transcript_source(
   'f3000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-00000000000b/audio.webm')$sql$, 'SP001');
 
 -- ------------------------------------ uploads only into unlinked media ----
--- What the Storage API (v1.80.2) checks as the signed-in user before an
--- upload: an INSERT, or with upsert this exact INSERT ... ON CONFLICT.
+-- What the Storage API checks as the signed-in user before an upload: an
+-- INSERT, or with upsert this INSERT ... ON CONFLICT. Its conflict target
+-- depends on whether the Storage schema keeps object versions, as Storage's
+-- own upsertObject decides (v1.80.2, src/storage/database/pg.ts).
+CREATE FUNCTION pg_temp.storage_upsert(p_name text) RETURNS text LANGUAGE sql AS $$
+  SELECT format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L) %s '
+                'DO UPDATE SET metadata = EXCLUDED.metadata RETURNING 1', 'media', p_name,
+    CASE WHEN EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'storage.objects'::regclass
+                      AND attname = 'archived_at' AND NOT attisdropped)
+         THEN 'ON CONFLICT (bucket_id, name COLLATE "C") WHERE archived_at IS NULL'
+         ELSE 'ON CONFLICT (name, bucket_id)' END)
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.storage_upsert(text) TO authenticated;
 
 INSERT INTO storage.objects (bucket_id, name) VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm');
-INSERT INTO storage.objects (bucket_id, name) VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm')
-  ON CONFLICT (bucket_id, name COLLATE "C") WHERE archived_at IS NULL
-  DO UPDATE SET metadata = EXCLUDED.metadata RETURNING 1;
+DO $$ BEGIN EXECUTE pg_temp.storage_upsert('f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000006/upload.webm'); END $$;
 SELECT pg_temp.assert_sqlstate(format(
   'INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)', 'media', name), '42501')
 FROM unnest(ARRAY[
@@ -275,10 +284,7 @@ FROM unnest(ARRAY[
   'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/upload.webm', -- another account's folder
   'f1000000-0000-4000-8000-000000000001/not-a-uuid/upload.webm'
 ]) AS name;
-SELECT pg_temp.assert_sqlstate($sql$INSERT INTO storage.objects (bucket_id, name)
-  VALUES ('media', 'f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm')
-  ON CONFLICT (bucket_id, name COLLATE "C") WHERE archived_at IS NULL
-  DO UPDATE SET metadata = EXCLUDED.metadata RETURNING 1$sql$, '42501');
+SELECT pg_temp.assert_sqlstate(pg_temp.storage_upsert('f1000000-0000-4000-8000-000000000001/f3000000-0000-4000-8000-000000000001/audio.webm'), '42501');
 
 -- The UPDATE policy on its own: linked media is out of reach, and nothing can
 -- be moved into a linked folder.
