@@ -47,17 +47,8 @@ api_url = "http://127.0.0.1"
 [storage]
 enabled = true
 file_size_limit = "500MiB"
-
-# Storage bucket (matches production)
-[storage.buckets.media]
-public = false
-file_size_limit = "500MiB"
-allowed_mime_types = ["audio/*", "video/*"]
-
-[storage.buckets.waveforms]
-public = false
-file_size_limit = "1MiB"
-allowed_mime_types = ["application/json"]
+# Buckets and their limits come from the migrations only, as on hosted. A
+# [storage.buckets.*] section here would overwrite them on every local start.
 
 # Auth Configuration
 [auth]
