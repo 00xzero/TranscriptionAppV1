@@ -20,8 +20,9 @@ export const maxDuration = 300
 // there when it was swept; each attempt sweeps again.
 const MAX_ATTEMPTS = 3
 
+// Other files may be gone already, so it must not say that nothing was deleted.
 const FILES_REMAIN_MESSAGE =
-  'Some files could not be removed. Nothing was deleted from your library. Try again.'
+  'Some files could not be removed, so the transcript is still in your library. Try again to finish deleting it.'
 const PROJECT_DELETING_MESSAGE = "This transcript's project is being deleted."
 const CHANGED_MESSAGE = 'The transcript changed while it was being deleted. Try again.'
 const GENERIC_MESSAGE = 'The transcript could not be deleted. Try again.'
