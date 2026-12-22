@@ -10,8 +10,6 @@ export class DeleteProjectRequestError extends Error {
   readonly status: number
   readonly stage: DeleteProjectError['stage'] | null
   readonly gone: boolean
-  readonly removedMedia?: number
-  readonly removedWaveforms?: number
   readonly remainingTranscripts?: number
 
   constructor(status: number, details: DeleteProjectError | null, cause?: unknown) {
@@ -23,8 +21,6 @@ export class DeleteProjectRequestError extends Error {
     this.status = status
     this.stage = details?.stage ?? null
     this.gone = Boolean(details && 'gone' in details && details.gone === true)
-    this.removedMedia = details?.stage === 'storage' ? details.removed_media : undefined
-    this.removedWaveforms = details?.stage === 'storage' ? details.removed_waveforms : undefined
     this.remainingTranscripts =
       details?.stage === 'storage' || details?.stage === 'finish'
         ? details.remaining_transcripts
@@ -32,7 +28,30 @@ export class DeleteProjectRequestError extends Error {
   }
 }
 
-export async function deleteProjectRequest(id: string, expectedUserId: string): Promise<DeleteProjectResponse> {
+/**
+ * Delete a project, everything nested in it and all their files. One request
+ * deletes what it has time for, so this sends another until the project is
+ * gone, always for the account that started. It gives up only when the number
+ * of transcripts left has not fallen since the request before; a request that
+ * deleted none itself is fine, since another tab may be deleting them.
+ */
+export async function deleteProjectRequest(id: string, expectedUserId: string): Promise<void> {
+  let before = Infinity
+  while (true) {
+    const answer = await requestDelete(id, expectedUserId)
+    if (answer.done) return
+    if (answer.remaining_transcripts >= before) {
+      throw new DeleteProjectRequestError(200, {
+        error: 'Deleting the project has stopped making progress. Try again to finish.',
+        stage: 'finish',
+        remaining_transcripts: answer.remaining_transcripts,
+      })
+    }
+    before = answer.remaining_transcripts
+  }
+}
+
+async function requestDelete(id: string, expectedUserId: string): Promise<DeleteProjectResponse> {
   const response = await accountBoundFetch(`/api/projects/${id}/delete`, { method: 'POST' }, expectedUserId)
   let body: unknown
   try {

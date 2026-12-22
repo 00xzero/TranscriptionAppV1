@@ -15,10 +15,10 @@ function deleteErrorMessage(error: unknown): string {
   if (!(error instanceof DeleteProjectRequestError)) {
     return 'The project could not be deleted. Try again.'
   }
-  if (error.stage === 'storage') {
-    return `${error.message} Removed ${countLabel(error.removedMedia ?? 0, 'media file', 'media files')} and ${countLabel(error.removedWaveforms ?? 0, 'waveform file', 'waveform files')}; ${countLabel(error.remainingTranscripts ?? 0, 'transcript remains', 'transcripts remain')}.`
-  }
-  return error.message
+  const remaining = error.remainingTranscripts
+  return remaining
+    ? `${error.message} ${countLabel(remaining, 'transcript remains', 'transcripts remain')}.`
+    : error.message
 }
 
 export function DeleteProjectDialog({
@@ -34,14 +34,17 @@ export function DeleteProjectDialog({
   const [countError, setCountError] = useState<string | null>(null)
   const [attempts, setAttempts] = useState(0)
 
+  // Read again after each failed attempt, which may have deleted some. If that
+  // read fails the last count stays, so that Retry is never blocked by it.
   useEffect(() => {
     let active = true
     void fetchProjectBranchTranscriptCount(project.id).then(
       (count) => active && setTranscriptCount(count),
-      () => active && setCountError('The transcript count could not be loaded. Close this dialog and try again.')
+      () => active && attempts === 0
+        && setCountError('The transcript count could not be loaded. Close this dialog and try again.')
     )
     return () => { active = false }
-  }, [project.id])
+  }, [project.id, attempts])
 
   const completeLocally = () => {
     const deletedIds = new Set(branchIds(tree, project.id))

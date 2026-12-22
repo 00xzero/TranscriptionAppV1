@@ -42,7 +42,7 @@ describe('DeleteProjectDialog', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockFetchCount.mockResolvedValue(2)
-    mockDeleteProjectRequest.mockResolvedValue({ deleted_projects: 2, deleted_transcripts: 2 })
+    mockDeleteProjectRequest.mockResolvedValue(undefined)
     mockUseProjectsData.mockReturnValue({
       tree: buildProjectTree([parent, current, child]),
       mutateProjects,
@@ -80,23 +80,36 @@ describe('DeleteProjectDialog', () => {
     expect(description).toHaveTextContent(/1 nested project and 2 transcripts/)
   })
 
-  test('keeps failures open with stage-specific details and changes the action to Retry', async () => {
+  test('a failure stays open, says how many remain, counts again and offers Retry', async () => {
     const user = userEvent.setup()
+    mockFetchCount.mockResolvedValueOnce(9).mockResolvedValueOnce(3)
     mockDeleteProjectRequest.mockRejectedValueOnce(new DeleteProjectRequestError(502, {
       stage: 'storage',
       error: 'Storage cleanup failed.',
-      removed_media: 1,
-      removed_waveforms: 2,
       remaining_transcripts: 3,
     }))
     render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
-    await screen.findByText(/2 transcripts/)
+    await screen.findByText(/9 transcripts/)
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('1 media file')
-    expect(screen.getByRole('alert')).toHaveTextContent('2 waveform files')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Storage cleanup failed. 3 transcripts remain.')
     expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
+    expect(await screen.findByText(/and 3 transcripts, including their media/)).toBeInTheDocument()
     expect(mutateProjects).not.toHaveBeenCalled()
+  })
+
+  test('a count that cannot be read again after a failure does not block Retry', async () => {
+    const user = userEvent.setup()
+    mockFetchCount.mockResolvedValueOnce(9).mockRejectedValueOnce(new Error('offline'))
+    mockDeleteProjectRequest.mockRejectedValueOnce(new Error('offline'))
+    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    await screen.findByText(/9 transcripts/)
+    await user.click(screen.getByRole('button', { name: 'Delete Project' }))
+
+    await screen.findByRole('alert')
+    await waitFor(() => expect(mockFetchCount).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/9 transcripts/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
   })
 
   test('treats gone as success even on the first attempt', async () => {
@@ -140,7 +153,7 @@ describe('DeleteProjectDialog', () => {
 
   test('finishes an account-switched delete without mutating the new scope', async () => {
     const user = userEvent.setup()
-    const request = deferred<{ deleted_projects: number; deleted_transcripts: number }>()
+    const request = deferred<void>()
     const nextMutateProjects = jest.fn()
     const nextMutateTranscripts = jest.fn()
     const onClose = jest.fn()
@@ -161,7 +174,7 @@ describe('DeleteProjectDialog', () => {
     view.rerender(<DeleteProjectDialog project={current} onClose={onClose} />)
 
     await act(async () => {
-      request.resolve({ deleted_projects: 2, deleted_transcripts: 2 })
+      request.resolve()
       await request.promise
     })
 

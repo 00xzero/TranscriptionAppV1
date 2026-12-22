@@ -8,13 +8,19 @@ import { sweepTranscriptFolders } from '@/lib/transcripts/folder-cleanup'
 // that was not there when it was swept; each attempt sweeps again.
 const MAX_ATTEMPTS = 3
 
+/**
+ * How many transcripts of a project go at once. delete_project_transcripts
+ * refuses more: change its limit with this.
+ */
+export const PROJECT_DELETE_BATCH = 4
+
 export type DeleteOutcome =
   | { kind: 'deleted' }
   /** Already deleted by someone else, or by an earlier request. */
   | { kind: 'gone' }
   /** Files could not be removed or listed. The rows are still there. */
   | { kind: 'files-remain' }
-  /** Files kept landing, on every attempt. */
+  /** A file kept landing before the delete, until the last try. */
   | { kind: 'files-landed' }
   /** The database refused for any other reason, or gave no answer. */
   | { kind: 'failed'; error: unknown }
@@ -29,6 +35,7 @@ export async function deleteTranscriptsWithFiles({
   userId,
   transcriptIds,
   deleteRows,
+  mayRetry = () => true,
 }: {
   supabase: DbClient
   /** The service-role client, which checks that files are really gone. */
@@ -36,6 +43,8 @@ export async function deleteTranscriptsWithFiles({
   userId: string
   transcriptIds: string[]
   deleteRows: () => PromiseLike<{ error: unknown }>
+  /** Asked before each try after the first. */
+  mayRetry?: () => boolean
 }): Promise<DeleteOutcome> {
   const names = transcriptIds.join(', ')
 
@@ -58,6 +67,7 @@ export async function deleteTranscriptsWithFiles({
   }
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    if (attempt > 1 && !mayRetry()) break
     // The rows must outlive their files: never delete them while a sweep is unconfirmed.
     try {
       if ((await sweep()).length > 0) return { kind: 'files-remain' }
@@ -74,11 +84,13 @@ export async function deleteTranscriptsWithFiles({
 
     switch (errorCode(error)) {
       case 'TR001':
+      case 'PJ001':
         // Already deleted. A file can land between this attempt's sweep and the
         // check, just as on success, so sweep once more before reporting gone.
         await sweepAfterDelete()
         return { kind: 'gone' }
       case 'TR002':
+      case 'PJ005':
         // A file landed after the sweep; only another sweep can change the outcome.
         continue
       default:
