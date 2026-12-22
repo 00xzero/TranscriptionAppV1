@@ -102,7 +102,7 @@ test('creation Redo brings the person back under the same id and validates the r
 })
 
 test('segment text names the revision and text each edit replaces, all in one call', async () => {
-  const row = { id: segmentId, transcript_id: transcriptId, speaker_id: speakerId, diarization_index: 0,
+  const row = { id: segmentId, transcript_id: transcriptId, user_id: userId, speaker_id: speakerId, diarization_index: 0,
     start_ms: 0, end_ms: 1000, text: 'New.', is_edited: true, is_filler: false, algo_version: 'v1',
     revision: 2, created_at: stamp, updated_at: stamp }
   mockRpc.mockResolvedValueOnce({ data: [row], error: null })

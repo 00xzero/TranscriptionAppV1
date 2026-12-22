@@ -159,23 +159,18 @@ export const PersonAppearanceSchema = z.object({
 export const WordSchema = z.object({
   id: UuidSchema,
   segment_id: UuidSchema,
+  user_id: UuidSchema,
   start_ms: z.number().int(),
   end_ms: z.number().int(),
   text: z.string(),
-  confidence: z.number().nullable(),
-  order_index: z.number().int(),
-  speaker: z.number().int().nullable().optional(),
-  speaker_confidence: z.number().nullable().optional(),
   punctuated_text: z.string().nullable().optional(),
-  paragraph_index: z.number().int().nullable().optional(),
-  sentence_end: z.boolean().optional(),
-  created_at: z.string(),
-  updated_at: z.string(),
+  order_index: z.number().int(),
 })
 
 export const SegmentSchema = z.object({
   id: UuidSchema,
   transcript_id: UuidSchema,
+  user_id: UuidSchema,
   speaker_id: UuidSchema.nullable(),
   /** The engine's speaker number, fixed at save; Remove returns the segment to its detected speaker. */
   diarization_index: z.number().int().nonnegative().nullable(),

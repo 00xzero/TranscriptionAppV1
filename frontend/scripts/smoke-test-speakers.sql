@@ -178,8 +178,8 @@ VALUES ('c2000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000
 -- A local name in A1: named speakers carry no Deepgram number.
 INSERT INTO public.speakers (id, transcript_id, user_id, ordinal, custom_label)
 VALUES ('c2000000-0000-0000-0000-0000000000a3', 'c1000000-0000-0000-0000-0000000000a1', 'c0000000-0000-0000-0000-00000000000a', 5, 'Host');
-INSERT INTO public.segments (id, transcript_id, speaker_id, start_ms, end_ms, text)
-VALUES ('c3000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000000b1', 'c2000000-0000-0000-0000-0000000000b1', 0, 900, 'b one');
+INSERT INTO public.segments (id, transcript_id, user_id, speaker_id, start_ms, end_ms, text)
+VALUES ('c3000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000000b1', 'c0000000-0000-0000-0000-00000000000b', 'c2000000-0000-0000-0000-0000000000b1', 0, 900, 'b one');
 
 -- -------------------------------------------------------------- constraints ----
 
@@ -190,7 +190,7 @@ SELECT pg_temp.assert_sqlstate(
 
 -- A numbered segment must have its detected speaker.
 SELECT pg_temp.assert_sqlstate(
-  $sql$INSERT INTO public.segments (transcript_id, diarization_index, start_ms, end_ms, text) VALUES ('c1000000-0000-0000-0000-0000000000a1', 7, 0, 1, 'x')$sql$,
+  $sql$INSERT INTO public.segments (transcript_id, user_id, diarization_index, start_ms, end_ms, text) VALUES ('c1000000-0000-0000-0000-0000000000a1', 'c0000000-0000-0000-0000-00000000000a', 7, 0, 1, 'x')$sql$,
   '23503'
 );
 
@@ -200,7 +200,7 @@ SELECT pg_temp.assert_sqlstate(
 );
 
 SELECT pg_temp.assert_sqlstate(
-  $sql$INSERT INTO public.segments (transcript_id, speaker_id, start_ms, end_ms, text) SELECT 'c1000000-0000-0000-0000-0000000000a2', a1_s0, 0, 1, 'x' FROM ids$sql$,
+  $sql$INSERT INTO public.segments (transcript_id, user_id, speaker_id, start_ms, end_ms, text) SELECT 'c1000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-00000000000a', a1_s0, 0, 1, 'x' FROM ids$sql$,
   '23503'
 );
 

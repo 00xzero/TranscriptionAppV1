@@ -294,84 +294,68 @@ smallest one that meets its target.
 
 ### Scope
 
-1. **Words: the benchmark picks the fix.** On the heavy seed, for the same
-   transcript as the library grows (3, 100, 300 transcripts), compare:
-   - today's policy;
-   - a targeted lookup (`EXISTS` on `s.id = words.segment_id` and the owner);
-   - an owner column: `user_id` on segments and words with composite FKs that
-     **replace** the single ones (`segments (transcript_id, user_id) →
-     transcripts (id, user_id)`, `words (segment_id, user_id) → segments (id,
-     user_id)` with a new `UNIQUE (id, user_id)` on segments; two FKs between
-     the same tables would make PostgREST's embed ambiguous), equality
-     policies, backfill, `NOT NULL`, and every writer setting it
-     (`save_transcript_segments`, `split_segment`, `seed.sql`, six smoke
-     scripts).
-   Target: median ≤ 20 ms at 300 transcripts and within 5 ms of the light
-   account, with buffer counts reported. Ship the smallest option that meets
-   it. 2026-11-03 prototypes for reference: `EXISTS` 19 ms flat but ~19× the
-   page reads; owner column 14 ms flat.
-2. **Drop unused word columns** (own commit): `confidence`, `speaker`,
-   `speaker_confidence`, `paragraph_index`, `sentence_end`, `created_at`,
-   `updated_at`, and the `update_words_updated_at` trigger. The editor reads
-   only `id, start_ms, end_ms, text, punctuated_text, order_index`; the raw
-   result stays in `transcription-results`. `WordSchema` follows.
-   `save_transcript_segments` stops inserting them but still accepts them
-   (`jsonb_to_recordset` ignores extra keys), so the payload builder and the
-   `deepgramPipelineBaseline` snapshot stay unchanged. The pipeline keeps
-   sending the fields; changing what it sends is out of scope.
-3. **Speakers with the segment snapshot** (own commit).
-   `get_editor_segment_snapshot` changes from a bare array of segments to
-   `{ segments, speakers }`, read in one statement. `fetchEditorSegmentSnapshot`
-   and its schema follow, and the editor's refresh uses those speakers instead
-   of a separate request. Fixes the rare "Unknown speaker" when another tab
-   changes speakers between two reads.
-4. **Indexes.** Drop `idx_segments_transcript_id` (a prefix of
-   `idx_segments_transcript_order`). Keep `idx_segments_speaker_id`: three
-   live functions look segments up by `speaker_id` alone. Drop
-   `idx_transcripts_status` if hosted `pg_stat_user_indexes` shows no scans.
-   Add `(user_id, created_at DESC, id)` on `transcripts` for the Library's sort
-   (hygiene, not a measured win); keyset pagination is *gated* on the Library
-   load exceeding 50 ms in OFFSET pages.
-5. **People.** Add `AND p.user_id = v_user` to `person_count` in
-   `people_directory` (results unchanged; stops scanning every account's
-   people). Appearance totals are *gated*: only if `editor_people_context` or
-   `people_directory` exceeds 50 ms, keep a per-(person, transcript) appearance
-   row maintained by the speaker-write functions that already hold the account
-   lock.
-6. **Realtime publication.** Remove `jobs` and `speakers` from
-   `supabase_realtime` (nothing subscribes) and narrow `TableName`
-   (`lib/supabase/realtime/types.ts:7`); update `db-checks.sql`. The rest of
-   realtime is PR 4.
-7. **Measure, don't change:** `save_transcript_segments` on a 10-hour
-   transcript (duration, body size; it holds the account's advisory lock for
-   its whole transaction, `segment_save_guard.sql:48`), and the two delete
-   RPCs as `authenticated` under the 8 s timeout. If deletes come near the
-   limit, the PR reports it and a resumable batch-delete design goes to the
-   owner as separate work: `delete_transcript` refuses inside a branch marked
-   for deletion and `finish_project_delete` checks the remaining inventory, so
-   batching changes both contracts.
+1. **Segments and words carry their owner.** `user_id` on both, with composite
+   FKs that **replace** the single ones (`segments (transcript_id, user_id) →
+   transcripts (id, user_id)`, `words (segment_id, user_id) → segments (id,
+   user_id)`; two FKs between the same tables would make PostgREST's embed
+   ambiguous). Both read policies become `user_id = (SELECT
+   current_user_id())`. `save_transcript_segments` and `split_segment` set it.
+   Target: the editor's real words request at most 20 ms (median) at 300
+   transcripts and within 5 ms of a 3-transcript account.
+2. **Unused word columns dropped**, in the same migration: `confidence`,
+   `speaker`, `speaker_confidence`, `paragraph_index`, `sentence_end`,
+   `created_at`, `updated_at`, and the `update_words_updated_at` trigger. The
+   raw result stays in `transcription-results`. The pipeline still sends the
+   fields and `save_transcript_segments` ignores them, so the payload builder
+   and the `deepgramPipelineBaseline` snapshot stay unchanged.
+3. **A longer limit for saving a transcript.** `save_transcript_segments` sets
+   its own `statement_timeout` of 45 s. Under the API's 8 s, a 10-hour
+   transcript could be transcribed and then fail to save. While a save runs, a
+   speaker change or split in the same account waits, and past 8 s fails with
+   Retry; text edits don't wait. `delete_transcript` and
+   `finish_project_delete` get 55 s, for the statement and for waiting on a
+   lock: their routes remove the files first, so they must outlast a save
+   rather than leave a transcript without its audio. All stay under the 60 s
+   an API request may take.
+4. **Speakers with the segment snapshot.** `get_editor_segment_snapshot`
+   returns `{ segments, speakers }` from one statement, and every reload in the
+   editor puts both in place together. People are read after them; if a reload
+   brings a speaker linked to a person the editor doesn't hold, they are read
+   once more. Retry after speakers failed to load is the same queued refresh as
+   returning to the tab. The first load still reads the two separately, so
+   the rare "Unknown speaker" remains possible there until the next return.
+5. **People.** The `person_appearances` view stops counting segments (nothing
+   read the count) and stops at the first one; `person_count` in
+   `people_directory` looks only at the caller's people. No stored totals.
+6. **Indexes.** `idx_segments_transcript_id` (a prefix of
+   `idx_segments_transcript_order`) and `idx_transcripts_status` (nothing
+   filters transcripts by status alone) are dropped. `idx_segments_speaker_id`
+   stays: three functions look segments up by speaker alone. No index is added
+   for the Library's sort, and it keeps its OFFSET pages: both are fast enough.
+7. **Realtime publication.** `jobs` and `speakers` leave `supabase_realtime`
+   (nothing subscribes). The rest of realtime is PR 4.
 
 ### Reuse first
 
 | Need | Existing piece | Change |
 | --- | --- | --- |
-| Heavy data | Baseline seed and measuring script | Reused for every gate |
-| Owner keys (if chosen) | Composite `(id, user_id)` owner FKs across the schema | Same pattern |
+| Heavy data | Baseline seed and measuring script | Also organisations, and saving a 10-hour transcript |
+| Owner keys | Composite `(id, user_id)` owner FKs across the schema | Same pattern |
 | Snapshot read | `get_editor_segment_snapshot`, `fetchEditorSegmentSnapshot` | Returns speakers too |
-| Totals | `person_appearances` view | Kept unless item 5's gate trips |
+| Who speaks where | `person_appearances` view | No count |
 
 ### Acceptance
 
-- Words target met by the chosen option, with the comparison table and
-  `EXPLAIN (ANALYZE, BUFFERS)` in the PR.
-- If the owner column is chosen: backfill row counts and owners match, locally
-  and in the rehearsal.
+- Words target met on the statement PostgREST really runs, before and after in
+  the PR.
+- Backfill: every kept column of every row unchanged by id, and every owner
+  its transcript's, locally and in the rollout rehearsal.
 - Smoke, catalogue and Jest suites pass; `deepgramPipelineBaseline` unchanged.
 - Editor in the browser (2-hour and 10-hour local transcripts): opens, plays,
-  highlights words, splits and rejoins, and refreshes after another tab renames
+  highlights words, splits and rejoins, and refreshes after another tab adds
   a speaker. Library and Projects: create, rename, move and delete in one tab;
   another tab follows.
-- Every gate's measurement and outcome is in the PR.
+- Saves and deletes of 10-hour transcripts are no slower.
 
 ## PR 4: realtime by changed ids
 
@@ -495,6 +479,10 @@ step runs only on the owner's word.
    the cost) or, if that isn't available, a disposable local stack loaded from
    a read-only dump of hosted. On it, run the whole rollout: history repair,
    `db push`, backfills, the PR 1 comparisons and a Library/editor smoke check.
+   Record how long `segments` and `words` stay locked, their sizes and the
+   database's before and after, and the WAL written: the backfill rewrites
+   both tables. The CLI's "SET LOCAL can only be used in transaction blocks"
+   warning there is expected.
    - Every rehearsal command runs from a temp copy of `infra/supabase` without
      `.temp` (as in `test-db-clean.sh`), so the CLI has no linked project
      there, and names the copy with an explicit `--db-url`. A command that
@@ -532,8 +520,8 @@ step runs only on the owner's word.
 6. Start the new code. Check: hosted's catalogue equals a clean build of the
    final integration branch (`DB_CATALOGUE=… npm run test:db:clean`), apart
    from the local image's `pg_graphql` and `pg_net`; the Library
-   and two real transcripts; `VACUUM ANALYZE public.words` as its own
-   statement if words were backfilled.
+   and two real transcripts; then `VACUUM ANALYZE public.segments` and
+   `VACUUM ANALYZE public.words`, each as its own statement.
 
 **Recovery.** Each migration file applies atomically. If the repair succeeds
 and a later migration fails, hosted is on the baseline plus the migrations
@@ -547,7 +535,7 @@ last resort.
 - `git diff --stat main...data-layer`: app and SQL changes outweigh docs; no
   evidence files; no personal details.
 - `CHANGELOG.md` entry; `CLAUDE.md` updated in place (one baseline migration,
-  `test:db`, typed clients, the chosen words fix, key terms on transcripts,
+  `test:db`, typed clients, the owner on segments and words, key terms on transcripts,
   the link RPC and upload policy, realtime by changed ids, history-repair
   steps for other machines).
   This plan deleted.
@@ -562,7 +550,11 @@ last resort.
 - **Receipts and failed events.** They stay `ON DELETE SET NULL`: a cascade
   would race the callback hand-off (`confirmReceiptCompleted` returns false
   when the row is gone).
-- **Batch deletes.** Designed separately if PR 3's timing calls for it.
+- **Batch deletes.** Deleting a project with many very long transcripts can
+  reach the 8 s limit. A resumable design is separate work for the owner:
+  `delete_transcript` refuses inside a branch marked for deletion and
+  `finish_project_delete` checks the remaining inventory, so batching changes
+  both.
 - **Automated orphan sweep.** PR 2's upload policy removes the main source of
   orphans; `cleanup-orphaned-media.mjs` stays the manual backstop.
 - **Pipeline domain:** `core/` calling Supabase directly, the two writers of
@@ -576,7 +568,7 @@ last resort.
 - **Capture regressions from the link RPC and upload policy.** Every upload,
   recording and recovery path, including retries after a lost answer, is in
   PR 2's acceptance and checked on the local stack.
-- **Backfills on real data.** Only if PR 3 chooses the owner column; rehearsed
-  on the copy, which gives the time and the size headroom.
+- **Backfills on real data.** PR 3 fills the owner of every segment and word;
+  rehearsed on the copy, which gives the time and the size headroom.
 - **Typed clients surface many errors.** PR 1 keeps behaviour unchanged; any
   real bug it finds is reported, not fixed silently.

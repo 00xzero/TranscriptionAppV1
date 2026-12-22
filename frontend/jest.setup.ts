@@ -73,7 +73,7 @@ jest.mock('./lib/supabase/queries', () => ({
   }),
   // No stored words by default: cards fall back to spreading words evenly.
   fetchSegmentWordSets: jest.fn().mockResolvedValue([]),
-  fetchEditorSegmentSnapshot: jest.fn().mockResolvedValue([]),
+  fetchEditorSegmentSnapshot: jest.fn().mockResolvedValue({ segments: [], speakers: [] }),
   fetchSpeakers: jest.fn().mockResolvedValue([]),
   fetchTranscriptById: jest.fn().mockResolvedValue({
     id: 'p1', title: 'Test Transcript', status: 'created', project_id: null,

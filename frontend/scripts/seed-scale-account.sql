@@ -4,7 +4,7 @@
 -- Two accounts with made-up WorkOS ids nobody can sign in as:
 --   heavy (user_5eed_heavy): `transcripts` completed transcripts of 250
 --     segments x 20 words (hosted's density), two speakers each, linked
---     across ~100 people;
+--     across ~100 people in 10 organisations;
 --     plus `long` 10-hour transcripts (5,000 segments x 30 words) in one
 --     project, "Big project".
 --   light (user_5eed_light): 3 transcripts of the same shape.
@@ -59,14 +59,14 @@ CREATE FUNCTION pg_temp.seed_transcripts(
          md5('person-' || p_user || '-' || (1 + (nt.n * 2 + k) % p_people))::uuid
   FROM new_transcripts nt CROSS JOIN generate_series(0, 1) AS k;
 
-  INSERT INTO public.segments (id, transcript_id, speaker_id, start_ms, end_ms, text)
-  SELECT md5(nt.id || '-' || i)::uuid, nt.id, md5(nt.id || '-speaker-' || (i % 2))::uuid,
+  INSERT INTO public.segments (id, transcript_id, user_id, speaker_id, start_ms, end_ms, text)
+  SELECT md5(nt.id || '-' || i)::uuid, nt.id, p_user, md5(nt.id || '-speaker-' || (i % 2))::uuid,
          i * 7200, i * 7200 + 7000,
          (SELECT string_agg('word' || w, ' ') FROM generate_series(1, p_words) AS w) || '.'
   FROM new_transcripts nt CROSS JOIN generate_series(0, p_segments - 1) AS i;
 
-  INSERT INTO public.words (segment_id, start_ms, end_ms, text, punctuated_text, order_index)
-  SELECT md5(nt.id || '-' || i)::uuid,
+  INSERT INTO public.words (segment_id, user_id, start_ms, end_ms, text, punctuated_text, order_index)
+  SELECT md5(nt.id || '-' || i)::uuid, p_user,
          i * 7200 + w * (7000 / p_words), i * 7200 + (w + 1) * (7000 / p_words) - 50,
          'word' || (w + 1), 'word' || (w + 1), w
   FROM new_transcripts nt
@@ -93,13 +93,20 @@ BEGIN
     (v_heavy, 'user_5eed_heavy'), (v_light, 'user_5eed_light')
   ON CONFLICT (id) DO NOTHING;
 
+  INSERT INTO public.organisations (id, user_id, name)
+  SELECT md5('organisation-' || a.id || '-' || n)::uuid, a.id, 'Organisation ' || n
+  FROM (VALUES (v_heavy, 10), (v_light, 1)) AS a(id, organisations)
+  CROSS JOIN LATERAL generate_series(1, a.organisations) AS n
+  ON CONFLICT (id) DO NOTHING;
+
   -- ~100 people for the heavy account, 3 for the light one.
-  INSERT INTO public.people (id, user_id, name, preferred_color)
+  INSERT INTO public.people (id, user_id, name, preferred_color, organisation_id)
   SELECT md5('person-' || a.id || '-' || n)::uuid, a.id, 'Person ' || n,
-         v_colors[1 + n % array_length(v_colors, 1)]
+         v_colors[1 + n % array_length(v_colors, 1)],
+         md5('organisation-' || a.id || '-' || (1 + n % CASE a.id WHEN v_heavy THEN 10 ELSE 1 END))::uuid
   FROM (VALUES (v_heavy, 100), (v_light, 3)) AS a(id, people)
   CROSS JOIN LATERAL generate_series(1, a.people) AS n
-  ON CONFLICT (id) DO NOTHING;
+  ON CONFLICT (id) DO UPDATE SET organisation_id = EXCLUDED.organisation_id;
 
   -- Normal transcripts: heavy up to the target, light always 3.
   PERFORM pg_temp.seed_transcripts(v_heavy, v_target, 250, 20, 100, NULL, 'normal');

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { fetchEditorSegmentSnapshot, fetchSegmentWordSets, setSegmentTexts } from '@/lib/supabase/queries'
+import { fetchEditorSegmentSnapshot, fetchSegmentWordSets, setSegmentTexts, type EditorSegmentSnapshot } from '@/lib/supabase/queries'
 import type { SegmentTextEdit } from '@/contracts/db'
 import { toast } from '@/components/ui/toaster'
 import { changedSince } from '@/lib/people/errors'
 import { OutcomeUnknown, SendClosed, type Send } from '@/lib/editor/untilAnswered'
 import { toastOvertakenEdits, TRANSCRIPT_DELETED_MESSAGE } from '@/lib/editor/unsavedToasts'
-import type { Seg, SaveStatusBySegment, WordsBySegment } from '../types'
+import type { Seg, SaveStatusBySegment, Speaker, WordsBySegment } from '../types'
 import { SAVE_DEBOUNCE_MS, groupEmbeddedWords, revisionsMatch } from '../utils'
 import type { Enqueue } from './useEditorWriteQueue'
 import type { LiveStore } from './useLiveStore'
@@ -39,6 +39,7 @@ function toastRefreshFailure(retry: () => void, notice?: string) {
 export function useTranscriptMutations({
   transcriptId,
   segments,
+  speakers,
   words,
   enqueue,
   send,
@@ -46,9 +47,11 @@ export function useTranscriptMutations({
   onDeleted,
   onWordLoadFailure,
   onWordMismatch,
+  onSpeakersReloaded,
 }: {
   transcriptId: string
   segments: LiveStore<Seg[]>
+  speakers: LiveStore<Speaker[]>
   words: LiveStore<WordsBySegment>
   enqueue: Enqueue
   send: Send
@@ -57,6 +60,8 @@ export function useTranscriptMutations({
   onDeleted?: () => void
   onWordLoadFailure?: () => void
   onWordMismatch?: () => void
+  /** A reload put these speakers in place; they may name people the editor has not read. */
+  onSpeakersReloaded?: () => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatusBySegment>({})
@@ -168,16 +173,16 @@ export function useTranscriptMutations({
     historyNotice?: string
   } = {}): Promise<boolean> => {
     if (!active.current || deleted.current) throw new SendClosed()
-    let rows: Seg[] | null
+    let snapshot: EditorSegmentSnapshot | null
     try {
-      rows = await send(() => fetchEditorSegmentSnapshot(transcriptId))
+      snapshot = await send(() => fetchEditorSegmentSnapshot(transcriptId))
     } catch (error) {
       if (error instanceof SendClosed) throw error
       console.error(`[editor] failed to reload segments for transcript ${transcriptId}:`, error)
       return false
     }
     if (!active.current || deleted.current) throw new SendClosed()
-    if (!rows) {
+    if (!snapshot) {
       deleted.current = true
       const overtaken = [...drafts.current.values()].map(({ text }) => ({ text }))
       drafts.current.clear()
@@ -188,6 +193,7 @@ export function useTranscriptMutations({
       throw new SendClosed()
     }
 
+    const { segments: rows, speakers: speakerRows } = snapshot
     const fetched = new Map(rows.map((row) => [row.id, row]))
     const shownRows = segments.get()
     const shown = new Map(shownRows.map((row) => [row.id, row]))
@@ -216,7 +222,12 @@ export function useTranscriptMutations({
     // Anything the database holds that this editor did not show, beyond its
     // own unsaved text, was changed elsewhere.
     const reshaped = rows.length !== shownRows.length || !revisionsMatch(shownRows, rows)
-    const external = overtaken.length > 0 || reshaped || rows.some((row) => {
+    const speakersById = new Map(speakerRows.map((row) => [row.id, row]))
+    const externalSpeakers = speakers.get().some((was) => {
+      const row = speakersById.get(was.id)
+      return !row || row.person_id !== was.person_id || row.custom_label !== was.custom_label
+    })
+    const external = overtaken.length > 0 || reshaped || externalSpeakers || rows.some((row) => {
       const was = shown.get(row.id)
       const known = baseline.current.get(row.id)
       return !was || was.speaker_id !== row.speaker_id ||
@@ -245,6 +256,8 @@ export function useTranscriptMutations({
       }))
       words.update(() => paired)
     }
+    // In the same pass as the segments that name them.
+    speakers.update(() => speakerRows)
     if (next.length !== shownRows.length || next.some((row, index) => row !== shownRows[index])) {
       segments.update(() => next)
     }
@@ -256,9 +269,10 @@ export function useTranscriptMutations({
       return after && before?.text === after.text && before.revision === after.revision ? prev : null
     })
     if (external) onExternalChange?.(overtaken.length > 0)
+    onSpeakersReloaded?.()
     if (reshaped || refreshWords) void loadWords(retryWordMismatch)
     return true
-  }, [transcriptId, segments, words, send, clearSaveTimer, showSaveStatuses, adopt, onExternalChange, onDeleted, loadWords])
+  }, [transcriptId, segments, speakers, words, send, clearSaveTimer, showSaveStatuses, adopt, onExternalChange, onDeleted, loadWords, onSpeakersReloaded])
 
   /**
    * Write segment texts, sending until answered. Until then, the text each

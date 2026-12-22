@@ -55,9 +55,11 @@ export function chooseEditorDuration(
 /**
  * `reloadContent` reloads segments and words together, keeping unsaved text.
  * It is called when words arrive out of step with the segments shown, and
- * from Retry after words failed to load. It must be stable.
+ * from Retry after words failed to load. `refreshSpeakers` is Retry after
+ * speakers failed to load: it reads them as returning to the tab does, and
+ * answers false if the read is refused. Both must be stable.
  */
-export function useEditorData(transcriptId: string, reloadContent: () => void, initialMetadata: EditorTranscript | null = null) {
+export function useEditorData(transcriptId: string, reloadContent: () => void, refreshSpeakers: () => Promise<boolean>, initialMetadata: EditorTranscript | null = null) {
   const [metadataSeed] = useState(initialMetadata)
   const [audioSrc, setAudioSrc] = useState<string | null>(null)
   const [status, setStatus] = useState('Loading media...')
@@ -229,14 +231,13 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, i
       setSpeakers(speakerData)
       setPeopleContext(context)
     }
-    const reportSpeakerLoadFailure = (error: unknown) => {
+    const reportSpeakerLoadFailure = () => {
       if (cancelled) return
-      console.error(`[useEditorData] failed to load speakers for transcript ${transcriptId}:`, error)
       toast({
         title: "Couldn't load speakers",
         description: 'Every segment shows Unknown speaker until they load.',
         variant: 'error',
-        action: { label: 'Retry', onClick: () => { void loadSpeakers().then(showSpeakers, reportSpeakerLoadFailure) } },
+        action: { label: 'Retry', onClick: () => { void refreshSpeakers().then((read) => { if (!read) reportSpeakerLoadFailure() }) } },
       })
     }
 
@@ -316,7 +317,10 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, i
         loadedRef.current = true
         resolveSegmentsShown(transcriptResult.data.items)
         if (speakersResult.data) showSpeakers(speakersResult.data)
-        else reportSpeakerLoadFailure(speakersResult.error)
+        else {
+          console.error(`[useEditorData] failed to load speakers for transcript ${transcriptId}:`, speakersResult.error)
+          reportSpeakerLoadFailure()
+        }
 
       } catch (e: any) {
         console.error(e)
@@ -335,7 +339,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, i
       window.removeEventListener('pageshow', onPageShow)
       stopWaveformPolling()
     }
-  }, [transcriptId, reloadContent, metadataSeed])
+  }, [transcriptId, reloadContent, refreshSpeakers, metadataSeed])
 
   return {
     audioSrc, setAudioSrc,

@@ -54,9 +54,9 @@ BEGIN
     ON CONFLICT (id) DO NOTHING;
 
     -- Segments for Transcript 1, each keeping its Deepgram number
-    INSERT INTO segments (id, transcript_id, speaker_id, diarization_index, start_ms, end_ms, text) VALUES
-        (segment_1_id, transcript_1_id, interviewer_id, 0, 0, 5000, 'Welcome to the show. Today we have a special guest.'),
-        (segment_2_id, transcript_1_id, speaker_2_id, 1, 5500, 10000, 'Thank you for having me. It is great to be here.')
+    INSERT INTO segments (id, transcript_id, user_id, speaker_id, diarization_index, start_ms, end_ms, text) VALUES
+        (segment_1_id, transcript_1_id, test_user_id, interviewer_id, 0, 0, 5000, 'Welcome to the show. Today we have a special guest.'),
+        (segment_2_id, transcript_1_id, test_user_id, speaker_2_id, 1, 5500, 10000, 'Thank you for having me. It is great to be here.')
     ON CONFLICT (id) DO NOTHING;
 
     -- ========================================================================

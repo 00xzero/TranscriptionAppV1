@@ -15,7 +15,7 @@ const fetchTranscriptById = supabaseQueries.fetchTranscriptById as jest.Mock
 const SEG = '11111111-1111-4111-8111-111111111111'
 const SEG_B = '22222222-2222-4222-8222-222222222222'
 const segment = (id: string, revision: number) => ({
-  id, transcript_id: 't1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text: 'hello world',
+  id, transcript_id: 't1', user_id: 'u1', speaker_id: null, diarization_index: null, start_ms: 0, end_ms: 1000, text: 'hello world',
   is_edited: false, is_filler: false, algo_version: 'test', revision,
   created_at: '2026-10-13T00:00:00Z', updated_at: '2026-10-13T00:00:00Z',
 })
@@ -36,7 +36,8 @@ function deferred<T>() {
 }
 
 let reloadContent: jest.Mock
-const render = (id = 't1') => renderHook(({ transcriptId }) => useEditorData(transcriptId, reloadContent), {
+const refreshSpeakers = jest.fn(async () => true)
+const render = (id = 't1') => renderHook(({ transcriptId }) => useEditorData(transcriptId, reloadContent, refreshSpeakers), {
   initialProps: { transcriptId: id },
 })
 
@@ -94,7 +95,7 @@ it('keeps visible seeded details when revalidation fails without offering Retry'
   fetchTranscriptById.mockRejectedValueOnce(failure)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
   try {
-    const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+    const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
     await waitFor(() => expect(warning).toHaveBeenCalledWith(
       '[useEditorData] failed to refresh transcript metadata', failure,
     ))
@@ -109,7 +110,7 @@ it('revalidates seeded details and retains the seed for malformed fields', async
   const metadata = deferred<unknown>()
   fetchTranscriptById.mockReturnValueOnce(metadata.promise)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
-  const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+  const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
   expect(result.current.transcriptTitle).toBe('Cached title')
   await act(async () => metadata.resolve({
     ...seed, title: 'Current title', project_id: SEG_B, duration_seconds: 'invalid',
@@ -124,7 +125,7 @@ it('keeps a local rename completed while seeded details are revalidating', async
   const metadata = deferred<EditorTranscript>()
   fetchTranscriptById.mockReturnValueOnce(metadata.promise)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
-  const { result } = renderHook(() => useEditorData('t1', reloadContent, seed))
+  const { result } = renderHook(() => useEditorData('t1', reloadContent, refreshSpeakers, seed))
   act(() => result.current.setTranscriptTitle('Just renamed'))
   await act(async () => metadata.resolve({ ...seed, title: 'Earlier title' }))
   expect(result.current.transcriptTitle).toBe('Just renamed')
