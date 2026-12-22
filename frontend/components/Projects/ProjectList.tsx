@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
-import { formatRelativeTime } from './format'
+import { RelativeTime } from './RelativeTime'
 
 export function ProjectList({ children }: { children: ReactNode }) {
   return (
@@ -81,7 +81,7 @@ export function ListRow({ testId, href, title, updatedAt, actions, children }: L
       )}
       <div className="flex items-center gap-4">
         <span className="hidden font-sans text-xs text-ink/60 md:block dark:text-paper/60">
-          {formatRelativeTime(updatedAt)}
+          <RelativeTime date={updatedAt} />
         </span>
         {actions}
       </div>

@@ -7,7 +7,8 @@ import type { RecentProjectCardData } from '@/core/projects/activity'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { previewDisplay } from '@/lib/speakers/display'
 import { cn } from '@/lib/utils'
-import { countLabel, formatRelativeTime } from './format'
+import { countLabel } from './format'
+import { RelativeTime } from './RelativeTime'
 import { SpeakerAvatarGroup } from './SpeakerAvatarGroup'
 
 /**
@@ -57,7 +58,7 @@ export function RecentProjectCard({
         </div>
         {/* h-8 matches the icon and the menu button so all three share a centre line. */}
         <span className={cn('flex h-8 items-center font-mono text-xs text-muted', actions && 'mr-8')}>
-          {formatRelativeTime(lastActivityAt)}
+          <RelativeTime date={lastActivityAt} />
         </span>
       </div>
       {/*
