@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 import { nameLength, nameProblem } from '@/core/names'
 
 type NameDialogProps = {
+  /** Leave out when it is mounted only while open. */
+  open?: boolean
   onOpenChange: (open: boolean) => void
   title: string
   description: string
@@ -15,6 +17,8 @@ type NameDialogProps = {
   label: string
   initialName?: string
   maxLength: number
+  /** How `check` counts the name against `maxLength`, for the counter; characters unless given. */
+  lengthOf?: (name: string) => number
   /** What is wrong with the name, already trimmed, or null. Checked before saving. */
   check?: (name: string) => string | null
   /** What to say when saving fails. */
@@ -29,18 +33,19 @@ type NameDialogProps = {
 }
 
 /**
- * One name field: creating or renaming a person, organisation or tag.
- * Mount it only while open, so every opening starts from `initialName`.
+ * One name field: creating or renaming a project, person, organisation or tag.
  * Names are trimmed and, unless `check` says otherwise, 1 to `maxLength`
  * characters; a name left unchanged closes without writing.
  */
 export function NameDialog({
+  open = true,
   onOpenChange,
   title,
   description,
   label,
   initialName = '',
   maxLength,
+  lengthOf = nameLength,
   check = (name) => nameProblem(name, maxLength),
   errorText,
   submitLabel,
@@ -53,9 +58,16 @@ export function NameDialog({
   const [error, setError] = useState<string | null>(null)
   const counterId = useId()
 
-  const handleOpenChange = (open: boolean) => {
-    if (pending && !open) return
-    onOpenChange(open)
+  // Every opening starts from `initialName`, also where the dialog stays mounted.
+  const close = () => {
+    setName(initialName)
+    setError(null)
+    onOpenChange(false)
+  }
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) onOpenChange(true)
+    else if (!pending) close()
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -67,14 +79,14 @@ export function NameDialog({
       return
     }
     if (trimmed === initialName) {
-      onOpenChange(false)
+      close()
       return
     }
     setPending(true)
     setError(null)
     try {
       await onSubmit(trimmed)
-      onOpenChange(false)
+      close()
     } catch (caught) {
       setError(errorText(caught))
     } finally {
@@ -83,7 +95,7 @@ export function NameDialog({
   }
 
   return (
-    <Dialog open onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="overflow-hidden p-0">
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 px-6 pb-5 pt-6">
@@ -105,7 +117,7 @@ export function NameDialog({
             />
             <div className="-mt-2 flex items-start justify-between gap-3">
               {error ? <p role="alert" className="text-sm text-ember-red">{error}</p> : <span />}
-              <CharacterCount id={counterId} length={nameLength(name)} max={maxLength} />
+              <CharacterCount id={counterId} length={lengthOf(name)} max={maxLength} />
             </div>
             {children?.(name)}
           </div>
