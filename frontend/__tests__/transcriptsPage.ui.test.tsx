@@ -8,7 +8,7 @@ import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { setTestAuth } from './helpers/auth'
 import { ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 import { getAccessToken } from '@/infra/workos/access-token'
-import { fetchJobErrors, fetchTags, fetchTranscriptTags } from '@/lib/supabase/queries'
+import { fetchJobErrors, fetchTagsSnapshot } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
@@ -333,12 +333,10 @@ describe('TranscriptsPage', () => {
       refetchTranscripts: mockRefetch,
     })
     const stamp = '2026-11-01T00:00:00Z'
-    jest.mocked(fetchTags).mockResolvedValueOnce([
-      { id: '44444444-4444-4444-4444-444444444444', user_id: alpha.user_id, name: 'Interview', color: '#4F638C', created_at: stamp, updated_at: stamp },
-    ])
-    jest.mocked(fetchTranscriptTags).mockResolvedValueOnce([
-      { transcript_id: beta.id, tag_id: '44444444-4444-4444-4444-444444444444' },
-    ])
+    jest.mocked(fetchTagsSnapshot).mockResolvedValueOnce({
+      tags: [{ id: '44444444-4444-4444-4444-444444444444', user_id: alpha.user_id, name: 'Interview', color: '#4F638C', created_at: stamp, updated_at: stamp }],
+      links: [{ transcript_id: beta.id, tag_id: '44444444-4444-4444-4444-444444444444' }],
+    })
     render(
       <TooltipProvider delayDuration={0}>
         <TagsProvider>

@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Tag } from '@/contracts/db'
 import { keepUnchanged } from '@/core/keep-unchanged'
 import { SendClosed, type Send } from '@/lib/editor/untilAnswered'
-import { fetchTags, fetchTranscriptTags } from '@/lib/supabase/queries'
+import { fetchTagsSnapshot } from '@/lib/supabase/queries'
 import { tagWriteFailure } from './failures'
 import type { TagsEdit, TagsSnapshot } from './snapshot'
 
@@ -55,8 +55,6 @@ const byName = (a: Tag, b: Tag) => a.name.localeCompare(b.name, undefined, { sen
 const NO_TAGS: readonly Tag[] = []
 const sameTags = (a: readonly Tag[], b: readonly Tag[]) =>
   a.length === b.length && a.every((tag, index) => tag === b[index])
-// Reads of tags and links taken together before a pair that disagrees is kept anyway.
-const CONSISTENT_READS = 3
 const READ_BACK_FIRST_WAIT_MS = 1_000
 const READ_BACK_MAX_WAIT_MS = 15_000
 
@@ -105,17 +103,13 @@ export function TagsProvider({ children }: { children: ReactNode }) {
   const reload = useCallback((): Promise<boolean> => {
     const mine = ++generation.current
     const run = (async (): Promise<boolean> => {
-      for (let reads = 1; ; reads++) {
+      while (true) {
         const startedAt = answered.current
         try {
-          const [tags, links] = await Promise.all([fetchTags(), fetchTranscriptTags()])
+          const { tags, links } = await fetchTagsSnapshot()
           // A newer reload owns the result, and answers for this one too.
           if (generation.current !== mine) return latest.current
           if (answered.current !== startedAt) continue
-          // Every link names an existing tag, so one naming a tag not read means
-          // the two reads straddled a change made elsewhere: read both again.
-          const read = new Set(tags.map((tag) => tag.id))
-          if (reads < CONSISTENT_READS && links.some((link) => !read.has(link.tag_id))) continue
           hasSnapshot.current = true
           setSnapshot((current) => {
             if (!current) return { tags, links }
