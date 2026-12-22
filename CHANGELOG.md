@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-22] - Security updates
+
+- Next.js 16.5.3 and Inngest 4.28.1, plus fixed versions of the packages under them. `npm audit --omit=dev` finds nothing.
+- Local Docker setup: engines fetch media through a rewrite that forwards signed links to local Storage. The `media-proxy` route and `MEDIA_PROXY_SECRET` are gone.
+- Limits: 22 audit entries remain, all in Jest and its helpers, which have no safe fix yet.
+
 ## [2026-12-22] - Data layer: schema, guarantees, reads and live updates
 
 - One baseline migration replaces the first 47. Supabase clients and database calls are typed from the schema, and `npm run test:db` / `test:db:clean` test the database itself.

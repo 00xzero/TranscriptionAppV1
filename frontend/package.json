@@ -49,10 +49,10 @@
     "@workos/radar-signals": "0.0.1",
     "clsx": "2.1.1",
     "docx": "^9.15.1",
-    "inngest": "^4.26.2",
+    "inngest": "^4.28.1",
     "iron-session": "9.0.1",
     "lucide-react": "^1.66.0",
-    "next": "16.4.4",
+    "next": "16.5.3",
     "ogl": "^1.0.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -75,7 +75,7 @@
     "@types/react-dom": "^19.3.0",
     "baseline-browser-mapping": "^2.11.34",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.4.4",
+    "eslint-config-next": "16.5.3",
     "fake-indexeddb": "^6.2.7",
     "identity-obj-proxy": "3.0.0",
     "jest": "30.5.2",
@@ -86,5 +86,12 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@opentelemetry/auto-instrumentations-node": "0.81.0",
+    "gaxios": "7.3.1",
+    "inngest": {
+      "zod": "$zod"
+    }
   }
 }

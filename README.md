@@ -54,8 +54,8 @@ What `start-local.sh` does:
 - Starts ngrok when it is installed and writes the callback URL into `.env.docker`.
 
 Set `DEEPGRAM_API_KEY` in `infra/.env.docker` before starting transcription. The
-local script generates a `MEDIA_PROXY_SECRET` and, when `DEEPGRAM_USE_PROXY` is
-absent, sets it to `true` for the Docker workflow; an existing value such as
+local script sets `DEEPGRAM_USE_PROXY` to `true` when it is absent, for the Docker
+workflow; an existing value such as
 `DEEPGRAM_USE_PROXY=false` is left unchanged. If ngrok is unavailable, the app still starts, but
 Deepgram callbacks and transcription will not complete.
 
@@ -160,7 +160,7 @@ Commonly used vars:
 - `NEXT_PUBLIC_APP_URL` (normally `http://localhost:3000` locally)
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
 - `DEEPGRAM_CALLBACK_URL` for the public Deepgram webhook URL
-- `DEEPGRAM_USE_PROXY` and `MEDIA_PROXY_SECRET` for the local media proxy
+- `DEEPGRAM_USE_PROXY` for the local media proxy
 - `DEEPGRAM_CONCURRENCY_LIMIT` and `DEEPGRAM_MODEL`
 - `TRANSCRIPTION_TIMEOUT_MINUTES` and `RATE_LIMIT_MODE`
 - `WEBHOOK_HEALTHCHECK_SECRET` for the webhook health endpoint
