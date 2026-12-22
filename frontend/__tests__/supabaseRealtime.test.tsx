@@ -661,6 +661,35 @@ describe('useLiveList', () => {
       expect(result.current.data).toEqual([{ id: 'row', title: 'Caught up' }])
     })
 
+    test('after a failed first read, a poll overtaken by the channel connecting is not shown', async () => {
+      const poll = deferred<Row[]>()
+      const catchUp = deferred<Row[]>()
+      const fetchFn = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockReturnValueOnce(poll.promise)
+        .mockReturnValueOnce(catchUp.promise)
+      const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+      await flush()
+      expect(result.current.error?.message).toBe('offline')
+
+      act(() => result.current.reloads.poll())
+      act(() => result.current.reloads.requestReload('connected'))
+      await act(async () => {
+        poll.resolve([{ id: 'deleted', title: 'Deleted since' }])
+        await poll.promise
+      })
+      expect(result.current.data).toEqual([])
+      expect(fetchFn).toHaveBeenCalledTimes(3)
+
+      await act(async () => {
+        catchUp.resolve([{ id: 'row', title: 'Caught up' }])
+        await catchUp.promise
+      })
+      expect(result.current.data).toEqual([{ id: 'row', title: 'Caught up' }])
+      expect(result.current.error).toBeNull()
+    })
+
     test('reconnect and explicit refetch both supersede an active poll', async () => {
       const poll = deferred<Row[]>()
       const reconnectFetch = deferred<Row[]>()
@@ -739,6 +768,66 @@ describe('useLiveList', () => {
       } finally {
         errorSpy.mockRestore()
       }
+    })
+
+    describe('once the fast retries have failed', () => {
+      let errorSpy: jest.SpyInstance
+      beforeEach(() => { errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined) })
+      afterEach(() => errorSpy.mockRestore())
+
+      const failFastRetries = async (fetchFn: jest.Mock) => {
+        const hook = renderHook(() => useLiveList<Row>(fetchFn))
+        await flush()
+        act(() => hook.result.current.reloads.requestReload('signal'))
+        await advance(250 + 250 + 500 + 1000)
+        expect(fetchFn).toHaveBeenCalledTimes(5)
+        return hook
+      }
+
+      test('new signals neither bring the next try forward nor put it off', async () => {
+        const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+        const { result } = await failFastRetries(fetchFn)
+
+        for (let index = 0; index < 4; index += 1) {
+          await advance(1000)
+          act(() => result.current.reloads.requestReload('signal'))
+        }
+        await advance(999)
+        expect(fetchFn).toHaveBeenCalledTimes(5)
+        await advance(1)
+        expect(fetchFn).toHaveBeenCalledTimes(6)
+        await advance(4999)
+        expect(fetchFn).toHaveBeenCalledTimes(6)
+      })
+
+      test('a try that fails after a signal overtook it still counts', async () => {
+        const slow = deferred<Row[]>()
+        const fetchFn = jest.fn().mockResolvedValueOnce([])
+        for (let index = 0; index < 4; index += 1) fetchFn.mockRejectedValueOnce(new Error('offline'))
+        fetchFn.mockReturnValueOnce(slow.promise).mockResolvedValue([{ id: 'row', title: 'Current' }])
+        const { result } = await failFastRetries(fetchFn)
+        await advance(5000)
+        expect(fetchFn).toHaveBeenCalledTimes(6)
+
+        act(() => result.current.reloads.requestReload('signal'))
+        await act(async () => {
+          slow.reject(new Error('offline'))
+          await slow.promise.catch(() => undefined)
+        })
+        await advance(4999)
+        expect(fetchFn).toHaveBeenCalledTimes(6)
+        await advance(1)
+        expect(result.current.data).toEqual([{ id: 'row', title: 'Current' }])
+      })
+
+      test('connecting reads at once', async () => {
+        const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+        const { result } = await failFastRetries(fetchFn)
+        fetchFn.mockResolvedValue([{ id: 'row', title: 'Current' }])
+        act(() => result.current.reloads.requestReload('connected'))
+        await flush()
+        expect(result.current.data).toEqual([{ id: 'row', title: 'Current' }])
+      })
     })
 
     test('a signal and its retry wait for a slow write, and the old value never returns', async () => {

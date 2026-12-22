@@ -45,6 +45,8 @@ export interface ActiveFetch {
     sequence: number
     revision: number
     superseded: boolean
+    /** The scope's first request, before anything was shown or had failed. */
+    initial: boolean
     /** The latest reload request this read started after. */
     reloadRequest: number
 }
@@ -54,8 +56,8 @@ export interface PendingFetch {
     freshnessRequired: boolean
     firstChangeAt: number
     lastChangeAt: number
-    /** Set when a failed read is tried again, instead of the quiet window. */
-    retryDelay: number | null
+    /** After failed reads: not before this, whatever is asked for meanwhile. */
+    retryAt: number | null
 }
 
 /** Reloads asked for by signals and connects, until a read answers them. */
@@ -63,6 +65,7 @@ export interface ReloadRequests {
     epoch: number
     requested: number
     answered: number
+    /** Failed reads in a row while a reload was due. */
     failures: number
 }
 

@@ -390,9 +390,10 @@ reloads the whole list, whose read is cheap.
 3. **A list stays due until a read answers it** (`requestReload`). A signal
    discards any read already under way, waits for one's own unsaved change, and
    runs after 250 ms of quiet, 2 s at most. A failed read is tried again after
-   250, 500 and 1,000 ms, then every 5 s. Connecting discards a read under way
-   too, except a list's first, so the page shows without waiting for the
-   channel.
+   250, 500 and 1,000 ms, then every 5 s; new signals don't bring that try
+   forward or put it off, but connecting reads at once. Connecting discards a
+   read under way too, except the list's very first request, so the page shows
+   without waiting for the channel.
 4. **Unchanged, out of scope:** tags have no realtime (`TagsProvider`), so tag
    changes still don't cross tabs.
 

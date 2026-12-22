@@ -85,7 +85,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
     const pendingFetchRef = useRef<PendingFetch | null>(null)
     const optimisticMutationsRef = useRef(new Map<symbol, number>())
     const waitersRef = useRef<FetchWaiter[]>([])
-    const startFetchRef = useRef<() => void>(() => undefined)
+    const startFetchRef = useRef<(initial?: boolean) => void>(() => undefined)
 
     const clearTrailingTimeout = useCallback((expectedEpoch?: number) => {
         const trailing = trailingTimeoutRef.current
@@ -179,12 +179,11 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             return
         }
 
-        const deadline = pending.retryDelay !== null
-            ? pending.lastChangeAt + pending.retryDelay
-            : Math.min(
-                pending.lastChangeAt + RECONCILIATION_QUIET_MS,
-                pending.firstChangeAt + RECONCILIATION_MAX_WAIT_MS
-            )
+        const quietAt = Math.min(
+            pending.lastChangeAt + RECONCILIATION_QUIET_MS,
+            pending.firstChangeAt + RECONCILIATION_MAX_WAIT_MS
+        )
+        const deadline = Math.max(quietAt, pending.retryAt ?? 0)
         const delay = Math.max(0, deadline - Date.now())
         const timeout = setTimeout(() => {
             if (trailingTimeoutRef.current?.timeout !== timeout) return
@@ -215,21 +214,20 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         if (existing?.epoch === expectedEpoch) {
             existing.freshnessRequired ||= freshnessRequired
             existing.lastChangeAt = changedAt
-            existing.retryDelay = null
         } else {
             pendingFetchRef.current = {
                 epoch: expectedEpoch,
                 freshnessRequired,
                 firstChangeAt: changedAt,
                 lastChangeAt: changedAt,
-                retryDelay: null,
+                retryAt: null,
             }
         }
 
         schedulePendingFetch()
     }, [schedulePendingFetch, scopeAccess])
 
-    const startFetch = useCallback(() => {
+    const startFetch = useCallback((initial = false) => {
         const runtime = scopeAccess.getRuntime()
         if (
             !runtime
@@ -252,6 +250,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             sequence: ++fetchSequenceRef.current,
             revision,
             superseded: false,
+            initial,
             reloadRequest: reloadsRef.current.requested,
         }
         activeFetchRef.current = active
@@ -260,21 +259,24 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         void fetchForRequest()
             .then((result) => {
                 const currentRuntime = scopeAccess.getRuntime()
-                const mayApply = scopeAccess.isMounted()
+                const isCurrent = scopeAccess.isMounted()
                     && activeFetchRef.current === active
                     && currentRuntime !== null
                     && currentRuntime.enabled
                     && currentRuntime.epoch === active.epoch
                     && scopeAccess.getCommittedEpoch() === active.epoch
-                    && revisionRef.current.epoch === active.epoch
+                if (!isCurrent) return
+
+                // Even an answer too old to show says that reads work again.
+                reloadsRef.current.failures = 0
+
+                const mayApply = revisionRef.current.epoch === active.epoch
                     && revisionRef.current.value === active.revision
                     && !active.superseded
-
                 if (!mayApply) return
 
                 authoritativeSuccessRef.current = { epoch: active.epoch, value: true }
                 reloadsRef.current.answered = active.reloadRequest
-                reloadsRef.current.failures = 0
                 setState({
                     epoch: active.epoch,
                     data: result,
@@ -286,18 +288,16 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             .catch((caughtError: unknown) => {
                 const error = normalizeError(caughtError)
                 const currentRuntime = scopeAccess.getRuntime()
-                const isQualifyingFailure = scopeAccess.isMounted()
+                const isCurrent = scopeAccess.isMounted()
                     && activeFetchRef.current === active
                     && currentRuntime !== null
                     && currentRuntime.enabled
                     && currentRuntime.epoch === active.epoch
                     && scopeAccess.getCommittedEpoch() === active.epoch
-                    && revisionRef.current.epoch === active.epoch
-                    && revisionRef.current.value === active.revision
-                    && !active.superseded
+                if (!isCurrent) return
 
-                if (!isQualifyingFailure) return
-
+                // Counted even if a signal overtook this read, or a steady run
+                // of signals would keep the retries fast.
                 const reloads = reloadsRef.current
                 if (reloads.answered < reloads.requested) {
                     reloads.failures += 1
@@ -305,6 +305,11 @@ export function useRealtimeReconciliation<T extends { id: string }>({
                         console.error('[realtime] Failed to reload a changed list; still trying:', error)
                     }
                 }
+
+                const isQualifyingFailure = revisionRef.current.epoch === active.epoch
+                    && revisionRef.current.value === active.revision
+                    && !active.superseded
+                if (!isQualifyingFailure) return
 
                 if (
                     authoritativeSuccessRef.current.epoch !== active.epoch
@@ -324,21 +329,19 @@ export function useRealtimeReconciliation<T extends { id: string }>({
 
                 activeFetchRef.current = null
                 const reloads = reloadsRef.current
-                if (
-                    !pendingFetchRef.current
-                    && reloads.epoch === active.epoch
-                    && reloads.answered < reloads.requested
-                ) {
+                if (reloads.epoch === active.epoch && reloads.answered < reloads.requested) {
                     // The read failed or was discarded, so the reload is still due.
                     const now = Date.now()
-                    pendingFetchRef.current = {
+                    pendingFetchRef.current ??= {
                         epoch: active.epoch,
                         freshnessRequired: false,
                         firstChangeAt: now,
                         lastChangeAt: now,
-                        retryDelay: reloads.failures > 0
-                            ? RELOAD_RETRY_MS[reloads.failures - 1] ?? RELOAD_SLOW_RETRY_MS
-                            : null,
+                        retryAt: null,
+                    }
+                    if (reloads.failures > 0) {
+                        pendingFetchRef.current.retryAt = now
+                            + (RELOAD_RETRY_MS[reloads.failures - 1] ?? RELOAD_SLOW_RETRY_MS)
                     }
                 }
                 if (pendingFetchRef.current) {
@@ -496,11 +499,9 @@ export function useRealtimeReconciliation<T extends { id: string }>({
 
         reloadsRef.current.requested += 1
         // A read already under way may predate the change, so it is discarded.
-        // The one exception is a list's first read when the channel connects:
+        // The one exception is a list's first request when the channel connects:
         // it is shown, and the catch-up read follows.
-        const isFirstRead = authoritativeSuccessRef.current.epoch !== scopeEpoch
-            || !authoritativeSuccessRef.current.value
-        if (reason === 'signal' || !isFirstRead) {
+        if (reason === 'signal' || !activeFetchRef.current?.initial) {
             markDataChanged(scopeEpoch, false)
         }
         queueReconciliation(scopeEpoch, reason === 'connected')
@@ -580,7 +581,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             })
 
         if (nextEnabled) {
-            startFetchRef.current()
+            startFetchRef.current(true)
         }
     }, [scopeAccess])
 
@@ -595,7 +596,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             )
             && !activeFetchRef.current
         ) {
-            startFetchRef.current()
+            startFetchRef.current(true)
         }
     }, [scopeAccess])
 
