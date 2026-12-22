@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-22] - Library, projects, people and tags clean-up
+
+- Long lists stay quick: a reload draws only the rows that changed. Ages such as "5m ago" and the greeting follow the clock.
+- A large project is deleted a few transcripts at a time, over several requests if needed, so it no longer times out. If it stops partway it says how many transcripts remain, and Retry carries on.
+- Adding hundreds of transcripts to a project at once works, and tags load in one request.
+- Unfiled can be filtered by tag. A refused transcript delete says why, and a failed transcript's reason has its own Retry.
+- One dialog for every name, one transcript section, one module for deletes and one set of database error helpers.
+- Migration `20261222000007_library_functions.sql` adds three functions and changes no rows. It must reach a database before this code does.
+- Limits: tags still don't cross tabs. A file landing just as a project delete is cut off is left to `scripts/cleanup-orphaned-media.mjs`. After most dialogs close, keyboard focus doesn't return to the button that opened them.
+
 ## [2026-12-22] - Security updates
 
 - Next.js 16.5.3 and Inngest 4.28.1, plus fixed versions of the packages under them. `npm audit --omit=dev` finds nothing.
