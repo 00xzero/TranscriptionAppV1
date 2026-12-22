@@ -61,9 +61,16 @@ CREATE TRIGGER projects_deleted_signal AFTER DELETE ON public.projects
   REFERENCING OLD TABLE AS changed_rows
   FOR EACH STATEMENT EXECUTE FUNCTION public.broadcast_list_change();
 
--- Same rule as before: receive only, and only one's own topic.
-ALTER POLICY "Users can receive own Projects v1 delete invalidations" ON realtime.messages
-  RENAME TO "Users can receive own list change signals";
+-- Same rule as before under a name that fits: receive only, and only one's own
+-- topic. Made again, not renamed: hosted's postgres role doesn't own
+-- realtime.messages and may create and drop policies there, but not rename one.
+DROP POLICY "Users can receive own Projects v1 delete invalidations" ON realtime.messages;
+CREATE POLICY "Users can receive own list change signals" ON realtime.messages
+  FOR SELECT TO authenticated
+  USING (
+    extension = 'broadcast'
+    AND realtime.topic() = 'projects-v1:' || (SELECT public.current_user_id() AS uid)::text
+  );
 
 -- Nothing reads row changes any more. Signals use Realtime's own publication.
 ALTER PUBLICATION supabase_realtime DROP TABLE public.transcripts, public.projects;
