@@ -35,19 +35,24 @@ function paginatedBuilder(pages: Array<Array<{ id: string } & Record<string, unk
   const builder: {
     select: jest.Mock
     order: jest.Mock
+    abortSignal: jest.Mock
     range: jest.Mock
   } = {
     select: jest.fn(),
     order: jest.fn(),
+    abortSignal: jest.fn(),
     range: jest.fn(),
   }
   builder.select.mockReturnValue(builder)
   builder.order.mockReturnValue(builder)
+  builder.abortSignal.mockReturnValue(builder)
   pages.forEach((page) => builder.range.mockResolvedValueOnce({ data: page, error: null }))
   return builder
 }
 
 describe('project list queries', () => {
+  const { signal } = new AbortController()
+
   beforeEach(() => {
     jest.clearAllMocks()
     mockGetCurrentUserId.mockResolvedValue('user-a')
@@ -61,7 +66,7 @@ describe('project list queries', () => {
     ])
     mockFrom.mockReturnValue(builder)
 
-    const projects = await fetchProjects()
+    const projects = await fetchProjects(signal)
 
     expect(mockFrom).toHaveBeenCalledWith('projects')
     expect(builder.order).toHaveBeenNthCalledWith(1, 'name', { ascending: true })
@@ -69,6 +74,7 @@ describe('project list queries', () => {
     expect(builder.order).toHaveBeenNthCalledWith(3, 'name', { ascending: true })
     expect(builder.order).toHaveBeenNthCalledWith(4, 'id', { ascending: true })
     expect(builder.range.mock.calls).toEqual([[0, 999], [1000, 1999]])
+    expect(builder.abortSignal.mock.calls).toEqual([[signal], [signal]])
     expect(projects).toHaveLength(1001)
   })
 
@@ -79,12 +85,13 @@ describe('project list queries', () => {
     const builder = paginatedBuilder([firstPage, []])
     mockFrom.mockReturnValue(builder)
 
-    const transcripts = await fetchTranscriptSummaries()
+    const transcripts = await fetchTranscriptSummaries(signal)
 
     expect(mockFrom).toHaveBeenCalledWith('transcripts')
     expect(builder.order).toHaveBeenNthCalledWith(1, 'created_at', { ascending: false })
     expect(builder.order).toHaveBeenNthCalledWith(2, 'id', { ascending: true })
     expect(builder.range.mock.calls).toEqual([[0, 999], [1000, 1999]])
+    expect(builder.abortSignal.mock.calls).toEqual([[signal], [signal]])
     expect(transcripts).toHaveLength(1000)
   })
 
@@ -92,7 +99,7 @@ describe('project list queries', () => {
     const builder = paginatedBuilder([[]])
     mockFrom.mockReturnValue(builder)
 
-    await fetchTranscriptSummaries()
+    await fetchTranscriptSummaries(signal)
 
     expect(builder.select).toHaveBeenCalledTimes(1)
     const columns = String(builder.select.mock.calls[0][0]).split(', ').sort()
@@ -103,7 +110,7 @@ describe('project list queries', () => {
     const builder = paginatedBuilder([[makeTranscript({ id: summaryId(1) })]])
     mockFrom.mockReturnValue(builder)
 
-    const [summary] = await fetchTranscriptSummaries()
+    const [summary] = await fetchTranscriptSummaries(signal)
 
     expect(Object.keys(summary).sort()).toEqual(Object.keys(TranscriptSummarySchema.shape).sort())
   })
@@ -115,7 +122,7 @@ describe('project list queries', () => {
     ]])
     mockFrom.mockReturnValue(builder)
 
-    await expect(fetchTranscriptSummaries()).rejects.toThrow()
+    await expect(fetchTranscriptSummaries(signal)).rejects.toThrow()
   })
 
   test('creates and renames projects and returns the selected rows', async () => {

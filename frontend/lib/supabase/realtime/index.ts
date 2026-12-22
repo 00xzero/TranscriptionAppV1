@@ -26,10 +26,11 @@ export {
 
 /**
  * A list read by `fetchFn` that reloads when asked. Pass its `reloads` to
- * `useListSignals`, which asks when the database says the list changed.
+ * `useListSignals`, which asks when the database says the list changed. The
+ * signal `fetchFn` gets aborts a read that takes too long.
  */
 export function useLiveList<T extends { id: string }>(
-    fetchFn: () => Promise<T[]>,
+    fetchFn: (signal: AbortSignal) => Promise<T[]>,
     options: UseLiveListOptions<T> = {}
 ) {
     const {

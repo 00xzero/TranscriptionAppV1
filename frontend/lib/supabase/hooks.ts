@@ -46,7 +46,6 @@ export type RealtimeHookOptions = {
 
 export function useTranscriptsRealtime(options: RealtimeHookOptions) {
     const { enabled = true, userId } = options
-    const fetchFn = useCallback(() => fetchTranscriptSummaries(), [])
 
     const {
         data,
@@ -57,7 +56,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         mutateOptimistically,
         refetch,
         assertCurrentScope,
-    } = useLiveList<TranscriptSummary>(fetchFn, { enabled, scopeKey: userId })
+    } = useLiveList<TranscriptSummary>(fetchTranscriptSummaries, { enabled, scopeKey: userId })
 
     // Action: Delete transcript with optimistic update
     const deleteTranscript = useCallback(
@@ -209,7 +208,6 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
 export function useProjectsRealtime(options: RealtimeHookOptions) {
     const { enabled = true, userId } = options
     const renameVersionsRef = useRef(new Map<string, number>())
-    const fetchFn = useCallback(() => fetchProjects(), [])
     const {
         data,
         isLoading,
@@ -219,7 +217,7 @@ export function useProjectsRealtime(options: RealtimeHookOptions) {
         mutateOptimistically,
         refetch,
         assertCurrentScope,
-    } = useLiveList<Project>(fetchFn, { enabled, scopeKey: userId })
+    } = useLiveList<Project>(fetchProjects, { enabled, scopeKey: userId })
     const tree = useMemo(() => buildProjectTree(data), [data])
 
     const createProject = useCallback(

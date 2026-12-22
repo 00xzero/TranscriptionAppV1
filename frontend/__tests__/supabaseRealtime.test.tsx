@@ -853,6 +853,76 @@ describe('useLiveList', () => {
       })
     })
 
+    test('new signals leave the quick retries where they are', async () => {
+      const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+      const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+      await flush()
+      act(() => result.current.reloads.requestReload('signal'))
+      await advance(250)
+      expect(fetchFn).toHaveBeenCalledTimes(2)
+
+      for (const [index, delay] of [250, 500].entries()) {
+        await advance(delay - 50)
+        act(() => result.current.reloads.requestReload('signal'))
+        await advance(49)
+        expect(fetchFn).toHaveBeenCalledTimes(2 + index)
+        await advance(1)
+        expect(fetchFn).toHaveBeenCalledTimes(3 + index)
+      }
+    })
+
+    test('a read that never answers is given up after 30 s, and the list recovers', async () => {
+      const stalled = deferred<Row[]>()
+      const signals: AbortSignal[] = []
+      const fetchFn = jest.fn((signal: AbortSignal) => {
+        signals.push(signal)
+        if (signals.length === 1) return Promise.resolve([{ id: 'row', title: 'Old name' }])
+        if (signals.length === 2) return stalled.promise
+        return Promise.resolve([{ id: 'row', title: 'New name' }])
+      })
+      const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+      await flush()
+      act(() => result.current.reloads.requestReload('signal'))
+      await advance(250)
+
+      await advance(29_999)
+      expect(signals[1].aborted).toBe(false)
+      expect(fetchFn).toHaveBeenCalledTimes(2)
+      await advance(1)
+      expect(signals[1].aborted).toBe(true)
+      await advance(250)
+      expect(result.current.data).toEqual([{ id: 'row', title: 'New name' }])
+
+      // Its answer, should it still come, is too late.
+      await act(async () => {
+        stalled.resolve([{ id: 'row', title: 'Old name' }])
+        await stalled.promise
+      })
+      expect(result.current.data).toEqual([{ id: 'row', title: 'New name' }])
+      await advance(60_000)
+      expect(signals[0].aborted).toBe(false)
+      expect(signals[2].aborted).toBe(false)
+    })
+
+    test('a first read that never answers ends in an error, and trying again recovers', async () => {
+      const fetchFn = jest
+        .fn()
+        .mockReturnValueOnce(new Promise(() => undefined))
+        .mockResolvedValue([{ id: 'row', title: 'Loaded' }])
+      const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+      let refetch!: Promise<void>
+      await advance(29_999)
+      expect(result.current.isLoading).toBe(true)
+      await advance(1)
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.error?.message).toBe('The list took too long to load.')
+
+      act(() => { refetch = result.current.refetch() })
+      await act(async () => { await refetch })
+      expect(result.current.data).toEqual([{ id: 'row', title: 'Loaded' }])
+      expect(result.current.error).toBeNull()
+    })
+
     test('a signal and its retry wait for a slow write, and the old value never returns', async () => {
       const beforeWrite = deferred<Row[]>()
       const shown: string[] = []

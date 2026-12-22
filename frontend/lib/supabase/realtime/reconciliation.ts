@@ -24,6 +24,8 @@ const RECONCILIATION_MAX_WAIT_MS = 2000
 /** A requested reload that fails is tried again after these, then every 5 s. */
 const RELOAD_RETRY_MS = [250, 500, 1000]
 const RELOAD_SLOW_RETRY_MS = 5000
+/** Reads run one at a time, so one that never answers must not block the rest. */
+const READ_LIMIT_MS = 30_000
 export const EMPTY_REALTIME_DATA: never[] = []
 
 export class RealtimeScopeAbortError extends Error {
@@ -183,7 +185,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             pending.lastChangeAt + RECONCILIATION_QUIET_MS,
             pending.firstChangeAt + RECONCILIATION_MAX_WAIT_MS
         )
-        const deadline = Math.max(quietAt, pending.retryAt ?? 0)
+        const deadline = pending.retryAt ?? quietAt
         const delay = Math.max(0, deadline - Date.now())
         const timeout = setTimeout(() => {
             if (trailingTimeoutRef.current?.timeout !== timeout) return
@@ -253,9 +255,16 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             reloadRequest: reloadsRef.current.requested,
         }
         activeFetchRef.current = active
-        const fetchForRequest = runtime.fetchFn
+        const request = new AbortController()
+        let limit: ReturnType<typeof setTimeout> | undefined
+        const expired = new Promise<never>((_, reject) => {
+            limit = setTimeout(() => {
+                reject(new Error('The list took too long to load.'))
+                request.abort()
+            }, READ_LIMIT_MS)
+        })
 
-        void fetchForRequest()
+        void Promise.race([runtime.fetchFn(request.signal), expired])
             .then((result) => {
                 const currentRuntime = scopeAccess.getRuntime()
                 const isCurrent = scopeAccess.isMounted()
@@ -321,6 +330,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
                 rejectWaiters(active.epoch, active.sequence, error)
             })
             .finally(() => {
+                clearTimeout(limit)
                 if (activeFetchRef.current !== active) return
 
                 activeFetchRef.current = null

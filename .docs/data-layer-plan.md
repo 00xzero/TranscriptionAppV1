@@ -392,6 +392,8 @@ reloads the whole list, whose read is cheap.
    runs after 250 ms of quiet, 2 s at most; connecting reads at once. A failed
    read is tried again after 250, 500 and 1,000 ms, then every 5 s; new signals
    don't bring that try forward or put it off.
+   - A read is given up and aborted after 30 s, and counts as failed: only one
+     runs at a time, so one that never answers would block every other.
    - A read already under way when a signal or a connection comes is still
      shown, and the next one follows. Reads run one at a time, so it is newer
      than the list on screen, though it may miss that last change for a moment.

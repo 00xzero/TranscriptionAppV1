@@ -16,7 +16,7 @@ const TranscriptSummariesSchema = z.array(TranscriptSummarySchema)
 /**
  * Fetch the compact transcript index for the current user.
  */
-export async function fetchTranscriptSummaries(): Promise<TranscriptSummary[]> {
+export async function fetchTranscriptSummaries(signal: AbortSignal): Promise<TranscriptSummary[]> {
     const supabase = createClient()
     const rows = await paginateRows<{ id: string }>((from, to) =>
         supabase
@@ -24,6 +24,7 @@ export async function fetchTranscriptSummaries(): Promise<TranscriptSummary[]> {
             .select(TRANSCRIPT_SUMMARY_COLUMNS)
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
+            .abortSignal(signal)
             .range(from, to)
     )
     return TranscriptSummariesSchema.parse(rows)

@@ -81,7 +81,7 @@ export interface RuntimeOptions<T> {
     epoch: number
     enabled: boolean
     initialData: T[]
-    fetchFn: () => Promise<T[]>
+    fetchFn: (signal: AbortSignal) => Promise<T[]>
 }
 
 export interface ScopeIdentity {
