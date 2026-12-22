@@ -1,7 +1,7 @@
 -- Catalogue checks: what the schema must keep true, whichever migration last
 -- touched it. Read-only; reports every broken rule at once, then fails.
 -- Run by scripts/test-db.sh. When a change adds a browser RPC, a trigger
--- function or a realtime table on purpose, update the expected list here in
+-- function or a realtime policy on purpose, update the expected list here in
 -- the same change.
 BEGIN;
 
@@ -97,7 +97,7 @@ FROM browser_rpcs WHERE signature NOT IN (SELECT signature FROM callable);
 --    changes nothing.
 CREATE TEMP TABLE trigger_acls (signature text PRIMARY KEY, acl text) ON COMMIT DROP;
 INSERT INTO trigger_acls VALUES
-  ('broadcast_projects_v1_deletes()', '{postgres=X/postgres}'),
+  ('broadcast_list_change()', '{postgres=X/postgres}'),
   ('derive_transcript_status()', '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
   ('log_job_insert()', '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
   ('projects_before_delete()', '{postgres=X/postgres}'),
@@ -164,20 +164,30 @@ WHERE NOT EXISTS (
     AND NOT EXISTS (SELECT 1 FROM unnest(d.defaclacl) AS a WHERE a::text LIKE '=%')
 );
 
--- 8. The realtime publication carries exactly the expected tables.
-CREATE TEMP TABLE published (tablename text PRIMARY KEY) ON COMMIT DROP;
-INSERT INTO published VALUES ('projects'), ('transcripts');
-
-WITH actual AS (
-  SELECT tablename FROM pg_publication_tables
-  WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
-)
+-- 8. No table's row changes are published: tabs follow private signals instead
+--    (broadcast_list_change).
 INSERT INTO broken
-SELECT 'published to realtime but not expected', tablename
-FROM actual WHERE tablename NOT IN (SELECT tablename FROM published)
+SELECT 'published to realtime', schemaname || '.' || tablename
+FROM pg_publication_tables WHERE pubname = 'supabase_realtime';
+
+-- 9. Signals are receive-only. authenticated holds the INSERT grant on
+--    realtime.messages, so any policy added there could let a browser send.
+INSERT INTO broken
+SELECT 'unexpected policy on realtime.messages', policyname || ' (' || cmd || ')'
+FROM pg_policies
+WHERE schemaname = 'realtime' AND tablename = 'messages'
+  AND (policyname, cmd) <> ('Users can receive own list change signals', 'SELECT')
 UNION ALL
-SELECT 'expected in realtime but not published', tablename
-FROM published WHERE tablename NOT IN (SELECT tablename FROM actual);
+SELECT 'missing policy on realtime.messages', 'Users can receive own list change signals'
+WHERE NOT EXISTS (
+  SELECT 1 FROM pg_policies
+  WHERE schemaname = 'realtime' AND tablename = 'messages' AND cmd = 'SELECT'
+    AND policyname = 'Users can receive own list change signals'
+    AND roles = '{authenticated}'
+)
+UNION ALL
+SELECT 'row security is off', 'realtime.messages'
+WHERE NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'realtime.messages'::regclass);
 
 DO $$
 DECLARE
