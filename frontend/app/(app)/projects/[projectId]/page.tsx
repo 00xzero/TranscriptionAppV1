@@ -58,6 +58,23 @@ export default function ProjectPage() {
   )
 }
 
+function ProjectBeingDeleted({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex items-center justify-center px-6 py-16 text-center">
+      <div className="max-w-lg">
+        <FolderClock className="mx-auto h-10 w-10 text-amber-600" aria-hidden="true" />
+        <h1 className="mt-4 font-serif text-4xl text-foreground">This project is being deleted</h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted">
+          Its contents are unavailable while deletion finishes.
+        </p>
+        <Button className="mt-5" variant="destructive" onClick={onRetry}>
+          Retry Delete
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function ProjectPageContent({ projectId }: { projectId: string }) {
   const router = useRouter()
   const { tree } = useProjectsData()
@@ -150,145 +167,132 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
     notFound()
   }
 
-  if (project.deleting_at) {
-    return (
-      <>
-        <div className="flex items-center justify-center px-6 py-16 text-center">
-          <div className="max-w-lg">
-            <FolderClock className="mx-auto h-10 w-10 text-amber-600" aria-hidden="true" />
-            <h1 className="mt-4 font-serif text-4xl text-foreground">This project is being deleted</h1>
-            <p className="mt-3 text-sm leading-relaxed text-muted">
-              Its contents are unavailable while deletion finishes.
-            </p>
-            <Button className="mt-5" variant="destructive" onClick={() => projectActions.openDelete(project)}>
-              Retry Delete
-            </Button>
-          </div>
-        </div>
-        <ProjectActionDialogs actions={projectActions} />
-      </>
-    )
-  }
-
   const children = tree.childrenOf.get(project.id) ?? []
   const directTranscripts = transcriptsInProject(transcripts, project.id)
   const shownTranscripts = directTranscripts.filter((transcript) => tagFilter.matches(transcript.id))
   const counts = transcriptCountsByProject(transcripts)
   const isEmpty = children.length === 0 && directTranscripts.length === 0
   return (
-    <div className="space-y-6">
-      <ProjectHeaderCard
-        project={project}
-        directTranscriptCount={directTranscripts.length}
-        nestedProjectCount={descendantCount(tree, project.id)}
-        speakerSummary={speakers.summaries.get(project.id)}
-        speakersLoading={speakers.loading}
-        onOpenSpeakers={peopleRoute.open}
-        speakersOpen={peopleOpen}
-        speakersButtonRef={speakersButtonRef}
-        actions={(
-          <>
-            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => projectActions.openCreate(project.id)}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New Project
-            </Button>
-            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add Transcripts
-            </Button>
-          </>
-        )}
-        menu={(
-          <ProjectActionsMenu
+    <>
+      {project.deleting_at ? (
+        <ProjectBeingDeleted onRetry={() => projectActions.openDelete(project)} />
+      ) : (
+        <div className="space-y-6">
+          <ProjectHeaderCard
             project={project}
-            onRename={() => projectActions.openRename(project)}
-            onDelete={() => projectActions.openDelete(project)}
-          />
-        )}
-      />
-
-      {isEmpty && <ProjectsEmptyState variant="empty-project" onAction={() => setAddOpen(true)} />}
-      {children.length > 0 && (
-        <section aria-labelledby="project-subprojects-heading">
-          <ListSectionHeading
-            id="project-subprojects-heading"
-            title="Sub-projects"
-            meta={countLabel(children.length, 'project', 'projects')}
-          />
-          <ProjectList>
-            {children.map((child) => (
-              <ProjectRow
-                key={child.id}
-                project={child}
-                directTranscriptCount={counts.get(child.id) ?? 0}
-                nestedProjectCount={descendantCount(tree, child.id)}
-                actions={(
-                  <ProjectActionsMenu
-                    project={child}
-                    onRename={() => projectActions.openRename(child)}
-                    onDelete={() => projectActions.openDelete(child)}
-                  />
-                )}
-              />
-            ))}
-          </ProjectList>
-        </section>
-      )}
-      {directTranscripts.length > 0 && (
-        <section aria-labelledby="project-transcripts-heading">
-          <ListSectionHeading
-            id="project-transcripts-heading"
-            title="Transcripts"
-            meta={countLabel(directTranscripts.length, 'transcript', 'transcripts')}
-          />
-          <div className="mb-3 empty:hidden">
-            <TagFilter
-              transcriptIds={directTranscripts.map((transcript) => transcript.id)}
-              selected={tagFilter.selected}
-              onChange={tagFilter.setSelected}
-            />
-          </div>
-          <ProjectList>
-            {shownTranscripts.length === 0 && (
-              <div className="px-6 py-8 text-center text-sm text-muted">
-                <p>No transcripts match.</p>
-                <Button size="sm" variant="secondary" className="mt-4" onClick={tagFilter.clear}>Clear filter</Button>
-              </div>
+            directTranscriptCount={directTranscripts.length}
+            nestedProjectCount={descendantCount(tree, project.id)}
+            speakerSummary={speakers.summaries.get(project.id)}
+            speakersLoading={speakers.loading}
+            onOpenSpeakers={peopleRoute.open}
+            speakersOpen={peopleOpen}
+            speakersButtonRef={speakersButtonRef}
+            actions={(
+              <>
+                <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => projectActions.openCreate(project.id)}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  New Project
+                </Button>
+                <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Add Transcripts
+                </Button>
+              </>
             )}
-            {shownTranscripts.map((transcript) => {
-              const target = transcriptActionTarget(transcript)
-              return (
-                <TranscriptRow
-                  key={transcript.id}
-                  transcript={transcript}
-                  actions={(
-                    <TranscriptActionsMenu
-                      title={target.title}
-                      transcriptId={target.id}
-                      onMove={() => transcriptActions.openMove(target)}
-                      onDelete={() => transcriptActions.openDelete(target)}
-                    />
-                  )}
+            menu={(
+              <ProjectActionsMenu
+                project={project}
+                onRename={() => projectActions.openRename(project)}
+                onDelete={() => projectActions.openDelete(project)}
+              />
+            )}
+          />
+
+          {isEmpty && <ProjectsEmptyState variant="empty-project" onAction={() => setAddOpen(true)} />}
+          {children.length > 0 && (
+            <section aria-labelledby="project-subprojects-heading">
+              <ListSectionHeading
+                id="project-subprojects-heading"
+                title="Sub-projects"
+                meta={countLabel(children.length, 'project', 'projects')}
+              />
+              <ProjectList>
+                {children.map((child) => (
+                  <ProjectRow
+                    key={child.id}
+                    project={child}
+                    directTranscriptCount={counts.get(child.id) ?? 0}
+                    nestedProjectCount={descendantCount(tree, child.id)}
+                    actions={(
+                      <ProjectActionsMenu
+                        project={child}
+                        onRename={() => projectActions.openRename(child)}
+                        onDelete={() => projectActions.openDelete(child)}
+                      />
+                    )}
+                  />
+                ))}
+              </ProjectList>
+            </section>
+          )}
+          {directTranscripts.length > 0 && (
+            <section aria-labelledby="project-transcripts-heading">
+              <ListSectionHeading
+                id="project-transcripts-heading"
+                title="Transcripts"
+                meta={countLabel(directTranscripts.length, 'transcript', 'transcripts')}
+              />
+              <div className="mb-3 empty:hidden">
+                <TagFilter
+                  transcriptIds={directTranscripts.map((transcript) => transcript.id)}
+                  selected={tagFilter.selected}
+                  onChange={tagFilter.setSelected}
                 />
-              )
-            })}
-          </ProjectList>
-        </section>
+              </div>
+              <ProjectList>
+                {shownTranscripts.length === 0 && (
+                  <div className="px-6 py-8 text-center text-sm text-muted">
+                    <p>No transcripts match.</p>
+                    <Button size="sm" variant="secondary" className="mt-4" onClick={tagFilter.clear}>Clear filter</Button>
+                  </div>
+                )}
+                {shownTranscripts.map((transcript) => {
+                  const target = transcriptActionTarget(transcript)
+                  return (
+                    <TranscriptRow
+                      key={transcript.id}
+                      transcript={transcript}
+                      actions={(
+                        <TranscriptActionsMenu
+                          title={target.title}
+                          transcriptId={target.id}
+                          onMove={() => transcriptActions.openMove(target)}
+                          onDelete={() => transcriptActions.openDelete(target)}
+                        />
+                      )}
+                    />
+                  )
+                })}
+              </ProjectList>
+            </section>
+          )}
+          {addOpen && <AddTranscriptsDialog projectId={project.id} onClose={() => setAddOpen(false)} />}
+          {peopleOpen && (
+            <ProjectPeopleDialog
+              key={project.id}
+              project={project}
+              tree={tree}
+              branchTranscripts={branchTranscripts}
+              returnFocusRef={speakersButtonRef}
+              route={peopleRoute}
+              onLoaded={onPeopleLoaded}
+            />
+          )}
+          <TranscriptActionDialogs actions={transcriptActions} />
+        </div>
       )}
+      {/* One place for both states: a delete marks the project partway through, and its dialog must stay. */}
       <ProjectActionDialogs actions={projectActions} />
-      {addOpen && <AddTranscriptsDialog projectId={project.id} onClose={() => setAddOpen(false)} />}
-      {peopleOpen && (
-        <ProjectPeopleDialog
-          key={project.id}
-          project={project}
-          tree={tree}
-          branchTranscripts={branchTranscripts}
-          returnFocusRef={speakersButtonRef}
-          route={peopleRoute}
-          onLoaded={onPeopleLoaded}
-        />
-      )}
-      <TranscriptActionDialogs actions={transcriptActions} />
-    </div>
+    </>
   )
 }
