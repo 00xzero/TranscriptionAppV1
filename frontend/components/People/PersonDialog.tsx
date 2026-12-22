@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Eye, EyeOff, Merge, Palette, Pencil, Trash2, UserMinus } from 'lucide-react'
 import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
 import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
+import { NameDialog } from '@/components/NameDialog'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -43,7 +44,6 @@ import { MergePeopleDialog } from './MergePeopleDialog'
 import { ColourPicker } from '@/components/ColourPicker'
 import { OrganisationPicker } from './OrganisationPicker'
 import { PersonHeading, PersonHeadingSkeleton } from './PersonHeading'
-import { PersonNameDialog } from './PersonNameDialog'
 import { formatPeopleDate } from './format'
 
 type NestedDialog = 'rename' | 'merge' | 'delete' | null
@@ -406,14 +406,14 @@ export function PersonDialog({ personId }: { personId: string }) {
       </section>
 
       {dialog === 'rename' && (
-        <PersonNameDialog
+        <NameDialog
           onOpenChange={closeDialog}
           title="Rename person"
           description={`Every transcript that shows ${person.name} will show the new name. Past exports stay as they are.`}
           label="Name"
           initialName={person.name}
           maxLength={TEXT_LIMITS.speakerName}
-          subject="person"
+          errorText={mapPeopleWriteError}
           submitLabel={() => 'Rename'}
           pendingLabel="Renaming…"
           onSubmit={(name) => guarded(() => renamePerson(personId, person.name, name), showPerson)}

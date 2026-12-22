@@ -5,10 +5,9 @@ import { Button } from '@/components/ui/button'
 import { CharacterCount } from '@/components/ui/character-count'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { mapPeopleWriteError, type WriteSubject } from '@/lib/people/errors'
-import { nameLength } from './format'
+import { nameLength, nameProblem } from '@/core/names'
 
-type PersonNameDialogProps = {
+type NameDialogProps = {
   onOpenChange: (open: boolean) => void
   title: string
   description: string
@@ -16,7 +15,10 @@ type PersonNameDialogProps = {
   label: string
   initialName?: string
   maxLength: number
-  subject: WriteSubject
+  /** What is wrong with the name, already trimmed, or null. Checked before saving. */
+  check?: (name: string) => string | null
+  /** What to say when saving fails. */
+  errorText: (error: unknown) => string
   /** The submit button's text for the name as typed, e.g. Create or Create another. */
   submitLabel: (name: string) => string
   pendingLabel: string
@@ -27,24 +29,25 @@ type PersonNameDialogProps = {
 }
 
 /**
- * One name field: create a person, rename a person, rename an organisation.
+ * One name field: creating or renaming a person, organisation or tag.
  * Mount it only while open, so every opening starts from `initialName`.
- * Names are trimmed and 1 to `maxLength` characters (spec §4); a name left
- * unchanged closes without writing.
+ * Names are trimmed and, unless `check` says otherwise, 1 to `maxLength`
+ * characters; a name left unchanged closes without writing.
  */
-export function PersonNameDialog({
+export function NameDialog({
   onOpenChange,
   title,
   description,
   label,
   initialName = '',
   maxLength,
-  subject,
+  check = (name) => nameProblem(name, maxLength),
+  errorText,
   submitLabel,
   pendingLabel,
   onSubmit,
   children,
-}: PersonNameDialogProps) {
+}: NameDialogProps) {
   const [name, setName] = useState(initialName)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -58,12 +61,9 @@ export function PersonNameDialog({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     const trimmed = name.trim()
-    if (nameLength(trimmed) === 0) {
-      setError('Enter a name.')
-      return
-    }
-    if (nameLength(trimmed) > maxLength) {
-      setError(`Names must be ${maxLength} characters or fewer.`)
+    const problem = check(trimmed)
+    if (problem) {
+      setError(problem)
       return
     }
     if (trimmed === initialName) {
@@ -76,7 +76,7 @@ export function PersonNameDialog({
       await onSubmit(trimmed)
       onOpenChange(false)
     } catch (caught) {
-      setError(mapPeopleWriteError(caught, subject))
+      setError(errorText(caught))
     } finally {
       setPending(false)
     }

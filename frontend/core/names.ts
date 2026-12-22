@@ -19,3 +19,15 @@ export function exactByName<T extends { name: string }>(entries: readonly T[], n
   if (!name.trim()) return undefined
   return entries.find((entry) => sameName(entry.name, name))
 }
+
+/** Characters as the database counts them, so an emoji is one. */
+export function nameLength(name: string): number {
+  return Array.from(name.trim()).length
+}
+
+/** What is wrong with a person's, organisation's or tag's name, or null. */
+export function nameProblem(name: string, maxLength: number): string | null {
+  if (nameLength(name) === 0) return 'Enter a name.'
+  if (nameLength(name) > maxLength) return `Names must be ${maxLength} characters or fewer.`
+  return null
+}

@@ -17,8 +17,3 @@ export function formatTalk(talkMs: number, transcriptTalkMs: number): string {
   if (share === null) return time
   return `${time} · ${share === 0 && talkMs > 0 ? '<1%' : `${share}%`} of the talking`
 }
-
-/** Characters as the database counts them, so an emoji is one. */
-export function nameLength(name: string): number {
-  return Array.from(name.trim()).length
-}
