@@ -90,7 +90,8 @@ export function localizeSignedUrl(signedUrl: string): string {
  * (The settings still carry Deepgram's name: it was the first engine.)
  *
  * Encapsulates deployment-specific transformations so core code stays env-agnostic:
- * - DEEPGRAM_USE_PROXY=true → proxy through /api/media-proxy (local dev, single ngrok tunnel)
+ * - DEEPGRAM_USE_PROXY=true → the signed URL on the app's own address, which next.config.mjs
+ *   forwards to Storage (local dev, single ngrok tunnel)
  * - DEEPGRAM_STORAGE_URL set → base URL replacement (alternative local dev setup)
  * - Neither → return the signed URL as-is
  *
@@ -110,12 +111,8 @@ export async function getMediaUrlForEngine(
     let mediaUrl = signedUrlResult.url
 
     if (process.env.DEEPGRAM_USE_PROXY === 'true') {
-        const callbackBase = getPublicBaseUrl() ?? 'http://localhost:3000'
-        const proxySecret = process.env.MEDIA_PROXY_SECRET
-        if (!proxySecret) {
-            return { url: null, error: 'Media proxy misconfigured: missing MEDIA_PROXY_SECRET' }
-        }
-        mediaUrl = `${callbackBase}/api/media-proxy?path=${encodeURIComponent(objectKey)}&token=${encodeURIComponent(proxySecret)}`
+        const { pathname, search } = new URL(mediaUrl)
+        mediaUrl = `${getPublicBaseUrl() ?? 'http://localhost:3000'}${pathname}${search}`
         console.log(`[storage] Using media proxy for the engine (path: ${objectKey})`)
     } else if (process.env.DEEPGRAM_STORAGE_URL) {
         const localStoragePrefix = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL

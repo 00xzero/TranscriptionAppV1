@@ -132,20 +132,6 @@ fi
 
 # Ensure media proxy settings are present for local Deepgram proxy usage
 if [ -f ".env.docker" ]; then
-    # Counts as set only with a real value: an empty or quoted-empty line ("" or '')
-    # would leave the media proxy rejecting every request.
-    if ! grep -Eq "^MEDIA_PROXY_SECRET=[\"']?[^\"'[:space:]]" .env.docker; then
-        if command -v uuidgen &> /dev/null; then
-            PROXY_SECRET=$(uuidgen | tr '[:upper:]' '[:lower:]')
-        elif command -v openssl &> /dev/null; then
-            PROXY_SECRET=$(openssl rand -hex 16)
-        else
-            PROXY_SECRET=$(date +%s%N)
-        fi
-        upsert_env_var ".env.docker" "MEDIA_PROXY_SECRET" "$PROXY_SECRET"
-        echo -e "${YELLOW}Generated MEDIA_PROXY_SECRET in .env.docker${NC}"
-    fi
-
     # Deepgram sends this back as Basic Auth on every callback; hex only, so the
     # callback URL needs no encoding. Kept only when the whole value is what
     # getCallbackUrl accepts (32+ hex characters); anything else is replaced.

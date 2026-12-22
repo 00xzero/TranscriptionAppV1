@@ -53,7 +53,7 @@ The codebase is layered, and the layering is load-bearing — respect it when ad
 | `core/`      | Pure domain logic: transcription state machine, segment builder, exports, rate limiting | No framework or network imports.              |
 | `infra/`     | External adapters: Supabase clients, Deepgram, Inngest client, storage       | Only place that talks to third parties.       |
 | `lib/`       | App glue: recording engine, capture/upload, Inngest handlers, Supabase queries/hooks/realtime | Wires `core` to `infra` and React.            |
-| `app/`       | Next App Router: pages + 16 API routes                                      | Thin — delegate to `core`/`lib`.              |
+| `app/`       | Next App Router: pages + 15 API routes                                      | Thin — delegate to `core`/`lib`.              |
 
 `contracts/db.ts` is the source of truth for DB row shapes at runtime. `infra/supabase/database.types.ts` is generated from the local database; a type-level test keeps the row schemas on its columns, and `test:db` fails if the file is out of date.
 
@@ -186,8 +186,9 @@ Storage buckets: `media`, `waveforms` and `transcription-results` (server-only; 
 | `POST /api/webhooks/soniox`             | Soniox callback (passed to Inngest)            |
 | `POST /api/webhooks/assemblyai`         | AssemblyAI callback (passed to Inngest)        |
 | `GET /api/webhooks/deepgram/health`     | Webhook health check                           |
-| `GET /api/media-proxy`                  | Proxy media with auth (local dev only)         |
 | `/api/inngest`                          | Inngest serve handler                          |
+
+In the local Docker setup (`DEEPGRAM_USE_PROXY=true`) the engine fetches media through a rewrite in `next.config.mjs` that forwards signed media links to local Storage. It can't be a route: Next drops `Content-Length` from route responses, and Deepgram refuses a file without it.
 
 Export shaping is in `core/exports/`.
 
@@ -209,7 +210,6 @@ Jest + React Testing Library, config in `jest.config.js` via `next/jest`. Tests 
 
 ## Known Issues
 
-- **TypeScript 6 / typescript-eslint mismatch (issue #54):** The project compiles with TypeScript 6.0.2. `eslint-config-next@16.2.1` bundles `typescript-eslint@8.57.2`, which declares `typescript >=4.8.4 <6.0.0`. npm dedupes to the single installed TS 6.0.2 and flags every one of those peer edges `invalid` — type-aware lint rules run against a TypeScript version they don't officially support. Lint passing is therefore not proof that TS 6-specific code is sound; run `npm run typecheck` too. Revisit once a TS 6-compatible `typescript-eslint` ships.
 - Three React 19 lint rules (`react-hooks/refs`, `react-hooks/set-state-in-effect`, `react-hooks/immutability`) are downgraded to warnings in `eslint.config.mjs` — pre-existing patterns from the Next 16 upgrade, not regressions. Worth cleaning up.
 
 ## Documentation

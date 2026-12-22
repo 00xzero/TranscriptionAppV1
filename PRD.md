@@ -190,7 +190,6 @@ Planned:
 - `POST /api/inngest` - Inngest handler endpoint.
 - `POST /api/webhooks/deepgram` - Deepgram callback ingest + forwarding.
 - `GET /api/webhooks/deepgram/health` - Webhook/system health endpoint.
-- `GET /api/media-proxy` - Optional local callback media proxy.
 
 ### Client-Side Supabase Access
 

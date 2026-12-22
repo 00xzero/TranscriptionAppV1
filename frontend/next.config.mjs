@@ -28,6 +28,16 @@ const nextConfig = {
       },
     ]
   },
+  // Local dev only: lets the engine fetch media in local Supabase through the app's
+  // public tunnel. Only signed media links pass, and Storage checks each signature.
+  // A rewrite, not a route: Next drops Content-Length from a route's response, and
+  // Deepgram refuses a file without it.
+  async rewrites() {
+    if (process.env.DEEPGRAM_USE_PROXY !== 'true') return []
+    const storage = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+    const signedMedia = '/storage/v1/object/sign/media/:path*'
+    return [{ source: signedMedia, destination: `${storage}${signedMedia}` }]
+  },
   // Native binaries — must not go through bundler. NFT still traces them into
   // the function's deployment artifact at runtime.
   serverExternalPackages: ['@ffmpeg-installer/ffmpeg', '@ffprobe-installer/ffprobe'],

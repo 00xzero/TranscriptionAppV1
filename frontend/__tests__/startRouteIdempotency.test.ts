@@ -309,7 +309,7 @@ describe('Start route idempotency', () => {
     jobsMaybeSingleMock.mockResolvedValue({ data: null, error: null })
     ;(getMediaUrlForEngine as jest.Mock).mockResolvedValue({
       url: null,
-      error: 'Media proxy misconfigured: missing MEDIA_PROXY_SECRET',
+      error: 'Object not found',
     })
 
     const res = await POST(
@@ -318,7 +318,7 @@ describe('Start route idempotency', () => {
     )
 
     expect(res.status).toBe(500)
-    expect(await res.json()).toEqual({ error: 'Media proxy misconfigured: missing MEDIA_PROXY_SECRET' })
+    expect(await res.json()).toEqual({ error: 'Object not found' })
     expect(jobsInsertMock).not.toHaveBeenCalled()
     expect(sendInngestEvent).not.toHaveBeenCalled()
   })
