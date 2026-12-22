@@ -15,10 +15,7 @@ import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { RecentProjectsCarousel } from '@/components/Projects/RecentProjectsCarousel'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import {
-  selectRecentProjects,
-  type RecentProjectScope,
-} from '@/core/projects/activity'
+import { selectRecentProjects } from '@/core/projects/activity'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
 import {
   transcriptRevision,
@@ -28,13 +25,6 @@ import type { RecentProjectCardViewData } from '@/components/Projects/RecentProj
 import { transcriptProjectLabel } from '@/components/Projects/format'
 import { transcriptActionTarget } from '@/lib/transcripts/actions'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
-
-/**
- * Escape hatch. `'top-level'` shows ground-level folders only, with branch rollups.
- * Switch to `'all'` to restore the previous mixed parent/nested cards with direct
- * counts and parent-path labels; nothing else needs to change.
- */
-const RECENT_PROJECT_SCOPE: RecentProjectScope = 'top-level'
 
 /** Cards in the carousel. The creation control is extra and never counts against it. */
 const RECENT_PROJECT_LIMIT = 6
@@ -57,38 +47,27 @@ function Greeting({ name }: { name: string }) {
 
 export default function LibraryView() {
   const { user } = useAuth()
-  const { projects, tree, projectsLoading } = useProjectsData()
+  const { tree, projectsLoading } = useProjectsData()
   const { transcripts, transcriptsLoading: isLoading } = useTranscriptsData()
   const projectActions = useProjectActions()
   const { openCaptureModal } = useModal()
   const transcriptActions = useTranscriptActions()
 
   const recentProjectCards = useMemo(
-    () =>
-      selectRecentProjects({
-        scope: RECENT_PROJECT_SCOPE,
-        tree,
-        projects,
-        transcripts,
-        limit: RECENT_PROJECT_LIMIT,
-      }),
-    [projects, transcripts, tree]
+    () => selectRecentProjects({ tree, transcripts, limit: RECENT_PROJECT_LIMIT }),
+    [transcripts, tree]
   )
 
-  // One RPC for the whole rail. The scope has to track the card counts: at
-  // 'top-level' those are branch rollups, so the speakers are the branch's too.
+  // One RPC for the whole rail. The cards count whole branches, so the
+  // speakers are the branch's too.
   const recentProjectIds = useMemo(
     () => recentProjectCards.map((card) => card.project.id),
     [recentProjectCards]
   )
-  // Stamped over every transcript, not just the rail's: at 'top-level' the cards
-  // roll up whole branches, so a transcript anywhere can change what they show.
+  // Stamped over every transcript, not just the rail's: the cards cover whole
+  // branches, so a transcript anywhere can change what they show.
   const transcriptsRevision = useMemo(() => transcriptRevision(transcripts), [transcripts])
-  const speakers = useProjectSpeakerSummaries(
-    recentProjectIds,
-    RECENT_PROJECT_SCOPE === 'top-level',
-    transcriptsRevision
-  )
+  const speakers = useProjectSpeakerSummaries(recentProjectIds, true, transcriptsRevision)
 
   const recentProjectCardsWithSpeakers = useMemo<RecentProjectCardViewData[]>(
     () =>

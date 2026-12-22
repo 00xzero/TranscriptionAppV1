@@ -30,19 +30,13 @@ type RecentProjectCardProps = RecentProjectCardViewData & {
 
 export function RecentProjectCard({
   project,
-  parentPath,
   lastActivityAt,
   transcriptCount,
   nestedProjectCount,
-  countsAreBranchTotals,
   speakerSummary,
   speakersLoading,
   actions,
 }: RecentProjectCardProps) {
-  const transcriptLabel = countsAreBranchTotals
-    ? countLabel(transcriptCount, 'transcript total', 'transcripts total')
-    : countLabel(transcriptCount, 'transcript', 'transcripts')
-
   // The link wraps only the title and stretches its hit area over the card with
   // after:inset-0. Nothing between here and the anchor may be positioned, or the
   // pseudo-element would size itself to that ancestor instead of the whole card.
@@ -77,13 +71,8 @@ export function RecentProjectCard({
           {project.name}
         </Link>
       </h4>
-      {parentPath && (
-        <p className="mt-1 truncate font-sans text-xs text-muted" title={parentPath}>
-          {parentPath}
-        </p>
-      )}
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-muted">
-        <span>{transcriptLabel}</span>
+        <span>{countLabel(transcriptCount, 'transcript total', 'transcripts total')}</span>
         <span>{countLabel(nestedProjectCount, 'nested project', 'nested projects')}</span>
       </div>
       {/*

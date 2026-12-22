@@ -177,10 +177,6 @@ export function activeBranchIds(tree: ProjectTree, id: string): string[] {
   return ids
 }
 
-export function activeDescendantCount(tree: ProjectTree, id: string): number {
-  return Math.max(0, activeBranchIds(tree, id).length - 1)
-}
-
 /**
  * A project's path with the middle elided: "Parent", "Parent / Child", or
  * "Parent / … / Leaf" once it runs deeper than `maxVisible`. With `relativeTo`

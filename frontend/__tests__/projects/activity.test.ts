@@ -1,17 +1,13 @@
-import {
-  rankProjectsByActivity,
-  selectRecentProjects,
-  type RecentProjectScope,
-} from '@/core/projects/activity'
+import { selectRecentProjects } from '@/core/projects/activity'
 import { buildProjectTree } from '@/core/projects/tree'
 import type { Project, Transcript } from '@/contracts/db'
 
-const project = (id: string, updatedAt: string, deletingAt: string | null = null): Project => ({
+const project = (id: string, updatedAt: string): Project => ({
   id,
   user_id: '00000000-0000-4000-8000-000000000001',
   parent_id: null,
   name: id,
-  deleting_at: deletingAt,
+  deleting_at: null,
   created_at: updatedAt,
   updated_at: updatedAt,
 })
@@ -40,25 +36,6 @@ const transcript = (id: string, projectId: string, updatedAt: string): Transcrip
   updated_at: updatedAt,
 })
 
-test('ranks projects by their own or direct transcript activity and excludes deleting rows', () => {
-  const projects = [
-    project('own', '2026-09-04T00:00:00Z'),
-    project('transcript', '2026-09-01T00:00:00Z'),
-    project('old', '2026-08-01T00:00:00Z'),
-    project('deleting', '2026-09-10T00:00:00Z', '2026-09-10T00:00:00Z'),
-  ]
-  const transcripts = [
-    transcript('direct', 'transcript', '2026-09-05T00:00:00Z'),
-    transcript('ignored-child', 'old', '2026-08-02T00:00:00Z'),
-  ]
-
-  expect(rankProjectsByActivity(projects, transcripts, 2)).toEqual([
-    { project: projects[1], lastActivityAt: '2026-09-05T00:00:00Z' },
-    { project: projects[0], lastActivityAt: '2026-09-04T00:00:00Z' },
-  ])
-  expect(rankProjectsByActivity(projects, transcripts, 0)).toEqual([])
-})
-
 describe('selectRecentProjects', () => {
   const root = (id: string, updatedAt: string, parentId: string | null = null): Project => ({
     ...project(id, updatedAt),
@@ -67,22 +44,15 @@ describe('selectRecentProjects', () => {
 
   const treeOf = (projects: Project[]) => buildProjectTree(projects)
 
-  const select = (
-    scope: RecentProjectScope,
-    projects: Project[],
-    transcripts: Transcript[],
-    limit = 6
-  ) =>
-    selectRecentProjects({ scope, tree: treeOf(projects), projects, transcripts, limit })
+  const select = (projects: Project[], transcripts: Transcript[], limit = 6) =>
+    selectRecentProjects({ tree: treeOf(projects), transcripts, limit })
 
   test('emits ground-level projects only, never nested ones', () => {
     const projects = [root('root', '2026-09-01T00:00:00Z'), root('child', '2026-09-09T00:00:00Z', 'root')]
 
-    const cards = select('top-level', projects, [])
+    const cards = select(projects, [])
 
     expect(cards.map((card) => card.project.id)).toEqual(['root'])
-    expect(cards[0].parentPath).toBeNull()
-    expect(cards[0].countsAreBranchTotals).toBe(true)
   })
 
   test('lifts a root by its descendant project activity', () => {
@@ -92,7 +62,7 @@ describe('selectRecentProjects', () => {
       root('busy-child', '2026-09-20T00:00:00Z', 'stale-parent'),
     ]
 
-    expect(select('top-level', projects, []).map((card) => card.project.id)).toEqual([
+    expect(select(projects, []).map((card) => card.project.id)).toEqual([
       'stale-parent',
       'quiet',
     ])
@@ -106,7 +76,7 @@ describe('selectRecentProjects', () => {
     ]
     const transcripts = [transcript('t1', 'child', '2026-09-25T00:00:00Z')]
 
-    const cards = select('top-level', projects, transcripts)
+    const cards = select(projects, transcripts)
 
     expect(cards.map((card) => card.project.id)).toEqual(['parent', 'quiet'])
     expect(cards[0].lastActivityAt).toBe('2026-09-25T00:00:00Z')
@@ -124,7 +94,7 @@ describe('selectRecentProjects', () => {
       transcript('t3', 'grandchild', '2026-09-06T00:00:00Z'),
     ]
 
-    const [card] = select('top-level', projects, transcripts)
+    const [card] = select(projects, transcripts)
 
     expect(card.transcriptCount).toBe(3)
     expect(card.nestedProjectCount).toBe(2)
@@ -142,7 +112,7 @@ describe('selectRecentProjects', () => {
       transcript('t2', 'doomed-child', '2026-09-28T00:00:00Z'),
     ]
 
-    const cards = select('top-level', projects, transcripts)
+    const cards = select(projects, transcripts)
 
     expect(cards.map((card) => card.project.id)).toEqual(['kept'])
     expect(cards[0].transcriptCount).toBe(1)
@@ -155,41 +125,10 @@ describe('selectRecentProjects', () => {
       root(`p${index}`, '2026-09-01T00:00:00Z')
     )
 
-    const cards = select('top-level', projects, [], 6)
+    const cards = select(projects, [], 6)
 
     expect(cards).toHaveLength(6)
     expect(cards.map((card) => card.project.id)).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5'])
-    expect(select('top-level', projects, [], 0)).toEqual([])
-  })
-
-  test("'all' keeps nested cards, direct counts and parent paths", () => {
-    const projects = [
-      root('parent', '2026-09-01T00:00:00Z'),
-      root('child', '2026-09-09T00:00:00Z', 'parent'),
-    ]
-    const transcripts = [transcript('t1', 'child', '2026-09-02T00:00:00Z')]
-
-    const cards = select('all', projects, transcripts)
-
-    expect(cards.map((card) => card.project.id)).toEqual(['child', 'parent'])
-    const childCard = cards[0]
-    expect(childCard.parentPath).toBe('parent')
-    expect(childCard.transcriptCount).toBe(1)
-    expect(childCard.countsAreBranchTotals).toBe(false)
-    expect(cards[1].transcriptCount).toBe(0)
-    expect(cards[1].nestedProjectCount).toBe(1)
-  })
-
-  test("'all' excludes deleting descendants from nested project counts", () => {
-    const deletingAt = '2026-09-15T00:00:00Z'
-    const projects = [
-      root('parent', '2026-09-01T00:00:00Z'),
-      root('kept-child', '2026-09-02T00:00:00Z', 'parent'),
-      { ...root('doomed-child', '2026-09-03T00:00:00Z', 'parent'), deleting_at: deletingAt },
-    ]
-
-    const cards = select('all', projects, [])
-
-    expect(cards.find((card) => card.project.id === 'parent')?.nestedProjectCount).toBe(1)
+    expect(select(projects, [], 0)).toEqual([])
   })
 })
