@@ -63,35 +63,25 @@ export async function fetchTranscriptWaveformStatus(id: string) {
 
 export type JobError = { error: string; error_type: string }
 
-/** Ids travel in the address, so a long list is asked for in parts. */
-const JOB_ERROR_BATCH = 100
-
 /**
  * The message of each transcript's latest failed job, by transcript id. One
  * with no failed job, or whose job stored no message, is left out. The jobs
  * are embedded, one each, so a transcript's older failures can't crowd others
- * out of the API's row limit.
+ * out of the API's row limit. The ids travel in the address: ask for a long
+ * list in parts.
  */
 export async function fetchJobErrors(transcriptIds: readonly string[]): Promise<Map<string, JobError>> {
-    const supabase = createClient()
-    const batches: string[][] = []
-    for (let from = 0; from < transcriptIds.length; from += JOB_ERROR_BATCH) {
-        batches.push(transcriptIds.slice(from, from + JOB_ERROR_BATCH))
-    }
-    const answers = await Promise.all(batches.map(async (ids) => {
-        const { data, error } = await supabase
-            .from('transcripts')
-            .select('id, jobs(error_message, error_type)')
-            .in('id', ids)
-            .eq('jobs.status', 'error')
-            .order('created_at', { referencedTable: 'jobs', ascending: false })
-            .limit(1, { referencedTable: 'jobs' })
-        if (error) throw error
-        return data
-    }))
+    const { data, error } = await createClient()
+        .from('transcripts')
+        .select('id, jobs(error_message, error_type)')
+        .in('id', transcriptIds)
+        .eq('jobs.status', 'error')
+        .order('created_at', { referencedTable: 'jobs', ascending: false })
+        .limit(1, { referencedTable: 'jobs' })
+    if (error) throw error
 
     const errors = new Map<string, JobError>()
-    for (const { id, jobs: [job] } of answers.flat()) {
+    for (const { id, jobs: [job] } of data) {
         if (!job?.error_message) continue
         errors.set(id, { error: job.error_message, error_type: job.error_type || 'transcription_error' })
     }

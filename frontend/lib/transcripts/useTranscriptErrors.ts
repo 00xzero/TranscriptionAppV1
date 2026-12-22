@@ -10,11 +10,15 @@ type Failed = Pick<TranscriptSummary, 'id' | 'updated_at'>
 /** One failure: a transcript that fails again has a new `updated_at`, so a new key. */
 const keyOf = (transcript: Failed) => `${transcript.id}:${transcript.updated_at}`
 
+/** How many transcripts one read asks about. */
+const BATCH = 100
+
 /**
  * Why each failed transcript in the list failed, asked once per failure. An
  * answer is kept under the failure it was asked for, so a late one never
- * speaks for a newer attempt. A read that failed is asked again only by
- * `retry`.
+ * speaks for a newer attempt. A long list is read in batches, each answered on
+ * its own: one that fails leaves the others' answers alone, and its transcripts
+ * are asked again only by `retry`.
  */
 export function useTranscriptErrors(transcripts: readonly TranscriptSummary[]) {
   const [answers, setAnswers] = useState<ReadonlyMap<string, TranscriptErrorAnswer>>(new Map())
@@ -41,7 +45,7 @@ export function useTranscriptErrors(transcripts: readonly TranscriptSummary[]) {
       transcript.status === 'error' && !asked.current.has(keyOf(transcript)))
     if (due.length === 0) return
     for (const transcript of due) asked.current.add(keyOf(transcript))
-    void ask(due)
+    for (let from = 0; from < due.length; from += BATCH) void ask(due.slice(from, from + BATCH))
   }, [transcripts, ask])
 
   const retry = useCallback((transcript: Failed) => {

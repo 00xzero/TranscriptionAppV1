@@ -61,6 +61,28 @@ test('a failed read is kept until Retry asks for that transcript again', async (
   expect(result.current.errorOf(b)).toBe('failed')
 })
 
+test('a batch that fails leaves the answers of the others alone', async () => {
+  const reads = heldReads()
+  const transcripts = Array.from({ length: 101 }, (_, index) => failed(`t${index}`))
+  const last = transcripts[100]
+  const { result } = renderErrors(transcripts)
+  expect(reads.map((entry) => entry.ids.length)).toEqual([100, 1])
+
+  await act(async () => reads[1].fail())
+  expect(result.current.errorOf(last)).toBe('failed')
+  expect(result.current.errorOf(transcripts[0])).toBeUndefined()
+  await act(async () => reads[0].answer(new Map(reads[0].ids.map((id) => [id, reason(`${id} broke`)]))))
+  for (const transcript of transcripts.slice(0, 100)) {
+    expect(result.current.errorOf(transcript)).toEqual(reason(`${transcript.id} broke`))
+  }
+  expect(result.current.errorOf(last)).toBe('failed')
+
+  await act(async () => result.current.retry(last))
+  expect(reads[2].ids).toEqual(['t100'])
+  await act(async () => reads[2].answer(new Map([['t100', reason('t100 broke')]])))
+  expect(result.current.errorOf(last)).toEqual(reason('t100 broke'))
+})
+
 test('a late answer or failure for an earlier attempt changes nothing', async () => {
   const reads = heldReads()
   const first = failed('a')

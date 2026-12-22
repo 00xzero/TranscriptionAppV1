@@ -3,40 +3,36 @@ jest.mock('@/infra/supabase/client', () => ({ createClient: () => ({ from: mockF
 
 const { fetchJobErrors } = jest.requireActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
-function mockAnswers(answer: (ids: string[]) => { data: unknown; error: unknown }) {
-  const asked: string[][] = []
+function mockAnswer(answer: { data: unknown; error: unknown }) {
   mockFrom.mockImplementation(() => {
     const builder = {
       select: () => builder,
-      in: (_column: string, ids: string[]) => { asked.push(ids); return builder },
+      in: () => builder,
       eq: () => builder,
       order: () => builder,
-      limit: async () => answer(asked[asked.length - 1]),
+      limit: async () => answer,
     }
     return builder
   })
-  return asked
 }
 
-test('asks for up to 100 transcripts at a time and keeps the stored messages', async () => {
-  const ids = Array.from({ length: 101 }, (_, index) => `t${index}`)
-  const asked = mockAnswers((batch) => ({
-    data: batch.map((id) => ({
-      id,
-      jobs: id === 't0' ? [] : id === 't1' ? [{ error_message: null, error_type: null }]
-        : [{ error_message: `${id} broke`, error_type: id === 't2' ? 'keyterm_error' : null }],
-    })),
+test('keeps the stored messages and leaves out a transcript without one', async () => {
+  mockAnswer({
+    data: [
+      { id: 't0', jobs: [] },
+      { id: 't1', jobs: [{ error_message: null, error_type: null }] },
+      { id: 't2', jobs: [{ error_message: 't2 broke', error_type: 'keyterm_error' }] },
+      { id: 't3', jobs: [{ error_message: 't3 broke', error_type: null }] },
+    ],
     error: null,
-  }))
-  const errors = await fetchJobErrors(ids)
-  expect(asked.map((batch) => batch.length)).toEqual([100, 1])
-  expect(errors.has('t0')).toBe(false)
-  expect(errors.has('t1')).toBe(false)
-  expect(errors.get('t2')).toEqual({ error: 't2 broke', error_type: 'keyterm_error' })
-  expect(errors.get('t100')).toEqual({ error: 't100 broke', error_type: 'transcription_error' })
+  })
+  expect(await fetchJobErrors(['t0', 't1', 't2', 't3'])).toEqual(new Map([
+    ['t2', { error: 't2 broke', error_type: 'keyterm_error' }],
+    ['t3', { error: 't3 broke', error_type: 'transcription_error' }],
+  ]))
 })
 
 test('a failed query is an error, not "no message"', async () => {
-  mockAnswers(() => ({ data: null, error: { code: '', message: 'Failed to fetch' } }))
+  mockAnswer({ data: null, error: { code: '', message: 'Failed to fetch' } })
   await expect(fetchJobErrors(['t0'])).rejects.toMatchObject({ message: 'Failed to fetch' })
 })
