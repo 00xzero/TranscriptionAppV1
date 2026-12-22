@@ -106,7 +106,7 @@ BEGIN
          md5('organisation-' || a.id || '-' || (1 + n % CASE a.id WHEN v_heavy THEN 10 ELSE 1 END))::uuid
   FROM (VALUES (v_heavy, 100), (v_light, 3)) AS a(id, people)
   CROSS JOIN LATERAL generate_series(1, a.people) AS n
-  ON CONFLICT (id) DO NOTHING;
+  ON CONFLICT (id) DO UPDATE SET organisation_id = EXCLUDED.organisation_id;
 
   -- Normal transcripts: heavy up to the target, light always 3.
   PERFORM pg_temp.seed_transcripts(v_heavy, v_target, 250, 20, 100, NULL, 'normal');
