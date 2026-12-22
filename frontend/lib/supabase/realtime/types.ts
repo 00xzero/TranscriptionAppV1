@@ -22,7 +22,7 @@ export interface ListReloads {
      * (`connected`). It stays due until a read that started later succeeds.
      */
     requestReload: (reason: 'signal' | 'connected') => void
-    /** Polling tick, while signals can't arrive. */
+    /** An ordinary read, unless one is already running or due. */
     poll: () => void
 }
 

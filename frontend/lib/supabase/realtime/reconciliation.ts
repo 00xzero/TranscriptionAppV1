@@ -514,7 +514,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         queueReconciliation(scopeEpoch, reason === 'connected')
     }, [queueReconciliation, scopeAccess, scopeEpoch])
 
-    /** Polling tick: starts a fetch only when no other reconciliation is in flight. */
+    /** Starts a fetch only when no other reconciliation is in flight. */
     const poll = useCallback(() => {
         const runtime = scopeAccess.getRuntime()
         if (

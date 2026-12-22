@@ -406,6 +406,51 @@ describe('ProjectsProvider realtime ownership', () => {
     }
   })
 
+  test('falls back to polling when the first connection never comes', async () => {
+    jest.useFakeTimers()
+    const token = deferred<void>()
+    mockSetAuth.mockReturnValue(token.promise)
+    const lists = listReloads()
+    const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
+    try {
+      await act(async () => { await jest.advanceTimersByTimeAsync(4999) })
+      expect(result.current).toBe('connecting')
+      expect(lists.projects.poll).not.toHaveBeenCalled()
+      await act(async () => { await jest.advanceTimersByTimeAsync(5001) })
+      expect(result.current).toBe('disconnected')
+      expect(lists.projects.poll).toHaveBeenCalledTimes(2)
+      expect(lists.transcripts.poll).toHaveBeenCalledTimes(2)
+
+      await act(async () => {
+        token.resolve()
+        await token.promise
+      })
+      openedChannels()[0].status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
+      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      expect(lists.projects.poll).toHaveBeenCalledTimes(2)
+    } finally {
+      token.resolve()
+      unmount()
+      jest.useRealTimers()
+    }
+  })
+
+  test('coming back to the tab reads both lists, in case a signal was lost', async () => {
+    const lists = listReloads()
+    const { unmount } = renderHook(() => useListSignals('user-a', lists))
+    const { status } = await openedChannel()
+    status('SUBSCRIBED')
+
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    expect(lists.projects.poll).toHaveBeenCalledTimes(1)
+    expect(lists.transcripts.poll).toHaveBeenCalledTimes(1)
+
+    unmount()
+    window.dispatchEvent(new Event('focus'))
+    expect(lists.projects.poll).toHaveBeenCalledTimes(1)
+  })
+
   test('does nothing more after unmount', async () => {
     const lists = listReloads()
     const { unmount } = renderHook(() => useListSignals('user-a', lists))

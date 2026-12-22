@@ -63,6 +63,11 @@ export function useListSignals(
 
         const report = (status: ConnectionStatus) => setConnection({ userId, status })
 
+        const pollLists = () => {
+            listsRef.current.projects.poll()
+            listsRef.current.transcripts.poll()
+        }
+
         const onConnected = () => {
             if (polling) clearInterval(polling)
             polling = null
@@ -80,8 +85,7 @@ export function useListSignals(
             report('connecting')
             polling = setInterval(() => {
                 report('disconnected')
-                listsRef.current.projects.poll()
-                listsRef.current.transcripts.poll()
+                pollLists()
             }, POLLING_INTERVAL_MS)
         }
 
@@ -143,10 +147,15 @@ export function useListSignals(
             })
         }
 
+        // Until the first connection counts as an outage too: it may never come.
+        onLost()
         open()
+        // A signal can be lost while connected, and nothing would say so.
+        window.addEventListener('focus', pollLists)
 
         return () => {
             active = false
+            window.removeEventListener('focus', pollLists)
             if (polling) clearInterval(polling)
             if (reopenTimeout) clearTimeout(reopenTimeout)
             const closing = channel

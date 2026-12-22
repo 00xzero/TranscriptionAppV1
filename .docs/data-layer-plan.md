@@ -383,8 +383,10 @@ reloads the whole list, whose read is cheap.
    - `supabase_realtime` publishes no table. Signals use Realtime's own
      publication.
 2. **One channel per page** (`useListSignals`). Connected: both lists are read
-   once more. An outage polls every 5 s until the next connection; the status
-   turns red at the first poll. The library rejoins after an error or timeout;
+   once more. An outage, which includes the wait for the first connection, polls
+   every 5 s until connected; the status turns red at the first poll. Coming
+   back to the tab reads both lists, as it does tags, in case a signal was lost
+   while connected. The library rejoins after an error or timeout;
    a channel the server closed, or one that couldn't be set up or removed, is
    reopened after 1, 2, 5, then every 10 s.
 3. **A list stays due until a read that started later succeeds**
@@ -399,6 +401,9 @@ reloads the whole list, whose read is cheap.
      than the list on screen, though it may miss that last change for a moment.
      Discarding it froze the list while changes came faster than reads finished.
    - A read overlapping one's own change is discarded, as before.
+   - Known limit: reads wait for one's own unsaved change, so if its answer
+     never comes, the list stops following until the page is reloaded. A time
+     limit would have to outlast a delete, which may take 55 s.
 4. **Unchanged, out of scope:** tags have no realtime (`TagsProvider`), so tag
    changes still don't cross tabs.
 
