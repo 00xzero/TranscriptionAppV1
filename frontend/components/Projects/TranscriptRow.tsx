@@ -5,6 +5,7 @@ import type { Tag, TranscriptSummary } from '@/contracts/db'
 import { TagChipList } from '@/components/Tags/TagChip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { cn } from '@/lib/utils'
 import { ListRow } from './ProjectList'
 import { formatDuration, type TranscriptProjectLabel } from './format'
 
@@ -59,7 +60,8 @@ export const TranscriptRow = memo(function TranscriptRow({
       href={isCompleted ? `/editor/${transcript.id}` : '/transcripts'}
       title={isCompleted ? `Open ${title}` : `Open transcript list for ${title}`}
       updatedAt={transcript.updated_at}
-      className={tags.length > 0 ? '[--row-content:3.8125rem]' : undefined}
+      // One tag stays on one line; several may wrap.
+      className={cn(tags.length > 0 && '[--row-content:3.8125rem]', tags.length > 1 && '[--row-visibility:visible]')}
       actions={(
         <TranscriptActionsMenu
           title={target.title}

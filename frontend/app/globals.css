@@ -355,9 +355,10 @@ body {
   it has been on screen once, --row-content stands in for its content's height.
   The page's length, and where Back returns to, depend on that being right: set
   it on rows that are taller, and use this only at widths where rows don't wrap.
+  A row whose height can't be told beforehand opts out: [--row-visibility:visible].
 */
 @utility skip-offscreen {
-  content-visibility: auto;
+  content-visibility: var(--row-visibility, auto);
   contain-intrinsic-block-size: auto var(--row-content, 2.5rem);
 }
 

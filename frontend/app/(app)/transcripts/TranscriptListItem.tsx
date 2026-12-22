@@ -37,7 +37,14 @@ export const TranscriptListItem = memo(function TranscriptListItem({
   const actionTarget = transcriptActionTarget(transcript)
 
   return (
-    <li className={cn('lg:skip-offscreen px-4 py-3', tags.length > 0 && '[--row-content:4.125rem]')}>
+    <li
+      className={cn(
+        'lg:skip-offscreen px-4 py-3',
+        tags.length > 0 && '[--row-content:4.125rem]',
+        // One tag stays on one line; several may wrap, and an error can be any length.
+        (tags.length > 1 || error) && '[--row-visibility:visible]'
+      )}
+    >
       <div className="flex justify-between items-center">
         <div className="min-w-0">
           <div className="font-medium">{transcript.title || transcript.id}</div>
