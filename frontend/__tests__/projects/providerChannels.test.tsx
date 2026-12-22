@@ -6,6 +6,7 @@ import {
   useTranscriptsData,
 } from '@/lib/projects/ProjectsProvider'
 import { transcriptsInProject } from '@/core/projects/tree'
+import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
 import { AuthProvider } from '@/lib/auth/AuthProvider'
 import { useListSignals } from '@/lib/supabase/realtime'
 import type { Project, Transcript, TranscriptSummary } from '@/contracts/db'
@@ -37,6 +38,7 @@ const mockRemoveChannel = jest.fn()
 const mockSetAuth = jest.fn()
 const mockFetchProjects = jest.fn()
 const mockFetchTranscripts = jest.fn()
+const mockDeleteProjectRequest = jest.fn()
 type FakeChannel = {
   topic: string
   on: jest.Mock
@@ -61,6 +63,11 @@ jest.mock('@/lib/supabase/queries', () => ({
   moveTranscriptToProject: jest.fn(),
   addTranscriptsToProject: jest.fn(),
   deleteTranscript: jest.fn(),
+}))
+
+jest.mock('@/lib/projects/delete-client', () => ({
+  ...jest.requireActual('@/lib/projects/delete-client'),
+  deleteProjectRequest: (...args: unknown[]) => mockDeleteProjectRequest(...args),
 }))
 
 jest.mock('@/infra/supabase/client', () => ({
@@ -893,5 +900,64 @@ describe('ProjectsProvider realtime ownership', () => {
       unmount()
       jest.useRealTimers()
     }
+  })
+})
+
+describe('deleting a project', () => {
+  const parent = project('parent', 'user-a')
+  const child = { ...project('child', 'user-a'), parent_id: 'parent' }
+  const other = project('other', 'user-a')
+  const inChild = transcriptSummary({ id: 'in-child', project_id: 'child' })
+  const elsewhere = transcriptSummary({ id: 'elsewhere', project_id: 'other' })
+  const unfiled = transcriptSummary({ id: 'unfiled' })
+
+  async function loaded() {
+    signInAs('user-a')
+    mockFetchProjects.mockResolvedValue([parent, child, other])
+    mockFetchTranscripts.mockResolvedValue([inChild, elsewhere, unfiled])
+    const view = renderHook(
+      () => ({ ...useProjectsData(), ...useTranscriptsData() }),
+      { wrapper: AppProviders }
+    )
+    await waitFor(() => expect(view.result.current.projects).toHaveLength(3))
+    await waitFor(() => expect(view.result.current.transcripts).toHaveLength(3))
+    mockFetchProjects.mockClear()
+    mockFetchTranscripts.mockClear()
+    return view
+  }
+  const ids = (rows: { id: string }[]) => rows.map((row) => row.id)
+
+  test.each([
+    ['succeeds', () => Promise.resolve()],
+    ['finds it gone already', () => Promise.reject(new DeleteProjectRequestError(404, { stage: 'begin', error: 'Gone', gone: true }))],
+  ])('takes the branch out of both lists at once when it %s, and reads both again', async (_, answer) => {
+    const { result } = await loaded()
+    // Reads that never answer: what is shown is the provider's own doing.
+    mockFetchProjects.mockReturnValue(new Promise(() => {}))
+    mockFetchTranscripts.mockReturnValue(new Promise(() => {}))
+    mockDeleteProjectRequest.mockImplementationOnce(answer)
+
+    await act(() => result.current.deleteProject(parent))
+
+    expect(mockDeleteProjectRequest).toHaveBeenCalledWith('parent', 'user-a')
+    expect(ids(result.current.projects)).toEqual(['other'])
+    expect(ids(result.current.transcripts)).toEqual(['elsewhere', 'unfiled'])
+    expect(mockFetchProjects).toHaveBeenCalledTimes(1)
+    expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
+  })
+
+  test('reads both lists again after a failure, and passes it on', async () => {
+    const { result } = await loaded()
+    const marked = { ...parent, deleting_at: '2026-09-02T00:00:00Z' }
+    mockFetchProjects.mockResolvedValue([marked, child, other])
+    mockFetchTranscripts.mockResolvedValue([elsewhere, unfiled])
+    mockDeleteProjectRequest.mockRejectedValueOnce(new Error('offline'))
+
+    await act(async () => {
+      await expect(result.current.deleteProject(parent)).rejects.toThrow('offline')
+    })
+
+    await waitFor(() => expect(result.current.projects[0].deleting_at).not.toBeNull())
+    expect(ids(result.current.transcripts)).toEqual(['elsewhere', 'unfiled'])
   })
 })

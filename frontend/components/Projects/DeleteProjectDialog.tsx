@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react'
 import type { Project } from '@/contracts/db'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { countLabel } from '@/components/Projects/format'
-import { branchIds, descendantCount } from '@/core/projects/tree'
-import { deleteProjectRequest, DeleteProjectRequestError } from '@/lib/projects/delete-client'
-import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { descendantCount } from '@/core/projects/tree'
+import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
+import { useProjectsData } from '@/lib/projects/ProjectsProvider'
 import { fetchProjectBranchTranscriptCount } from '@/lib/supabase/queries'
 import { ACCOUNT_CHANGED_MESSAGE, isAccountChangedError } from '@/lib/auth/account-boundary'
 
@@ -28,8 +28,7 @@ export function DeleteProjectDialog({
   project: Project
   onClose: () => void
 }) {
-  const { tree, mutateProjects } = useProjectsData()
-  const { mutateTranscripts } = useTranscriptsData()
+  const { tree, deleteProject } = useProjectsData()
   const [transcriptCount, setTranscriptCount] = useState<number | null>(null)
   const [countError, setCountError] = useState<string | null>(null)
   const [attempts, setAttempts] = useState(0)
@@ -46,21 +45,10 @@ export function DeleteProjectDialog({
     return () => { active = false }
   }, [project.id, attempts])
 
-  const completeLocally = () => {
-    const deletedIds = new Set(branchIds(tree, project.id))
-    mutateProjects((current) => current.filter((item) => !deletedIds.has(item.id)))
-    mutateTranscripts((current) => current.filter((item) => !item.project_id || !deletedIds.has(item.project_id)))
-  }
-
   const handleConfirm = async () => {
     try {
-      await deleteProjectRequest(project.id, project.user_id)
-      completeLocally()
+      await deleteProject(project)
     } catch (error) {
-      if (error instanceof DeleteProjectRequestError && error.gone) {
-        completeLocally()
-        return
-      }
       setAttempts((current) => current + 1)
       throw new Error(deleteErrorMessage(error))
     }
