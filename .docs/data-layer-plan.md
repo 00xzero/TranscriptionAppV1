@@ -1,9 +1,9 @@
 # Data layer: schema, access and guarantees
 
 Status: agreed with the Claude reviewer after four rounds and with Codex
-after its final amendments, 2026-12-20. PR 4 (realtime), added afterwards at
-the owner's request, was agreed with the Claude reviewer after one round.
-Not started. Nothing is implemented, branched or pushed. Source: the data-layer review
+after its final amendments, 2026-12-20. PR 4 (live updates), added afterwards
+at the owner's request, was simplified on 2026-12-22: a signal and a reload,
+instead of fetching rows by id. Source: the data-layer review
 (schema, RLS, RPCs, storage, queries, realtime) and its verification on `main`
 at `85ced41`.
 
@@ -18,7 +18,7 @@ A baseline on the integration branch, then four PRs into it, then one PR into
 | PR 1: schema and types | `data-layer-pr1` | `data-layer` | after the baseline |
 | PR 2: write guarantees | `data-layer-pr2` | `data-layer` | after PR 1 merges |
 | PR 3: reads at scale | `data-layer-pr3` | `data-layer` | after PR 2 merges |
-| PR 4: realtime by changed ids | `data-layer-pr4` | `data-layer` | after PR 3 merges |
+| PR 4: live updates by signal | `data-layer-pr4` | `data-layer` | after PR 3 merges |
 | Final | `data-layer` | `main` | after PR 4 merges |
 
 The baseline and each PR are reviewed (plan, then implementation) before they
@@ -357,117 +357,64 @@ smallest one that meets its target.
   another tab follows.
 - Saves and deletes of 10-hour transcripts are no slower.
 
-## PR 4: realtime by changed ids
+## PR 4: live updates by signal
 
-Goal: a change in one tab makes other tabs fetch only the rows that changed,
-not the whole Library or Projects list, and most of the list-sync code goes.
-
-Today each insert or update arriving over `postgres_changes` is applied in
-place **and** schedules a coalesced refetch of the whole list
-(`reconciliation.ts:354-371`); each connect refetches each list twice (its own
-channel plus the delete-invalidation channel); polling refetches every 5 s
-while a channel is down. Deletes already arrive as a private broadcast
-(`broadcast_projects_v1_deletes`, `projects.sql:418-448`).
+Goal: other tabs follow a change through one private channel and one way of
+updating, with much less code. It does not reduce reloading: a change still
+reloads the whole list, whose read is cheap.
 
 ### Scope
 
-Three commits: (a) SQL triggers, policy and `test:db`; (b) client channel,
-fetch by id and the ordering rule; (c) removal of the old path and its tests.
-
-1. **One private topic per person.** Statement-level `AFTER` triggers on
-   `transcripts` and `projects`, generalising `broadcast_projects_v1_deletes`,
-   send one message per affected person and statement to their private topic:
-   `{ table, op, ids }`. One trigger per event per table (insert, update,
-   delete), sharing one function: PostgreSQL allows transition tables only on
-   a trigger for a single event.
-   - `realtime.send` writes inside the transaction and Realtime broadcasts only
-     after commit, so a note never arrives before its row is visible, and a
-     rolled-back statement sends nothing.
-   - **Only changes the lists show.** For `transcripts` updates, the trigger
-     compares the old and new transition tables and names only rows where
-     `project_id`, `title`, `status` or `duration_seconds` changed. Pipeline
-     writes the Library never shows (the prepared-file swap, waveform status,
-     engine model) send nothing; `UPDATE OF` can't do this, since it checks
-     only the `SET` list. The row's `updated_at` shown in the Library may
-     then lag after such a write until the next full refetch. `projects`
-     needs no filter (its list reads every column).
-   - **Dependency to keep.** `useProjectSpeakerSummaries` refetches speaker
-     summaries when the newest `transcripts.updated_at` moves
-     (`useProjectSpeakerSummaries.ts:31-48`). That still works because the
-     pipeline saves segments and speakers before it flips `status`, and the
-     status change is sent. Don't drop `status` from this filter, or
-     `updated_at` from the summary columns, without replacing that cue.
-   - **Large statements.** Over 200 rows (a branch delete, a batch move,
-     `finish_project_delete`), the trigger sends `ids: null`, meaning "refetch
-     this list". Messages stay small (~40 bytes per id), so none is split.
-   - **Topic and policy.** If the topic is renamed (`projects-v1:` to e.g.
-     `lists-v2:`), the `realtime.messages` SELECT policy (already
-     `current_user_id()`, `workos_auth.sql:1856-1860`) and the client change
-     together. `test:db` checks the policy admits only the owner's topic and
-     that `realtime.messages` has no INSERT policy for `authenticated`, so a
-     browser can't send to any topic.
-2. **Clients fetch by id.** The Library and Projects lists subscribe to that one
-   topic. For `INSERT`/`UPDATE` they fetch only the named ids, in chunks of
-   ~100, through the same queries and RLS they use today; `DELETE` removes the
-   ids; `ids: null` refetches the list. Fetches go through `createClient()`,
-   which already refuses after an account change, and the topic is bound to
-   the page's account for its lifetime.
-3. **Ordering rule.** Notes arrive in commit order, but their fetches can
-   answer late. Each id keeps a counter, bumped by every note and every local
-   optimistic change naming it. A fetch result for an id is applied only if
-   its counter hasn't moved since the fetch started; an id that was asked for
-   but is missing from the answer is removed (deleted, or no longer visible).
-   Notes that arrive during a (re)connect full refetch are queued and replayed
-   after it. This extends today's superseded-fetch rule
-   (`reconciliation.ts:354-371`) and `renameVersionsRef` (`hooks.ts:460`) to
-   single ids.
-4. **Full refetch only where it's needed:** on first load, on (re)connect, for
-   `ids: null`, and by polling while the channel is down. Polling stays: these
-   lists have no focus refresh to fall back on. Every full refetch, whatever
-   started it, follows the same stale-answer rule as item 3: a list answer
-   that started before a newer note or local change is not applied over it.
-   A fetch by id that fails while the channel stays connected is retried, and
-   falls back to a full refetch of that list if the retry fails too.
-5. **What stays and what goes.** Stays: the optimistic overlay
-   (`mutateOptimistically`), the scope epoch that stops the page after an
-   account change, and the superseded-fetch rule, extended to ids (item 3).
-   Goes: the `postgres_changes` subscriptions and their payload handling, the
-   coalesced full-list refetch after every event, the separate delete channel
-   and the double refetch on connect, and `transcripts` and `projects` in
-   `supabase_realtime` (nothing else reads the publication, so it may end up
-   empty). The tests for what goes are removed with it
-   (`supabaseRealtime.test.tsx`, parts of `supabaseHooks.test.tsx`); new tests
-   cover fetch by id and the ordering rule.
-6. **Unchanged, out of scope:** tags have no realtime today (`TagsProvider`),
-   so tag changes still don't cross tabs.
+1. **One signal per owner and statement.** Statement-level `AFTER` triggers on
+   `transcripts` and `projects`, one per event because Postgres allows
+   transition tables only on single-event triggers, share
+   `broadcast_list_change()`. It sends `changed` with `{ table }`, never row
+   data, to the owner's private topic (`projects-v1:<user id>`, as deletes
+   already did). An update signals the owners before and after it.
+   - `realtime.send` writes in the same transaction: nothing is sent before the
+     change is visible, or for one rolled back. It turns its own failure into a
+     warning, so it can't fail the write.
+   - Pipeline writes the lists don't show are not filtered out: each one moves
+     `updated_at`, which the lists show and sort by, and which tells
+     `useProjectSpeakerSummaries` to read again.
+   - The `realtime.messages` policy stays receive-only, for one's own topic.
+     `authenticated` holds the INSERT grant there, so `test:db` checks that no
+     other policy exists.
+   - `supabase_realtime` publishes no table. Signals use Realtime's own
+     publication.
+2. **One channel per page** (`useListSignals`). Connected: both lists are read
+   once more. An outage polls every 5 s until the next connection; the status
+   turns red at the first poll. The library rejoins after an error or timeout;
+   a channel the server closed, or one that couldn't be set up or removed, is
+   reopened after 1, 2, 5, then every 10 s.
+3. **A list stays due until a read answers it** (`requestReload`). A signal
+   discards any read already under way, waits for one's own unsaved change, and
+   runs after 250 ms of quiet, 2 s at most. A failed read is tried again after
+   250, 500 and 1,000 ms, then every 5 s. Connecting discards a read under way
+   too, except a list's first, so the page shows without waiting for the
+   channel.
+4. **Unchanged, out of scope:** tags have no realtime (`TagsProvider`), so tag
+   changes still don't cross tabs.
 
 ### Reuse first
 
 | Need | Existing piece | Change |
 | --- | --- | --- |
-| Server messages | `broadcast_projects_v1_deletes` and its private-topic policy | Widened to insert/update, filtered, payload carries ids |
-| Client channel | The private delete-invalidation channel in `hooks.ts` | Becomes the only channel |
-| Fetching rows | The Library and Projects list queries | Same queries, filtered to ids, chunked |
-| Ordering | Superseded-fetch rule, `renameVersionsRef` | Per-id counter |
-| Recovery | Polling fallback, scope epoch, `createClient()` account check | Unchanged |
+| Server signal | The deletes-only broadcast, its topic and policy | All events, both tables |
+| Client channel | The delete channel's one-at-a-time open and removal | The only channel; recovers by itself |
+| Reloading | The combined reload and superseded-read rule | Entered by signals and connects; retried |
+| Recovery | 5 s polling, scope epoch, `createClient()` account check | Unchanged |
 
 ### Acceptance
 
-- In the browser, with two tabs: create, rename, move, process (status
-  changes from the pipeline) and delete transcripts and projects; the other
-  tab follows, fetching only the changed rows (request count shown in the PR).
-  A pipeline write the Library doesn't show sends nothing.
-- A branch delete or batch move over 200 rows makes the other tab refetch the
-  list once.
-- Ordering tests: an update fetch answering after a delete, a rename or a move
-  doesn't bring back or overwrite the row; the same for a full refetch started
-  by a large batch, a reconnect or polling.
-- A fetch by id that fails while the channel stays connected recovers (retry,
-  then full refetch) and the list ends correct.
-- Disconnect and reconnect a tab: it catches up with one full refetch per list.
-- Another account's changes never reach the tab (policy test in `test:db`).
-- Net lines removed in `lib/supabase/realtime/` and `hooks.ts` reported in the
-  PR.
+- In the browser, two tabs: create, rename, move, each status and delete, for
+  transcripts and projects, including a project with sub-projects. The other tab
+  follows, reading only the list that changed.
+- Realtime stopped with the database up: polling carries changes; back up, each
+  list is read once, polling stops and signals resume. The same after the
+  sign-in token has expired.
+- A person receives only their own signals and a browser can't send any
+  (`test:db`, and tried from a signed-in page).
 
 ## Hosted rollout (final integration)
 
@@ -502,8 +449,9 @@ step runs only on the owner's word.
 3. Stop the hosted app (`./dev.sh` and its Inngest) so no old code runs against
    the new schema. Close every app tab first, with no upload or recording in
    progress: an open tab keeps the old code, which talks to Supabase directly
-   and can no longer link media once the schema changes. Confirm no job is
-   `queued` or `processing` and no callback is pending.
+   and can no longer link media once the schema changes; it would also still say
+   "Live" while following nothing. Confirm no job is `queued` or `processing`
+   and no callback is pending.
 4. Before this step and the next, print the linked project ref
    (`infra/supabase/.temp/project-ref`) and confirm it is hosted's, not the
    copy's. Right before the repair, check hosted is still the old schema and
@@ -520,15 +468,17 @@ step runs only on the owner's word.
 6. Start the new code. Check: hosted's catalogue equals a clean build of the
    final integration branch (`DB_CATALOGUE=… npm run test:db:clean`), apart
    from the local image's `pg_graphql` and `pg_net`; the Library
-   and two real transcripts; then `VACUUM ANALYZE public.segments` and
+   and two real transcripts; with two tabs open, a transcript moved into a
+   project and back, the other tab following; then `VACUUM ANALYZE public.segments` and
    `VACUUM ANALYZE public.words`, each as its own statement.
 
 **Recovery.** Each migration file applies atomically. If the repair succeeds
 and a later migration fails, hosted is on the baseline plus the migrations
 before the failure, with no partial file: fix forward with a corrected
 migration, rehearsed on the copy first. The history repair alone changes no
-schema and can be reversed with `migration repair`. The daily backup is the
-last resort.
+schema and can be reversed with `migration repair`. Going back to the old code
+would need a migration restoring the delete triggers and the publication. The
+daily backup is the last resort.
 
 ## Final integration into `main`
 
@@ -536,7 +486,7 @@ last resort.
   evidence files; no personal details.
 - `CHANGELOG.md` entry; `CLAUDE.md` updated in place (one baseline migration,
   `test:db`, typed clients, the owner on segments and words, key terms on transcripts,
-  the link RPC and upload policy, realtime by changed ids, history-repair
+  the link RPC and upload policy, live updates by signal, history-repair
   steps for other machines).
   This plan deleted.
 
