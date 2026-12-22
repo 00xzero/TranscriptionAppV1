@@ -170,41 +170,41 @@ function listReloads() {
   return lists
 }
 
-describe('ProjectsProvider realtime ownership', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-    mockFetchProjects.mockResolvedValue([])
-    mockFetchTranscripts.mockResolvedValue([])
-    mockSetAuth.mockResolvedValue(undefined)
-    mockActiveChannels.length = 0
-    resetAuthKitState()
-    mockCurrentAppUserId = null
-    mockRpc.mockImplementation(async (name: string) =>
-      name === 'current_user_id'
-        ? { data: mockCurrentAppUserId, error: null }
-        : { data: null, error: null }
-    )
-    mockChannel.mockImplementation((topic: string) => {
-      const realtimeTopic = `realtime:${topic}`
-      const existing = mockActiveChannels.find((candidate) => candidate.topic === realtimeTopic)
-      if (existing) return existing
+beforeEach(() => {
+  jest.clearAllMocks()
+  mockFetchProjects.mockResolvedValue([])
+  mockFetchTranscripts.mockResolvedValue([])
+  mockSetAuth.mockResolvedValue(undefined)
+  mockActiveChannels.length = 0
+  resetAuthKitState()
+  mockCurrentAppUserId = null
+  mockRpc.mockImplementation(async (name: string) =>
+    name === 'current_user_id'
+      ? { data: mockCurrentAppUserId, error: null }
+      : { data: null, error: null }
+  )
+  mockChannel.mockImplementation((topic: string) => {
+    const realtimeTopic = `realtime:${topic}`
+    const existing = mockActiveChannels.find((candidate) => candidate.topic === realtimeTopic)
+    if (existing) return existing
 
-      let channel: FakeChannel
-      channel = {
-        topic: realtimeTopic,
-        on: jest.fn(() => channel),
-        subscribe: jest.fn(() => channel),
-      }
-      mockActiveChannels.push(channel)
-      return channel
-    })
-    mockRemoveChannel.mockImplementation(async (channel: FakeChannel) => {
-      const index = mockActiveChannels.indexOf(channel)
-      if (index !== -1) mockActiveChannels.splice(index, 1)
-      return 'ok'
-    })
+    let channel: FakeChannel
+    channel = {
+      topic: realtimeTopic,
+      on: jest.fn(() => channel),
+      subscribe: jest.fn(() => channel),
+    }
+    mockActiveChannels.push(channel)
+    return channel
   })
+  mockRemoveChannel.mockImplementation(async (channel: FakeChannel) => {
+    const index = mockActiveChannels.indexOf(channel)
+    if (index !== -1) mockActiveChannels.splice(index, 1)
+    return 'ok'
+  })
+})
 
+describe('ProjectsProvider realtime ownership', () => {
   test('opens one private channel for both lists', async () => {
     signInAs('user-a')
 
