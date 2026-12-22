@@ -10,7 +10,7 @@ import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 import { createAdminClient } from '@/infra/supabase/admin'
-import { getProjectErrorCode } from '@/lib/supabase/project-errors'
+import { errorCode } from '@/core/db-errors'
 import {
   removeTranscriptFiles,
   sweepTranscriptFolders,
@@ -67,7 +67,7 @@ export async function POST(
     { p_id: parsedId.data }
   )
   if (beginError) {
-    if (getProjectErrorCode(beginError) === 'PJ001') {
+    if (errorCode(beginError) === 'PJ001') {
       return errorResponse(
         { error: 'Project not found', stage: 'begin', gone: true },
         404
@@ -138,7 +138,7 @@ export async function POST(
     }
   )
   if (finishError) {
-    const finishErrorCode = getProjectErrorCode(finishError)
+    const finishErrorCode = errorCode(finishError)
     if (finishErrorCode === 'PJ001') {
       return errorResponse(
         {

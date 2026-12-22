@@ -26,7 +26,8 @@ import {
   sortDirectory,
   updateDirectoryPerson,
 } from '@/core/people/directory'
-import { isConflict, isGone, mapPeopleWriteError } from '@/lib/people/errors'
+import { isConflict, isGone } from '@/core/db-errors'
+import { mapPeopleWriteError } from '@/lib/people/errors'
 import { refreshAfterConflict } from '@/lib/people/refreshAfterConflict'
 import { usePeopleDirectoryContext } from '@/lib/people/PeopleDirectoryContext'
 import { fromTranscriptId, personHref, personIdFromPathname } from '@/lib/people/routes'

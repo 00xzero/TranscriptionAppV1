@@ -9,7 +9,7 @@ import { UuidSchema } from '@/contracts/primitives'
 import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { createAdminClient } from '@/infra/supabase/admin'
-import { getProjectErrorCode } from '@/lib/supabase/project-errors'
+import { errorCode } from '@/core/db-errors'
 import { sweepTranscriptFolders } from '@/lib/transcripts/folder-cleanup'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
@@ -95,7 +95,7 @@ export async function POST(
       return NextResponse.json(DeleteTranscriptResponseSchema.parse({ deleted: true }))
     }
 
-    switch (getProjectErrorCode(error)) {
+    switch (errorCode(error)) {
       case 'TR001':
         // Already deleted. A file can land between this attempt's sweep and the
         // check, just as on success, so sweep once more before reporting gone.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PeopleDirectory, PersonAppearance } from '@/contracts/db'
 import { fetchPeopleDirectory, fetchPersonAppearances } from '@/lib/supabase/queries'
-import { isGone } from './errors'
+import { isGone } from '@/core/db-errors'
 
 export type ReloadingQuery<T> = {
   /** The latest data, kept while a reload runs or after a reload fails. */
