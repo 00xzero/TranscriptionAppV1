@@ -61,31 +61,31 @@ export async function fetchTranscriptWaveformStatus(id: string) {
     return WaveformStatusSchema.parse(data?.waveform_status)
 }
 
+export type JobError = { error: string; error_type: string }
+
 /**
- * Fetch error info for a transcript's latest failed job.
+ * The message of each transcript's latest failed job, by transcript id. One
+ * with no failed job, or whose job stored no message, is left out. The jobs
+ * are embedded, one each, so a transcript's older failures can't crowd others
+ * out of the API's row limit. The ids travel in the address: ask for a long
+ * list in parts.
  */
-export async function fetchJobError(transcriptId: string): Promise<{
-    error: string
-    error_type: string
-} | null> {
-    const supabase = createClient()
-    const { data, error } = await supabase
-        .from('jobs')
-        .select('error_message, error_type')
-        .eq('transcript_id', transcriptId)
-        .eq('status', 'error')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
+export async function fetchJobErrors(transcriptIds: readonly string[]): Promise<Map<string, JobError>> {
+    const { data, error } = await createClient()
+        .from('transcripts')
+        .select('id, jobs(error_message, error_type)')
+        .in('id', transcriptIds)
+        .eq('jobs.status', 'error')
+        .order('created_at', { referencedTable: 'jobs', ascending: false })
+        .limit(1, { referencedTable: 'jobs' })
+    if (error) throw error
 
-    if (error || !data) return null
-
-    if (!data.error_message) return null
-
-    return {
-        error: data.error_message,
-        error_type: data.error_type || 'transcription_error',
+    const errors = new Map<string, JobError>()
+    for (const { id, jobs: [job] } of data) {
+        if (!job?.error_message) continue
+        errors.set(id, { error: job.error_message, error_type: job.error_type || 'transcription_error' })
     }
+    return errors
 }
 
 /**

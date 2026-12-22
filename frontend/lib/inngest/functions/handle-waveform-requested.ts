@@ -10,7 +10,7 @@ import { inngest } from '@/infra/inngest/client'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { getSignedMediaUrl, WAVEFORM_BUCKET } from '@/infra/supabase/storage'
 import { waveformRequestedTrigger } from '@/lib/inngest/events'
-import { classifyProjectLinkWriteRejection } from '@/lib/supabase/project-errors'
+import { classifyProjectLinkWriteRejection } from '@/core/db-errors'
 import { probeMedia, spawnPcmStream } from '@/lib/audio/ffmpeg'
 import {
     buildWaveformArtifact,

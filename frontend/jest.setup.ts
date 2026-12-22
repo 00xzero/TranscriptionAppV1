@@ -80,6 +80,7 @@ jest.mock('./lib/supabase/queries', () => ({
     created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null,
     duration_seconds: null, waveform_status: 'skipped',
   }),
+  fetchJobErrors: jest.fn().mockResolvedValue(new Map()),
   fetchTranscriptWaveformStatus: jest.fn().mockResolvedValue('skipped'),
   fetchSegments: jest.fn().mockResolvedValue([]),
   // The editor's guarded writes answer with what they wrote.

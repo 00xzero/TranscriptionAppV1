@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProjectPage from '@/app/(app)/projects/[projectId]/page'
+import ProjectsPage from '@/app/(app)/projects/page'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Tag } from '@/contracts/db'
 import {
@@ -236,4 +237,31 @@ describe('the selected tag’s menu', () => {
     await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Colour' })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'More options for Research' })).toHaveFocus()
   })
+})
+
+test('Unfiled filters by its own transcripts\' tags', async () => {
+  const user = userEvent.setup()
+  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
+    makeTranscript({ id: 't4', project_id: null, title: 'Unfiled one' }),
+    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
+  ]))
+  render(<TooltipProvider><TagsProvider><ProjectsPage /></TagsProvider></TooltipProvider>)
+
+  await waitFor(() => expect(filter()).toBeInTheDocument())
+  expect(within(filter()).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All 2', 'Elsewhere1'])
+  await user.click(within(filter()).getByRole('button', { name: /^Elsewhere/ }))
+  expect(row('t4')).toBeInTheDocument()
+  expect(screen.queryByTestId('transcript-row-t5')).not.toBeInTheDocument()
+})
+
+test('Unfiled shows no filter while none of its transcripts has a tag', async () => {
+  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
+    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
+  ]))
+  render(<TooltipProvider><TagsProvider><ProjectsPage /></TagsProvider></TooltipProvider>)
+  await waitFor(() => expect(fetchTranscriptTags).toHaveBeenCalled())
+  await screen.findByTestId('transcript-row-t5')
+  expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument()
 })

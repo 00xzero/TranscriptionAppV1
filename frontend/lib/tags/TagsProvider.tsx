@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Tag } from '@/contracts/db'
+import { keepUnchanged } from '@/core/keep-unchanged'
 import { SendClosed, type Send } from '@/lib/editor/untilAnswered'
 import { fetchTags, fetchTranscriptTags } from '@/lib/supabase/queries'
 import { tagWriteFailure } from './failures'
@@ -52,6 +53,8 @@ export type TagsStore = {
 
 const byName = (a: Tag, b: Tag) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
 const NO_TAGS: readonly Tag[] = []
+const sameTags = (a: readonly Tag[], b: readonly Tag[]) =>
+  a.length === b.length && a.every((tag, index) => tag === b[index])
 // Reads of tags and links taken together before a pair that disagrees is kept anyway.
 const CONSISTENT_READS = 3
 const READ_BACK_FIRST_WAIT_MS = 1_000
@@ -114,7 +117,14 @@ export function TagsProvider({ children }: { children: ReactNode }) {
           const read = new Set(tags.map((tag) => tag.id))
           if (reads < CONSISTENT_READS && links.some((link) => !read.has(link.tag_id))) continue
           hasSnapshot.current = true
-          setSnapshot({ tags, links })
+          setSnapshot((current) => {
+            if (!current) return { tags, links }
+            const kept = {
+              tags: keepUnchanged(current.tags, tags, (tag) => tag.id),
+              links: keepUnchanged(current.links, links, (link) => `${link.transcript_id}:${link.tag_id}`),
+            }
+            return kept.tags === current.tags && kept.links === current.links ? current : kept
+          })
           setError(null)
           return true
         } catch (caught) {
@@ -199,18 +209,33 @@ export function TagsProvider({ children }: { children: ReactNode }) {
     [snapshot, pending],
   )
 
+  // Each transcript's tags as last handed out: the same array until they change.
+  const lastTagsOf = useRef<ReadonlyMap<string, readonly Tag[]>>(new Map())
+
   const store = useMemo<TagsStore>(() => {
     const tags = view ? [...view.tags].sort(byName) : NO_TAGS
     const byId = new Map(tags.map((tag) => [tag.id, tag]))
-    const onTranscript = new Map<string, Tag[]>()
+    const linked = new Map<string, Tag[]>()
     for (const link of view?.links ?? []) {
       const tag = byId.get(link.tag_id)
       if (!tag) continue
-      const list = onTranscript.get(link.transcript_id)
+      const list = linked.get(link.transcript_id)
       if (list) list.push(tag)
-      else onTranscript.set(link.transcript_id, [tag])
+      else linked.set(link.transcript_id, [tag])
     }
-    for (const list of onTranscript.values()) list.sort(byName)
+    const onTranscript = new Map<string, readonly Tag[]>()
+    for (const [transcriptId, list] of linked) {
+      list.sort(byName)
+      const last = lastTagsOf.current.get(transcriptId)
+      onTranscript.set(transcriptId, last && sameTags(last, list) ? last : list)
+    }
+    lastTagsOf.current = onTranscript
+    const withTag = new Map<string, Set<string>>()
+    for (const link of view?.links ?? []) {
+      const transcripts = withTag.get(link.tag_id)
+      if (transcripts) transcripts.add(link.transcript_id)
+      else withTag.set(link.tag_id, new Set([link.transcript_id]))
+    }
     return {
       ready: snapshot !== null || error !== null,
       loaded: snapshot !== null,
@@ -218,8 +243,11 @@ export function TagsProvider({ children }: { children: ReactNode }) {
       tags,
       tag: (tagId) => byId.get(tagId),
       tagsOf: (transcriptId) => onTranscript.get(transcriptId) ?? NO_TAGS,
-      countFor: (tagId, transcriptIds) =>
-        (view?.links ?? []).filter((link) => link.tag_id === tagId && transcriptIds.has(link.transcript_id)).length,
+      countFor: (tagId, transcriptIds) => {
+        let count = 0
+        for (const transcriptId of withTag.get(tagId) ?? []) if (transcriptIds.has(transcriptId)) count++
+        return count
+      },
       reload,
       write,
     }

@@ -7,7 +7,7 @@ import { keptToast, useTranscriptTags } from '@/app/(app)/editor/[id]/hooks/useT
 import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 import type { Send } from '@/lib/editor/untilAnswered'
-import { isUncertainOutcome } from '@/lib/people/errors'
+import { isUncertainOutcome } from '@/core/db-errors'
 import {
   addTranscriptTag,
   createTranscriptTag,

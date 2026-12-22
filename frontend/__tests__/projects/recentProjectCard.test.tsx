@@ -23,11 +23,9 @@ const renderCard = (speakerSummary: ProjectSpeakerSummary | null = summary) =>
   render(
     <RecentProjectCard
       project={makeProject({ id: PROJECT_ID, name: 'Project A' })}
-      parentPath={null}
       lastActivityAt="2026-09-01T12:00:00Z"
       transcriptCount={2}
       nestedProjectCount={0}
-      countsAreBranchTotals
       speakerSummary={speakerSummary ?? undefined}
       speakersLoading={false}
     />

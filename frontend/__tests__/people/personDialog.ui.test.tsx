@@ -307,6 +307,37 @@ describe('remove from this transcript', () => {
     ])
   })
 
+  // A focus reload reads the row until the write commits; its answer may land
+  // while the write is out, or after it.
+  test.each([
+    ['before the write', true],
+    ['during the write', false],
+  ])('stays away through a focus reload started %s', async (_when, before) => {
+    let finishWrite: (value: typeof changes) => void = () => {}
+    jest.mocked(removePersonFromTranscript).mockReturnValue(new Promise((resolve) => { finishWrite = resolve }))
+    const user = await renderPage()
+    const row = () => screen.queryByTestId(`appearance-${TRANSCRIPT_B}`)
+    const stale: ((rows: PersonAppearance[]) => void)[] = []
+    const reloadOnFocus = async () => {
+      jest.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise((resolve) => { stale.push(resolve) }))
+      await act(async () => { window.dispatchEvent(new Event('focus')) })
+    }
+
+    if (before) await reloadOnFocus()
+    await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
+    if (!before) await reloadOnFocus()
+    await act(async () => stale[0](appearances))
+    expect(row()).not.toBeInTheDocument()
+
+    // A second one is still out when the write is answered.
+    await reloadOnFocus()
+    jest.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise(() => {}))
+    await act(async () => finishWrite(changes))
+    expect(row()).not.toBeInTheDocument()
+    await act(async () => stale[1](appearances))
+    expect(row()).not.toBeInTheDocument()
+  })
+
   test('an Undo refused because something moved since says so', async () => {
     jest.mocked(removePersonFromTranscript).mockResolvedValue(changes)
     jest.mocked(reassignSegments).mockRejectedValue({ code: 'SP002' })

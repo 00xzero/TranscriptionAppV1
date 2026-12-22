@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button'
 import { CharacterCount } from '@/components/ui/character-count'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { mapPeopleWriteError, type WriteSubject } from '@/lib/people/errors'
-import { nameLength } from './format'
+import { nameLength, nameProblem } from '@/core/names'
 
-type PersonNameDialogProps = {
+type NameDialogProps = {
+  /** Leave out when it is mounted only while open. */
+  open?: boolean
   onOpenChange: (open: boolean) => void
   title: string
   description: string
@@ -16,7 +17,12 @@ type PersonNameDialogProps = {
   label: string
   initialName?: string
   maxLength: number
-  subject: WriteSubject
+  /** How `check` counts the name against `maxLength`, for the counter; characters unless given. */
+  lengthOf?: (name: string) => number
+  /** What is wrong with the name, already trimmed, or null. Checked before saving. */
+  check?: (name: string) => string | null
+  /** What to say when saving fails. */
+  errorText: (error: unknown) => string
   /** The submit button's text for the name as typed, e.g. Create or Create another. */
   submitLabel: (name: string) => string
   pendingLabel: string
@@ -27,63 +33,69 @@ type PersonNameDialogProps = {
 }
 
 /**
- * One name field: create a person, rename a person, rename an organisation.
- * Mount it only while open, so every opening starts from `initialName`.
- * Names are trimmed and 1 to `maxLength` characters (spec §4); a name left
- * unchanged closes without writing.
+ * One name field: creating or renaming a project, person, organisation or tag.
+ * Names are trimmed and, unless `check` says otherwise, 1 to `maxLength`
+ * characters; a name left unchanged closes without writing.
  */
-export function PersonNameDialog({
+export function NameDialog({
+  open = true,
   onOpenChange,
   title,
   description,
   label,
   initialName = '',
   maxLength,
-  subject,
+  lengthOf = nameLength,
+  check = (name) => nameProblem(name, maxLength),
+  errorText,
   submitLabel,
   pendingLabel,
   onSubmit,
   children,
-}: PersonNameDialogProps) {
+}: NameDialogProps) {
   const [name, setName] = useState(initialName)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const counterId = useId()
 
-  const handleOpenChange = (open: boolean) => {
-    if (pending && !open) return
-    onOpenChange(open)
+  // Every opening starts from `initialName`, also where the dialog stays mounted.
+  const close = () => {
+    setName(initialName)
+    setError(null)
+    onOpenChange(false)
+  }
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) onOpenChange(true)
+    else if (!pending) close()
   }
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     const trimmed = name.trim()
-    if (nameLength(trimmed) === 0) {
-      setError('Enter a name.')
-      return
-    }
-    if (nameLength(trimmed) > maxLength) {
-      setError(`Names must be ${maxLength} characters or fewer.`)
+    const problem = check(trimmed)
+    if (problem) {
+      setError(problem)
       return
     }
     if (trimmed === initialName) {
-      onOpenChange(false)
+      close()
       return
     }
     setPending(true)
     setError(null)
     try {
       await onSubmit(trimmed)
-      onOpenChange(false)
+      close()
     } catch (caught) {
-      setError(mapPeopleWriteError(caught, subject))
+      setError(errorText(caught))
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <Dialog open onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="overflow-hidden p-0">
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 px-6 pb-5 pt-6">
@@ -105,7 +117,7 @@ export function PersonNameDialog({
             />
             <div className="-mt-2 flex items-start justify-between gap-3">
               {error ? <p role="alert" className="text-sm text-ember-red">{error}</p> : <span />}
-              <CharacterCount id={counterId} length={nameLength(name)} max={maxLength} />
+              <CharacterCount id={counterId} length={lengthOf(name)} max={maxLength} />
             </div>
             {children?.(name)}
           </div>

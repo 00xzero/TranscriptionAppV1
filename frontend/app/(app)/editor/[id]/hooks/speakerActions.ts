@@ -11,7 +11,7 @@ import { leastUsedSpeakerColor } from '@/lib/speakers/palette'
 import { reverseSpeakerChange, speakerChangeFrom } from '@/core/speakers/changes'
 import { randomUuid } from '@/lib/ids'
 import type { Send } from '@/lib/editor/untilAnswered'
-import { changedSince } from '@/lib/people/errors'
+import { changedSince } from '@/core/db-errors'
 import type {
   EditorPeopleContext,
   EditorPerson,

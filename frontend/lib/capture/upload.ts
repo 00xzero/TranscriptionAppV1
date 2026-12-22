@@ -15,10 +15,8 @@ import {
     CreateTranscriptWarningSchema,
     type CreateTranscriptWarning,
 } from '@/contracts/api'
-import {
-    classifyProjectLinkWriteRejection,
-    mapProjectWriteError,
-} from '@/lib/supabase/project-errors'
+import { classifyProjectLinkWriteRejection } from '@/core/db-errors'
+import { mapProjectWriteError } from '@/lib/supabase/project-errors'
 import { createCaptureSubmission, abandonCaptureSubmission, cancelSubmissionTransfer, type CaptureSubmission } from './submission'
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ZodError } from 'zod'
-import { isUncertainOutcome } from '@/lib/people/errors'
+import { isUncertainOutcome } from '@/core/db-errors'
 import { useAfterUnmount } from '@/lib/hooks/useAfterUnmount'
 
 /** Waits between resends of an unanswered request; the last repeats. */
