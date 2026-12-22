@@ -65,7 +65,7 @@ Three separate Supabase client factories — use the correct one for the context
 - `infra/supabase/server.ts` — server-side (RSC, API routes, Server Actions); signed with the token from AuthKit's `withAuth()`
 - `infra/supabase/admin.ts` — service-role client for Inngest functions (bypasses RLS)
 
-All three are typed from `database.types.ts`, so a renamed column or a wrong RPC argument fails `typecheck`. Browser queries live by area in `lib/supabase/queries/`; database functions are called through its one `callRpc(name, args, schema)`.
+All three are typed from `database.types.ts`, so a renamed column or a wrong RPC argument fails `typecheck`. Browser queries live by area in `lib/supabase/queries/`; database functions are called through its one `callRpc(name, args, schema)`. What a failed call means is read from its code in `core/db-errors.ts`; the words a person sees stay with each area (`lib/people/errors.ts`, `lib/supabase/project-errors.ts`).
 
 Also in `infra/supabase/`: `storage.ts`. With `accessToken` set, `supabase.auth` is unavailable: never call it.
 
@@ -154,6 +154,10 @@ Other tabs follow transcripts and projects by signal and reload. Statement trigg
 
 `lib/supabase/realtime/` keeps one channel per page (`useListSignals`), which reads both lists on connecting and on returning to the tab, and polls every 5 s while there is no connection. A list stays due until a read that started later succeeds (`requestReload`); failed reads are retried, one that never answers is given up after 30 s, and one overlapping the tab's own unsaved change is discarded. Known limits: while a tab's own delete, move or rename waits for an answer that never comes, it stops following other changes; two windows side by side can miss a lost signal until the next change or reconnect; tags don't cross tabs.
 
+**Long lists.** Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`.
+
+Text that depends on the time (row ages, the Library greeting) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering. `/transcripts` reads why a transcript failed once per failure (`useTranscriptErrors`).
+
 ### Data Model
 
 Supabase tables: `app_users`, `transcripts`, `speakers`, `segments`, `words`, `tags`, `transcript_tags`, `jobs`, `job_events`, `failed_events`, `webhook_receipts`. All protected by RLS. Owner columns reference `app_users(id)`, not `auth.users`.
@@ -198,7 +202,7 @@ Export shaping is in `core/exports/`.
 
 Use semantic role utilities (`text-foreground`, `bg-surface`, `border-border`, and similar) when styling a UI responsibility that should follow the active theme. Use palette utilities (`text-ink`, `bg-ember-red`, and similar) only when the exact color identity is an intentional brand, status, highlight, or inverse treatment. Do not add unlayered helper classes that duplicate Tailwind utilities; expose reusable semantic roles through `@theme inline` instead.
 
-UI primitives in `components/ui/` are Radix-based. Icons are `lucide-react`.
+UI primitives in `components/ui/` are Radix-based. Icons are `lucide-react`. Creating or renaming a project or person, and renaming an organisation or tag, uses `components/NameDialog.tsx`; a list of transcripts under a heading with its tag filter (a project's, Unfiled) is `components/Projects/TranscriptSection.tsx`.
 
 Empty states use one component, `components/EmptyState.tsx`: a line drawing, a mono label, a serif line, a sentence and at most one action, in a `full` size (centred under a page title, unboxed) or a `compact` one (beside a section heading: Library, Unfiled). While a page is empty its action lives in the empty state, not the header. The drawing is a Hairline figure from `lib/hairline/` (a vendored MIT kernel plus our own figures, plain JS with an `index.d.ts`), mounted in the browser into a box reserved on the server. Only the drawing answers the pointer: the part under it moves (that key, that card), and off the drawing it rests; the action previews its answer, and it makes one short entrance (skipped under reduced motion); `mountFigure` returns those controls. Its lines are mixed from `--text` into `--bg` in `globals.css`. Keep the pointer answers subtle. Previews and decisions are in `.docs/empty-state-illustrations/`.
 
