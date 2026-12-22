@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [2026-12-22] - Library, projects, people and tags clean-up
 
 - Long lists stay quick: a reload draws only the rows that changed. Ages such as "5m ago" and the greeting follow the clock.
-- A large project is deleted a few transcripts at a time, over several requests if needed, so it no longer times out. If it stops partway it says how many transcripts remain, and Retry carries on.
+- A large project is deleted a few transcripts at a time, over several requests if needed, so it is much less likely to time out. If it stops partway, Retry carries on from there.
 - Adding hundreds of transcripts to a project at once works, and tags load in one request.
 - Unfiled can be filtered by tag. A refused transcript delete says why, and a failed transcript's reason has its own Retry.
 - One dialog for every name, one transcript section, one module for deletes and one set of database error helpers.
