@@ -13,6 +13,9 @@ import { getProjectErrorCode } from '@/lib/supabase/project-errors'
 import { sweepTranscriptFolders } from '@/lib/transcripts/folder-cleanup'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
+// delete_transcript alone may wait 55 s for a save that is running.
+export const maxDuration = 300
+
 // delete_transcript refuses (TR002) while the folder holds a file that was not
 // there when it was swept; each attempt sweeps again.
 const MAX_ATTEMPTS = 3
