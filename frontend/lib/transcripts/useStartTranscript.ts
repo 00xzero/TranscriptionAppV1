@@ -23,6 +23,8 @@ export function useStartTranscript(refetch: () => Promise<void>) {
     const expectedUserId = userId
     if (underWay.current.has(id)) return
     underWay.current.add(id)
+    // Here, not on success, which could wipe another transcript's failure unread.
+    setStartError(null)
     setStarting((prev) => ({ ...prev, [id]: true }))
 
     const keys = idempotencyKeys.current
@@ -51,7 +53,6 @@ export function useStartTranscript(refetch: () => Promise<void>) {
 
         throw new Error(`Failed to start transcript: ${parsed?.error || text}`)
       }
-      setStartError(null)
       // Refetch transcripts to get updated status
       void refetch().catch((error: unknown) => {
         if (!isRealtimeScopeAbortError(error)) {
