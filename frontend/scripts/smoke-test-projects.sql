@@ -316,55 +316,148 @@ SELECT pg_temp.assert_true(
 );
 
 RESET ROLE;
-INSERT INTO public.projects (id, user_id, name)
-VALUES ('20000000-0000-0000-0000-000000000040', '10000000-0000-0000-0000-000000000001', 'Broadcast');
-INSERT INTO public.transcripts (id, user_id, title, status)
-VALUES ('30000000-0000-0000-0000-000000000040', '10000000-0000-0000-0000-000000000001', 'Broadcast', 'created');
 
-CREATE TEMP TABLE broadcast_counts (table_name text PRIMARY KEY, message_count bigint) ON COMMIT DROP;
-INSERT INTO broadcast_counts (table_name, message_count)
-SELECT 'transcripts', count(*) FROM realtime.messages
-WHERE topic = 'projects-v1:10000000-0000-0000-0000-000000000001'
-  AND event = 'DELETE' AND payload ->> 'table' = 'transcripts';
-INSERT INTO broadcast_counts (table_name, message_count)
-SELECT 'projects', count(*) FROM realtime.messages
-WHERE topic = 'projects-v1:10000000-0000-0000-0000-000000000001'
-  AND event = 'DELETE' AND payload ->> 'table' = 'projects';
+-- List change signals. new_signals() runs a statement and says which signals
+-- it sent, as "<last digit of the owner's id> <table>" per signal, in order.
+CREATE FUNCTION pg_temp.new_signals(statement text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_before uuid[] := ARRAY(SELECT id FROM realtime.messages);
+BEGIN
+  EXECUTE statement;
+  PERFORM pg_temp.assert_true(
+    NOT EXISTS (
+      SELECT 1 FROM realtime.messages
+      WHERE id <> ALL (v_before)
+        AND (NOT private OR extension <> 'broadcast' OR event <> 'changed'
+             OR topic !~ '^projects-v1:10000000-0000-0000-0000-00000000000[12]$'
+             OR payload - 'id' - 'table' <> '{}'::jsonb OR payload ->> 'id' <> id::text)
+    ),
+    'a signal is private, on its owner''s topic, and carries only the table: ' || statement
+  );
+  RETURN coalesce((
+    SELECT string_agg(right(topic, 1) || ' ' || (payload ->> 'table'), ', '
+                      ORDER BY topic, payload ->> 'table')
+    FROM realtime.messages WHERE id <> ALL (v_before)
+  ), '');
+END;
+$$;
 
-DELETE FROM public.transcripts WHERE id = '30000000-0000-0000-0000-000000000040';
-DELETE FROM public.projects WHERE id = '20000000-0000-0000-0000-000000000040';
+CREATE FUNCTION pg_temp.assert_signals(statement text, expected text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_sent text := pg_temp.new_signals(statement);
+BEGIN
+  PERFORM pg_temp.assert_true(v_sent = expected,
+    format('expected signals [%s], got [%s]: %s', expected, v_sent, statement));
+END;
+$$;
 
-SELECT pg_temp.assert_true(
-  (SELECT count(*) FROM realtime.messages
-   WHERE topic = 'projects-v1:10000000-0000-0000-0000-000000000001'
-     AND event = 'DELETE' AND private
-     AND payload ->> 'table' = 'transcripts')
-  = (SELECT message_count + 1 FROM broadcast_counts WHERE table_name = 'transcripts'),
-  'one private transcript invalidation per delete statement'
-);
-SELECT pg_temp.assert_true(
-  (SELECT count(*) FROM realtime.messages
-   WHERE topic = 'projects-v1:10000000-0000-0000-0000-000000000001'
-     AND event = 'DELETE' AND private
-     AND payload ->> 'table' = 'projects')
-  = (SELECT message_count + 1 FROM broadcast_counts WHERE table_name = 'projects'),
-  'one private project invalidation per delete statement'
-);
+-- One signal per owner per statement, however many rows it changed.
+SELECT pg_temp.assert_signals($sql$
+  INSERT INTO public.projects (id, user_id, name) VALUES
+    ('20000000-0000-0000-0000-000000000040', '10000000-0000-0000-0000-000000000001', 'Signal A'),
+    ('20000000-0000-0000-0000-000000000041', '10000000-0000-0000-0000-000000000001', 'Signal B'),
+    ('20000000-0000-0000-0000-000000000042', '10000000-0000-0000-0000-000000000002', 'Signal C')
+$sql$, '1 projects, 2 projects');
+SELECT pg_temp.assert_signals($sql$
+  INSERT INTO public.transcripts (id, user_id, title, status) VALUES
+    ('30000000-0000-0000-0000-000000000040', '10000000-0000-0000-0000-000000000001', 'Signal A', 'created'),
+    ('30000000-0000-0000-0000-000000000041', '10000000-0000-0000-0000-000000000001', 'Signal B', 'created'),
+    ('30000000-0000-0000-0000-000000000042', '10000000-0000-0000-0000-000000000002', 'Signal C', 'created')
+$sql$, '1 transcripts, 2 transcripts');
+SELECT pg_temp.assert_signals($sql$
+  UPDATE public.projects SET name = name || ' renamed'
+  WHERE id IN ('20000000-0000-0000-0000-000000000040', '20000000-0000-0000-0000-000000000041')
+$sql$, '1 projects');
+SELECT pg_temp.assert_signals($sql$
+  UPDATE public.transcripts SET title = title || ' renamed' WHERE title LIKE 'Signal _'
+$sql$, '1 transcripts, 2 transcripts');
+SELECT pg_temp.assert_signals($sql$
+  UPDATE public.transcripts SET title = 'Nobody' WHERE id = '30000000-0000-0000-0000-0000000000ff'
+$sql$, '');
+
+-- A row moved to another owner changes both lists.
+SELECT pg_temp.assert_signals($sql$
+  UPDATE public.projects SET user_id = '10000000-0000-0000-0000-000000000002'
+  WHERE id = '20000000-0000-0000-0000-000000000041'
+$sql$, '1 projects, 2 projects');
+SELECT pg_temp.assert_signals($sql$
+  UPDATE public.transcripts SET user_id = '10000000-0000-0000-0000-000000000002'
+  WHERE id = '30000000-0000-0000-0000-000000000041'
+$sql$, '1 transcripts, 2 transcripts');
+
+SELECT pg_temp.assert_signals($sql$
+  DELETE FROM public.projects
+  WHERE id IN ('20000000-0000-0000-0000-000000000041', '20000000-0000-0000-0000-000000000042')
+$sql$, '2 projects');
+SELECT pg_temp.assert_signals($sql$
+  DELETE FROM public.transcripts WHERE title LIKE 'Signal _ renamed'
+$sql$, '1 transcripts, 2 transcripts');
+
+-- A change rolled back sends nothing.
+SELECT pg_temp.assert_signals($sql$
+  DO $do$
+  BEGIN
+    DELETE FROM public.projects WHERE id = '20000000-0000-0000-0000-000000000040';
+    RAISE EXCEPTION 'undo';
+  EXCEPTION WHEN raise_exception THEN NULL;
+  END;
+  $do$
+$sql$, '');
+
+-- Deleting a branch signals both lists, and only its owner. It runs several
+-- statements, so how many signals it sends is not fixed.
+INSERT INTO public.projects (id, user_id, parent_id, name) VALUES
+  ('20000000-0000-0000-0000-000000000043', '10000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000040', 'Signal child');
+INSERT INTO public.transcripts (id, user_id, project_id, title, status) VALUES
+  ('30000000-0000-0000-0000-000000000043', '10000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000043', 'Signal in branch', 'created');
+DO $$
+DECLARE
+  v_sent text := pg_temp.new_signals($sql$
+    WITH started AS (
+      SELECT transcript_ids FROM public.begin_project_delete('20000000-0000-0000-0000-000000000040')
+    )
+    SELECT f.* FROM started, public.finish_project_delete(
+      '20000000-0000-0000-0000-000000000040', started.transcript_ids) AS f
+  $sql$);
+BEGIN
+  PERFORM pg_temp.assert_true(
+    NOT EXISTS (SELECT 1 FROM public.projects WHERE id = '20000000-0000-0000-0000-000000000043'),
+    'the branch is deleted');
+  PERFORM pg_temp.assert_true(
+    ARRAY(SELECT DISTINCT unnest(string_to_array(v_sent, ', ')) ORDER BY 1)
+      = ARRAY['1 projects', '1 transcripts'],
+    'a branch delete signals both of its owner''s lists and nobody else: ' || v_sent);
+END;
+$$;
 
 SET LOCAL request.jwt.claims = '{"sub":"user_10000000000000000000000000000001","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 SELECT set_config('realtime.topic', 'projects-v1:10000000-0000-0000-0000-000000000001', true);
 SELECT pg_temp.assert_true(
-  EXISTS (
-    SELECT 1 FROM realtime.messages
-    WHERE event = 'DELETE' AND payload ->> 'table' = 'projects'
-  ),
-  'owner can receive own delete invalidations'
+  EXISTS (SELECT 1 FROM realtime.messages WHERE event = 'changed'),
+  'the owner can receive their own signals'
 );
 SELECT set_config('realtime.topic', 'projects-v1:10000000-0000-0000-0000-000000000002', true);
 SELECT pg_temp.assert_true(
   NOT EXISTS (SELECT 1 FROM realtime.messages),
-  'a foreign delete-invalidation topic is not authorized'
+  'another person''s topic is not authorized'
+);
+-- The browser role holds the INSERT grant here; having no INSERT policy is what
+-- stops it from sending, on its own topic as on anyone's.
+SELECT pg_temp.assert_sqlstate(
+  $sql$INSERT INTO realtime.messages (topic, extension, event, payload, private)
+       VALUES ('projects-v1:10000000-0000-0000-0000-000000000002', 'broadcast', 'changed', '{"table":"projects"}', true)$sql$,
+  '42501'
+);
+SELECT set_config('realtime.topic', 'projects-v1:10000000-0000-0000-0000-000000000001', true);
+SELECT pg_temp.assert_sqlstate(
+  $sql$INSERT INTO realtime.messages (topic, extension, event, payload, private)
+       VALUES ('projects-v1:10000000-0000-0000-0000-000000000001', 'broadcast', 'changed', '{"table":"projects"}', true)$sql$,
+  '42501'
 );
 
 ROLLBACK;

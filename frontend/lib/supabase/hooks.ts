@@ -1,15 +1,9 @@
 /**
- * React hooks for Supabase data fetching with Realtime support.
- *
- * These hooks wrap the base realtime hook with specific table configurations.
+ * The Library's transcripts and projects lists: live lists plus the changes a
+ * person can make to them, shown at once and reconciled with the server.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { createClient } from '@/infra/supabase/client'
-import {
-    isRealtimeScopeAbortError,
-    runBackgroundRealtimeRefetch,
-    useSupabaseRealtime,
-} from './realtime'
+import { useCallback, useMemo, useRef } from 'react'
+import { runBackgroundRealtimeRefetch, useLiveList } from './realtime'
 import {
     fetchTranscriptSummaries,
     fetchProjects,
@@ -21,8 +15,6 @@ import {
 import { buildProjectTree } from '@/core/projects/tree'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { randomId } from '@/lib/ids'
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import { TranscriptSummarySchema } from '@/contracts/db'
 import type {
     TranscriptSummary,
     Project,
@@ -47,266 +39,24 @@ function restoreTranscript(
         : [...transcripts.slice(0, index), transcript, ...transcripts.slice(index)]
 }
 
-/**
- * Hook for fetching and subscribing to the transcripts list.
- * Uses Supabase Realtime with 5s polling fallback.
- */
 export type RealtimeHookOptions = {
     enabled?: boolean
     userId: string | null
 }
 
-type DeleteInvalidationPayload = {
-    payload?: { table?: unknown }
-}
-
-type DeleteInvalidationTable = 'projects' | 'transcripts'
-
-type RefetchQueue = {
-    running: boolean
-    queued: boolean
-    retryWait: {
-        timeout: ReturnType<typeof setTimeout>
-        resolve: () => void
-    } | null
-}
-
-const DELETE_REFETCH_RETRY_DELAYS = [250, 500, 1000] as const
-const privateChannelLifecycles = new Map<string, Promise<void>>()
-
-function channelHasTopic(channel: RealtimeChannel, topic: string): boolean {
-    return channel.topic === topic || channel.topic === `realtime:${topic}`
-}
-
-function enqueuePrivateChannelLifecycle(
-    topic: string,
-    operation: () => Promise<void>
-): Promise<void> {
-    const previous = privateChannelLifecycles.get(topic) ?? Promise.resolve()
-    const current = previous.catch(() => undefined).then(operation)
-    privateChannelLifecycles.set(topic, current)
-    void current.finally(() => {
-        if (privateChannelLifecycles.get(topic) === current) {
-            privateChannelLifecycles.delete(topic)
-        }
-    }).catch(() => undefined)
-    return current
-}
-
-/**
- * Reconciles DELETEs that user_id-filtered Postgres Changes subscriptions
- * cannot receive safely. The database sends no row data, only the affected
- * table name, on a private per-user topic.
- */
-export function useProjectsDeleteInvalidation(
-    userId: string | null,
-    refetchProjects: () => Promise<void>,
-    refetchTranscripts: () => Promise<void>
-) {
-    useEffect(() => {
-        if (!userId) return
-
-        let active = true
-        let channel: RealtimeChannel | null = null
-        const supabase = createClient()
-        const topic = `projects-v1:${userId}`
-        const lifecycle = Symbol(topic)
-        let currentLifecycle = lifecycle
-        let loggedLifecycleFailure = false
-        const refetchQueues: Record<DeleteInvalidationTable, RefetchQueue> = {
-            projects: { running: false, queued: false, retryWait: null },
-            transcripts: { running: false, queued: false, retryWait: null },
-        }
-        const refetches = {
-            projects: refetchProjects,
-            transcripts: refetchTranscripts,
-        }
-
-        const queueRefetch = (table: DeleteInvalidationTable) => {
-            const queue = refetchQueues[table]
-            if (queue.running) {
-                queue.queued = true
-                return
-            }
-
-            queue.running = true
-            void (async () => {
-                while (active) {
-                    queue.queued = false
-                    let cancelled = false
-
-                    for (let attempt = 0; attempt <= DELETE_REFETCH_RETRY_DELAYS.length; attempt += 1) {
-                        try {
-                            await refetches[table]()
-                            break
-                        } catch (error) {
-                            if (!active || isRealtimeScopeAbortError(error)) {
-                                cancelled = true
-                                break
-                            }
-
-                            const retryDelay = DELETE_REFETCH_RETRY_DELAYS[attempt]
-                            if (retryDelay === undefined) {
-                                console.error(
-                                    `[projects] Failed to refetch ${table} after delete:`,
-                                    error
-                                )
-                                break
-                            }
-
-                            await new Promise<void>((resolve) => {
-                                const timeout = setTimeout(() => {
-                                    queue.retryWait = null
-                                    resolve()
-                                }, retryDelay)
-                                queue.retryWait = { timeout, resolve }
-                            })
-                            if (!active) {
-                                cancelled = true
-                                break
-                            }
-                        }
-                    }
-                    if (cancelled) break
-                    if (!queue.queued) break
-                }
-                queue.running = false
-            })()
-        }
-
-        const logLifecycleFailure = (message: string, error?: unknown) => {
-            if (loggedLifecycleFailure) return
-            loggedLifecycleFailure = true
-            if (error === undefined) console.error(message)
-            else console.error(message, error)
-        }
-
-        const setup = enqueuePrivateChannelLifecycle(topic, async () => {
-            await supabase.realtime.setAuth()
-            if (!active || currentLifecycle !== lifecycle) return
-
-            const existing = supabase.getChannels().filter((candidate) =>
-                channelHasTopic(candidate, topic)
-            )
-            if (existing.length > 0) {
-                logLifecycleFailure(
-                    `[projects] Could not replace the delete invalidation channel for ${topic}.`
-                )
-                return
-            }
-
-            const freshChannel = supabase.channel(topic, { config: { private: true } })
-            const matching = supabase.getChannels().filter((candidate) =>
-                channelHasTopic(candidate, topic)
-            )
-            if (
-                !active
-                || currentLifecycle !== lifecycle
-                || matching.length !== 1
-                || matching[0] !== freshChannel
-            ) {
-                if (matching.includes(freshChannel)) {
-                    await supabase.removeChannel(freshChannel)
-                }
-                return
-            }
-
-            channel = freshChannel
-                .on('broadcast', { event: 'DELETE' }, (message: DeleteInvalidationPayload) => {
-                    if (!active || currentLifecycle !== lifecycle) return
-                    if (message.payload?.table === 'projects') {
-                        queueRefetch('projects')
-                    } else if (message.payload?.table === 'transcripts') {
-                        queueRefetch('transcripts')
-                    }
-                })
-                .subscribe((status) => {
-                    if (
-                        !active
-                        || currentLifecycle !== lifecycle
-                        || status !== 'SUBSCRIBED'
-                    ) return
-                    queueRefetch('projects')
-                    queueRefetch('transcripts')
-                })
-        })
-        void setup.catch((error) => {
-            if (active && currentLifecycle === lifecycle) {
-                logLifecycleFailure(
-                    '[projects] Failed to authenticate delete invalidation channel:',
-                    error
-                )
-            }
-        })
-
-        return () => {
-            active = false
-            currentLifecycle = Symbol('cancelled-projects-invalidation')
-            for (const queue of Object.values(refetchQueues)) {
-                if (queue.retryWait) {
-                    clearTimeout(queue.retryWait.timeout)
-                    queue.retryWait.resolve()
-                    queue.retryWait = null
-                }
-            }
-
-            const cleanup = enqueuePrivateChannelLifecycle(topic, async () => {
-                const ownedChannel = channel
-                channel = null
-                if (!ownedChannel) return
-
-                const result = await supabase.removeChannel(ownedChannel)
-                const remains = supabase.getChannels().some((candidate) =>
-                    channelHasTopic(candidate, topic)
-                )
-                if (result === 'error' && remains) {
-                    logLifecycleFailure(
-                        `[projects] Failed to remove the delete invalidation channel for ${topic}.`
-                    )
-                } else if (remains) {
-                    logLifecycleFailure(
-                        `[projects] Delete invalidation channel ${topic} remained after removal.`
-                    )
-                }
-            })
-            void cleanup.catch((error) => {
-                logLifecycleFailure(
-                    `[projects] Failed to remove the delete invalidation channel for ${topic}:`,
-                    error
-                )
-            })
-        }
-    }, [refetchProjects, refetchTranscripts, userId])
-}
-
-/** Realtime rows carry every column; the shared index keeps only the summary. */
-function toTranscriptSummary(row: Record<string, unknown>): TranscriptSummary {
-    return TranscriptSummarySchema.parse(row)
-}
-
 export function useTranscriptsRealtime(options: RealtimeHookOptions) {
     const { enabled = true, userId } = options
-    const fetchFn = useCallback(() => fetchTranscriptSummaries(), [])
 
     const {
         data,
         isLoading,
         error,
-        connectionStatus,
+        reloads,
         mutate,
         mutateOptimistically,
         refetch,
         assertCurrentScope,
-    } =
-        useSupabaseRealtime<TranscriptSummary>('transcripts', fetchFn, {
-            enabled,
-            realtimeFilter: userId ? `user_id=eq.${userId}` : null,
-            subscriptionEnabled: Boolean(userId),
-            enablePollingFallback: true,
-            pollingInterval: 5000,
-            transformRealtimePayload: toTranscriptSummary,
-            insertPosition: 'prepend',
-        })
+    } = useLiveList<TranscriptSummary>(fetchTranscriptSummaries, { enabled, scopeKey: userId })
 
     // Action: Delete transcript with optimistic update
     const deleteTranscript = useCallback(
@@ -418,7 +168,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
             assertCurrentScope()
 
             if (result.missingIds.length > 0) {
-                // Deleted since they were selected; the DELETE event may not reach this tab.
+                // Deleted since they were selected; the signal may not have reached this tab yet.
                 const missingIds = new Set(result.missingIds)
                 mutate((current) => current.filter((transcript) => !missingIds.has(transcript.id)))
             }
@@ -432,7 +182,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         transcripts: data,
         isLoading,
         error,
-        connectionStatus,
+        reloads,
         mutate,
         refetch,
         deleteTranscript,
@@ -440,7 +190,6 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         addTranscripts,
     }), [
         addTranscripts,
-        connectionStatus,
         data,
         deleteTranscript,
         error,
@@ -448,6 +197,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         moveTranscript,
         mutate,
         refetch,
+        reloads,
     ])
 }
 
@@ -458,24 +208,16 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
 export function useProjectsRealtime(options: RealtimeHookOptions) {
     const { enabled = true, userId } = options
     const renameVersionsRef = useRef(new Map<string, number>())
-    const fetchFn = useCallback(() => fetchProjects(), [])
     const {
         data,
         isLoading,
         error,
-        connectionStatus,
+        reloads,
         mutate,
         mutateOptimistically,
         refetch,
         assertCurrentScope,
-    } =
-        useSupabaseRealtime<Project>('projects', fetchFn, {
-            enabled,
-            realtimeFilter: userId ? `user_id=eq.${userId}` : null,
-            subscriptionEnabled: Boolean(userId),
-            enablePollingFallback: true,
-            pollingInterval: 5000,
-        })
+    } = useLiveList<Project>(fetchProjects, { enabled, scopeKey: userId })
     const tree = useMemo(() => buildProjectTree(data), [data])
 
     const createProject = useCallback(
@@ -574,19 +316,19 @@ export function useProjectsRealtime(options: RealtimeHookOptions) {
         tree,
         isLoading,
         error,
-        connectionStatus,
+        reloads,
         createProject,
         renameProject,
         mutate,
         refetch,
     }), [
-        connectionStatus,
         createProject,
         data,
         error,
         isLoading,
         mutate,
         refetch,
+        reloads,
         renameProject,
         tree,
     ])

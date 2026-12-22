@@ -1,27 +1,23 @@
 /**
- * Supabase Realtime subscription hooks for live data updates.
+ * Lists that stay live: a signal from the database, or polling while signals
+ * can't arrive, reloads the list that changed.
  *
- * Realtime is the primary update mechanism. Polling is only an opportunistic
- * fallback while the channel is unavailable.
- *
- * This façade owns scope identity and lifecycle ordering. Epoch-scoped data
- * lives in `reconciliation.ts`; channel, polling, and retry ownership lives in
- * `subscription.ts`. All four passive effects stay here so their registration
- * order, and the order of each phase within them, is unchanged.
+ * This façade owns each list's scope identity and lifecycle ordering.
+ * Epoch-scoped data lives in `reconciliation.ts`; the page's one channel and
+ * the polling live in `subscription.ts`. The passive effects stay here so
+ * their registration order, and the order of each phase within them, is fixed.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EMPTY_REALTIME_DATA, useRealtimeReconciliation } from './reconciliation'
-import { useRealtimeSubscription } from './subscription'
 import type {
     RealtimeScopeAccess,
     RuntimeOptions,
     ScopeIdentity,
-    TableName,
-    UseRealtimeOptions,
+    UseLiveListOptions,
 } from './types'
 
 export type { ConnectionStatus } from './types'
+export { useListSignals } from './subscription'
 export {
     RealtimeScopeAbortError,
     isRealtimeScopeAbortError,
@@ -29,33 +25,29 @@ export {
 } from './reconciliation'
 
 /**
- * Hook for subscribing to realtime changes on a table with polling fallback.
+ * A list read by `fetchFn` that reloads when asked. Pass its `reloads` to
+ * `useListSignals`, which asks when the database says the list changed. The
+ * signal `fetchFn` gets aborts a read that takes too long.
  */
-export function useSupabaseRealtime<T extends { id: string }>(
-    table: TableName,
-    fetchFn: () => Promise<T[]>,
-    options: UseRealtimeOptions<T> = {}
+export function useLiveList<T extends { id: string }>(
+    fetchFn: (signal: AbortSignal) => Promise<T[]>,
+    options: UseLiveListOptions<T> = {}
 ) {
     const {
         enabled = true,
+        scopeKey = null,
         initialData = EMPTY_REALTIME_DATA,
-        realtimeFilter,
-        subscriptionEnabled = true,
-        enablePollingFallback = true,
-        pollingInterval = 5000,
-        transformRealtimePayload,
-        insertPosition = 'append',
     } = options
 
-    const scopeKey = JSON.stringify([enabled, table, realtimeFilter ?? null])
+    const descriptor = JSON.stringify([enabled, scopeKey])
     const [scope, setScope] = useState<ScopeIdentity>(() => ({
-        descriptor: scopeKey,
+        descriptor,
         epoch: 0,
     }))
     let scopeEpoch = scope.epoch
-    if (scope.descriptor !== scopeKey) {
+    if (scope.descriptor !== descriptor) {
         scopeEpoch = scope.epoch + 1
-        setScope({ descriptor: scopeKey, epoch: scopeEpoch })
+        setScope({ descriptor, epoch: scopeEpoch })
     }
 
     const runtimeRef = useRef<RuntimeOptions<T> | null>(null)
@@ -73,14 +65,9 @@ export function useSupabaseRealtime<T extends { id: string }>(
     useLayoutEffect(() => {
         runtimeRef.current = {
             epoch: scopeEpoch,
-            scopeKey,
             enabled,
             initialData,
             fetchFn,
-            enablePollingFallback,
-            pollingInterval,
-            transformRealtimePayload,
-            insertPosition,
         }
     })
 
@@ -98,8 +85,8 @@ export function useSupabaseRealtime<T extends { id: string }>(
         mutate,
         mutateOptimistically,
         assertCurrentScope,
-        applyRealtimePayload,
-        requestPollingFetch,
+        requestReload,
+        poll,
         prepareUnmount,
         finishUnmount,
         prepareScopeChange,
@@ -107,24 +94,7 @@ export function useSupabaseRealtime<T extends { id: string }>(
         ensureInitialFetch,
     } = useRealtimeReconciliation<T>({ scopeAccess, scopeEpoch, enabled, initialData })
 
-    const subscriptionId = useId().replaceAll(':', '')
-    const {
-        connectionState,
-        stop,
-        resetScope,
-        connect,
-    } = useRealtimeSubscription<T>({
-        scopeAccess,
-        scopeEpoch,
-        enabled,
-        subscriptionEnabled,
-        table,
-        realtimeFilter,
-        subscriptionId,
-        applyRealtimePayload,
-        refetch,
-        requestPollingFetch,
-    })
+    const reloads = useMemo(() => ({ requestReload, poll }), [poll, requestReload])
 
     useEffect(() => {
         isMountedRef.current = true
@@ -132,10 +102,9 @@ export function useSupabaseRealtime<T extends { id: string }>(
             isMountedRef.current = false
             const cancelledEpoch = initializedEpochRef.current
             prepareUnmount()
-            stop()
             finishUnmount(cancelledEpoch)
         }
-    }, [finishUnmount, prepareUnmount, stop])
+    }, [finishUnmount, prepareUnmount])
 
     useEffect(() => {
         const previousEpoch = initializedEpochRef.current
@@ -143,22 +112,18 @@ export function useSupabaseRealtime<T extends { id: string }>(
 
         prepareScopeChange(previousEpoch, scopeEpoch)
         initializedEpochRef.current = scopeEpoch
-        resetScope(scopeEpoch, enabled)
         activateScope(scopeEpoch, enabled, initialData)
     }, [
         activateScope,
         enabled,
         initialData,
         prepareScopeChange,
-        resetScope,
         scopeEpoch,
     ])
 
     useEffect(() => {
         ensureInitialFetch(scopeEpoch, enabled)
     }, [enabled, ensureInitialFetch, scopeEpoch])
-
-    useEffect(() => connect(), [connect])
 
     const exposedState = state.epoch === scopeEpoch
         ? state
@@ -173,17 +138,10 @@ export function useSupabaseRealtime<T extends { id: string }>(
         data: enabled ? exposedState.data : EMPTY_REALTIME_DATA,
         isLoading: enabled ? exposedState.isLoading : false,
         error: enabled ? exposedState.error : null,
-        connectionStatus: enabled
-            ? connectionState.epoch === scopeEpoch
-                ? connectionState.status
-                : 'connecting'
-            : 'disconnected' as const,
+        reloads,
         mutate,
         mutateOptimistically,
         refetch,
         assertCurrentScope,
     }
 }
-
-// Re-export types for convenience
-export type { RealtimePostgresChangesPayload }

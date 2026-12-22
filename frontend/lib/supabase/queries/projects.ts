@@ -13,7 +13,7 @@ export type CreateProjectInput = {
     parent_id: string | null
 }
 
-export async function fetchProjects(): Promise<Project[]> {
+export async function fetchProjects(signal: AbortSignal): Promise<Project[]> {
     const supabase = createClient()
     return paginateRows<Project>((from, to) =>
         supabase
@@ -21,6 +21,7 @@ export async function fetchProjects(): Promise<Project[]> {
             .select('*')
             .order('name', { ascending: true })
             .order('id', { ascending: true })
+            .abortSignal(signal)
             .range(from, to)
     )
 }
