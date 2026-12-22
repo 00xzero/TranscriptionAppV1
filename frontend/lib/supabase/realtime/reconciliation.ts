@@ -8,6 +8,7 @@
  * the façade, which calls the phase functions returned here.
  */
 import { useCallback, useRef, useState } from 'react'
+import { keepUnchanged } from '@/core/keep-unchanged'
 import type {
     ActiveFetch,
     FetchWaiter,
@@ -289,11 +290,14 @@ export function useRealtimeReconciliation<T extends { id: string }>({
 
                 authoritativeSuccessRef.current = { epoch: active.epoch, value: true }
                 reloadsRef.current.answered = active.reloadRequest
-                setState({
-                    epoch: active.epoch,
-                    data: result,
-                    isLoading: false,
-                    error: null,
+                setState((previous) => {
+                    if (previous.epoch !== active.epoch) {
+                        return { epoch: active.epoch, data: result, isLoading: false, error: null }
+                    }
+                    const data = keepUnchanged(previous.data, result, (row) => row.id)
+                    return data === previous.data && !previous.isLoading && previous.error === null
+                        ? previous
+                        : { epoch: active.epoch, data, isLoading: false, error: null }
                 })
                 resolveWaiters(active.epoch, active.sequence)
             })

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PeopleDirectory, PersonAppearance } from '@/contracts/db'
 import { fetchPeopleDirectory, fetchPersonAppearances } from '@/lib/supabase/queries'
+import { keepUnchanged } from '@/core/keep-unchanged'
 import { isGone } from '@/core/db-errors'
 
 export type ReloadingQuery<T> = {
@@ -20,12 +21,19 @@ export type ReloadingQuery<T> = {
   invalidate: () => void
 }
 
+const takeNext = <T,>(_previous: T, next: T): T => next
+
 /**
  * Loads once, then again whenever the window regains focus: the directory has
  * no realtime subscription (spec §7), and another tab may have renamed,
- * merged or linked someone. Only the newest request may write state.
+ * merged or linked someone. Only the newest request may write state. `keep`
+ * may answer with the data already held, or parts of it, when a reload found
+ * the same; without it every reload is new data.
  */
-export function useReloadingQuery<T>(load: () => Promise<T>): ReloadingQuery<T> {
+export function useReloadingQuery<T>(
+  load: () => Promise<T>,
+  keep: (previous: T, next: T) => T = takeNext
+): ReloadingQuery<T> {
   const [state, setState] = useState<{ data: T | null; error: unknown; settled: boolean }>(
     { data: null, error: null, settled: false })
   const generationRef = useRef(0)
@@ -33,15 +41,22 @@ export function useReloadingQuery<T>(load: () => Promise<T>): ReloadingQuery<T> 
   const reload = useCallback(async () => {
     const generation = ++generationRef.current
     try {
-      const data = await load()
-      if (generationRef.current === generation) setState({ data, error: null, settled: true })
+      const next = await load()
+      if (generationRef.current === generation) {
+        setState((current) => {
+          const data = current.data === null ? next : keep(current.data, next)
+          return data === current.data && current.error === null && current.settled
+            ? current
+            : { data, error: null, settled: true }
+        })
+      }
       return true
     } catch (error) {
       console.error('[people] Failed to load:', error)
       if (generationRef.current === generation) setState((current) => ({ ...current, error, settled: true }))
       return false
     }
-  }, [load])
+  }, [load, keep])
 
   useEffect(() => {
     void reload()
@@ -69,9 +84,19 @@ export function useReloadingQuery<T>(load: () => Promise<T>): ReloadingQuery<T> 
   }
 }
 
+const byId = (row: { id: string }) => row.id
+
+function keepDirectory(previous: PeopleDirectory, next: PeopleDirectory): PeopleDirectory {
+  const people = keepUnchanged(previous.people, next.people, byId)
+  const organisations = keepUnchanged(previous.organisations, next.organisations, byId)
+  return people === previous.people && organisations === previous.organisations
+    ? previous
+    : { people, organisations }
+}
+
 /** Every person the user owns, and every organisation. */
 export function usePeopleDirectory(): ReloadingQuery<PeopleDirectory> {
-  return useReloadingQuery(fetchPeopleDirectory)
+  return useReloadingQuery(fetchPeopleDirectory, keepDirectory)
 }
 
 /** The transcripts one person appears in, newest first. */

@@ -58,6 +58,21 @@ test('counts follow the tags shown, pending changes included', async () => {
   expect(result.current.countFor('g1', listed)).toBe(3)
 })
 
+test('an unchanged reload keeps the store, and tagging one transcript leaves the others alone', async () => {
+  jest.mocked(fetchTags).mockImplementation(async () => [{ ...INTERVIEW }, { ...RESEARCH }])
+  jest.mocked(fetchTranscriptTags).mockImplementation(async () => [link('t1', 'g1'), link('t2', 'g1'), link('t2', 'g2')])
+  const { result } = await loaded()
+  const before = result.current
+  await act(async () => { await result.current.reload() })
+  expect(result.current).toBe(before)
+
+  const [one, two] = [before.tagsOf('t1'), before.tagsOf('t2')]
+  await act(() => result.current.write({ edit: (s) => withLink(s, 't1', 'g2', true), send: async () => undefined }))
+  expect(result.current.tagsOf('t1')).not.toBe(one)
+  expect(linked(result, 't1')).toEqual(['g1', 'g2'])
+  expect(result.current.tagsOf('t2')).toBe(two)
+})
+
 test('a reload that started before a write and lands after it is thrown away and read again', async () => {
   const { result } = await loaded()
   const stale = deferred<TranscriptTag[]>()
