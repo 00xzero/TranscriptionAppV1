@@ -50,7 +50,8 @@ describe('project delete route', () => {
   let now: number
   let calls: string[]
   // Runs around a database call, e.g. to land a file before it or lose its answer.
-  let before: (name: string, args: Args) => void
+  // A result from `before` is a refusal: the call then changes nothing.
+  let before: (name: string, args: Args) => RpcResult | void
   let after: (name: string, args: Args, result: RpcResult) => RpcResult
   let consoleError: jest.SpyInstance
 
@@ -119,8 +120,7 @@ describe('project delete route', () => {
     getCurrentUserMock.mockResolvedValue({ id: USER, email: '' })
     rpcMock.mockImplementation(async (name: string, args: Args) => {
       calls.push(name)
-      before(name, args)
-      return after(name, args, database[name](args))
+      return after(name, args, before(name, args) ?? database[name](args))
     })
     storageFromMock.mockImplementation(remover('storage'))
     trustedStorageFromMock.mockImplementation(remover('trusted'))
@@ -201,7 +201,7 @@ describe('project delete route', () => {
   })
 
   test('maps an unexpected begin failure to 500 without touching storage or finish', async () => {
-    after = () => refused('XX000')
+    before = () => refused('XX000')
 
     const response = await request()
 
@@ -212,6 +212,8 @@ describe('project delete route', () => {
     })
     expect(storageFromMock).not.toHaveBeenCalled()
     expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(project).toBe('here')
+    expect(files.media.size).toBe(1)
   })
 
   test('fails safely when trusted storage verification is unavailable', async () => {
@@ -414,13 +416,14 @@ describe('project delete route', () => {
   })
 
   test('a batch the database refuses says how many remain', async () => {
-    after = (name, _args, result) => (name === 'delete_project_transcripts' ? refused('XX000') : result)
+    before = (name) => (name === 'delete_project_transcripts' ? refused('XX000') : undefined)
 
     const response = await request()
 
     expect(response.status).toBe(500)
     expect(await response.json()).toMatchObject({ stage: 'finish', remaining_transcripts: 1 })
     expect(callsTo('finish_project_delete')).toHaveLength(0)
+    expect(transcripts.size).toBe(1)
   })
 
   test('a finish whose answer is lost is found gone by the retry', async () => {
@@ -437,23 +440,27 @@ describe('project delete route', () => {
   })
 
   test('maps PJ004 to a retryable finish conflict', async () => {
-    after = (name, _args, result) => (name === 'finish_project_delete' ? refused('PJ004') : result)
+    before = (name) => (name === 'finish_project_delete' ? refused('PJ004') : undefined)
 
     const response = await request()
 
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ stage: 'finish' })
+    expect(project).toBe('marked')
   })
 
-  test('a request cut off right after a batch commits is finished by the next', async () => {
-    fill(6)
+  test.each([
+    ['a batch', 6, 2],
+    ['the last batch', 4, 0],
+  ])('a request cut off right after %s commits is finished by the next', async (_batch, count, left) => {
+    fill(count)
     after = (name, _args, result) => {
       if (name === 'delete_project_transcripts') throw new Error('the server stopped')
       return result
     }
 
     await expect(request()).rejects.toThrow('the server stopped')
-    expect(transcripts.size).toBe(2)
+    expect(transcripts.size).toBe(left)
     expect(project).toBe('marked')
 
     after = (_name, _args, result) => result
