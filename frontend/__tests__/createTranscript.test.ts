@@ -59,14 +59,13 @@ function makeTranscriptTable(options: {
   }
 }
 
-/** Route `from()` to the transcript table mock (plus a no-op watchlist) and POST the body. */
+/** Route `from()` to the transcript table mock and POST the body. */
 function postTranscript(
   transcripts: ReturnType<typeof makeTranscriptTable>,
   body: Record<string, unknown>
 ) {
   fromMock.mockImplementation((table: string) => {
     if (table === 'transcripts') return transcripts
-    if (table === 'watchlist') return { insert: jest.fn(async () => ({ error: null })) }
     return {}
   })
   return POST({ headers: new Headers({ [EXPECTED_USER_HEADER]: '00000000-0000-0000-0000-000000000001' }),
@@ -229,6 +228,30 @@ describe('POST /api/transcripts', () => {
     expect(transcripts.insertMock.mock.calls[0]).toEqual([
       expect.not.objectContaining({ status: expect.anything() }),
     ])
+  })
+
+  test('stores key terms on the row, in the one insert', async () => {
+    const transcripts = makeTranscriptTable({
+      insertResults: [{ data: makeRow(), error: null }],
+    })
+
+    const res = await postTranscript(transcripts, { filename: 'audio.mp3', key_terms: ['Acme', 'Globex Corp'] })
+
+    expect(res.status).toBe(200)
+    expect(transcripts.insertMock.mock.calls[0]).toEqual([
+      expect.objectContaining({ key_terms: ['Acme', 'Globex Corp'] }),
+    ])
+    expect(fromMock).not.toHaveBeenCalledWith('watchlist')
+  })
+
+  test('a failed insert fails the create, key terms included', async () => {
+    const transcripts = makeTranscriptTable({
+      insertResults: [{ data: null, error: { code: '23514', message: 'violates check constraint' } }],
+    })
+
+    const res = await postTranscript(transcripts, { filename: 'audio.mp3', key_terms: ['Acme'] })
+
+    expect(res.status).toBeGreaterThanOrEqual(400)
   })
 
   test('stores the chosen transcription options on the row', async () => {

@@ -8,7 +8,7 @@ import { useSegmentHolds } from '@/app/(app)/editor/[id]/hooks/useSegmentHolds'
 import { useEditorHistory } from '@/app/(app)/editor/[id]/hooks/useEditorHistory'
 import { compareSegments } from '@/app/(app)/editor/[id]/hooks/segmentSplit'
 import { groupSourceWords } from '@/app/(app)/editor/[id]/utils'
-import type { Seg, WordsBySegment } from '@/app/(app)/editor/[id]/types'
+import type { Seg, Speaker, WordsBySegment } from '@/app/(app)/editor/[id]/types'
 import { RESEND_DELAYS_MS, createSender, type Send } from '@/lib/editor/untilAnswered'
 import type { RejoinSegmentsRequest, SplitSegmentRequest } from '@/lib/supabase/queries'
 import type { SegmentTextEdit } from '@/contracts/db'
@@ -35,7 +35,7 @@ const SPEAKER = uuid(0x80)
 
 const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, start_ms: number, end_ms: number, text: string): Seg => ({
-  id, transcript_id: uuid(0x70), speaker_id: SPEAKER, diarization_index: 0, start_ms, end_ms, text,
+  id, transcript_id: uuid(0x70), user_id: 'u1', speaker_id: SPEAKER, diarization_index: 0, start_ms, end_ms, text,
   is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
 })
 type WordRow = { id: string; segment_id: string; start_ms: number; end_ms: number; text: string; punctuated_text: null; order_index: number }
@@ -129,12 +129,14 @@ function setup({ resend = false } = {}) {
     const [words, setWords] = useState<WordsBySegment>(initialWords)
     const enqueue = useEditorWriteQueue()
     const segmentsStore = useLiveStore(segments, setSegments)
+    const [speakers, setSpeakers] = useState<Speaker[]>([])
+    const speakersStore = useLiveStore(speakers, setSpeakers)
     const wordsStore = useLiveStore(words, setWords)
     const holds = useSegmentHolds()
     const sender = useMemo(() => createSender(() => {}), [])
     useEffect(() => () => sender.close(), [sender])
     const send = resend ? sender.send : sendOnce
-    const editing = useTranscriptMutations({ transcriptId: uuid(0x70), segments: segmentsStore, words: wordsStore, enqueue, send })
+    const editing = useTranscriptMutations({ transcriptId: uuid(0x70), segments: segmentsStore, speakers: speakersStore, words: wordsStore, enqueue, send })
     const history = useEditorHistory({
       enqueue, holds, reveal: () => {}, refresh: (historyNotice) => editing.reloadSegments({ historyNotice }),
       isReconnecting: () => false, reconnecting: false,
@@ -174,7 +176,7 @@ beforeEach(() => {
   })
   queries.fetchEditorSegmentSnapshot.mockImplementation(async () => {
     calls.push('reload')
-    return [...fake.db.segments].sort(compareSegments)
+    return { segments: [...fake.db.segments].sort(compareSegments), speakers: [] }
   })
   queries.fetchSegmentWordSets.mockImplementation(async () => fake.db.segments
     .map(({ id, revision }) => ({ id, revision, words: fake.db.words.filter((w) => w.segment_id === id) })))

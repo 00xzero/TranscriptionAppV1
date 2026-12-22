@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  fetchEditorPeopleContext,
-  fetchSpeakers,
-} from '@/lib/supabase/queries'
+import { fetchEditorPeopleContext } from '@/lib/supabase/queries'
 import { displayedIdentityKey, resolveSpeakerPresentation, speakerLabelFor } from '@/core/speakers/labels'
 import { buildSpeakerDisplay } from '@/lib/speakers/display'
 import { toast } from '@/components/ui/toaster'
@@ -58,20 +55,21 @@ function speakerStep(label: string, failure: string, ids: readonly string[], ops
   }
 }
 
-export function useSpeakerAssignments({ transcriptId, speakers, segments, segmentLayout = segments, segmentsStore, peopleContext,
-  setSpeakers, setPeopleContext, enqueue, reloadSegments, isLoaded, send, history, holds }: {
+export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, segments, segmentLayout = segments, segmentsStore, peopleContext,
+  setPeopleContext, enqueue, reloadSegments, isLoaded, send, history, holds }: {
   transcriptId: string
   speakers: Speaker[]
+  /** The same speakers, live: actions change them, and reloading segments replaces them. */
+  speakersStore: LiveStore<Speaker[]>
   segments: Seg[]
   segmentLayout?: readonly SegmentLayout[]
   /** The same segments, live: actions read and change them through it. */
   segmentsStore: LiveStore<Seg[]>
   peopleContext: EditorPeopleContext
-  setSpeakers: React.Dispatch<React.SetStateAction<Speaker[]>>
   setPeopleContext: React.Dispatch<React.SetStateAction<EditorPeopleContext>>
   enqueue: Enqueue
   /**
-   * Reconciles current segment text and shape before refreshing the speakers.
+   * Reads segments and speakers together, reconciling the text and shape shown.
    * False if the database refused the read; throws SendClosed once the editor has closed.
    */
   reloadSegments: () => Promise<boolean>
@@ -94,7 +92,6 @@ export function useSpeakerAssignments({ transcriptId, speakers, segments, segmen
   // Speaker actions run one at a time in the editor's write queue and read the
   // latest state from live stores, which every change updates at once and
   // composes with a text edit made in the meantime.
-  const speakersStore = useLiveStore(speakers, setSpeakers)
   const peopleStore = useLiveStore(peopleContext, setPeopleContext)
   const store = useMemo<SpeakerStore>(() => ({
     transcriptId, send,
@@ -106,18 +103,14 @@ export function useSpeakerAssignments({ transcriptId, speakers, segments, segmen
     updatePeople: peopleStore.update,
   }), [transcriptId, speakersStore, segmentsStore, peopleStore, send])
 
-  // History repair has already read segments. A tab return reads them here.
-  const refresh = useCallback(async (includeSegments = true): Promise<boolean> => {
+  /**
+   * Reads people. Always after the speakers, so a person linked a moment ago
+   * is among them. False if the database refused the read; a closed editor
+   * has nothing left to report.
+   */
+  const refreshPeople = useCallback(async (): Promise<boolean> => {
     try {
-      const details = send(() => Promise.all([
-        fetchSpeakers(store.transcriptId),
-        fetchEditorPeopleContext(store.transcriptId),
-      ])).then((data) => ({ data }), (error: unknown) => ({ error }))
-      const segmentsRead = !includeSegments || await reloadSegments()
-      const result = await details
-      if (!segmentsRead) return false
-      if ('error' in result) throw result.error
-      const [speakerRows, people] = result.data
+      const people = await send(() => fetchEditorPeopleContext(store.transcriptId))
       const linkedHere = new Set(store.speakers().flatMap((sp) => sp.person_id ? [savedId(sp.person_id)] : []))
       const peopleById = new Map(people.people.map((row) => [row.id, row]))
       const externalPeople = store.people().people.some((p) => {
@@ -126,20 +119,41 @@ export function useSpeakerAssignments({ transcriptId, speakers, segments, segmen
         return !row || row.name !== p.name || row.preferred_color !== p.preferred_color ||
           row.organisation_id !== p.organisation_id || row.hidden !== p.hidden
       })
-      const speakersById = new Map(speakerRows.map((row) => [row.id, row]))
-      const externalSpeakers = store.speakers().some((p) => {
-        const row = speakersById.get(p.id)
-        return !row || row.person_id !== p.person_id || row.custom_label !== p.custom_label
-      })
-      if (externalPeople || externalSpeakers) clearHistory('This changed elsewhere')
-      store.updateSpeakers(() => speakerRows)
+      if (externalPeople) clearHistory('This changed elsewhere')
       store.updatePeople(() => people)
       return true
     } catch (error) {
-      if (!(error instanceof SendClosed)) console.error(`Failed to refresh speakers for transcript ${store.transcriptId}:`, error)
+      if (error instanceof SendClosed) return true
+      console.error(`Failed to refresh people for transcript ${store.transcriptId}:`, error)
       return false
     }
-  }, [store, send, reloadSegments, clearHistory])
+  }, [store, send, clearHistory])
+
+  /** Reads segments and speakers, then people. Runs inside the write queue. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    try {
+      if (!(await reloadSegments())) return false
+    } catch (error) {
+      if (error instanceof SendClosed) return true
+      console.error(`Failed to refresh speakers for transcript ${store.transcriptId}:`, error)
+      return false
+    }
+    return refreshPeople()
+  }, [store, reloadSegments, refreshPeople])
+
+  /**
+   * Reads people if a speaker names one the editor does not hold: a reload
+   * after a refused save, or for word timings, reads only segments and
+   * speakers. Looked at again when its turn comes, since a refresh reads
+   * people itself.
+   */
+  const readMissingPeople = useCallback(() => {
+    const missing = () => {
+      const held = new Set(store.people().people.map((person) => person.id))
+      return store.speakers().some((sp) => sp.person_id && !held.has(savedId(sp.person_id)))
+    }
+    if (missing()) void enqueue(async () => { if (missing()) await refreshPeople() }, 'read')
+  }, [store, enqueue, refreshPeople])
 
   // Refresh when the user comes back to the tab. A tab switch fires both
   // events; the refresh the first one starts covers the second. Not before the
@@ -296,5 +310,5 @@ export function useSpeakerAssignments({ transcriptId, speakers, segments, segmen
   return { speakerPopover, setSpeakerPopover, closeSpeakerPopover, takeCloseReason,
     lastTriggerElementRef, anchorRef, presentation, displayForSpeaker, labelForSpeaker,
     currentSpeaker, selectedSegment, scopes, removable,
-    handleAvatarClick, selectTarget, removeSpeaker, renameLocal, renameLinkedPerson, refresh }
+    handleAvatarClick, selectTarget, removeSpeaker, renameLocal, renameLinkedPerson, refresh, refreshPeople, readMissingPeople }
 }

@@ -20,7 +20,6 @@ jest.mock('@/lib/supabase/queries', () => ({
   renamePerson: jest.fn(),
   undoCreatedPerson: jest.fn(),
   restoreCreatedPerson: jest.fn(),
-  fetchSpeakers: jest.fn(),
   fetchEditorPeopleContext: jest.fn(),
 }))
 jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
@@ -39,7 +38,7 @@ const named = (id: string, ordinal: number, patch: Pick<Speaker, 'custom_label' 
   ...detected(id, ordinal), diarization_index: null, ...patch,
 })
 const segment = (id: string, speaker_id: string | null, start_ms: number, diarization_index: number | null = 0): Seg => ({
-  id, transcript_id: 't1', speaker_id, diarization_index, start_ms, end_ms: start_ms + 1000, text: `text ${id}`,
+  id, transcript_id: 't1', user_id: 'u1', speaker_id, diarization_index, start_ms, end_ms: start_ms + 1000, text: `text ${id}`,
   is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
 })
 const alex: EditorPerson = {
@@ -56,7 +55,6 @@ let loaded = true
 
 function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
   initialSegments = [segment('s1', 'a', 0), segment('s2', 'a', 1000)]) {
-  queries.fetchSpeakers.mockResolvedValue(initialSpeakers)
   queries.fetchEditorPeopleContext.mockResolvedValue(context)
   const reloadSegments = jest.fn().mockResolvedValue(true)
   const rendered = renderHook(() => {
@@ -65,14 +63,15 @@ function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
     const [peopleContext, setPeopleContext] = useState(context)
     const enqueue = useEditorWriteQueue()
     const segmentsStore = useLiveStore(segments, setSegments)
+    const speakersStore = useLiveStore(speakers, setSpeakers)
     const holds = useSegmentHolds()
     const refreshRef = useRef(async () => true)
     const history = useEditorHistory({ enqueue, holds, reveal: () => {}, refresh: () => refreshRef.current(),
       isReconnecting: () => false, reconnecting: false })
-    const hook = useSpeakerAssignments({ transcriptId: 't1', speakers, segments, segmentsStore, peopleContext,
-      setSpeakers, setPeopleContext, enqueue, reloadSegments, isLoaded: () => loaded, send: sendOnce, history, holds })
+    const hook = useSpeakerAssignments({ transcriptId: 't1', speakers, speakersStore, segments, segmentsStore, peopleContext,
+      setPeopleContext, enqueue, reloadSegments, isLoaded: () => loaded, send: sendOnce, history, holds })
     refreshRef.current = hook.refresh
-    return { ...hook, segments, speakers, peopleContext, enqueue, segmentsStore, history, holds }
+    return { ...hook, segments, speakers, peopleContext, enqueue, segmentsStore, speakersStore, history, holds }
   })
   const open = (id = 's1') => act(() => rendered.result.current.setSpeakerPopover({
     segmentId: id,
@@ -138,7 +137,7 @@ test('a passage correction settles on the speaker the database chose', async () 
     [{ segment_id: 's1', expected_speaker_id: 'a', expected_revision: 0 }], { personId: 'p1' })
   expect(result.current.speakers.map((row) => row.id)).toEqual(['a', 'b', 'c'])
   expect(toastWith('Undo')).toBeUndefined()
-  expect(queries.fetchSpeakers).not.toHaveBeenCalled()
+  expect(queries.fetchEditorPeopleContext).not.toHaveBeenCalled()
 })
 
 test('a continuous turn sends every segment showing the identity', async () => {
@@ -250,7 +249,7 @@ test('ordinary failure restores only the affected assignment and names the actio
   expect(toastWith('Retry')).toMatchObject({ title: "Couldn't move this segment to Speaker 2", variant: 'error' })
   expect(speakerIds()).toEqual(['a', 'a'])
   expect(result.current.segments.map((row) => row.text)).toEqual(['text s1', 'text s2'])
-  expect(queries.fetchSpeakers).not.toHaveBeenCalled()
+  expect(queries.fetchEditorPeopleContext).not.toHaveBeenCalled()
 })
 
 test('Retry reissues a failed guarded action', async () => {
@@ -280,10 +279,11 @@ test('speaker actions run one at a time within the transcript', async () => {
 
 test('stale write refreshes speaker data and reports conflict', async () => {
   queries.reassignSegments.mockRejectedValueOnce({ code: 'SP002' })
-  const { result, open } = setup()
+  const { result, open, reloadSegments } = setup()
   open()
   act(() => result.current.selectTarget({ kind: 'speaker', id: 'b' }, 'segment'))
-  await waitFor(() => expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1))
+  expect(reloadSegments).toHaveBeenCalledTimes(1)
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Changed in another tab — refreshed' }))
 })
 
@@ -316,7 +316,7 @@ test('an action on state that is gone refreshes instead of writing', async () =>
   const { result, open } = setup([detected('a', 0), alexHere], [segment('s1', 'c', 0)])
   open()
   act(() => result.current.renameLocal('Named voice'))
-  await waitFor(() => expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1))
   expect(queries.setSpeakerCustomLabel).not.toHaveBeenCalled()
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Changed in another tab — refreshed' }))
 })
@@ -343,7 +343,7 @@ test('identifying a detected speaker moves all its segments, and Undo moves them
     { segment_id: 's1', expected_speaker_id: 'c', expected_revision: 0, speaker_id: 'a' },
     { segment_id: 's2', expected_speaker_id: 'c', expected_revision: 0, speaker_id: 'a' },
   ])
-  expect(queries.fetchSpeakers).not.toHaveBeenCalled()
+  expect(queries.fetchEditorPeopleContext).not.toHaveBeenCalled()
 })
 
 test('a failed identification keeps the names in its message', async () => {
@@ -441,9 +441,10 @@ test('Removing a name from segments Deepgram split sends each to its own speaker
 })
 
 test('refreshes speaker data when the tab regains focus', async () => {
-  setup()
+  const { reloadSegments } = setup()
   act(() => window.dispatchEvent(new Event('focus')))
-  await waitFor(() => expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1))
+  expect(reloadSegments).toHaveBeenCalledTimes(1)
 })
 
 // Codex: a refresh racing the first load could be overwritten by that load's
@@ -460,29 +461,30 @@ test('a tab return before the first load has shown segments leaves the load to i
   await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(1))
 })
 
-test('a tab return reconciles segments while fetching speaker data', async () => {
+// Read any earlier, they could miss a person linked just before the speakers were read.
+test('a tab return reads people only once segments and speakers are in', async () => {
   let finish!: (value: boolean) => void
   const { reloadSegments } = setup()
   reloadSegments.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
   act(() => window.dispatchEvent(new Event('focus')))
   await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(1))
-  expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1)
+  expect(queries.fetchEditorPeopleContext).not.toHaveBeenCalled()
   await act(async () => { finish(true) })
-  expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1)
+  expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1)
 })
 
 test('a tab switch that fires both events refreshes once', async () => {
-  let finish!: (rows: Speaker[]) => void
-  const { result } = setup()
-  queries.fetchSpeakers.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  let finish!: (value: boolean) => void
+  const { reloadSegments } = setup()
+  reloadSegments.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
   act(() => {
     document.dispatchEvent(new Event('visibilitychange'))
     window.dispatchEvent(new Event('focus'))
   })
-  await waitFor(() => expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(1))
   act(() => window.dispatchEvent(new Event('focus')))
-  await act(async () => { finish(result.current.speakers) })
-  expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1)
+  await act(async () => { finish(true) })
+  expect(reloadSegments).toHaveBeenCalledTimes(1)
 })
 
 test('a person created inline shows the colour the database will assign', async () => {
@@ -539,7 +541,7 @@ test('an open picker stays open while a refresh leaves its segment where it was'
   const { result, open } = setup()
   open()
   act(() => window.dispatchEvent(new Event('focus')))
-  await waitFor(() => expect(queries.fetchSpeakers).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1))
   expect(result.current.speakerPopover).not.toBeNull()
 })
 
@@ -611,7 +613,7 @@ test('a local speaker picked while it is still saving is written under its saved
 test('a refused write whose refresh is refused too says so, and leaves the screen as it was', async () => {
   queries.reassignSegments.mockRejectedValueOnce({ code: 'SP002' })
   const { result, open, speakerIds } = setup()
-  queries.fetchSpeakers.mockRejectedValueOnce({ code: '42501', message: 'denied' })
+  queries.fetchEditorPeopleContext.mockRejectedValueOnce({ code: '42501', message: 'denied' })
   jest.spyOn(console, 'error').mockImplementationOnce(() => {})
   open()
   act(() => result.current.selectTarget({ kind: 'speaker', id: 'b' }, 'segment'))
@@ -682,7 +684,6 @@ test('redo of a new person brings them back under the same id, name and colour',
 test('a person linked here and changed in another tab clears the history on return', async () => {
   const { result } = setup([detected('a', 0), alexHere], [segment('s1', 'c', 0)])
   act(() => result.current.history.record({ label: 'person creation', touches: ['person:p1'], run: async () => {}, target: () => ({ ids: [] }) }))
-  queries.fetchSpeakers.mockResolvedValue([detected('a', 0), alexHere])
   queries.fetchEditorPeopleContext.mockResolvedValueOnce({ people: [{ ...alex, hidden: true, updated_at: '2026-02-01T00:01:00Z' }] })
   act(() => window.dispatchEvent(new Event('focus')))
   await waitFor(() => expect(result.current.history.canUndo).toBe(false))
@@ -719,4 +720,38 @@ test('a speaker change waiting on the database closes the picker on its segments
   expect(holds.locked.has('s1')).toBe(true)
   expect(holds.busy.has('s1')).toBe(false)
   await act(async () => answer())
+})
+
+describe('people a reload’s speakers name', () => {
+  const blair = { ...alex, id: 'p2', name: 'Blair' }
+  const blairHere = named('d', 4, { custom_label: null, person_id: 'p2' })
+
+  test('are read once when the editor does not hold them, and their name appears', async () => {
+    const { result } = setup([detected('a', 0)], [segment('s1', 'a', 0)])
+    queries.fetchEditorPeopleContext.mockResolvedValue({ people: [alex, blair] })
+    act(() => {
+      result.current.speakersStore.update(() => [detected('a', 0), blairHere])
+      result.current.segmentsStore.update(() => [segment('s1', 'd', 0)])
+      result.current.readMissingPeople()
+    })
+    // Until they arrive the speaker reads as an unnamed voice, never as Unknown.
+    expect(result.current.labelForSpeaker('d')).toMatch(/^Speaker \d+$/)
+    await waitFor(() => expect(result.current.labelForSpeaker('d')).toBe('Blair'))
+    act(() => result.current.readMissingPeople())
+    await act(async () => { await result.current.enqueue(async () => {}) })
+    expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1)
+  })
+
+  test('are not read again after a refresh that has read them', async () => {
+    const { result, reloadSegments } = setup([detected('a', 0)], [segment('s1', 'a', 0)])
+    queries.fetchEditorPeopleContext.mockResolvedValue({ people: [alex, blair] })
+    reloadSegments.mockImplementationOnce(async () => {
+      result.current.speakersStore.update(() => [detected('a', 0), blairHere])
+      result.current.readMissingPeople()
+      return true
+    })
+    await act(async () => { await result.current.enqueue(result.current.refresh) })
+    await act(async () => { await result.current.enqueue(async () => {}) })
+    expect(queries.fetchEditorPeopleContext).toHaveBeenCalledTimes(1)
+  })
 })

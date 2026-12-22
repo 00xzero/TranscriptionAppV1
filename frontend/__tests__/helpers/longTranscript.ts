@@ -65,6 +65,7 @@ export function makeLongTranscript({ segmentCount = 5000, wordsPerSegment = 20, 
     segments.push({
       id,
       transcript_id: LONG_TRANSCRIPT_ID,
+      user_id: USER_ID,
       speaker_id: speaker.id,
       diarization_index: speaker.diarization_index,
       start_ms: start,

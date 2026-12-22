@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import { CharacterCount } from '@/components/ui/character-count'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import { SpeakerSchema, TranscriptSummarySchema, TranscriptUpdateSchema } from '@/contracts/db'
+import { SpeakerSchema, TranscriptSummarySchema } from '@/contracts/db'
 
 describe('fitTranscriptTitle', () => {
   test('leaves a title under the cap alone, apart from trimming', () => {
@@ -67,6 +67,5 @@ describe('text limits apply to writes only', () => {
       custom_label: 'y'.repeat(TEXT_LIMITS.speakerName + 50),
       diarization_index: null, person_id: null, created_at: stamp, updated_at: stamp,
     }).success).toBe(true)
-    expect(TranscriptUpdateSchema.safeParse({ title: longTitle }).success).toBe(false)
   })
 })

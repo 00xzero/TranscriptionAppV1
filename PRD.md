@@ -168,11 +168,10 @@ Planned:
 
 ## 7. Data Model (Simplified)
 
-- `transcripts`: transcript metadata and user ownership. Status is derived from job state via DB triggers.
+- `transcripts`: transcript metadata, key terms and user ownership. Status is derived from job state via DB triggers.
 - `speakers`: speaker labels/colors per transcript.
 - `segments`: canonical editable transcript units derived during ingestion.
 - `words`: word-level timings linked to segments.
-- `watchlist`: key terms for recognition boosting.
 - `jobs`: transcription job state and payload metadata. Transitions audited in `job_events`.
 - `webhook_receipts`: one receipt per Deepgram `request_id` for idempotent callback handling.
 - `failed_events`: dead-letter/event failure records for operational debugging.

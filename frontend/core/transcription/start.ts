@@ -5,7 +5,7 @@
  * Receives an authenticated Supabase client and pre-extracted params — no NextRequest.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { getMediaUrlForEngine } from '@/infra/supabase/storage'
@@ -46,7 +46,7 @@ function optionsFromRow(row: {
 }
 
 export async function startTranscription(opts: {
-    supabase: SupabaseClient
+    supabase: DbClient
     transcriptId: string
     userId: string
     idempotencyKey: string | null
@@ -75,7 +75,7 @@ export async function startTranscription(opts: {
     // Fetch transcript (RLS ensures ownership)
     const { data: transcript, error: transcriptError } = await supabase
         .from('transcripts')
-        .select('id, source_object_key, status, engine, language, detect_speakers, keep_filler_words, mask_profanity')
+        .select('id, source_object_key, status, engine, language, detect_speakers, keep_filler_words, mask_profanity, key_terms')
         .eq('id', transcriptId)
         .single()
 
@@ -119,15 +119,6 @@ export async function startTranscription(opts: {
     }
 
     const transcriptionOptions = optionsFromRow(transcript)
-
-    // Fetch key terms
-    const { data: keyTerms, error: keyTermsError } = await supabase
-        .from('watchlist')
-        .select('term')
-        .eq('transcript_id', transcriptId)
-    if (keyTermsError) {
-        console.warn('[startTranscription] Failed to fetch key terms; proceeding without them:', keyTermsError.message)
-    }
 
     // Check now that the engine can be handed this file (it is stored, and the
     // proxy/rewrite settings are complete), so a broken setup refuses the
@@ -213,7 +204,7 @@ export async function startTranscription(opts: {
                 transcriptId,
                 jobId: job.id,
                 userId,
-                keyTerms: keyTerms?.map((k) => k.term) || [],
+                keyTerms: transcript.key_terms,
                 transcriptionOptions,
             },
         })

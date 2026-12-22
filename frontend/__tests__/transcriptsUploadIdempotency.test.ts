@@ -55,7 +55,6 @@ const canonicalRow = {
 function installTranscripts(builder: { select: unknown; insert: unknown }) {
   fromMock.mockImplementation((table: string) => {
     if (table === 'transcripts') return builder
-    if (table === 'watchlist') return { insert: jest.fn(async () => ({ error: null })) }
     return {}
   })
 }

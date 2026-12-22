@@ -19,16 +19,22 @@ jest.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (
 const upload = jest.fn(async () => ({ error: null as null | { message: string } }))
 let row: { id: string; user_id: string; upload_intent_id: string; source_object_key: string | null; project_id: string | null; title: string } | null
 const read = jest.fn(async () => ({ data: row, error: null as null | { message: string } }))
-const link = jest.fn(async (patch: { source_object_key: string; title?: string }) => {
-  if (row) Object.assign(row, patch)
-  return { data: row && { id: row.id }, error: null as null | { code?: string; message: string } }
-})
-const update = jest.fn((patch: Parameters<typeof link>[0]) => ({ eq: () => ({ select: () => ({
-  abortSignal: () => ({ single: () => link(patch) }),
-}) }) }))
+// A gone row is "not found", as link_transcript_source answers.
+const linkRow = async (patch: { source_object_key: string; title?: string }) => {
+  if (!row) return { data: null, error: { code: 'SP001', message: 'transcript not found' } as null | { code?: string; message: string } }
+  Object.assign(row, patch)
+  return { data: null, error: null as null | { code?: string; message: string } }
+}
+const link = jest.fn(linkRow)
+type LinkArgs = { p_transcript_id: string; p_key: string; p_title?: string; p_expected_title?: string }
+// link_transcript_source, seen by the tests as the row patch it makes.
+const rpc = jest.fn((_name: string, args: LinkArgs) => ({
+  abortSignal: () => link({ source_object_key: args.p_key, ...(args.p_title !== undefined ? { title: args.p_title } : {}) }),
+}))
 jest.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
   storage: { from: () => ({ upload, remove }) },
-  from: () => ({ update, select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: read }) }) }) }),
+  rpc,
+  from: () => ({ select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: read }) }) }) }),
 }) }))
 const fetchMock = jest.fn()
 let file: File
@@ -46,7 +52,7 @@ beforeEach(() => {
   context = createCaptureSubmission('u', 'intent-1', file, 'recording')
   row = { id: 'p1', user_id: 'u', upload_intent_id: 'intent-1', source_object_key: null, project_id: null, title: 'Title' }
   read.mockReset().mockImplementation(async () => ({ data: row, error: null }))
-  link.mockReset().mockImplementation(async patch => { if (row) Object.assign(row, patch); return { data: row && { id: row.id }, error: null } })
+  link.mockReset().mockImplementation(linkRow)
   upload.mockReset().mockResolvedValue({ error: null })
   deleteRequest.mockReset().mockResolvedValue(undefined)
   jest.mocked(getAccessToken).mockReset().mockResolvedValue('token')
@@ -64,6 +70,15 @@ test('required intent keys both create and start; own unlinked object may be rep
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).upload_intent_id).toBe('intent-1')
   expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-idempotency-key')).toBe('start:intent-1')
   expect(upload).toHaveBeenCalledWith('u/p1/rec.webm', file, expect.objectContaining({ upsert: true }))
+})
+test('a small file with a wrong reported type uploads, and retries, with the type its name gives', async () => {
+  file = new File([new Uint8Array(16)], 'rec.webm', { type: 'application/octet-stream' })
+  context = createCaptureSubmission('u', 'intent-1', file, 'file')
+  upload.mockResolvedValueOnce({ error: { message: 'offline' } })
+  expect(await run()).toMatchObject({ kind: 'failure' })
+  expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+  const sent = (upload.mock.calls as unknown as [string, File][]).map(([, sentFile]) => sentFile.type)
+  expect(sent).toEqual(['video/webm', 'video/webm'])
 })
 test('retry retains canonical row and warning without replaying create', async () => {
   fetchMock.mockReset().mockResolvedValueOnce(createResponse({ warning: 'project_missing' })).mockResolvedValue(response(200, { jobId: 'j1' }))
@@ -107,7 +122,7 @@ test.each(['file', 'recording'] as const)('known-ID disappearance stops %s, next
 test('already linked expected media never receives bytes', async () => {
   context.canonical = { id: 'p1', path: 'u/p1/rec.webm', pageOwned: false }
   row!.source_object_key = 'u/p1/rec.webm'; fetchMock.mockReset().mockResolvedValue(response(200, {}))
-  expect(await run()).toMatchObject({ kind: 'success' }); expect(upload).not.toHaveBeenCalled(); expect(update).not.toHaveBeenCalled()
+  expect(await run()).toMatchObject({ kind: 'success' }); expect(upload).not.toHaveBeenCalled(); expect(rpc).not.toHaveBeenCalled()
 })
 test('a different linked key is a conflict, no overwrite or start', async () => {
   row!.source_object_key = 'u/p1/different.webm'
@@ -124,7 +139,8 @@ test('foreign row is refused before bytes', async () => {
 test.each([false, true])('recovered title applies to unlinked row including dedup=%s', async deduped => {
   fetchMock.mockReset().mockResolvedValueOnce(createResponse({ deduped })).mockResolvedValue(response(200, {}))
   expect(await run({ recoveredTitle: 'Edited recovery title' })).toMatchObject({ kind: 'success' })
-  expect(update).toHaveBeenCalledWith({ source_object_key: 'u/p1/rec.webm', title: 'Edited recovery title' })
+  expect(rpc).toHaveBeenCalledWith('link_transcript_source', { p_transcript_id: 'p1', p_key: 'u/p1/rec.webm',
+    p_title: 'Edited recovery title', p_expected_title: 'Title' })
 })
 test('lost link response reconciles same source without cleanup', async () => {
   link.mockImplementationOnce(async patch => { row!.source_object_key = patch.source_object_key; return { data: null, error: { message: 'response lost' } } })
@@ -283,15 +299,15 @@ test('observing an unrelated linked key also prevents destructive abandonment', 
   await run(); abandonCaptureSubmission(context); await flush()
   expect(context.linkingBegan).toBe(true); expect(deleteRequest).not.toHaveBeenCalled(); expect(upload).not.toHaveBeenCalled()
 })
-test('recovered title matching canonical title is not included in link update', async () => {
+test('recovered title matching canonical title is not sent with the link', async () => {
   row!.title = 'Edited recovery title'
   await run({ recoveredTitle: 'Edited recovery title' })
-  expect(update).toHaveBeenCalledWith({ source_object_key: 'u/p1/rec.webm' })
+  expect(rpc).toHaveBeenCalledWith('link_transcript_source', { p_transcript_id: 'p1', p_key: 'u/p1/rec.webm' })
 })
 test('an unedited recovered Save preserves an external canonical rename', async () => {
   row!.title = 'Renamed elsewhere'
   await run()
-  expect(update).toHaveBeenCalledWith({ source_object_key: 'u/p1/rec.webm' })
+  expect(rpc).toHaveBeenCalledWith('link_transcript_source', { p_transcript_id: 'p1', p_key: 'u/p1/rec.webm' })
   expect(row!.title).toBe('Renamed elsewhere')
 })
 
@@ -414,7 +430,7 @@ test.each(['single_transfer', 'linking'] as const)('real pipeline refuses creati
   else link.mockImplementationOnce(async patch => {
     creatingCancel()
     Object.assign(row!, patch)
-    return { data: { id: row!.id }, error: null }
+    return { data: null, error: null }
   })
   await act(async () => {
     created.resolve(createResponse())
@@ -560,7 +576,7 @@ test('unmount during an active PUT with a known canonical row keeps the row and 
   unmount()
   put.resolve({ error: null }); await pending; await flush()
   expect(deleteRequest).not.toHaveBeenCalled()
-  expect(update).not.toHaveBeenCalled()
+  expect(rpc).not.toHaveBeenCalled()
   expect(row!.source_object_key).toBeNull()
 })
 

@@ -15,7 +15,12 @@ max_rows = 1000
 # Database Configuration
 [db]
 port = 54322
-major_version = 15
+# Hosted's major version. A linked checkout runs hosted's exact build, from
+# .temp/postgres-version. Without the link the CLI uses its default build
+# (17.6.1.106 with CLI 2.98), whose supautils crashes the server when a role
+# calls a function it may not execute: link first, or write hosted's version
+# (17.6.1.063) to .temp/postgres-version, as scripts/test-db-clean.sh does.
+major_version = 17
 
 # Connection pooler (disabled for local dev)
 [db.pooler]
@@ -47,17 +52,8 @@ api_url = "http://127.0.0.1"
 [storage]
 enabled = true
 file_size_limit = "500MiB"
-
-# Storage bucket (matches production)
-[storage.buckets.media]
-public = false
-file_size_limit = "500MiB"
-allowed_mime_types = ["audio/*", "video/*"]
-
-[storage.buckets.waveforms]
-public = false
-file_size_limit = "1MiB"
-allowed_mime_types = ["application/json"]
+# Buckets and their limits come from the migrations only, as on hosted. A
+# [storage.buckets.*] section here would overwrite them on every local start.
 
 # Auth Configuration
 [auth]

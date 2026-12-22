@@ -7,11 +7,8 @@ import {
   type ReactNode,
 } from 'react'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import {
-  useProjectsDeleteInvalidation,
-  useProjectsRealtime,
-  useTranscriptsRealtime,
-} from '@/lib/supabase/hooks'
+import { useProjectsRealtime, useTranscriptsRealtime } from '@/lib/supabase/hooks'
+import { useListSignals, type ConnectionStatus } from '@/lib/supabase/realtime'
 
 type ProjectsData = ReturnType<typeof useProjectsDataValue>
 type TranscriptsData = ReturnType<typeof useTranscriptsDataValue>
@@ -28,7 +25,6 @@ function useProjectsDataValue(
     tree: projectData.tree,
     projectsLoading: authPending || projectData.isLoading,
     projectError: projectData.error,
-    projectConnectionStatus: projectData.connectionStatus,
     createProject: projectData.createProject,
     renameProject: projectData.renameProject,
     mutateProjects: projectData.mutate,
@@ -38,19 +34,20 @@ function useProjectsDataValue(
 
 function useTranscriptsDataValue(
   transcriptData: ReturnType<typeof useTranscriptsRealtime>,
+  connectionStatus: ConnectionStatus,
   authPending: boolean
 ) {
   return useMemo(() => ({
     transcripts: transcriptData.transcripts,
     transcriptsLoading: authPending || transcriptData.isLoading,
     transcriptError: transcriptData.error,
-    transcriptConnectionStatus: transcriptData.connectionStatus,
+    transcriptConnectionStatus: connectionStatus,
     deleteTranscript: transcriptData.deleteTranscript,
     moveTranscript: transcriptData.moveTranscript,
     addTranscripts: transcriptData.addTranscripts,
     mutateTranscripts: transcriptData.mutate,
     refetchTranscripts: transcriptData.refetch,
-  }), [authPending, transcriptData])
+  }), [authPending, connectionStatus, transcriptData])
 }
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
@@ -58,10 +55,13 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   const enabled = Boolean(userId)
   const projectData = useProjectsRealtime({ userId, enabled })
   const transcriptData = useTranscriptsRealtime({ userId, enabled })
-  useProjectsDeleteInvalidation(userId, projectData.refetch, transcriptData.refetch)
+  const connectionStatus = useListSignals(userId, {
+    projects: projectData.reloads,
+    transcripts: transcriptData.reloads,
+  })
   const authPending = !ready && !userId
   const projectsValue = useProjectsDataValue(projectData, authPending)
-  const transcriptsValue = useTranscriptsDataValue(transcriptData, authPending)
+  const transcriptsValue = useTranscriptsDataValue(transcriptData, connectionStatus, authPending)
 
   return (
     <ProjectsDataContext.Provider value={projectsValue}>

@@ -73,7 +73,7 @@ jest.mock('./lib/supabase/queries', () => ({
   }),
   // No stored words by default: cards fall back to spreading words evenly.
   fetchSegmentWordSets: jest.fn().mockResolvedValue([]),
-  fetchEditorSegmentSnapshot: jest.fn().mockResolvedValue([]),
+  fetchEditorSegmentSnapshot: jest.fn().mockResolvedValue({ segments: [], speakers: [] }),
   fetchSpeakers: jest.fn().mockResolvedValue([]),
   fetchTranscriptById: jest.fn().mockResolvedValue({
     id: 'p1', title: 'Test Transcript', status: 'created', project_id: null,
@@ -82,7 +82,6 @@ jest.mock('./lib/supabase/queries', () => ({
   }),
   fetchTranscriptWaveformStatus: jest.fn().mockResolvedValue('skipped'),
   fetchSegments: jest.fn().mockResolvedValue([]),
-  updateTranscript: jest.fn().mockResolvedValue({}),
   // The editor's guarded writes answer with what they wrote.
   updateTranscriptTitleGuarded: jest.fn(async (id: string, _expected: string | null, title: string | null) => ({ id, title })),
   setSegmentTexts: jest.fn(async (edits: { segment_id: string; text: string; expected_revision: number }[]) =>

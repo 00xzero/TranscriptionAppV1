@@ -5,7 +5,7 @@
  * Bucket: 'media' (private, 500 MB uploads - NEXT_PUBLIC_MAX_FILE_SIZE_MB sets the app's limit)
  */
 
-import { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { getPublicBaseUrl } from '@/infra/public-url'
 
 export const MEDIA_BUCKET = 'media'
@@ -58,7 +58,7 @@ export function getTranscriptionResultPath(userId: string, transcriptId: string,
  * Defaults to the 'media' bucket for backwards-compatible call sites.
  */
 export async function getSignedMediaUrl(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     path: string,
     expiresIn: number = 3600,
     bucket: string = MEDIA_BUCKET
@@ -99,7 +99,7 @@ export function localizeSignedUrl(signedUrl: string): string {
  * @returns Ready-to-use URL string, or error on failure
  */
 export async function getMediaUrlForEngine(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     objectKey: string
 ): Promise<{ url: string; error: null } | { url: null; error: string }> {
     const signedUrlResult = await getSignedMediaUrl(supabase, objectKey)
@@ -149,8 +149,8 @@ export function isMissingStorageObjectError(error: StorageError): boolean {
 }
 
 export async function removeStorageObjectsBatched(
-    supabase: SupabaseClient,
-    verificationSupabase: SupabaseClient,
+    supabase: DbClient,
+    verificationSupabase: DbClient,
     bucket: string,
     keys: string[],
     ownerId: string,

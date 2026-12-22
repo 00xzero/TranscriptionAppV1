@@ -2,8 +2,7 @@
 -- Supabase database:
 --   psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f frontend/scripts/smoke-test-speakers.sql
 --
--- Covers infra/supabase/migrations/20260924000000_speaker_identity_foundations.sql:
--- save_transcript_segments keyed on the diarization index, the composite keys,
+-- Covers speaker identity: save_transcript_segments keyed on the diarization index, the composite keys,
 -- the closed direct-write paths, and the guarded speaker write functions.
 -- Everything runs in one transaction that is rolled back.
 
@@ -179,8 +178,8 @@ VALUES ('c2000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000
 -- A local name in A1: named speakers carry no Deepgram number.
 INSERT INTO public.speakers (id, transcript_id, user_id, ordinal, custom_label)
 VALUES ('c2000000-0000-0000-0000-0000000000a3', 'c1000000-0000-0000-0000-0000000000a1', 'c0000000-0000-0000-0000-00000000000a', 5, 'Host');
-INSERT INTO public.segments (id, transcript_id, speaker_id, start_ms, end_ms, text)
-VALUES ('c3000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000000b1', 'c2000000-0000-0000-0000-0000000000b1', 0, 900, 'b one');
+INSERT INTO public.segments (id, transcript_id, user_id, speaker_id, start_ms, end_ms, text)
+VALUES ('c3000000-0000-0000-0000-0000000000b1', 'c1000000-0000-0000-0000-0000000000b1', 'c0000000-0000-0000-0000-00000000000b', 'c2000000-0000-0000-0000-0000000000b1', 0, 900, 'b one');
 
 -- -------------------------------------------------------------- constraints ----
 
@@ -191,7 +190,7 @@ SELECT pg_temp.assert_sqlstate(
 
 -- A numbered segment must have its detected speaker.
 SELECT pg_temp.assert_sqlstate(
-  $sql$INSERT INTO public.segments (transcript_id, diarization_index, start_ms, end_ms, text) VALUES ('c1000000-0000-0000-0000-0000000000a1', 7, 0, 1, 'x')$sql$,
+  $sql$INSERT INTO public.segments (transcript_id, user_id, diarization_index, start_ms, end_ms, text) VALUES ('c1000000-0000-0000-0000-0000000000a1', 'c0000000-0000-0000-0000-00000000000a', 7, 0, 1, 'x')$sql$,
   '23503'
 );
 
@@ -201,7 +200,7 @@ SELECT pg_temp.assert_sqlstate(
 );
 
 SELECT pg_temp.assert_sqlstate(
-  $sql$INSERT INTO public.segments (transcript_id, speaker_id, start_ms, end_ms, text) SELECT 'c1000000-0000-0000-0000-0000000000a2', a1_s0, 0, 1, 'x' FROM ids$sql$,
+  $sql$INSERT INTO public.segments (transcript_id, user_id, speaker_id, start_ms, end_ms, text) SELECT 'c1000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-00000000000a', a1_s0, 0, 1, 'x' FROM ids$sql$,
   '23503'
 );
 
@@ -247,10 +246,9 @@ SELECT pg_temp.assert_sqlstate(
   '42501'
 );
 
-UPDATE public.segments SET text = 'one, edited', is_edited = true WHERE id = 'c3000000-0000-0000-0000-000000000011';
-SELECT pg_temp.assert_true(
-  (SELECT text FROM public.segments WHERE id = 'c3000000-0000-0000-0000-000000000011') = 'one, edited',
-  'segment text stays directly editable'
+SELECT pg_temp.assert_sqlstate(
+  $sql$UPDATE public.segments SET text = 'one, edited', is_edited = true WHERE id = 'c3000000-0000-0000-0000-000000000011'$sql$,
+  '42501'
 );
 
 SELECT pg_temp.assert_true(
@@ -423,7 +421,7 @@ SELECT pg_temp.assert_sqlstate(
 
 SELECT pg_temp.assert_true(
   to_regprocedure('public.assign_segments_to_new_speaker(uuid,text,jsonb)') IS NULL,
-  'the people editor migration drops the local-label Tag function'
+  'the old local-label Tag function is gone'
 );
 
 -- ---------------------------------------------------------------- deletion ----

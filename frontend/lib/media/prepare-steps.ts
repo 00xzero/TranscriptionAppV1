@@ -12,7 +12,7 @@ import { createReadStream } from 'node:fs'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import {
     acceptPrepared,
     decidePreparation,
@@ -44,7 +44,7 @@ export function preparedObjectKey(userId: string, transcriptId: string, jobId: s
     return getMediaPath(userId, transcriptId, `${jobId}.m4a`)
 }
 
-async function removeMediaObject(admin: SupabaseClient, key: string): Promise<void> {
+async function removeMediaObject(admin: DbClient, key: string): Promise<void> {
     const { error } = await admin.storage.from(MEDIA_BUCKET).remove([key])
     if (error && !isMissingStorageObjectError(error)) {
         throw new Error(`Failed to remove ${key}: ${error.message}`)
@@ -70,7 +70,7 @@ export type LoadSourceResult =
     | { proceed: false; reason: 'job_not_current' | 'transcript_gone' | 'invalid_source' }
 
 export async function loadSource(
-    admin: SupabaseClient,
+    admin: DbClient,
     ids: JobIds & { userId: string }
 ): Promise<LoadSourceResult> {
     const [waitedMs, row] = await Promise.all([queuedJobAgeMs(admin, ids), readSourceRow(admin, ids.transcriptId)])
@@ -88,7 +88,7 @@ export async function loadSource(
 
 export type DecideResult = { decision: PreparationDecision; probe: SourceProbe | null }
 
-export async function decide(admin: SupabaseClient, sourceKey: string): Promise<DecideResult> {
+export async function decide(admin: DbClient, sourceKey: string): Promise<DecideResult> {
     const signed = await getSignedMediaUrl(admin, sourceKey, SIGNED_URL_TTL_SECONDS)
     if (signed.error || !signed.url) {
         throw new Error(`Failed to sign media URL: ${signed.error ?? 'unknown'}`)
@@ -113,7 +113,7 @@ export type ConvertResult =
     | { outcome: 'rejected'; reason: string }
 
 export async function convertAndUpload(
-    admin: SupabaseClient,
+    admin: DbClient,
     input: JobIds & {
         sourceKey: string
         preparedKey: string
@@ -220,7 +220,7 @@ export type LinkResult =
     | { outcome: 'gone' }
 
 export async function linkPrepared(
-    admin: SupabaseClient,
+    admin: DbClient,
     input: JobIds & { sourceKey: string; preparedKey: string }
 ): Promise<LinkResult> {
     if (!(await jobQueued(admin, input))) {
@@ -248,7 +248,7 @@ export async function linkPrepared(
 }
 
 export async function removeOriginal(
-    admin: SupabaseClient,
+    admin: DbClient,
     input: { transcriptId: string; sourceKey: string; preparedKey: string }
 ): Promise<'removed' | 'skipped'> {
     const row = await readSourceRow(admin, input.transcriptId)
@@ -265,7 +265,7 @@ export async function removeOriginal(
  * so the step retries.
  */
 export async function settleUnlinked(
-    admin: SupabaseClient,
+    admin: DbClient,
     input: { transcriptId: string; sourceKey: string; preparedKey: string }
 ): Promise<'prepared' | 'original' | 'superseded' | 'gone'> {
     const row = await readSourceRow(admin, input.transcriptId)
@@ -288,7 +288,7 @@ export type WaveformClaim = { dispatch: true; sourceObjectKey: string } | { disp
  * (`waveform:{transcriptId}:{key}`), so Inngest runs the waveform once. The
  * waveform job checks the key itself.
  */
-export async function claimWaveform(admin: SupabaseClient, ids: JobIds): Promise<WaveformClaim> {
+export async function claimWaveform(admin: DbClient, ids: JobIds): Promise<WaveformClaim> {
     const [live, row] = await Promise.all([jobLive(admin, ids), readSourceRow(admin, ids.transcriptId)])
     if (!live || !row?.source_object_key) return { dispatch: false }
     if (row.waveform_status === 'pending') return { dispatch: true, sourceObjectKey: row.source_object_key }
@@ -310,7 +310,7 @@ export async function claimWaveform(admin: SupabaseClient, ids: JobIds): Promise
     return { dispatch: false }
 }
 
-export async function releaseWaveformClaim(admin: SupabaseClient, transcriptId: string): Promise<void> {
+export async function releaseWaveformClaim(admin: DbClient, transcriptId: string): Promise<void> {
     const { error } = await admin
         .from('transcripts')
         .update({ waveform_status: 'skipped' })

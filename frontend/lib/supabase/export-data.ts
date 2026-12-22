@@ -4,7 +4,7 @@
  * Centralizes authentication, transcript/segments/speakers fetching,
  * and speaker label resolution for every export format.
  */
-import { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import type { Segment, Transcript } from '@/contracts/db'
 import type { ExportSegment } from '@/core/exports'
 import {
@@ -37,16 +37,16 @@ type ExportSpeakerRow = LabelledSpeaker & {
     person: { id: string; name: string; organisation: { name: string } | null } | null
 }
 
+// One literal, so the typed client can read the embed.
 const EXPORT_SPEAKER_COLUMNS =
-    'id, ordinal, custom_label, person_id, ' +
-    'person:people!speakers_person_owner_fk(id, name, organisation:organisations!people_organisation_owner_fk(name))'
+    'id, ordinal, custom_label, person_id, person:people!speakers_person_owner_fk(id, name, organisation:organisations!people_organisation_owner_fk(name))'
 
 /**
  * Fetch all segments for a transcript with pagination to avoid PostgREST's
  * default 1000-row limit truncating long transcripts.
  */
 async function fetchAllTranscriptSegments(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     transcriptId: string
 ): Promise<Segment[]> {
     return paginateAllRows<Segment>(supabase, 'segments', transcriptId, 'start_ms')
@@ -59,7 +59,7 @@ async function fetchAllTranscriptSegments(
  * Returns structured data or error response details.
  */
 export async function fetchExportData(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     transcriptId: string
 ): Promise<ExportDataResult> {
     const user = await getCurrentUser(supabase)
@@ -110,7 +110,7 @@ export async function fetchExportData(
         }
     }
 
-    const speakers = (data ?? []) as unknown as ExportSpeakerRow[]
+    const speakers: ExportSpeakerRow[] = data ?? []
     const people: LabelledPerson[] = speakers.flatMap(({ person }) => person
         ? [{ id: person.id, name: person.name, organisation_name: person.organisation?.name ?? null }]
         : [])

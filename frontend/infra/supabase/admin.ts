@@ -7,9 +7,10 @@
  * NEVER expose this client to the browser.
  */
 
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
+import type { Database, DbClient } from "./types";
 
-let adminClient: SupabaseClient | null = null;
+let adminClient: DbClient | null = null;
 
 function readAdminConfig(): { supabaseUrl: string; serviceRoleKey: string } {
     // Use SUPABASE_URL for server-side (Docker: host.docker.internal:54321)
@@ -35,14 +36,14 @@ function readAdminConfig(): { supabaseUrl: string; serviceRoleKey: string } {
  * Create a Supabase client with service role privileges.
  * This client bypasses RLS and should only be used in trusted server contexts.
  */
-export function createAdminClient(): SupabaseClient {
+export function createAdminClient(): DbClient {
     if (adminClient) {
         return adminClient;
     }
 
     const { supabaseUrl, serviceRoleKey } = readAdminConfig();
 
-    adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    adminClient = createClient<Database>(supabaseUrl, serviceRoleKey, {
         auth: {
             autoRefreshToken: false,
             persistSession: false,
@@ -57,12 +58,12 @@ export function createAdminClient(): SupabaseClient {
  * `signal` aborts. Storage's `.upload()` takes no signal of its own, so a
  * deadline-bound upload goes through this client's fetch instead. Not cached.
  */
-export function createAbortableAdminClient(signal: AbortSignal): SupabaseClient {
+export function createAbortableAdminClient(signal: AbortSignal): DbClient {
     const { supabaseUrl, serviceRoleKey } = readAdminConfig();
     const abortableFetch: typeof fetch = (input, init) =>
         fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal });
 
-    return createClient(supabaseUrl, serviceRoleKey, {
+    return createClient<Database>(supabaseUrl, serviceRoleKey, {
         auth: {
             autoRefreshToken: false,
             persistSession: false,

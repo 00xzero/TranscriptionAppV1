@@ -2,8 +2,8 @@ import type { SpeakerPresentation } from '@/core/speakers/labels'
 
 // Single source of truth for speaker avatar colors and initials, shared by the
 // editor and the project surfaces (SpeakerAvatarGroup). The database holds the
-// same list in the same allocation order as speaker_palette() (people_editor
-// migration); a Jest test keeps the two equal.
+// same list in the same allocation order as public.speaker_palette(); a Jest
+// test keeps the two equal.
 // Ordered per the Olivetti prototype: trust-blue, ember-red, yellow-600,
 // then brand-complementary hues.
 export const SPEAKER_COLORS = [

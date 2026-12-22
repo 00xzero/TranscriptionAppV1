@@ -5,7 +5,7 @@
  * (core/transcription/webhook.ts), since state can change after this read.
  */
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DbClient } from "@/infra/supabase/types";
 import type { TranscriptionEngine } from "@/contracts/transcription-options";
 
 export type EngineCallbackState =
@@ -28,7 +28,7 @@ export type EngineCallbackState =
     | { state: "not_ready" };
 
 export async function readEngineCallbackState(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     { transcriptId, jobId, requestId }: { transcriptId: string; jobId: string; requestId: string }
 ): Promise<EngineCallbackState> {
@@ -81,7 +81,7 @@ export async function readEngineCallbackState(
  * than guess.
  */
 export async function engineHandoffState(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     { jobId, requestId }: { jobId: string; requestId: string }
 ): Promise<{ handedOff: boolean; resultLinked: boolean; jobExists: boolean }> {

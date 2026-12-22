@@ -14,11 +14,12 @@
  * WorkOS, and a Server Component cannot write the new session cookie, so the
  * session would be lost.
  */
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { refreshSession, withAuth } from '@workos-inc/authkit-nextjs'
 import { accessTokenTimes } from '@/infra/workos/access-token'
 import { renewAccountMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
+import type { Database, DbClient } from './types'
 
 // A refresh token is single-use, but WorkOS answers a reuse within 30 seconds
 // of its first use with that same new pair. The browser and the proxy renew
@@ -30,10 +31,10 @@ const RENEW_AHEAD_OF_AUTHKIT_SECONDS = 20
 // After a renewal that failed for a moment, well within that 30 seconds.
 const RETRY_AFTER_MS = 5_000
 
-export type RenewingSupabaseClient = SupabaseClient & AsyncDisposable
+export type RenewingSupabaseClient = DbClient & AsyncDisposable
 
 export async function createClient(options: { refreshSession: true }): Promise<RenewingSupabaseClient>
-export async function createClient(options?: { refreshSession?: false }): Promise<SupabaseClient>
+export async function createClient(options?: { refreshSession?: false }): Promise<DbClient>
 export async function createClient({ refreshSession: canRenew = false }: { refreshSession?: boolean } = {}) {
     // Use SUPABASE_URL for server-side (Docker), fallback to NEXT_PUBLIC for browser
     const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -97,7 +98,7 @@ export async function createClient({ refreshSession: canRenew = false }: { refre
     }
     schedule()
 
-    const client = createSupabaseClient(supabaseUrl, supabaseAnonKey, {
+    const client = createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {
         accessToken: async () => {
             // The timer may run late on a busy server.
             if (!stopped && !renewalRefused && accessToken && dueForRenewal(accessToken)) startRenewal()

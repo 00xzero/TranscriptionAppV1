@@ -66,9 +66,6 @@ const jobsInsertSingleMock = jest.fn()
 const jobsInsertSelectMock = jest.fn(() => ({ single: jobsInsertSingleMock }))
 const jobsInsertMock = jest.fn(() => ({ select: jobsInsertSelectMock }))
 
-const watchlistEqMock = jest.fn()
-const watchlistSelectMock = jest.fn(() => ({ eq: watchlistEqMock }))
-
 describe('Start route idempotency', () => {
   const originalRateLimitMode = process.env.RATE_LIMIT_MODE
 
@@ -87,13 +84,10 @@ describe('Start route idempotency', () => {
     jobsInsertSingleMock.mockReset()
     jobsInsertSelectMock.mockClear()
     jobsInsertMock.mockClear()
-    watchlistEqMock.mockReset()
-    watchlistSelectMock.mockClear()
 
     jobsEqMock.mockImplementation(() => jobsSelectChain)
     transcriptUpdateEqMock.mockResolvedValue({ error: null })
     jobsInsertSingleMock.mockResolvedValue({ data: { id: 'job-new' }, error: null })
-    watchlistEqMock.mockResolvedValue({ data: [], error: null })
     ;(getMediaUrlForEngine as jest.Mock).mockResolvedValue({
       url: 'https://example.com/media.mp3',
       error: null,
@@ -105,9 +99,6 @@ describe('Start route idempotency', () => {
       }
       if (table === 'jobs') {
         return { select: jobsSelectMock }
-      }
-      if (table === 'watchlist') {
-        return { select: watchlistSelectMock }
       }
       return {}
     })
@@ -283,11 +274,10 @@ describe('Start route idempotency', () => {
 
   test('hands a new job to media preparation, once per job', async () => {
     transcriptSingleMock.mockResolvedValue({
-      data: { id: 'proj-1', source_object_key: 'source-1', status: 'created', ...STORED_OPTIONS },
+      data: { id: 'proj-1', source_object_key: 'source-1', status: 'created', ...STORED_OPTIONS, key_terms: ['Dechra'] },
       error: null,
     })
     jobsMaybeSingleMock.mockResolvedValue({ data: null, error: null })
-    watchlistEqMock.mockResolvedValue({ data: [{ term: 'Dechra' }], error: null })
 
     const res = await POST(
       { headers: new Headers({ [EXPECTED_USER_HEADER]: 'user-1', 'x-idempotency-key': 'idem-prepare' }) } as any,

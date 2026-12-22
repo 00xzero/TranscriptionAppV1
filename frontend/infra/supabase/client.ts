@@ -7,17 +7,18 @@
  * without recreating the client. Sign-in itself is AuthKit's: with
  * `accessToken` set, `supabase.auth` is unavailable.
  */
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { withSignedOutProbe } from './signed-out-probe'
+import type { Database, DbClient } from './types'
 
-let browserClient: SupabaseClient | null = null
+let browserClient: DbClient | null = null
 
-export function createClient(): SupabaseClient {
+export function createClient(): DbClient {
     if (browserClient) return browserClient
 
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    browserClient = createSupabaseClient(
+    browserClient = createSupabaseClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         anonKey,
         { accessToken: getAccessToken, global: { fetch: withSignedOutProbe(anonKey) } }
@@ -26,8 +27,8 @@ export function createClient(): SupabaseClient {
 }
 
 /** A capture keeps its original owner even if the shared session changes later. */
-export function createClientForUser(userId: string): SupabaseClient {
-    return createSupabaseClient(
+export function createClientForUser(userId: string): DbClient {
+    return createSupabaseClient<Database>(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         { accessToken: () => getAccessToken(userId) }

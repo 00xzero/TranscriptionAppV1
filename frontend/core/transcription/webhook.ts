@@ -7,7 +7,7 @@
  * Supabase client — no NextRequest, no headers.
  */
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import { getTranscriptionResultPath } from '@/infra/supabase/storage'
 import {
@@ -53,7 +53,7 @@ const PLAIN_REQUEST_ID = /^[A-Za-z0-9_-]+$/
  * the job can change in between.
  */
 async function readExactJob(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     { jobId, transcriptId, requestId }: ExactJob
 ): Promise<ExactJobState | { error: string }> {
     if (!PLAIN_REQUEST_ID.test(requestId)) return 'stale'
@@ -94,7 +94,7 @@ const EXACT_JOB_RETURNING = 'id, inngest_event_id'
  * processing this request: 'stale' when it no longer is.
  */
 export async function persistWebhookFailure(params: {
-    supabase: SupabaseClient
+    supabase: DbClient
     engine: TranscriptionEngine
     transcriptId?: string | null
     requestId?: string | null
@@ -187,7 +187,7 @@ export async function persistWebhookFailure(params: {
 }
 
 async function failExactJob(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     exact: ExactJob,
     message: string,
     detail?: string
@@ -232,7 +232,7 @@ type StagingTarget =
     | 'ours'
 
 async function readStagingTarget(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     { transcriptId, jobId, requestId, userId }: ExactJob & { userId: string }
 ): Promise<StagingTarget> {
     const [{ data: transcript, error: transcriptError }, { data: job, error: jobError }] = await Promise.all([
@@ -268,7 +268,7 @@ async function readStagingTarget(
  * send fails, so the engine retries.
  */
 export async function stageDeepgramResult(opts: {
-    supabase: SupabaseClient
+    supabase: DbClient
     transcriptId: string
     jobId: string
     requestId: string
@@ -312,7 +312,7 @@ export async function stageDeepgramResult(opts: {
 }
 
 export async function recordEngineResult(opts: {
-    supabase: SupabaseClient
+    supabase: DbClient
     engine: TranscriptionEngine
     requestId: string
     transcriptId: string
@@ -533,7 +533,7 @@ export async function recordEngineResult(opts: {
  * is logged with the path rather than thrown.
  */
 async function removeIfTranscriptGone(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     transcriptId: string,
     resultKey: string
 ): Promise<void> {
@@ -554,7 +554,7 @@ async function removeIfTranscriptGone(
 
 /** Mark this attempt's receipt completed; `updated` when the attempt still held it. */
 async function completeReceipt(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     requestId: string,
     attemptId: string
@@ -570,7 +570,7 @@ async function completeReceipt(
 }
 
 async function finalizeReceipt(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     requestId: string,
     attemptId: string
@@ -592,7 +592,7 @@ async function finalizeReceipt(
  * so the caller retries.
  */
 export async function confirmReceiptCompleted(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     requestId: string,
     attemptId: string
@@ -613,7 +613,7 @@ export async function confirmReceiptCompleted(
 }
 
 async function markReceiptFailed(
-    supabase: SupabaseClient,
+    supabase: DbClient,
     engine: TranscriptionEngine,
     requestId: string,
     attemptId: string,

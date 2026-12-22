@@ -7,12 +7,12 @@
  * holds the bucket name and path helper that both sides share.
  */
 import { gunzipSync, gzipSync } from 'node:zlib'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import { RESULTS_BUCKET } from '@/infra/supabase/storage'
 
 /** Store the result exactly as the engine sent it. Overwrites a redelivery. */
 export async function uploadTranscriptionResult(
-    admin: SupabaseClient,
+    admin: DbClient,
     path: string,
     rawJson: string
 ): Promise<{ bytes: number }> {
@@ -28,7 +28,7 @@ export async function uploadTranscriptionResult(
 
 /** Read a stored result back as the JSON text the engine sent. */
 export async function downloadTranscriptionResult(
-    admin: SupabaseClient,
+    admin: DbClient,
     path: string
 ): Promise<string> {
     const { data, error } = await admin.storage.from(RESULTS_BUCKET).download(path)
@@ -44,7 +44,7 @@ export async function downloadTranscriptionResult(
  * behind while reporting it cleaned up.
  */
 export async function removeTranscriptionResult(
-    admin: SupabaseClient,
+    admin: DbClient,
     path: string,
     context: string
 ): Promise<void> {

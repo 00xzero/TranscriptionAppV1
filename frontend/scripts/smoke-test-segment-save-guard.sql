@@ -1,7 +1,7 @@
--- Behavioural coverage for the segment save guard
--- (20261103000000_segment_save_guard.sql, audit finding pipeline-3): only the
--- transcript's running job may replace its segments, so a late duplicate run
--- can never wipe what the user edited after completion. Run with
+-- Behavioural coverage for the segment save guard in
+-- public.save_transcript_segments: only the transcript's running job may
+-- replace its segments, so a late duplicate run can never wipe what the user
+-- edited after completion. Run with
 -- psql -v ON_ERROR_STOP=1; all fixtures are rolled back. Races with
 -- completion are covered by scripts/concurrency-test-segment-save.sh.
 --
@@ -71,6 +71,37 @@ SELECT public.save_transcript_segments('d9100000-0000-4000-8000-000000000001',
 SELECT pg_temp.assert_true(
   (SELECT count(*) FROM public.segments WHERE transcript_id = 'd9100000-0000-4000-8000-000000000001') = 2,
   'the running attempt saves, and saves again while it still processes'
+);
+
+-- Words are stored under the transcript's owner. The payload's other word
+-- fields (the pipeline still sends them) are accepted and not stored.
+SELECT public.save_transcript_segments('d9100000-0000-4000-8000-000000000001',
+  'd9200000-0000-4000-8000-000000000001', jsonb_set(pg_temp.payload('Helo wrold.'), '{segments,0,words}', '[
+    {"start_ms": 0, "end_ms": 400, "text": "helo", "punctuated_text": "Helo", "order_index": 0, "confidence": 0.9,
+     "speaker": 0, "speaker_confidence": 0.8, "paragraph_index": 0, "sentence_end": false},
+    {"start_ms": 450, "end_ms": 900, "text": "wrold", "punctuated_text": "wrold.", "order_index": 1, "confidence": 0.7,
+     "speaker": 0, "speaker_confidence": null, "paragraph_index": null, "sentence_end": true}]'));
+SELECT pg_temp.assert_true(
+  (SELECT jsonb_agg(to_jsonb(w) - 'id' - 'segment_id' ORDER BY w.order_index) = '[
+     {"user_id": "d9000000-0000-4000-8000-000000000001", "start_ms": 0, "end_ms": 400,
+      "text": "helo", "punctuated_text": "Helo", "order_index": 0},
+     {"user_id": "d9000000-0000-4000-8000-000000000001", "start_ms": 450, "end_ms": 900,
+      "text": "wrold", "punctuated_text": "wrold.", "order_index": 1}]'
+   FROM public.words AS w JOIN public.segments AS s ON s.id = w.segment_id
+   WHERE s.transcript_id = 'd9100000-0000-4000-8000-000000000001' AND s.text = 'Helo wrold.')
+  AND (SELECT count(*) = 2 AND bool_and(user_id = 'd9000000-0000-4000-8000-000000000001')
+       FROM public.segments WHERE transcript_id = 'd9100000-0000-4000-8000-000000000001'),
+  'a save stores each word and segment under its owner'
+);
+
+-- ------------------------------------------------------------- limits ----
+-- The delete routes have removed the files by the time they wait for a save, so
+-- a delete must outlast one. An API request can't run past 60 s.
+SELECT pg_temp.assert_true(
+  (SELECT proconfig @> '{statement_timeout=45s}' FROM pg_proc WHERE oid = 'public.save_transcript_segments(uuid,uuid,jsonb)'::regprocedure)
+  AND (SELECT count(*) = 2 AND bool_and(proconfig @> '{statement_timeout=55s,lock_timeout=55s}') FROM pg_proc
+    WHERE oid IN ('public.delete_transcript(uuid)'::regprocedure, 'public.finish_project_delete(uuid,uuid[])'::regprocedure)),
+  'a delete outlasts the longest save'
 );
 
 -- ------------------------------------------------------ wrong attempts ----

@@ -9,7 +9,7 @@
  *
  * projectName is also enforced by the database (projects_name_length, 80), so
  * it cannot be raised above 80 without a migration. speakerName is likewise
- * checked by the speaker write functions (speaker identity migration), so
+ * checked by the speaker write functions, so
  * changing it needs a migration too; person names use the same limit.
  * organisationName is enforced by organisations_name_valid and the directory
  * functions, tagName by tags_name_valid and the tag functions. transcriptTitle

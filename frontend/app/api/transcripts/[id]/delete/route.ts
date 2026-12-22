@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { DbClient } from '@/infra/supabase/types'
 import {
   DeleteTranscriptErrorSchema,
   DeleteTranscriptResponseSchema,
@@ -12,6 +12,9 @@ import { createAdminClient } from '@/infra/supabase/admin'
 import { getProjectErrorCode } from '@/lib/supabase/project-errors'
 import { sweepTranscriptFolders } from '@/lib/transcripts/folder-cleanup'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
+
+// delete_transcript alone may wait 55 s for a save that is running.
+export const maxDuration = 300
 
 // delete_transcript refuses (TR002) while the folder holds a file that was not
 // there when it was swept; each attempt sweeps again.
@@ -47,7 +50,7 @@ export async function POST(
   const transcriptId = parsedId.data
   const userId = user.id
 
-  let verificationSupabase: SupabaseClient
+  let verificationSupabase: DbClient
   try {
     verificationSupabase = createAdminClient()
   } catch (error) {
