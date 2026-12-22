@@ -990,6 +990,36 @@ describe('useLiveList', () => {
       expect(result.current.data).toEqual([{ id: 'row', title: 'New name' }])
     })
 
+    test.each([
+      ['the account changes', false],
+      ['the page goes away', true],
+    ])('a read under way is cancelled, with its time limit, when %s', async (_, leaves) => {
+      const signals: AbortSignal[] = []
+      const fetchFn = jest.fn((signal: AbortSignal) => {
+        signals.push(signal)
+        return signals.length === 1
+          ? new Promise<Row[]>(() => undefined)
+          : Promise.resolve([{ id: 'row', title: 'Second account' }])
+      })
+      const { result, rerender, unmount } = renderHook(
+        ({ scopeKey }) => useLiveList<Row>(fetchFn, { scopeKey }),
+        { initialProps: { scopeKey: 'user-a' } }
+      )
+      await advance(0)
+      expect(jest.getTimerCount()).toBe(1)
+
+      if (leaves) unmount()
+      else rerender({ scopeKey: 'user-b' })
+      await advance(0)
+      expect(signals[0].aborted).toBe(true)
+      expect(jest.getTimerCount()).toBe(0)
+      if (!leaves) {
+        expect(signals[1].aborted).toBe(false)
+        expect(result.current.data).toEqual([{ id: 'row', title: 'Second account' }])
+        expect(result.current.error).toBeNull()
+      }
+    })
+
     test('retries stop on unmount', async () => {
       const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
       const { result, unmount } = renderHook(() => useLiveList<Row>(fetchFn))

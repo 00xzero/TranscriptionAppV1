@@ -47,6 +47,8 @@ export interface ActiveFetch {
     superseded: boolean
     /** The latest reload request this read started after. */
     reloadRequest: number
+    /** Aborts the request and its time limit, when nobody wants the answer. */
+    cancel: () => void
 }
 
 export interface PendingFetch {

@@ -247,16 +247,20 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             : 0
         revisionRef.current = { epoch: runtime.epoch, value: revision }
 
+        const request = new AbortController()
+        let limit: ReturnType<typeof setTimeout> | undefined
         const active: ActiveFetch = {
             epoch: runtime.epoch,
             sequence: ++fetchSequenceRef.current,
             revision,
             superseded: false,
             reloadRequest: reloadsRef.current.requested,
+            cancel: () => {
+                clearTimeout(limit)
+                request.abort()
+            },
         }
         activeFetchRef.current = active
-        const request = new AbortController()
-        let limit: ReturnType<typeof setTimeout> | undefined
         const expired = new Promise<never>((_, reject) => {
             limit = setTimeout(() => {
                 reject(new Error('The list took too long to load.'))
@@ -529,7 +533,9 @@ export function useRealtimeReconciliation<T extends { id: string }>({
 
     /** Unmount, first phase: invalidate in-flight work before subscription teardown. */
     const prepareUnmount = useCallback(() => {
+        const active = activeFetchRef.current
         activeFetchRef.current = null
+        active?.cancel()
         pendingFetchRef.current = null
         clearOptimisticMutations()
         clearTrailingTimeout()
@@ -547,6 +553,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         if (active && active.epoch !== nextEpoch) {
             active.superseded = true
             activeFetchRef.current = null
+            active.cancel()
         }
         if (pendingFetchRef.current && pendingFetchRef.current.epoch !== nextEpoch) {
             pendingFetchRef.current = null
