@@ -5,18 +5,19 @@ the speaker-face change and the orphaned-folder sweep. Written against `main` at
 `987b846`.
 Source: a review of this area, each finding rechecked on that commit.
 
-Two PRs, each straight into `main`. Every finding is taken unless it is high
-risk for little gain, or would undo behaviour that was chosen on purpose (see
-"Not in this plan").
+Two PRs into the integration branch `library-cleanup`, which goes into `main`
+once both are in. Every finding is taken unless it is high risk for little gain,
+or would undo behaviour that was chosen on purpose (see "Not in this plan").
 
 | PR | Branch | Contents | Starts from |
 | --- | --- | --- | --- |
-| 1 | `library-cleanup-app` | Everything that needs no migration: fixes, speed, shared pieces | `main` |
-| 2 | `library-cleanup-db` | What needs the database: project deletes in batches, bulk add, tags in one read | `main`, after PR 1 merges |
+| 1 | `library-cleanup-app` | Everything that needs no migration: fixes, speed, shared pieces | `library-cleanup` |
+| 2 | `library-cleanup-db` | What needs the database: project deletes in batches, bulk add, tags in one read | `library-cleanup`, after PR 1 merges |
 
-No integration branch: PR 1 is complete on its own and leaves `main` working
-with hosted as it is. PR 2 is separate because its migration has to reach hosted
-before its code runs there.
+This plan and the baseline measurements are committed on `library-cleanup`
+itself; each PR's changes are made on its own branch and merge back into it.
+PR 1 is complete on its own and works with hosted as it is. PR 2 is separate
+because its migration has to reach hosted before its code runs there.
 
 ## Working rules
 
@@ -26,11 +27,11 @@ before its code runs there.
   from import paths and mocks of a function that moved.
 - Local Docker stack only. Host `next dev` and a plain `next build` read
   `frontend/.env.local`, which points at hosted.
-- No logs, results, screenshots or one-off scripts committed; numbers go in the
-  PR description. No personal details.
+- No logs, screenshots or one-off scripts committed. The baseline is recorded in
+  this plan; the numbers after go in the PR description. No personal details.
 - Before each merge: `typecheck`, `lint`, `test:ci`, a production build and the
   browser checks named below; PR 2 adds `test:db` and `test:db:clean`.
-- This plan stays uncommitted and is deleted when PR 2 merges. `CHANGELOG.md`
+- This plan is deleted before `library-cleanup` goes into `main`. `CHANGELOG.md`
   gets one entry, in PR 2, for both. `CLAUDE.md` is edited in the PR that
   changes what it describes.
 
@@ -302,8 +303,26 @@ new database, and going back to it needs no database change.
 1. Rehearse on hosted in one transaction that rolls back.
 2. Confirm today's backup.
 3. `supabase db push --dry-run` shows this one file, then `supabase db push`.
-4. Merge PR 2 and start the new code, never before step 3. Check the tags, a bulk
+4. Merge `library-cleanup` into `main` and start the new code, never before
+   step 3. Check the tags, a bulk
    add, and deleting a small test project.
+
+## Baseline measurements
+
+Item 9's three measures on `main` at `987b846`, taken 2026-12-22 before any
+change: a production build on the local stack, headless Chrome 159 on an Apple M2
+Pro, no throttling, a third of the transcripts tagged with one or two of eight
+tags. Each figure is the longest main-thread task in ms, the median of 5 runs
+(lowest to highest), after one warm-up run. "Changed" is a title changed in the
+database and followed by the tab.
+
+| Transcripts | (a) Opening `/transcripts` | (b) One row changed | (c) Return, nothing changed |
+| --- | --- | --- | --- |
+| 1,000 | 114 (108–116) | 98 (91–100) | 74 (72–79) |
+| 5,000 | 566 (529–759) | 381 (366–476) | 324 (306–377) |
+| 5,000, repeated | 596 (584–809) | 407 (375–502) | 332 (317–376) |
+
+At 1,000, (a) is already within the gate's 300 ms; (b) and (c) are over its 50 ms.
 
 ## Not in this plan
 
