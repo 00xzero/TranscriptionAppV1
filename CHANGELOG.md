@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-22] - Data layer: schema, guarantees, reads and live updates
+
+- One baseline migration replaces the first 47. Supabase clients and database calls are typed from the schema, and `npm run test:db` / `test:db:clean` test the database itself.
+- The database, not only the app, now enforces how media is linked and where uploads may go, and lets the browser change segment text and titles only through guarded functions. Key terms are saved with their transcript; the `watchlist` table is gone.
+- The editor opens as fast in a large library as in a small one. A 10-hour transcript has time to save, and a delete waits for a save that is running.
+- Other tabs follow every change to transcripts and projects through one private signal, catch up on reconnecting, and poll meanwhile.
+- Fixed: a file of 6 MiB or less that the browser reported with the wrong type was refused by Storage.
+- Limits: a tab stops following other changes while its own delete, move or rename waits for an answer that never comes; two windows side by side can miss a lost signal until the next change; tags still don't cross tabs. Deleting a project with many very long transcripts can still time out.
+
 ## [2026-12-20] - Recording reliability and resumable uploads
 
 ### Changed

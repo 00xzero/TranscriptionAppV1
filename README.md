@@ -1,6 +1,6 @@
 # TranscriptionAppV1
 
-A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and Deepgram. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, watchlist corrections, and exports (DOCX, VTT, Markdown, and plain text).
+A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and Deepgram. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, key terms, and exports (DOCX, VTT, Markdown, and plain text).
 
 ## Current Stack
 
@@ -172,6 +172,8 @@ From `frontend/`:
 ```bash
 npm test
 npm run test:ci
+npm run test:db        # needs the local stack running
+npm run test:db:clean  # builds a throwaway stack
 npm run typecheck
 npm run lint
 npm run build
