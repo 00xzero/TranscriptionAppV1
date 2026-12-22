@@ -74,6 +74,12 @@ function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+/** For a File, the Storage client sends the File's own type and ignores `contentType`. */
+function withContentType(file: File, contentType: string): File {
+  return file.type === contentType ? file
+    : new File([file], file.name, { type: contentType, lastModified: file.lastModified })
+}
+
 /** Single PUT deliberately has neither an app timeout nor in-flight cancellation. */
 export async function transferToStorage(supabase: BrowserSupabaseClient, storagePath: string,
   file: File, options: TransferOptions): Promise<void> {
@@ -81,7 +87,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
   throwIfCaptureOffline()
   if (file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES) {
     try {
-      const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, file, {
+      const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, withContentType(file, options.contentType), {
         contentType: options.contentType, upsert: options.upsert,
       })
       if (error) throw error

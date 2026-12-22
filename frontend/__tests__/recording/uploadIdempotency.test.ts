@@ -71,6 +71,15 @@ test('required intent keys both create and start; own unlinked object may be rep
   expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-idempotency-key')).toBe('start:intent-1')
   expect(upload).toHaveBeenCalledWith('u/p1/rec.webm', file, expect.objectContaining({ upsert: true }))
 })
+test('a small file with a wrong reported type uploads, and retries, with the type its name gives', async () => {
+  file = new File([new Uint8Array(16)], 'rec.webm', { type: 'application/octet-stream' })
+  context = createCaptureSubmission('u', 'intent-1', file, 'file')
+  upload.mockResolvedValueOnce({ error: { message: 'offline' } })
+  expect(await run()).toMatchObject({ kind: 'failure' })
+  expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+  const sent = (upload.mock.calls as unknown as [string, File][]).map(([, sentFile]) => sentFile.type)
+  expect(sent).toEqual(['video/webm', 'video/webm'])
+})
 test('retry retains canonical row and warning without replaying create', async () => {
   fetchMock.mockReset().mockResolvedValueOnce(createResponse({ warning: 'project_missing' })).mockResolvedValue(response(200, { jobId: 'j1' }))
   upload.mockResolvedValueOnce({ error: { message: 'offline' } })
