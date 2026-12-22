@@ -45,8 +45,6 @@ export interface ActiveFetch {
     sequence: number
     revision: number
     superseded: boolean
-    /** The scope's first request, before anything was shown or had failed. */
-    initial: boolean
     /** The latest reload request this read started after. */
     reloadRequest: number
 }

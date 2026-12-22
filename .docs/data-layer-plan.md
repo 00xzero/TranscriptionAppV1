@@ -387,13 +387,16 @@ reloads the whole list, whose read is cheap.
    turns red at the first poll. The library rejoins after an error or timeout;
    a channel the server closed, or one that couldn't be set up or removed, is
    reopened after 1, 2, 5, then every 10 s.
-3. **A list stays due until a read answers it** (`requestReload`). A signal
-   discards any read already under way, waits for one's own unsaved change, and
-   runs after 250 ms of quiet, 2 s at most. A failed read is tried again after
-   250, 500 and 1,000 ms, then every 5 s; new signals don't bring that try
-   forward or put it off, but connecting reads at once. Connecting discards a
-   read under way too, except the list's very first request, so the page shows
-   without waiting for the channel.
+3. **A list stays due until a read that started later succeeds**
+   (`requestReload`). A signal's read waits for one's own unsaved change, and
+   runs after 250 ms of quiet, 2 s at most; connecting reads at once. A failed
+   read is tried again after 250, 500 and 1,000 ms, then every 5 s; new signals
+   don't bring that try forward or put it off.
+   - A read already under way when a signal or a connection comes is still
+     shown, and the next one follows. Reads run one at a time, so it is newer
+     than the list on screen, though it may miss that last change for a moment.
+     Discarding it froze the list while changes came faster than reads finished.
+   - A read overlapping one's own change is discarded, as before.
 4. **Unchanged, out of scope:** tags have no realtime (`TagsProvider`), so tag
    changes still don't cross tabs.
 

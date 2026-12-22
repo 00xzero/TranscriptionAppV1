@@ -85,7 +85,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
     const pendingFetchRef = useRef<PendingFetch | null>(null)
     const optimisticMutationsRef = useRef(new Map<symbol, number>())
     const waitersRef = useRef<FetchWaiter[]>([])
-    const startFetchRef = useRef<(initial?: boolean) => void>(() => undefined)
+    const startFetchRef = useRef<() => void>(() => undefined)
 
     const clearTrailingTimeout = useCallback((expectedEpoch?: number) => {
         const trailing = trailingTimeoutRef.current
@@ -227,7 +227,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         schedulePendingFetch()
     }, [schedulePendingFetch, scopeAccess])
 
-    const startFetch = useCallback((initial = false) => {
+    const startFetch = useCallback(() => {
         const runtime = scopeAccess.getRuntime()
         if (
             !runtime
@@ -250,7 +250,6 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             sequence: ++fetchSequenceRef.current,
             revision,
             superseded: false,
-            initial,
             reloadRequest: reloadsRef.current.requested,
         }
         activeFetchRef.current = active
@@ -288,16 +287,18 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             .catch((caughtError: unknown) => {
                 const error = normalizeError(caughtError)
                 const currentRuntime = scopeAccess.getRuntime()
-                const isCurrent = scopeAccess.isMounted()
+                const isQualifyingFailure = scopeAccess.isMounted()
                     && activeFetchRef.current === active
                     && currentRuntime !== null
                     && currentRuntime.enabled
                     && currentRuntime.epoch === active.epoch
                     && scopeAccess.getCommittedEpoch() === active.epoch
-                if (!isCurrent) return
+                    && revisionRef.current.epoch === active.epoch
+                    && revisionRef.current.value === active.revision
+                    && !active.superseded
 
-                // Counted even if a signal overtook this read, or a steady run
-                // of signals would keep the retries fast.
+                if (!isQualifyingFailure) return
+
                 const reloads = reloadsRef.current
                 if (reloads.answered < reloads.requested) {
                     reloads.failures += 1
@@ -305,11 +306,6 @@ export function useRealtimeReconciliation<T extends { id: string }>({
                         console.error('[realtime] Failed to reload a changed list; still trying:', error)
                     }
                 }
-
-                const isQualifyingFailure = revisionRef.current.epoch === active.epoch
-                    && revisionRef.current.value === active.revision
-                    && !active.superseded
-                if (!isQualifyingFailure) return
 
                 if (
                     authoritativeSuccessRef.current.epoch !== active.epoch
@@ -497,15 +493,12 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             || scopeAccess.getCommittedEpoch() !== scopeEpoch
         ) return
 
+        // A read already under way may miss this change, but it is still shown:
+        // reads run one at a time, so it is newer than the list on screen, and
+        // discarding it would freeze the list while changes keep coming.
         reloadsRef.current.requested += 1
-        // A read already under way may predate the change, so it is discarded.
-        // The one exception is a list's first request when the channel connects:
-        // it is shown, and the catch-up read follows.
-        if (reason === 'signal' || !activeFetchRef.current?.initial) {
-            markDataChanged(scopeEpoch, false)
-        }
         queueReconciliation(scopeEpoch, reason === 'connected')
-    }, [markDataChanged, queueReconciliation, scopeAccess, scopeEpoch])
+    }, [queueReconciliation, scopeAccess, scopeEpoch])
 
     /** Polling tick: starts a fetch only when no other reconciliation is in flight. */
     const poll = useCallback(() => {
@@ -581,7 +574,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             })
 
         if (nextEnabled) {
-            startFetchRef.current(true)
+            startFetchRef.current()
         }
     }, [scopeAccess])
 
@@ -596,7 +589,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             )
             && !activeFetchRef.current
         ) {
-            startFetchRef.current(true)
+            startFetchRef.current()
         }
     }, [scopeAccess])
 

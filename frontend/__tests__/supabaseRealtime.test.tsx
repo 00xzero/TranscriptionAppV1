@@ -596,7 +596,7 @@ describe('useLiveList', () => {
     beforeEach(() => jest.useFakeTimers())
     afterEach(() => jest.useRealTimers())
 
-    test('a signal reloads after a quiet moment, discarding a read already under way', async () => {
+    test('a signal reloads after a quiet moment, and a read already under way is shown meanwhile', async () => {
       const early = deferred<Row[]>()
       const fetchFn = jest
         .fn()
@@ -609,8 +609,8 @@ describe('useLiveList', () => {
         early.resolve([{ id: 'row', title: 'Before the change' }])
         await early.promise
       })
-      expect(result.current.data).toEqual([])
-      expect(result.current.isLoading).toBe(true)
+      expect(result.current.data).toEqual([{ id: 'row', title: 'Before the change' }])
+      expect(result.current.isLoading).toBe(false)
       expect(fetchFn).toHaveBeenCalledTimes(1)
 
       await advance(250)
@@ -618,6 +618,28 @@ describe('useLiveList', () => {
       expect(result.current.data).toEqual([{ id: 'row', title: 'After the change' }])
       await advance(20_000)
       expect(fetchFn).toHaveBeenCalledTimes(2)
+    })
+
+    test('a list loads and keeps up while signals arrive faster than its reads finish', async () => {
+      let version = 0
+      const fetchFn = jest.fn(async () => {
+        const title = String(version)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        return [{ id: 'row', title }]
+      })
+      const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+      for (let second = 1; second <= 10; second += 1) {
+        for (let index = 0; index < 5; index += 1) {
+          version += 1
+          act(() => result.current.reloads.requestReload('signal'))
+          await advance(200)
+        }
+        expect(result.current.isLoading).toBe(false)
+        // At most the two-second wait and one read behind, at five changes a second.
+        expect(version - Number(result.current.data[0].title)).toBeLessThanOrEqual(13)
+      }
+      await advance(2300)
+      expect(result.current.data).toEqual([{ id: 'row', title: String(version) }])
     })
 
     test('continuous signals wait at most two seconds', async () => {
@@ -661,7 +683,7 @@ describe('useLiveList', () => {
       expect(result.current.data).toEqual([{ id: 'row', title: 'Caught up' }])
     })
 
-    test('after a failed first read, a poll overtaken by the channel connecting is not shown', async () => {
+    test('after a failed first read, connecting during a poll reads again as soon as it ends', async () => {
       const poll = deferred<Row[]>()
       const catchUp = deferred<Row[]>()
       const fetchFn = jest
@@ -679,7 +701,7 @@ describe('useLiveList', () => {
         poll.resolve([{ id: 'deleted', title: 'Deleted since' }])
         await poll.promise
       })
-      expect(result.current.data).toEqual([])
+      expect(result.current.data).toEqual([{ id: 'deleted', title: 'Deleted since' }])
       expect(fetchFn).toHaveBeenCalledTimes(3)
 
       await act(async () => {
@@ -690,7 +712,7 @@ describe('useLiveList', () => {
       expect(result.current.error).toBeNull()
     })
 
-    test('reconnect and explicit refetch both supersede an active poll', async () => {
+    test('reconnecting and an explicit refetch each read again after the active read, never beside it', async () => {
       const poll = deferred<Row[]>()
       const reconnectFetch = deferred<Row[]>()
       const explicitFetch = deferred<Row[]>()
@@ -709,10 +731,10 @@ describe('useLiveList', () => {
       act(() => result.current.reloads.requestReload('connected'))
       expect(fetchFn).toHaveBeenCalledTimes(2)
       await act(async () => {
-        poll.resolve([{ id: 'stale-poll', title: 'Stale poll' }])
+        poll.resolve([{ id: 'poll', title: 'Poll' }])
         await poll.promise
       })
-      expect(result.current.data).toEqual([{ id: 'initial', title: 'Initial' }])
+      expect(result.current.data).toEqual([{ id: 'poll', title: 'Poll' }])
       expect(fetchFn).toHaveBeenCalledTimes(3)
 
       let explicit!: Promise<void>
@@ -724,6 +746,7 @@ describe('useLiveList', () => {
         await reconnectFetch.promise
       })
       expect(fetchFn).toHaveBeenCalledTimes(4)
+      expect(result.current.data).toEqual([{ id: 'poll', title: 'Poll' }])
       await act(async () => {
         explicitFetch.resolve([{ id: 'fresh', title: 'Fresh' }])
         await Promise.all([explicitFetch.promise, explicit])

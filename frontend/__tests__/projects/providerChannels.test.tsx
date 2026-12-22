@@ -577,7 +577,7 @@ describe('ProjectsProvider realtime ownership', () => {
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
   })
 
-  test('does not let a pre-delete snapshot restore rows after a delete signal', async () => {
+  test('a snapshot from before a delete signal is replaced by the next read', async () => {
     const preDeleteFetch = deferred<Project[]>()
     const postDeleteFetch = deferred<Project[]>()
     signInAs('user-a')
@@ -602,8 +602,8 @@ describe('ProjectsProvider realtime ownership', () => {
       preDeleteFetch.resolve([project('deleted-project', 'user-a')])
       await preDeleteFetch.promise
     })
+    expect(screen.getByTestId('project-ids')).toHaveTextContent('deleted-project')
     await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(2))
-    expect(screen.getByTestId('project-ids')).toBeEmptyDOMElement()
 
     await act(async () => {
       postDeleteFetch.resolve([])
