@@ -1,17 +1,15 @@
 'use client'
 
 import { ErrorFallback } from '@/components/ErrorFallback'
-import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
-import { ListSectionHeading, ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
+import { ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
 import { ProjectRow } from '@/components/Projects/ProjectRow'
 import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import { TranscriptRow } from '@/components/Projects/TranscriptRow'
-import { countLabel } from '@/components/Projects/format'
+import { TranscriptSection } from '@/components/Projects/TranscriptSection'
 import {
   descendantCount,
   transcriptCountsByProject,
@@ -20,7 +18,6 @@ import {
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
-import { transcriptActionTarget } from '@/lib/transcripts/actions'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 export default function ProjectsPage() {
@@ -86,40 +83,14 @@ export default function ProjectsPage() {
       </section>
 
       {!isEmpty && (
-        <section
+        <TranscriptSection
           id="unfiled"
-          aria-labelledby="unfiled-heading"
+          title="Unfiled"
+          transcripts={unfiled}
+          actions={transcriptActions}
+          empty={<ProjectsEmptyState variant="empty-unfiled" />}
           className="scroll-mt-[var(--header-height)]"
-        >
-          <ListSectionHeading
-            id="unfiled-heading"
-            title="Unfiled"
-            meta={countLabel(unfiled.length, 'transcript', 'transcripts')}
-          />
-          {unfiled.length === 0 ? (
-            <ProjectsEmptyState variant="empty-unfiled" />
-          ) : (
-            <ProjectList>
-              {unfiled.map((transcript) => {
-                const target = transcriptActionTarget(transcript)
-                return (
-                  <TranscriptRow
-                    key={transcript.id}
-                    transcript={transcript}
-                    actions={(
-                      <TranscriptActionsMenu
-                        title={target.title}
-                        transcriptId={target.id}
-                        onMove={() => transcriptActions.openMove(target)}
-                        onDelete={() => transcriptActions.openDelete(target)}
-                      />
-                    )}
-                  />
-                )
-              })}
-            </ProjectList>
-          )}
-        </section>
+        />
       )}
       <ProjectActionDialogs actions={projectActions} />
       <TranscriptActionDialogs actions={transcriptActions} />
