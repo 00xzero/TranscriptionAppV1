@@ -7,6 +7,7 @@ import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProv
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
+import { useClockText } from '@/lib/clock'
 import { useModal } from '@/lib/ModalContext'
 import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
 import { TranscriptRow } from '@/components/Projects/TranscriptRow'
@@ -37,6 +38,22 @@ const RECENT_PROJECT_SCOPE: RecentProjectScope = 'top-level'
 
 /** Cards in the carousel. The creation control is extra and never counts against it. */
 const RECENT_PROJECT_LIMIT = 6
+
+function greeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+/**
+ * The page is prerendered, so its HTML can't know the reader's time of day:
+ * until it has hydrated, a space holds the heading's line.
+ */
+function Greeting({ name }: { name: string }) {
+  const words = useClockText(greeting, null)
+  return words === null ? '\u00a0' : `${words}, ${name}.`
+}
 
 export default function LibraryView() {
   const { user } = useAuth()
@@ -85,14 +102,6 @@ export default function LibraryView() {
 
   const projectsAreLoading = projectsLoading || isLoading
 
-  // Get greeting based on time of day
-  const getGreeting = () => {
-    const hour = new Date().getHours()
-    if (hour < 12) return 'Good morning'
-    if (hour < 17) return 'Good afternoon'
-    return 'Good evening'
-  }
-
   const getUserFirstName = () => {
     if (!user) return 'there'
     const name = user.name || user.email?.split('@')[0] || 'there'
@@ -103,7 +112,7 @@ export default function LibraryView() {
     <>
       <div className="pt-[80px] px-6 pb-6 md:pt-[80px] md:px-10 md:pb-10 space-y-10 scroll-smooth">
       <h2 className="font-serif text-3xl text-ink dark:text-paper mb-6">
-        {getGreeting()}, {getUserFirstName()}.
+        <Greeting name={getUserFirstName()} />
       </h2>
 
       <RecentProjectsCarousel
