@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
+import { cn } from '@/lib/utils'
 import { RelativeTime } from './RelativeTime'
 
 export function ProjectList({ children }: { children: ReactNode }) {
@@ -61,16 +62,20 @@ interface ListRowProps {
   title?: string
   updatedAt: string
   actions?: ReactNode
+  className?: string
   children: ReactNode
 }
 
-export function ListRow({ testId, href, title, updatedAt, actions, children }: ListRowProps) {
+export function ListRow({ testId, href, title, updatedAt, actions, className, children }: ListRowProps) {
   const mainClassName = 'flex min-w-0 flex-1 items-center gap-4'
 
   return (
     <div
       data-testid={testId}
-      className="group flex min-h-18 items-center justify-between p-4 transition-colors hover:bg-subtle"
+      className={cn(
+        'sm:skip-offscreen group flex min-h-18 items-center justify-between p-4 transition-colors hover:bg-subtle',
+        className
+      )}
     >
       {href ? (
         <Link href={href} title={title} className={mainClassName}>

@@ -4,7 +4,6 @@ import { useMemo } from 'react'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
 import { useClockText } from '@/lib/clock'
@@ -23,7 +22,7 @@ import {
 } from '@/lib/projects/useProjectSpeakerSummaries'
 import type { RecentProjectCardViewData } from '@/components/Projects/RecentProjectCard'
 import { transcriptProjectLabel } from '@/components/Projects/format'
-import { transcriptActionTarget } from '@/lib/transcripts/actions'
+import { useTags } from '@/lib/tags/TagsProvider'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /** Cards in the carousel. The creation control is extra and never counts against it. */
@@ -77,6 +76,15 @@ export default function LibraryView() {
         speakersLoading: speakers.loading,
       })),
     [recentProjectCards, speakers.loading, speakers.summaries]
+  )
+
+  const tags = useTags()
+  const recentTranscripts = useMemo(
+    () => transcripts.slice(0, 5).map((transcript) => ({
+      transcript,
+      projectPath: transcriptProjectLabel(tree, transcript.project_id),
+    })),
+    [transcripts, tree]
   )
 
   const projectsAreLoading = projectsLoading || isLoading
@@ -136,24 +144,16 @@ export default function LibraryView() {
           />
         ) : (
           <ProjectList>
-            {transcripts.slice(0, 5).map((transcript) => {
-              const target = transcriptActionTarget(transcript)
-              return (
-                <TranscriptRow
-                  key={transcript.id}
-                  transcript={transcript}
-                  projectPath={transcriptProjectLabel(tree, transcript.project_id)}
-                  actions={(
-                    <TranscriptActionsMenu
-                      title={target.title}
-                      transcriptId={target.id}
-                      onMove={() => transcriptActions.openMove(target)}
-                      onDelete={() => transcriptActions.openDelete(target)}
-                    />
-                  )}
-                />
-              )
-            })}
+            {recentTranscripts.map(({ transcript, projectPath }) => (
+              <TranscriptRow
+                key={transcript.id}
+                transcript={transcript}
+                tags={tags.tagsOf(transcript.id)}
+                projectPath={projectPath}
+                onMove={transcriptActions.openMove}
+                onDelete={transcriptActions.openDelete}
+              />
+            ))}
           </ProjectList>
         )}
       </section>

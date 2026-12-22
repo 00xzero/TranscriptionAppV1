@@ -366,13 +366,7 @@ function PeopleScreen({ project, tree, people, error, onRetry, branchTranscripts
                   <PersonRow
                     key={person.id}
                     person={person}
-                    onClick={() => onOpenPerson(person.id)}
-                    stats={(
-                      <>
-                        <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
-                        <span className="block">{formatDuration(person.talk_ms / 1000)} speaking</span>
-                      </>
-                    )}
+                    onOpen={onOpenPerson}
                   />
                 ))}
               </ProjectList>

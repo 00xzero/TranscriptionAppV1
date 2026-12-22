@@ -2,9 +2,8 @@
 
 import type { ReactNode } from 'react'
 import { TagFilteredTranscripts } from '@/components/Tags/TagFilteredTranscripts'
-import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import type { TranscriptSummary } from '@/contracts/db'
-import { transcriptActionTarget } from '@/lib/transcripts/actions'
+import { useTags } from '@/lib/tags/TagsProvider'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 import { countLabel } from './format'
 import { ListSectionHeading, ProjectList } from './ProjectList'
@@ -22,6 +21,7 @@ export function TranscriptSection({ id, title, transcripts, actions, empty, clas
   className?: string
 }) {
   const headingId = `${id}-heading`
+  const tags = useTags()
   return (
     <section id={id} aria-labelledby={headingId} className={className}>
       <ListSectionHeading
@@ -33,23 +33,15 @@ export function TranscriptSection({ id, title, transcripts, actions, empty, clas
         <TagFilteredTranscripts transcripts={transcripts} filterClassName="mb-3">
           {(shown) => (
             <ProjectList>
-              {shown.map((transcript) => {
-                const target = transcriptActionTarget(transcript)
-                return (
-                  <TranscriptRow
-                    key={transcript.id}
-                    transcript={transcript}
-                    actions={(
-                      <TranscriptActionsMenu
-                        title={target.title}
-                        transcriptId={target.id}
-                        onMove={() => actions.openMove(target)}
-                        onDelete={() => actions.openDelete(target)}
-                      />
-                    )}
-                  />
-                )
-              })}
+              {shown.map((transcript) => (
+                <TranscriptRow
+                  key={transcript.id}
+                  transcript={transcript}
+                  tags={tags.tagsOf(transcript.id)}
+                  onMove={actions.openMove}
+                  onDelete={actions.openDelete}
+                />
+              ))}
             </ProjectList>
           )}
         </TagFilteredTranscripts>

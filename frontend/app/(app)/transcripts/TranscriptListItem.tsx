@@ -1,13 +1,18 @@
+import { memo } from 'react'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import type { Tag, TranscriptSummary } from '@/contracts/db'
 import { TagChipList } from '@/components/Tags/TagChip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { Button } from '@/components/ui/button'
 import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { cn } from '@/lib/utils'
 import type { TranscriptErrorAnswer } from '@/lib/transcripts/useTranscriptErrors'
 
-/** A transcript on /transcripts: its status, tags, start button and, once failed, why. */
-export function TranscriptListItem({
+/**
+ * A transcript on /transcripts: its status, tags, start button and, once
+ * failed, why. Redraws only when one of its props is a new value.
+ */
+export const TranscriptListItem = memo(function TranscriptListItem({
   transcript,
   tags,
   error,
@@ -21,7 +26,7 @@ export function TranscriptListItem({
   tags: readonly Tag[]
   error: TranscriptErrorAnswer | undefined
   starting: boolean
-  onStart: (id: string) => void
+  onStart: (transcript: TranscriptSummary) => void
   onRetryErrorDetails: (transcript: TranscriptSummary) => void
   onMove: (target: TranscriptActionTarget) => void
   onDelete: (target: TranscriptActionTarget) => void
@@ -32,7 +37,7 @@ export function TranscriptListItem({
   const actionTarget = transcriptActionTarget(transcript)
 
   return (
-    <li className="px-4 py-3">
+    <li className={cn('lg:skip-offscreen px-4 py-3', tags.length > 0 && '[--row-content:4.125rem]')}>
       <div className="flex justify-between items-center">
         <div className="min-w-0">
           <div className="font-medium">{transcript.title || transcript.id}</div>
@@ -50,7 +55,7 @@ export function TranscriptListItem({
                 variant={isCompleted ? 'secondary' : 'transcribe'}
                 size="sm"
                 className="text-sm"
-                onClick={() => onStart(transcript.id)}
+                onClick={() => onStart(transcript)}
                 disabled={!canTranscribe}
                 title={label}
               >
@@ -103,4 +108,4 @@ export function TranscriptListItem({
       )}
     </li>
   )
-}
+})

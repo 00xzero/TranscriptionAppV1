@@ -1,55 +1,33 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { TranscriptSummary } from '@/contracts/db'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 
-/** Starting, or starting again, the transcripts of a list, each at most once at a time. */
-export function useStartTranscript(transcripts: readonly TranscriptSummary[], refetch: () => Promise<void>) {
+/**
+ * Starting, or starting again, the transcripts of a list, each at most once at
+ * a time. `startTranscript` stays the same function, so rows given it don't
+ * redraw when another one starts.
+ */
+export function useStartTranscript(refetch: () => Promise<void>) {
   const { userId } = useAuth()
   const [starting, setStarting] = useState<Record<string, boolean>>({})
-  // Cache idempotency keys per transcript - reused until request completes to prevent double-click issues
-  const [idempotencyKeys, setIdempotencyKeys] = useState<Record<string, string>>({})
   const [startError, setStartError] = useState<string | null>(null)
+  const underWay = useRef(new Set<string>())
+  // The key of each first start not yet confirmed: sent again, it is the same
+  // start, not a second one. A failed transcript always starts anew.
+  const idempotencyKeys = useRef(new Map<string, string>())
 
-  useEffect(() => {
-    if (Object.keys(idempotencyKeys).length === 0) return
-
-    const inProgressIds = new Set(
-      transcripts
-        .filter(p => p.status === 'queued' || p.status === 'processing' || p.status === 'error')
-        .map(p => p.id)
-    )
-
-    if (inProgressIds.size === 0) return
-
-    setIdempotencyKeys(prev => {
-      let changed = false
-      const next = { ...prev }
-
-      Object.keys(prev).forEach(id => {
-        if (inProgressIds.has(id)) {
-          delete next[id]
-          changed = true
-        }
-      })
-
-      return changed ? next : prev
-    })
-  }, [transcripts, idempotencyKeys])
-
-  const startTranscript = useCallback(async (id: string) => {
+  const startTranscript = useCallback(async ({ id, status }: Pick<TranscriptSummary, 'id' | 'status'>) => {
     const expectedUserId = userId
-    if (starting[id]) return
+    if (underWay.current.has(id)) return
+    underWay.current.add(id)
     setStarting((prev) => ({ ...prev, [id]: true }))
 
-    // Get or generate idempotency key - cached to prevent double-click from creating new keys
-    let idempotencyKey = idempotencyKeys[id]
-    if (!idempotencyKey) {
-      idempotencyKey = `${id}-${Date.now()}-${crypto.randomUUID()}`
-      setIdempotencyKeys((prev) => ({ ...prev, [id]: idempotencyKey }))
-    }
+    const keys = idempotencyKeys.current
+    const idempotencyKey = (status === 'created' && keys.get(id)) || `${id}-${Date.now()}-${crypto.randomUUID()}`
+    keys.set(id, idempotencyKey)
 
     try {
       if (!expectedUserId) throw new AccountChangedError()
@@ -69,13 +47,7 @@ export function useStartTranscript(transcripts: readonly TranscriptSummary[], re
           parsed = null
         }
 
-        if (res.status === 409 && parsed?.status === 'error') {
-          setIdempotencyKeys((prev) => {
-            const next = { ...prev }
-            delete next[id]
-            return next
-          })
-        }
+        if (res.status === 409 && parsed?.status === 'error') keys.delete(id)
 
         throw new Error(`Failed to start transcript: ${parsed?.error || text}`)
       }
@@ -87,22 +59,19 @@ export function useStartTranscript(transcripts: readonly TranscriptSummary[], re
         }
       })
       // Clear cached idempotency key only after confirmed success
-      setIdempotencyKeys((prev) => {
-        const next = { ...prev }
-        delete next[id]
-        return next
-      })
+      keys.delete(id)
     } catch (e) {
       console.error(e)
       setStartError(e instanceof Error ? e.message : String(e))
     } finally {
+      underWay.current.delete(id)
       setStarting((prev) => {
         const next = { ...prev }
         delete next[id]
         return next
       })
     }
-  }, [starting, idempotencyKeys, refetch, userId])
+  }, [refetch, userId])
 
   const dismissStartError = useCallback(() => setStartError(null), [])
 

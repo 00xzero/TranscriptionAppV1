@@ -37,7 +37,7 @@ function TranscriptsPageContent() {
     refetchTranscripts: refetch,
   } = useTranscriptsData()
   const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
-  const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(transcripts, refetch)
+  const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(refetch)
   const transcriptActions = useTranscriptActions()
   const tags = useTags()
   const [captureOutcome, setCaptureOutcome] = useState<string | null>(null)

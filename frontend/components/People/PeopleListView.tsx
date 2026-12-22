@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Plus, Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
@@ -35,7 +35,6 @@ import { createPerson, deleteOrganisation, renameOrganisation } from '@/lib/supa
 import { cn } from '@/lib/utils'
 import { BackToTranscript } from './BackToTranscript'
 import { PersonRow, PersonRowSkeleton } from './PersonRow'
-import { formatPeopleDate } from './format'
 
 type Dialog = 'create' | 'rename-organisation' | 'delete-organisation' | null
 
@@ -56,6 +55,7 @@ export function PeopleListView() {
   const [byName, setByName] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
+  const rowOpened = useCallback(() => { openedFromListRef.current = true }, [openedFromListRef])
 
   if (directory.loading) return <PeopleListSkeleton from={from} />
 
@@ -168,13 +168,7 @@ export function PeopleListView() {
                   person={person}
                   href={personHref(person.id, from)}
                   open={person.id === openPersonId}
-                  onClick={() => { openedFromListRef.current = true }}
-                  stats={(
-                    <>
-                      <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
-                      <span className="block">{person.last_seen_at ? `Last seen ${formatPeopleDate(person.last_seen_at)}` : 'Not in any transcript yet'}</span>
-                    </>
-                  )}
+                  onOpen={rowOpened}
                 />
               ))
             )}
