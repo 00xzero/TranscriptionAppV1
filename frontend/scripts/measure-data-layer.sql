@@ -2,8 +2,8 @@
 -- account (scripts/seed-scale-account.sql) under the authenticated role and
 -- its RLS: median of 10 runs each, then the words query's plan with buffers.
 -- Deletes run once inside a block that is rolled back, under the 8 s timeout
--- Supabase gives the authenticated role; a project delete times only
--- finish_project_delete, a request of its own in the app. Saving a 10-hour
+-- Supabase gives the authenticated role; a project delete times one batch of
+-- it, a request of its own in the app. Saving a 10-hour
 -- transcript runs as the service role with no timeout, to see how long it
 -- takes. LOCAL DATABASES ONLY; changes nothing.
 --
@@ -112,16 +112,31 @@ SELECT 'delete_transcript (10-hour):  ' ||
        THEN pg_temp.once_rolled_back_ms(NULL, format('SELECT public.delete_transcript(%L)',
               (SELECT long_transcript_id FROM subject)))
        ELSE 'no long transcripts seeded' END;
-SELECT 'finish_project_delete (Big project, ' ||
-  (SELECT count(*) FROM public.transcripts WHERE project_id = (SELECT project_id FROM subject))
-  || ' transcripts): ' ||
+-- The API gives this function its own limit, 55 s, instead of the role's. The
+-- time here is for warm data: run it right after restarting the database for
+-- what a real delete takes, several times as long.
+SET LOCAL statement_timeout = '55s';
+SELECT 'delete_project_transcripts (one batch, ' ||
+  (SELECT least(count(*), 4) FROM public.transcripts WHERE project_id = (SELECT project_id FROM subject))
+  || ' 10-hour transcripts): ' ||
   CASE WHEN EXISTS (SELECT 1 FROM public.projects WHERE id = (SELECT project_id FROM subject))
        THEN pg_temp.once_rolled_back_ms(
               format('SELECT public.begin_project_delete(%L)', (SELECT project_id FROM subject)),
-              format('SELECT * FROM public.finish_project_delete(%1$L,
-                 (SELECT array_agg(id) FROM public.transcripts WHERE project_id = %1$L))',
+              format('SELECT public.delete_project_transcripts(%1$L,
+                 ARRAY(SELECT id FROM public.transcripts WHERE project_id = %1$L ORDER BY id LIMIT 4))',
               (SELECT project_id FROM subject)))
        ELSE 'no project seeded' END;
+SET LOCAL statement_timeout = '8s';
+
+-- The speaker faces on a project's page. The seed's normal transcripts are in
+-- no project, so they are moved into one, which the ROLLBACK undoes.
+INSERT INTO public.projects (id, user_id, name)
+VALUES ('5eed0000-0000-4000-8000-0000000000b9', '5eed0000-0000-4000-8000-00000000000a', 'Faces');
+UPDATE public.transcripts SET project_id = '5eed0000-0000-4000-8000-0000000000b9' WHERE project_id IS NULL AND status = 'completed';
+SELECT 'project_speaker_summaries (' ||
+  (SELECT count(*) FROM public.transcripts WHERE project_id = '5eed0000-0000-4000-8000-0000000000b9') || ' transcripts): ' ||
+  pg_temp.median_ms($$SELECT * FROM public.project_speaker_summaries(
+    ARRAY['5eed0000-0000-4000-8000-0000000000b9']::uuid[], true, 4)$$) || ' ms';
 
 RESET ROLE;
 SET LOCAL ROLE service_role;
