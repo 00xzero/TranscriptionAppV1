@@ -315,7 +315,142 @@ SELECT pg_temp.assert_true(
   'branch inventory must not be capped at 1000 rows'
 );
 
+-- Deleting a marked project a batch at a time. The branch is a project and one
+-- nested in it, with three transcripts; 63 sits outside it and 62 has a file.
+INSERT INTO public.projects (id, user_id, parent_id, name) VALUES
+  ('20000000-0000-0000-0000-000000000060', '10000000-0000-0000-0000-000000000001', null, 'Batches'),
+  ('20000000-0000-0000-0000-000000000061', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000060', 'Nested');
 RESET ROLE;
+INSERT INTO public.transcripts (id, user_id, project_id, title) VALUES
+  ('30000000-0000-0000-0000-000000000060', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000060', 'Batch 1'),
+  ('30000000-0000-0000-0000-000000000061', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000061', 'Batch 2'),
+  ('30000000-0000-0000-0000-000000000062', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000061', 'Batch 3'),
+  ('30000000-0000-0000-0000-000000000063', '10000000-0000-0000-0000-000000000001', null, 'Outside the branch');
+INSERT INTO storage.objects (bucket_id, name) VALUES
+  ('transcription-results', '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000062/job.json.gz');
+SET LOCAL ROLE authenticated;
+
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+       ARRAY['30000000-0000-0000-0000-000000000060']::uuid[])$sql$,
+  'PJ003'
+);
+-- Refused for its size alone, before the project is even looked at.
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('29999999-0000-0000-0000-000000000099',
+       ARRAY(SELECT gen_random_uuid() FROM generate_series(1, 5)))$sql$,
+  'SP003'
+);
+SELECT count(*) FROM public.begin_project_delete('20000000-0000-0000-0000-000000000060') \g /dev/null
+
+SET LOCAL request.jwt.claims = '{"sub":"user_10000000000000000000000000000002","role":"authenticated"}';
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+       ARRAY['30000000-0000-0000-0000-000000000060']::uuid[])$sql$,
+  'PJ001'
+);
+SET LOCAL request.jwt.claims = '{"role":"authenticated"}';
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+       ARRAY['30000000-0000-0000-0000-000000000060']::uuid[])$sql$,
+  '42501'
+);
+SET LOCAL request.jwt.claims = '{"sub":"user_10000000000000000000000000000001","role":"authenticated"}';
+
+-- One transcript's file refuses the whole batch.
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+       ARRAY['30000000-0000-0000-0000-000000000060', '30000000-0000-0000-0000-000000000062']::uuid[])$sql$,
+  'PJ005'
+);
+SELECT pg_temp.assert_true(
+  public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+    ARRAY['30000000-0000-0000-0000-000000000060', '30000000-0000-0000-0000-000000000061',
+          '30000000-0000-0000-0000-000000000063', '39999999-0000-0000-0000-000000000099']::uuid[]) = 2,
+  'a batch deletes its transcripts anywhere in the branch and skips every other id'
+);
+SELECT pg_temp.assert_true(
+  (SELECT array_agg(id ORDER BY id) = ARRAY['30000000-0000-0000-0000-000000000062', '30000000-0000-0000-0000-000000000063']::uuid[]
+   FROM public.transcripts WHERE title LIKE 'Batch _' OR title = 'Outside the branch'),
+  'a transcript with a file, or outside the branch, stays'
+);
+SELECT pg_temp.assert_true(
+  public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+    ARRAY['30000000-0000-0000-0000-000000000060', '30000000-0000-0000-0000-000000000061']::uuid[]) = 0,
+  'sending a batch again deletes nothing and is not an error'
+);
+SELECT pg_temp.assert_true(
+  public.delete_project_transcripts('20000000-0000-0000-0000-000000000060', '{}'::uuid[]) = 0,
+  'an empty batch deletes nothing'
+);
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT * FROM public.finish_project_delete('20000000-0000-0000-0000-000000000060', '{}'::uuid[])$sql$,
+  'PJ004'
+);
+SET LOCAL storage.allow_delete_query = 'true';
+RESET ROLE;
+DELETE FROM storage.objects WHERE name LIKE '10000000-0000-0000-0000-000000000001/30000000-0000-0000-0000-000000000062/%';
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.assert_true(
+  public.delete_project_transcripts('20000000-0000-0000-0000-000000000060',
+    ARRAY['30000000-0000-0000-0000-000000000062']::uuid[]) = 1,
+  'the last batch goes once its files have'
+);
+SELECT pg_temp.assert_true(
+  (SELECT deleted_projects = 2 AND deleted_transcripts = 0
+   FROM public.finish_project_delete('20000000-0000-0000-0000-000000000060', '{}'::uuid[])),
+  'finish deletes the emptied branch'
+);
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.delete_project_transcripts('20000000-0000-0000-0000-000000000060', '{}'::uuid[])$sql$,
+  'PJ001'
+);
+
+-- Bulk add: 1,200 transcripts in one call, whatever the API's row cap.
+INSERT INTO public.projects (id, user_id, name) VALUES
+  ('20000000-0000-0000-0000-000000000070', '10000000-0000-0000-0000-000000000001', 'Bulk add');
+INSERT INTO public.transcripts (user_id, title)
+SELECT '10000000-0000-0000-0000-000000000001', 'Added ' || n FROM generate_series(1, 1200) AS n;
+RESET ROLE;
+INSERT INTO public.transcripts (id, user_id, title)
+VALUES ('30000000-0000-0000-0000-000000000070', '10000000-0000-0000-0000-000000000002', 'Not yours');
+CREATE TEMP TABLE to_add AS
+SELECT array_agg(id) AS ids FROM public.transcripts WHERE title LIKE 'Added %';
+GRANT SELECT ON to_add TO authenticated;
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.assert_true(
+  (SELECT cardinality(moved) = 1200 AND moved @> ids
+   FROM to_add, public.move_transcripts_to_project(
+     ids || ARRAY['30000000-0000-0000-0000-000000000070', '39999999-0000-0000-0000-000000000099']::uuid[],
+     '20000000-0000-0000-0000-000000000070') AS moved),
+  'every id moved is returned, and one gone or another person''s is not'
+);
+SELECT pg_temp.assert_true(
+  (SELECT count(*) = 1200 FROM public.transcripts WHERE project_id = '20000000-0000-0000-0000-000000000070'),
+  'all 1,200 are in the project'
+);
+SELECT pg_temp.assert_true(
+  public.move_transcripts_to_project('{}'::uuid[], '20000000-0000-0000-0000-000000000070') = '{}'::uuid[],
+  'moving nothing answers with an empty list, not null'
+);
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.move_transcripts_to_project((SELECT ids FROM to_add), '20000000-0000-0000-0000-000000000030')$sql$,
+  'PJ002'
+);
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.move_transcripts_to_project((SELECT ids FROM to_add), '20000000-0000-0000-0000-000000000020')$sql$,
+  'PJ001'
+);
+SELECT pg_temp.assert_true(
+  (SELECT count(*) = 1200 FROM public.transcripts WHERE project_id = '20000000-0000-0000-0000-000000000070'),
+  'a refused move moves none of them'
+);
+
+RESET ROLE;
+SELECT pg_temp.assert_true(
+  (SELECT project_id IS NULL FROM public.transcripts WHERE id = '30000000-0000-0000-0000-000000000070'),
+  'another person''s transcript was not moved'
+);
 
 -- List change signals. new_signals() runs a statement and says which signals
 -- it sent, as "<last digit of the owner's id> <table>" per signal, in order.
@@ -373,6 +508,10 @@ $sql$, '1 projects');
 SELECT pg_temp.assert_signals($sql$
   UPDATE public.transcripts SET title = title || ' renamed' WHERE title LIKE 'Signal _'
 $sql$, '1 transcripts, 2 transcripts');
+SELECT pg_temp.assert_signals($sql$
+  SELECT public.move_transcripts_to_project(
+    ARRAY['30000000-0000-0000-0000-000000000040']::uuid[], '20000000-0000-0000-0000-000000000040')
+$sql$, '1 transcripts');
 SELECT pg_temp.assert_signals($sql$
   UPDATE public.transcripts SET title = 'Nobody' WHERE id = '30000000-0000-0000-0000-0000000000ff'
 $sql$, '');

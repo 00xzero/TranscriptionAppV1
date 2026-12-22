@@ -66,7 +66,7 @@ async function resetFixture(admin: Client) {
     await admin.query("SET LOCAL storage.allow_delete_query = 'true'")
     await admin.query(
       `DELETE FROM storage.objects
-       WHERE bucket_id IN ('media', 'waveforms') AND starts_with(name, $1 || '/')`,
+       WHERE bucket_id IN ('media', 'waveforms', 'transcription-results') AND starts_with(name, $1 || '/')`,
       [USER_ID]
     )
     await admin.query('DELETE FROM public.transcripts WHERE user_id = $1', [USER_ID])
@@ -294,6 +294,98 @@ async function scenarioFinishBehindWaveformWrite(admin: Client) {
   })
 }
 
+/** Marks the branch and commits, as the route's first call does. */
+async function markBranch(deleter: Client) {
+  await beginAs(deleter, 'authenticated')
+  await inventory(deleter)
+  await deleter.query('COMMIT')
+}
+
+const DELETE_BATCH = 'SELECT public.delete_project_transcripts($1, $2) AS deleted'
+
+/**
+ * A save is writing segments when the batch arrives, and links a file with
+ * them: the batch waits for the save, then refuses the file. Once the file is
+ * gone it goes through.
+ */
+async function scenarioBatchBehindSave(admin: Client) {
+  await withConnections(admin, async (writer, deleter) => {
+    await markBranch(deleter)
+    const { rows } = await admin.query<{ id: string }>(
+      "INSERT INTO public.jobs (transcript_id, type, status) VALUES ($1, 'transcription', 'processing') RETURNING id",
+      [TRANSCRIPT_B]
+    )
+    const key = folderKey(TRANSCRIPT_B, `${rows[0].id}.json.gz`)
+    await beginAs(writer, 'service_role')
+    await writer.query(INSERT_OBJECT, ['transcription-results', key])
+    await writer.query('SELECT public.save_transcript_segments($1, $2, $3)', [
+      TRANSCRIPT_B,
+      rows[0].id,
+      JSON.stringify({ speakers: [], segments: [] }),
+    ])
+
+    await beginAs(deleter, 'authenticated')
+    const pending = deleter.query(DELETE_BATCH, [ROOT_ID, [TRANSCRIPT_B]])
+    await expectBlocked(pending, 'delete_project_transcripts behind an in-flight save')
+    await writer.query('COMMIT')
+    await assert.rejects(pending, (error: NodeJS.ErrnoException) => error.code === 'PJ005')
+    await deleter.query('ROLLBACK')
+
+    await admin.query('BEGIN')
+    await admin.query("SET LOCAL storage.allow_delete_query = 'true'")
+    await admin.query('DELETE FROM storage.objects WHERE name = $1', [key])
+    await admin.query('COMMIT')
+    await beginAs(deleter, 'authenticated')
+    const again = await deleter.query<{ deleted: number }>(DELETE_BATCH, [ROOT_ID, [TRANSCRIPT_B]])
+    assert.equal(again.rows[0].deleted, 1)
+    await deleter.query('COMMIT')
+  })
+}
+
+/** Two tabs delete the same batch: the second waits, then finds nothing left and is not refused. */
+async function scenarioTwoBatches(admin: Client) {
+  await withConnections(admin, async (first, second) => {
+    await markBranch(first)
+    await beginAs(first, 'authenticated')
+    const won = await first.query<{ deleted: number }>(DELETE_BATCH, [ROOT_ID, [TRANSCRIPT_B]])
+    assert.equal(won.rows[0].deleted, 1)
+
+    await beginAs(second, 'authenticated')
+    const pending = second.query<{ deleted: number }>(DELETE_BATCH, [ROOT_ID, [TRANSCRIPT_B]])
+    await expectBlocked(pending, 'a second delete of the same batch')
+    await first.query('COMMIT')
+    assert.equal((await pending).rows[0].deleted, 0)
+    await second.query('COMMIT')
+  })
+}
+
+/**
+ * The same limit for a batch: an upload that commits after the folder check is
+ * not seen by the delete, and the inventory finds it for the sweep that follows.
+ */
+async function scenarioUploadDuringBatch(admin: Client) {
+  await withConnections(admin, async (writer, deleter) => {
+    await markBranch(deleter)
+    const key = folderKey(TRANSCRIPT_B, 'late.webm')
+    await beginAs(writer, 'service_role')
+    await writer.query(INSERT_OBJECT, ['media', key])
+
+    await beginAs(deleter, 'authenticated')
+    const { rows: deleted } = await deleter.query<{ deleted: number }>(DELETE_BATCH, [ROOT_ID, [TRANSCRIPT_B]])
+    assert.equal(deleted[0].deleted, 1)
+    await deleter.query('COMMIT')
+    await writer.query('COMMIT')
+
+    await beginAs(deleter, 'authenticated')
+    const { rows } = await deleter.query<{ media_keys: string[] }>(
+      'SELECT media_keys FROM public.transcript_delete_inventory($1)',
+      [[TRANSCRIPT_B]]
+    )
+    assert.deepEqual(rows[0].media_keys, [key])
+    await deleter.query('ROLLBACK')
+  })
+}
+
 /**
  * The documented limit: an upload that holds no row lock and commits after
  * delete_transcript has checked the folder is not seen by the delete. The
@@ -333,6 +425,9 @@ async function main() {
     await scenarioTranscriptDeleteBehindLink(admin)
     await scenarioFinishBehindWaveformWrite(admin)
     await scenarioUploadAfterFolderCheck(admin)
+    await scenarioBatchBehindSave(admin)
+    await scenarioTwoBatches(admin)
+    await scenarioUploadDuringBatch(admin)
     console.log('projects concurrency smoke test passed')
   } finally {
     await resetFixture(admin)
