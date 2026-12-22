@@ -87,6 +87,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   const [addOpen, setAddOpen] = useState(false)
   const projectActions = useProjectActions()
   const transcriptActions = useTranscriptActions()
+  const directTranscripts = useMemo(() => transcriptsInProject(transcripts, projectId), [transcripts, projectId])
   // The whole branch, as the people dialog lists it: a project's speakers
   // include everyone in the projects nested in it.
   //
@@ -164,7 +165,6 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   }
 
   const children = tree.childrenOf.get(project.id) ?? []
-  const directTranscripts = transcriptsInProject(transcripts, project.id)
   const counts = transcriptCountsByProject(transcripts)
   const isEmpty = children.length === 0 && directTranscripts.length === 0
   return (

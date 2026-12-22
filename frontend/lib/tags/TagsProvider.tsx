@@ -211,6 +211,12 @@ export function TagsProvider({ children }: { children: ReactNode }) {
       else onTranscript.set(link.transcript_id, [tag])
     }
     for (const list of onTranscript.values()) list.sort(byName)
+    const withTag = new Map<string, Set<string>>()
+    for (const link of view?.links ?? []) {
+      const transcripts = withTag.get(link.tag_id)
+      if (transcripts) transcripts.add(link.transcript_id)
+      else withTag.set(link.tag_id, new Set([link.transcript_id]))
+    }
     return {
       ready: snapshot !== null || error !== null,
       loaded: snapshot !== null,
@@ -218,8 +224,11 @@ export function TagsProvider({ children }: { children: ReactNode }) {
       tags,
       tag: (tagId) => byId.get(tagId),
       tagsOf: (transcriptId) => onTranscript.get(transcriptId) ?? NO_TAGS,
-      countFor: (tagId, transcriptIds) =>
-        (view?.links ?? []).filter((link) => link.tag_id === tagId && transcriptIds.has(link.transcript_id)).length,
+      countFor: (tagId, transcriptIds) => {
+        let count = 0
+        for (const transcriptId of withTag.get(tagId) ?? []) if (transcriptIds.has(transcriptId)) count++
+        return count
+      },
       reload,
       write,
     }

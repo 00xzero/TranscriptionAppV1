@@ -46,6 +46,18 @@ test('loads every tag A–Z and the tags on each transcript', async () => {
   expect(result.current.countFor('g1', new Set(['t2']))).toBe(0)
 })
 
+test('counts follow the tags shown, pending changes included', async () => {
+  jest.mocked(fetchTranscriptTags).mockResolvedValue([link('t1', 'g1'), link('t2', 'g1'), link('t9', 'g1'), link('t1', 'g2')])
+  const { result } = await loaded()
+  const listed = new Set(['t1', 't2', 't3'])
+  expect(result.current.countFor('g1', listed)).toBe(2)
+  expect(result.current.countFor('g2', listed)).toBe(1)
+  expect(result.current.countFor('gone', listed)).toBe(0)
+
+  act(() => { void result.current.write({ edit: (s) => withLink(s, 't3', 'g1', true), send: () => new Promise(() => {}) }) })
+  expect(result.current.countFor('g1', listed)).toBe(3)
+})
+
 test('a reload that started before a write and lands after it is thrown away and read again', async () => {
   const { result } = await loaded()
   const stale = deferred<TranscriptTag[]>()

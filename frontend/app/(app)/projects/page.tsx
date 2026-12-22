@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { ErrorFallback } from '@/components/ErrorFallback'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { Button } from '@/components/ui/button'
@@ -26,6 +27,7 @@ export default function ProjectsPage() {
   const { isLoading, loadError, retry } = useProjectsLoadState()
   const projectActions = useProjectActions()
   const transcriptActions = useTranscriptActions()
+  const unfiled = useMemo(() => transcriptsInProject(transcripts, null), [transcripts])
 
   if (isLoading) {
     return (
@@ -47,7 +49,6 @@ export default function ProjectsPage() {
   }
 
   const hasProjects = tree.roots.length > 0
-  const unfiled = transcriptsInProject(transcripts, null)
   const isEmpty = !hasProjects && unfiled.length === 0
   const counts = transcriptCountsByProject(transcripts)
 
