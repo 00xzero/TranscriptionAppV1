@@ -167,6 +167,9 @@ export function PersonDialog({ personId }: { personId: string }) {
   const [dialog, setDialog] = useState<NestedDialog>(null)
   const [picker, setPicker] = useState<Picker>(null)
   const [hiding, setHiding] = useState(false)
+  // Transcripts this person is being removed from. Left out of what is shown
+  // rather than of the data, which a reload may replace before the answer.
+  const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set())
 
   // Opens at once, with the page, rather than after the directory lands: a
   // dialog that appeared only once the list behind it had shown read as a
@@ -203,7 +206,7 @@ export function PersonDialog({ personId }: { personId: string }) {
     )
   }
 
-  const rows = appearances.data
+  const rows = appearances.data?.filter((row) => !removing.has(row.transcript_id)) ?? null
   const hasAppearances = rows ? rows.length > 0 : person.transcript_count > 0
   const deleteBlocked = hasAppearances ? 'Remove or merge first' : rows === null ? 'Checking transcripts…' : undefined
   const reloadAll = async () => (await Promise.all([directory.reload(), appearances.reload()])).every(Boolean)
@@ -259,17 +262,22 @@ export function PersonDialog({ personId }: { personId: string }) {
 
   async function removeFrom(appearance: PersonAppearance, name: string) {
     const title = appearance.title || 'Untitled'
+    const transcriptId = appearance.transcript_id
     // Hidden at once, and shown again if the write fails.
-    appearances.update((current) => current.filter((row) => row.transcript_id !== appearance.transcript_id))
+    setRemoving((current) => new Set(current).add(transcriptId))
+    const settled = () => setRemoving((current) => new Set([...current].filter((id) => id !== transcriptId)))
     try {
-      const changes = await removePersonFromTranscript(personId, appearance.transcript_id)
+      const changes = await removePersonFromTranscript(personId, transcriptId)
+      // In one step with the reload below, which discards any read still out.
+      appearances.update((current) => current.filter((row) => row.transcript_id !== transcriptId))
+      settled()
       toast({
         title: `Removed ${name} from “${title}”`,
         durationMs: UNDO_WINDOW_MS,
         action: { label: 'Undo', onClick: () => void undoRemove(appearance, changes) },
       })
     } catch (error) {
-      showAppearance(appearance)
+      settled()
       if (isNotReady(error)) {
         toast({ title: NOT_READY_MESSAGE, variant: 'error' })
         return
