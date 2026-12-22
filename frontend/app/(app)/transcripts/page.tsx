@@ -7,11 +7,10 @@ import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
-import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useModal } from '@/lib/ModalContext'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
-import { TagFilter, useTagFilter } from '@/components/Tags/TagFilter'
+import { TagFilteredTranscripts } from '@/components/Tags/TagFilteredTranscripts'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { TranscriptListItem } from './TranscriptListItem'
 
@@ -41,8 +40,6 @@ function TranscriptsPageContent() {
   const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(transcripts, refetch)
   const transcriptActions = useTranscriptActions()
   const tags = useTags()
-  const tagFilter = useTagFilter()
-  const shown = tagFilter.active ? transcripts.filter((transcript) => tagFilter.matches(transcript.id)) : transcripts
   const [captureOutcome, setCaptureOutcome] = useState<string | null>(null)
   const [captureTranscriptId, setCaptureTranscriptId] = useState<string | null>(null)
 
@@ -148,34 +145,25 @@ function TranscriptsPageContent() {
         />
       )}
       {transcripts.length > 0 && (
-        <TagFilter
-          transcriptIds={transcripts.map((transcript) => transcript.id)}
-          selected={tagFilter.selected}
-          onChange={tagFilter.setSelected}
-        />
-      )}
-      {transcripts.length > 0 && shown.length === 0 && (
-        <div className="rounded-sm border border-border bg-panel px-6 py-8 text-center text-sm text-muted">
-          <p>No transcripts match.</p>
-          <Button size="sm" variant="secondary" className="mt-4" onClick={tagFilter.clear}>Clear filter</Button>
-        </div>
-      )}
-      {shown.length > 0 && (
-      <ul className="divide-y divide-border rounded-sm border border-border bg-panel">
-        {shown.map((transcript) => (
-          <TranscriptListItem
-            key={transcript.id}
-            transcript={transcript}
-            tags={tags.tagsOf(transcript.id)}
-            error={errorOf(transcript)}
-            starting={!!starting[transcript.id]}
-            onStart={startTranscript}
-            onRetryErrorDetails={retryErrorDetails}
-            onMove={transcriptActions.openMove}
-            onDelete={transcriptActions.openDelete}
-          />
-        ))}
-      </ul>
+        <TagFilteredTranscripts transcripts={transcripts}>
+          {(shown) => (
+            <ul className="divide-y divide-border rounded-sm border border-border bg-panel">
+              {shown.map((transcript) => (
+                <TranscriptListItem
+                  key={transcript.id}
+                  transcript={transcript}
+                  tags={tags.tagsOf(transcript.id)}
+                  error={errorOf(transcript)}
+                  starting={!!starting[transcript.id]}
+                  onStart={startTranscript}
+                  onRetryErrorDetails={retryErrorDetails}
+                  onMove={transcriptActions.openMove}
+                  onDelete={transcriptActions.openDelete}
+                />
+              ))}
+            </ul>
+          )}
+        </TagFilteredTranscripts>
       )}
 
       </div>
