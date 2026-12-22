@@ -25,60 +25,64 @@ export type DeleteOutcome =
   /** The database refused for any other reason, or gave no answer. */
   | { kind: 'failed'; error: unknown }
 
-/**
- * Deletes transcripts with their files: sweeps their folders, deletes the rows
- * and sweeps once more, starting again when a file landed in between.
- */
-export async function deleteTranscriptsWithFiles({
-  supabase,
-  trusted,
-  userId,
-  transcriptIds,
-  deleteRows,
-  mayRetry = () => true,
-}: {
+type Clients = {
   supabase: DbClient
   /** The service-role client, which checks that files are really gone. */
   trusted: DbClient
   userId: string
   transcriptIds: string[]
+}
+
+const namesOf = (ids: string[]) =>
+  ids.length > PROJECT_DELETE_BATCH ? `${ids.length} transcripts` : ids.join(', ')
+
+/**
+ * Removes files that landed in the folders of transcripts already deleted. An
+ * upload under way when its transcript went can still finish. Best effort: the
+ * rows are gone, so a failure only logs.
+ */
+export async function sweepDeletedTranscripts({ supabase, trusted, userId, transcriptIds }: Clients) {
+  const names = namesOf(transcriptIds)
+  try {
+    const { failed } = await sweepTranscriptFolders(supabase, trusted, userId, transcriptIds)
+    if (failed.length > 0) {
+      console.error(`[transcripts] Post-delete sweep left files for ${names}:`, failed)
+    }
+  } catch (error) {
+    console.error(`[transcripts] Post-delete sweep failed for ${names}:`, error)
+  }
+}
+
+/**
+ * Deletes transcripts with their files: sweeps their folders, deletes the rows
+ * and sweeps once more, starting again when a file landed in between.
+ */
+export async function deleteTranscriptsWithFiles({
+  deleteRows,
+  mayRetry = () => true,
+  ...clients
+}: Clients & {
   deleteRows: () => PromiseLike<{ error: unknown }>
   /** Asked before each try after the first. */
   mayRetry?: () => boolean
 }): Promise<DeleteOutcome> {
-  const names = transcriptIds.join(', ')
-
-  // Resolves to the keys that could not be removed; throws if the folder
-  // inventory cannot be read.
-  const sweep = async () =>
-    (await sweepTranscriptFolders(supabase, trusted, userId, transcriptIds)).failed
-
-  // Catches files that committed between the database's folder check and its
-  // commit. Best effort: the rows are already gone, so a failure only logs.
-  const sweepAfterDelete = async () => {
-    try {
-      const failed = await sweep()
-      if (failed.length > 0) {
-        console.error(`[transcripts] Post-delete sweep left files for ${names}:`, failed)
-      }
-    } catch (error) {
-      console.error(`[transcripts] Post-delete sweep failed for ${names}:`, error)
-    }
-  }
+  const { supabase, trusted, userId, transcriptIds } = clients
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     if (attempt > 1 && !mayRetry()) break
     // The rows must outlive their files: never delete them while a sweep is unconfirmed.
     try {
-      if ((await sweep()).length > 0) return { kind: 'files-remain' }
+      const { failed } = await sweepTranscriptFolders(supabase, trusted, userId, transcriptIds)
+      if (failed.length > 0) return { kind: 'files-remain' }
     } catch (error) {
-      console.error(`[transcripts] Could not read the folder of ${names}:`, error)
+      console.error(`[transcripts] Could not read the folder of ${namesOf(transcriptIds)}:`, error)
       return { kind: 'files-remain' }
     }
 
     const { error } = await deleteRows()
     if (!error) {
-      await sweepAfterDelete()
+      // A file can land between the database's folder check and its commit.
+      await sweepDeletedTranscripts(clients)
       return { kind: 'deleted' }
     }
 
@@ -87,7 +91,7 @@ export async function deleteTranscriptsWithFiles({
       case 'PJ001':
         // Already deleted. A file can land between this attempt's sweep and the
         // check, just as on success, so sweep once more before reporting gone.
-        await sweepAfterDelete()
+        await sweepDeletedTranscripts(clients)
         return { kind: 'gone' }
       case 'TR002':
       case 'PJ005':

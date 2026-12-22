@@ -12,7 +12,11 @@ import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { errorCode, isUncertainOutcome } from '@/core/db-errors'
-import { deleteTranscriptsWithFiles, PROJECT_DELETE_BATCH } from '@/lib/transcripts/delete.server'
+import {
+  deleteTranscriptsWithFiles,
+  PROJECT_DELETE_BATCH,
+  sweepDeletedTranscripts,
+} from '@/lib/transcripts/delete.server'
 
 export const maxDuration = 300
 
@@ -102,9 +106,25 @@ export async function POST(
     )
   }
 
+  // An upload under way when its batch went may have finished during a later one.
+  // A project of one batch has just been swept, so it needs nothing more.
+  const sweepEarlierBatches = async (deleted: number) => {
+    if (deleted === 0 || transcriptIds.length <= PROJECT_DELETE_BATCH) return
+    await sweepDeletedTranscripts({
+      supabase,
+      trusted,
+      userId: user.id,
+      transcriptIds: transcriptIds.slice(0, deleted),
+    })
+  }
+  const outOfTime = async (deleted: number) => {
+    await sweepEarlierBatches(deleted)
+    return answer({ done: false, remaining_transcripts: transcriptIds.length - deleted })
+  }
+
   for (let start = 0; start < transcriptIds.length; start += PROJECT_DELETE_BATCH) {
     const remaining = transcriptIds.length - start
-    if (!inTime()) return answer({ done: false, remaining_transcripts: remaining })
+    if (!inTime()) return outOfTime(start)
 
     const batch = transcriptIds.slice(start, start + PROJECT_DELETE_BATCH)
     const outcome = await deleteTranscriptsWithFiles({
@@ -128,7 +148,7 @@ export async function POST(
           502
         )
       case 'files-landed':
-        if (!inTime()) return answer({ done: false, remaining_transcripts: remaining })
+        if (!inTime()) return outOfTime(start)
         return errorResponse(
           { error: FILES_LANDED_MESSAGE, stage: 'finish', remaining_transcripts: remaining },
           409
@@ -146,6 +166,8 @@ export async function POST(
         )
     }
   }
+
+  await sweepEarlierBatches(transcriptIds.length)
 
   // Always in the request that removed the last batch, however long it took. It
   // refuses (PJ004) while the project still holds a transcript.

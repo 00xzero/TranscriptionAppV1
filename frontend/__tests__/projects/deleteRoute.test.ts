@@ -352,6 +352,23 @@ describe('project delete route', () => {
     expect(files.waveforms.size).toBe(0)
   })
 
+  test.each([
+    ['before it finishes', 0, { done: true }],
+    ['when it runs out of time', 100_000, { done: false, remaining_transcripts: 2 }],
+  ])('sweeps a file that landed in an earlier batch %s', async (_when, batchTakes, body) => {
+    fill(10)
+    after = (name, _args, result) => {
+      if (name !== 'delete_project_transcripts') return result
+      now += batchTakes
+      // During the second batch, into the folder of one the first deleted.
+      if (transcripts.size === 2) files.media.add(file(0, 'late.webm'))
+      return result
+    }
+
+    expect(await (await request()).json()).toEqual(body)
+    expect(files.media.has(file(0, 'late.webm'))).toBe(false)
+  })
+
   test('a failed sweep after a batch is logged, and the delete carries on', async () => {
     after = (name, _args, result) =>
       name === 'transcript_delete_inventory' && transcripts.size === 0
