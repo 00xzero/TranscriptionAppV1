@@ -4,7 +4,7 @@ import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
 import { MoveTranscriptDialog } from '@/components/Projects/MoveTranscriptDialog'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
-import { DELETE_TRANSCRIPT_ERROR_MESSAGE } from '@/lib/transcripts/deleteErrors'
+import { deleteTranscriptErrorMessage } from '@/lib/transcripts/deleteErrors'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /**
@@ -30,7 +30,7 @@ export function TranscriptActionDialogs({
         return
       }
       console.error('Failed to delete transcript:', error)
-      throw new Error(DELETE_TRANSCRIPT_ERROR_MESSAGE)
+      throw new Error(deleteTranscriptErrorMessage(error))
     }
     onDeleted?.()
   }
