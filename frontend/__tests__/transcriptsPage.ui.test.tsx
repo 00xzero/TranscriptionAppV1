@@ -8,7 +8,7 @@ import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { setTestAuth } from './helpers/auth'
 import { ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 import { getAccessToken } from '@/infra/workos/access-token'
-import { fetchTags, fetchTranscriptTags } from '@/lib/supabase/queries'
+import { fetchJobErrors, fetchTags, fetchTranscriptTags } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 
 jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
@@ -297,6 +297,28 @@ describe('TranscriptsPage', () => {
 
     await waitFor(() => expect(mockDeleteTranscript).toHaveBeenCalledWith('delete-id'))
     expect(startError).toBeInTheDocument()
+  })
+
+  test('a failed transcript whose reason could not be read offers Retry', async () => {
+    const user = userEventLib.setup()
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const failed = makeTranscript({ status: 'error' })
+    mockUseProjectsData.mockReturnValue({
+      transcripts: [failed],
+      transcriptsLoading: false,
+      transcriptConnectionStatus: 'connected',
+      deleteTranscript: mockDeleteTranscript,
+      refetchTranscripts: mockRefetch,
+    })
+    jest.mocked(fetchJobErrors)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(new Map([[failed.id, { error: 'The file has no sound.', error_type: 'transcription_error' }]]))
+    renderTranscriptsPage()
+
+    expect(await screen.findByText('Failed to load error details. Please retry.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry loading error details' }))
+    expect(await screen.findByText('The file has no sound.')).toBeInTheDocument()
+    expect(screen.queryByText(/Failed to load error details/)).not.toBeInTheDocument()
   })
 
   test('shows each transcript’s tags and filters the list by them', async () => {

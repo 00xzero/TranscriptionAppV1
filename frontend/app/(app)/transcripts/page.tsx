@@ -4,7 +4,7 @@ import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { Suspense, useState, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { fetchJobError } from '@/lib/supabase/queries'
+import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
@@ -47,8 +47,7 @@ function TranscriptsPageContent() {
   const [starting, setStarting] = useState<Record<string, boolean>>({})
   // Cache idempotency keys per transcript - reused until request completes to prevent double-click issues
   const [idempotencyKeys, setIdempotencyKeys] = useState<Record<string, string>>({})
-  const [transcriptErrors, setTranscriptErrors] = useState<Record<string, { error: string; error_type: string }>>({})
-  const [transcriptErrorLoadErrors, setTranscriptErrorLoadErrors] = useState<Record<string, string>>({})
+  const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
   const [actionError, setActionError] = useState<string | null>(null)
   const transcriptActions = useTranscriptActions()
   const tags = useTags()
@@ -91,39 +90,6 @@ function TranscriptsPageContent() {
     setCaptureTranscriptId(null)
     router.replace(nextQuery ? `/transcripts?${nextQuery}` : '/transcripts')
   }, [router, searchParams])
-
-  // Fetch error info for transcripts in error state
-  const fetchTranscriptErrorInfo = useCallback(async (transcriptId: string) => {
-    try {
-      setTranscriptErrorLoadErrors(prev => {
-        const next = { ...prev }
-        delete next[transcriptId]
-        return next
-      })
-      const errorInfo = await fetchJobError(transcriptId)
-      if (errorInfo) {
-        setTranscriptErrors(prev => ({
-          ...prev,
-          [transcriptId]: errorInfo
-        }))
-      }
-    } catch (e) {
-      console.error('Failed to fetch transcript error:', e)
-      setTranscriptErrorLoadErrors(prev => ({
-        ...prev,
-        [transcriptId]: 'Failed to load error details. Please retry.'
-      }))
-    }
-  }, [])
-
-  // Fetch errors for transcripts in error state on initial load
-  useEffect(() => {
-    transcripts.forEach(p => {
-      if (p.status === 'error' && !transcriptErrors[p.id]) {
-        fetchTranscriptErrorInfo(p.id)
-      }
-    })
-  }, [transcripts, transcriptErrors, fetchTranscriptErrorInfo])
 
   useEffect(() => {
     if (Object.keys(idempotencyKeys).length === 0) return
@@ -192,17 +158,6 @@ function TranscriptsPageContent() {
         throw new Error(`Failed to start transcript: ${parsed?.error || text}`)
       }
       setActionError(null)
-      setTranscriptErrorLoadErrors(prev => {
-        const next = { ...prev }
-        delete next[id]
-        return next
-      })
-      // Clear any previous error
-      setTranscriptErrors(prev => {
-        const next = { ...prev }
-        delete next[id]
-        return next
-      })
       // Refetch transcripts to get updated status
       void refetch().catch((error: unknown) => {
         if (!isRealtimeScopeAbortError(error)) {
@@ -226,8 +181,6 @@ function TranscriptsPageContent() {
       })
     }
   }, [starting, idempotencyKeys, refetch, userId])
-
-  const getErrorInfo = (transcriptId: string) => transcriptErrors[transcriptId]
 
   // Connection status indicator
   const statusColor = connectionStatus === 'connected' ? 'bg-green-500' :
@@ -311,8 +264,9 @@ function TranscriptsPageContent() {
       {shown.length > 0 && (
       <ul className="divide-y divide-border rounded-sm border border-border bg-panel">
         {shown.map((p) => {
-          const errorInfo = p.status === 'error' ? getErrorInfo(p.id) : null
-          const errorLoadError = transcriptErrorLoadErrors[p.id]
+          const answer = errorOf(p)
+          const errorLoadFailed = answer === 'failed'
+          const errorInfo = answer === 'failed' ? null : answer
           const isKeytermError = errorInfo?.error_type === 'keyterm_error'
           const actionTarget = transcriptActionTarget(p)
 
@@ -356,7 +310,7 @@ function TranscriptsPageContent() {
               </div>
 
               {/* Error display */}
-              {(errorInfo || errorLoadError) && (
+              {(errorInfo || errorLoadFailed) && (
                 <div className="mt-3 p-3 rounded-sm bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
                   <div className="flex items-start gap-2">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5">
@@ -366,11 +320,11 @@ function TranscriptsPageContent() {
                       {errorInfo ? (
                         <p className="text-sm text-red-700 dark:text-red-300">{errorInfo.error}</p>
                       ) : (
-                        <p className="text-sm text-red-700 dark:text-red-300">{errorLoadError}</p>
+                        <p className="text-sm text-red-700 dark:text-red-300">Failed to load error details. Please retry.</p>
                       )}
                       {!errorInfo && (
                         <button
-                          onClick={() => fetchTranscriptErrorInfo(p.id)}
+                          onClick={() => retryErrorDetails(p)}
                           className="mt-2 text-sm font-medium text-accent hover:underline"
                           title="Retry loading error details"
                         >
