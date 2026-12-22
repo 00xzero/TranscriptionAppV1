@@ -4,26 +4,26 @@
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'disconnected'
 
-export type TableName = 'transcripts' | 'projects'
-export type InsertPosition = 'append' | 'prepend'
+export type ListTable = 'transcripts' | 'projects'
 
-export interface UseRealtimeOptions<T> {
-    /** Disable all fetching, subscriptions, retries, and polling */
+export interface UseLiveListOptions<T> {
+    /** Disable all fetching and retries */
     enabled?: boolean
+    /** Whose list this is: a change drops the data and starts afresh */
+    scopeKey?: string | null
     /** Initial data to display while loading */
     initialData?: T[]
-    /** Optional Postgres Changes filter, e.g. `transcript_id=eq.<uuid>` */
-    realtimeFilter?: string | null
-    /** Disable subscription setup while required filter inputs are unavailable */
-    subscriptionEnabled?: boolean
-    /** Enable 5s polling fallback when realtime fails */
-    enablePollingFallback?: boolean
-    /** Custom polling interval in ms (default: 5000) */
-    pollingInterval?: number
-    /** Transform function to strip unwanted fields from realtime payloads */
-    transformRealtimePayload?: (row: Record<string, unknown>) => T
-    /** Where to place rows that arrive before the next ordered refetch */
-    insertPosition?: InsertPosition
+}
+
+/** What the signal channel asks of a list. Stable within a scope. */
+export interface ListReloads {
+    /**
+     * The list changed elsewhere (`signal`), or changes may have been missed
+     * (`connected`). It stays due until a read that started later succeeds.
+     */
+    requestReload: (reason: 'signal' | 'connected') => void
+    /** Polling tick, while signals can't arrive. */
+    poll: () => void
 }
 
 export interface RealtimeState<T> {
@@ -31,11 +31,6 @@ export interface RealtimeState<T> {
     data: T[]
     isLoading: boolean
     error: Error | null
-}
-
-export interface ScopedConnectionStatus {
-    epoch: number
-    status: ConnectionStatus
 }
 
 export interface FetchWaiter {
@@ -50,6 +45,8 @@ export interface ActiveFetch {
     sequence: number
     revision: number
     superseded: boolean
+    /** The latest reload request this read started after. */
+    reloadRequest: number
 }
 
 export interface PendingFetch {
@@ -57,6 +54,16 @@ export interface PendingFetch {
     freshnessRequired: boolean
     firstChangeAt: number
     lastChangeAt: number
+    /** Set when a failed read is tried again, instead of the quiet window. */
+    retryDelay: number | null
+}
+
+/** Reloads asked for by signals and connects, until a read answers them. */
+export interface ReloadRequests {
+    epoch: number
+    requested: number
+    answered: number
+    failures: number
 }
 
 export interface ScopedTimeout {
@@ -71,14 +78,9 @@ export interface ScopedRevision {
 
 export interface RuntimeOptions<T> {
     epoch: number
-    scopeKey: string
     enabled: boolean
     initialData: T[]
     fetchFn: () => Promise<T[]>
-    enablePollingFallback: boolean
-    pollingInterval: number
-    transformRealtimePayload?: (row: Record<string, unknown>) => T
-    insertPosition: InsertPosition
 }
 
 export interface ScopeIdentity {

@@ -46,7 +46,6 @@ export function projectProviderData(projects: Project[]) {
     tree: buildProjectTree(projects),
     projectsLoading: false,
     projectError: null,
-    projectConnectionStatus: 'connected' as const,
     refetchProjects: jest.fn().mockResolvedValue(undefined),
     createProject: jest.fn(),
     renameProject: jest.fn(),

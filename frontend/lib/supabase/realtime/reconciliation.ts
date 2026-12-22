@@ -1,26 +1,29 @@
 /**
- * Epoch-scoped data ownership for the realtime hook: authoritative fetches,
+ * Epoch-scoped data ownership for a live list: authoritative fetches,
  * explicit-refetch waiters, revisions, stale-fetch rejection, trailing
- * reconciliation, and optimistic-mutation fencing.
+ * reconciliation, reload requests and their retries, and optimistic-mutation
+ * fencing.
  *
  * Only this module modifies epoch-scoped data. Lifecycle ordering is owned by
  * the façade, which calls the phase functions returned here.
  */
 import { useCallback, useRef, useState } from 'react'
-import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import type {
     ActiveFetch,
     FetchWaiter,
     PendingFetch,
     RealtimeScopeAccess,
     RealtimeState,
-    RuntimeOptions,
+    ReloadRequests,
     ScopedRevision,
     ScopedTimeout,
 } from './types'
 
 const RECONCILIATION_QUIET_MS = 250
 const RECONCILIATION_MAX_WAIT_MS = 2000
+/** A requested reload that fails is tried again after these, then every 5 s. */
+const RELOAD_RETRY_MS = [250, 500, 1000]
+const RELOAD_SLOW_RETRY_MS = 5000
 export const EMPTY_REALTIME_DATA: never[] = []
 
 export class RealtimeScopeAbortError extends Error {
@@ -71,6 +74,12 @@ export function useRealtimeReconciliation<T extends { id: string }>({
     const trailingTimeoutRef = useRef<ScopedTimeout | null>(null)
     const revisionRef = useRef<ScopedRevision>({ epoch: scopeEpoch, value: 0 })
     const authoritativeSuccessRef = useRef({ epoch: scopeEpoch, value: false })
+    const reloadsRef = useRef<ReloadRequests>({
+        epoch: scopeEpoch,
+        requested: 0,
+        answered: 0,
+        failures: 0,
+    })
     const fetchSequenceRef = useRef(0)
     const activeFetchRef = useRef<ActiveFetch | null>(null)
     const pendingFetchRef = useRef<PendingFetch | null>(null)
@@ -170,10 +179,12 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             return
         }
 
-        const deadline = Math.min(
-            pending.lastChangeAt + RECONCILIATION_QUIET_MS,
-            pending.firstChangeAt + RECONCILIATION_MAX_WAIT_MS
-        )
+        const deadline = pending.retryDelay !== null
+            ? pending.lastChangeAt + pending.retryDelay
+            : Math.min(
+                pending.lastChangeAt + RECONCILIATION_QUIET_MS,
+                pending.firstChangeAt + RECONCILIATION_MAX_WAIT_MS
+            )
         const delay = Math.max(0, deadline - Date.now())
         const timeout = setTimeout(() => {
             if (trailingTimeoutRef.current?.timeout !== timeout) return
@@ -204,12 +215,14 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         if (existing?.epoch === expectedEpoch) {
             existing.freshnessRequired ||= freshnessRequired
             existing.lastChangeAt = changedAt
+            existing.retryDelay = null
         } else {
             pendingFetchRef.current = {
                 epoch: expectedEpoch,
                 freshnessRequired,
                 firstChangeAt: changedAt,
                 lastChangeAt: changedAt,
+                retryDelay: null,
             }
         }
 
@@ -239,6 +252,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             sequence: ++fetchSequenceRef.current,
             revision,
             superseded: false,
+            reloadRequest: reloadsRef.current.requested,
         }
         activeFetchRef.current = active
         const fetchForRequest = runtime.fetchFn
@@ -259,6 +273,8 @@ export function useRealtimeReconciliation<T extends { id: string }>({
                 if (!mayApply) return
 
                 authoritativeSuccessRef.current = { epoch: active.epoch, value: true }
+                reloadsRef.current.answered = active.reloadRequest
+                reloadsRef.current.failures = 0
                 setState({
                     epoch: active.epoch,
                     data: result,
@@ -282,6 +298,14 @@ export function useRealtimeReconciliation<T extends { id: string }>({
 
                 if (!isQualifyingFailure) return
 
+                const reloads = reloadsRef.current
+                if (reloads.answered < reloads.requested) {
+                    reloads.failures += 1
+                    if (reloads.failures === RELOAD_RETRY_MS.length + 1) {
+                        console.error('[realtime] Failed to reload a changed list; still trying:', error)
+                    }
+                }
+
                 if (
                     authoritativeSuccessRef.current.epoch !== active.epoch
                     || !authoritativeSuccessRef.current.value
@@ -299,6 +323,24 @@ export function useRealtimeReconciliation<T extends { id: string }>({
                 if (activeFetchRef.current !== active) return
 
                 activeFetchRef.current = null
+                const reloads = reloadsRef.current
+                if (
+                    !pendingFetchRef.current
+                    && reloads.epoch === active.epoch
+                    && reloads.answered < reloads.requested
+                ) {
+                    // The read failed or was discarded, so the reload is still due.
+                    const now = Date.now()
+                    pendingFetchRef.current = {
+                        epoch: active.epoch,
+                        freshnessRequired: false,
+                        firstChangeAt: now,
+                        lastChangeAt: now,
+                        retryDelay: reloads.failures > 0
+                            ? RELOAD_RETRY_MS[reloads.failures - 1] ?? RELOAD_SLOW_RETRY_MS
+                            : null,
+                    }
+                }
                 if (pendingFetchRef.current) {
                     schedulePendingFetch()
                 }
@@ -443,71 +485,35 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         }
     }, [applyMutation, queueReconciliation, scopeAccess, scopeEpoch])
 
-    /**
-     * Applies a realtime row change. The caller has already verified that the
-     * subscription and `runtime` belong to `epoch`.
-     */
-    const applyRealtimePayload = useCallback((
-        epoch: number,
-        payload: RealtimePostgresChangesPayload<T>,
-        runtime: RuntimeOptions<T>
-    ) => {
-        markDataChanged(epoch)
-        if (payload.eventType === 'DELETE') {
-            setState((previous) => ({
-                epoch,
-                data: previous.epoch === epoch
-                    ? previous.data.filter((item) => item.id !== (payload.old as T).id)
-                    : runtime.initialData,
-                isLoading: previous.epoch === epoch
-                    ? previous.isLoading
-                    : true,
-                error: previous.epoch === epoch ? previous.error : null,
-            }))
-            return
-        }
+    const requestReload = useCallback((reason: 'signal' | 'connected') => {
+        const runtime = scopeAccess.getRuntime()
+        if (
+            !runtime
+            || !runtime.enabled
+            || runtime.epoch !== scopeEpoch
+            || scopeAccess.getCommittedEpoch() !== scopeEpoch
+        ) return
 
-        let item: T
-        try {
-            item = runtime.transformRealtimePayload
-                ? runtime.transformRealtimePayload(payload.new as Record<string, unknown>)
-                : payload.new as T
-        } catch (error) {
-            // The change is already marked, so the queued refetch reconciles this row.
-            console.error('[realtime] Skipped a malformed realtime row; awaiting reconciliation:', error)
-            return
+        reloadsRef.current.requested += 1
+        // A read already under way may predate the change, so it is discarded.
+        // The one exception is a list's first read when the channel connects:
+        // it is shown, and the catch-up read follows.
+        const isFirstRead = authoritativeSuccessRef.current.epoch !== scopeEpoch
+            || !authoritativeSuccessRef.current.value
+        if (reason === 'signal' || !isFirstRead) {
+            markDataChanged(scopeEpoch, false)
         }
-        setState((previous) => {
-            const previousData = previous.epoch === epoch
-                ? previous.data
-                : runtime.initialData
-            const existingIndex = previousData.findIndex((current) => current.id === item.id)
-            const data = existingIndex === -1
-                ? runtime.insertPosition === 'prepend'
-                    ? [item, ...previousData]
-                    : [...previousData, item]
-                : previousData.map((current) => current.id === item.id ? item : current)
-
-            return {
-                epoch,
-                data,
-                isLoading: previous.epoch === epoch
-                    ? previous.isLoading
-                    : true,
-                error: previous.epoch === epoch ? previous.error : null,
-            }
-        })
-    }, [markDataChanged])
+        queueReconciliation(scopeEpoch, reason === 'connected')
+    }, [markDataChanged, queueReconciliation, scopeAccess, scopeEpoch])
 
     /** Polling tick: starts a fetch only when no other reconciliation is in flight. */
-    const requestPollingFetch = useCallback((pollingEpoch: number) => {
-        const currentRuntime = scopeAccess.getRuntime()
+    const poll = useCallback(() => {
+        const runtime = scopeAccess.getRuntime()
         if (
-            !currentRuntime
-            || currentRuntime.epoch !== pollingEpoch
-            || scopeAccess.getCommittedEpoch() !== pollingEpoch
-            || scopeAccess.getCommittedEpoch() !== currentRuntime.epoch
-            || !currentRuntime.enabled
+            !runtime
+            || !runtime.enabled
+            || runtime.epoch !== scopeEpoch
+            || scopeAccess.getCommittedEpoch() !== scopeEpoch
             || activeFetchRef.current
             || pendingFetchRef.current
             || optimisticMutationsRef.current.size > 0
@@ -515,7 +521,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
             return
         }
         startFetchRef.current()
-    }, [scopeAccess])
+    }, [scopeAccess, scopeEpoch])
 
     /** Unmount, first phase: invalidate in-flight work before subscription teardown. */
     const prepareUnmount = useCallback(() => {
@@ -551,6 +557,9 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         }
         if (authoritativeSuccessRef.current.epoch !== nextEpoch) {
             authoritativeSuccessRef.current = { epoch: nextEpoch, value: false }
+        }
+        if (reloadsRef.current.epoch !== nextEpoch) {
+            reloadsRef.current = { epoch: nextEpoch, requested: 0, answered: 0, failures: 0 }
         }
     }, [clearOptimisticMutations, clearTrailingTimeout, rejectScopeWaiters])
 
@@ -596,8 +605,8 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         mutate,
         mutateOptimistically,
         assertCurrentScope,
-        applyRealtimePayload,
-        requestPollingFetch,
+        requestReload,
+        poll,
         prepareUnmount,
         finishUnmount,
         prepareScopeChange,

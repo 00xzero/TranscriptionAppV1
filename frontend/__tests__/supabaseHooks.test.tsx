@@ -5,22 +5,14 @@ import {
 } from '@/lib/supabase/hooks'
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import type { Project, TranscriptSummary } from '@/contracts/db'
-import { makeTranscript } from './projects/fixtures'
 
 const mockFetchTranscripts = jest.fn()
-const mockRemoveChannel = jest.fn()
-const mockChannelFactory = jest.fn()
 const mockDeleteTranscript = jest.fn()
 const mockMoveTranscript = jest.fn()
 const mockAddTranscripts = jest.fn()
 const mockFetchProjects = jest.fn()
 const mockCreateProject = jest.fn()
 const mockRenameProject = jest.fn()
-
-let channelMock: {
-  on: jest.Mock
-  subscribe: jest.Mock
-}
 
 jest.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
@@ -34,24 +26,6 @@ jest.mock('@/lib/supabase/queries', () => ({
 jest.mock('@/lib/transcripts/delete-client', () => ({
   deleteTranscriptRequest: (...args: unknown[]) => mockDeleteTranscript(...args),
 }))
-
-jest.mock('@/infra/supabase/client', () => ({
-  createClient: () => ({
-    channel: mockChannelFactory,
-    removeChannel: mockRemoveChannel,
-  }),
-}))
-
-function makeChannel() {
-  channelMock = {
-    on: jest.fn(() => channelMock),
-    subscribe: jest.fn((callback) => {
-      callback('SUBSCRIBED')
-      return channelMock
-    }),
-  }
-  mockChannelFactory.mockReturnValue(channelMock)
-}
 
 const summary = (overrides: Partial<TranscriptSummary> & Pick<TranscriptSummary, 'id'>): TranscriptSummary => ({
   project_id: null,
@@ -79,45 +53,6 @@ describe('useTranscriptsRealtime', () => {
     mockFetchTranscripts.mockResolvedValue([])
     mockMoveTranscript.mockResolvedValue(undefined)
     mockAddTranscripts.mockImplementation(async (ids: string[]) => ({ addedIds: ids, missingIds: [] }))
-    makeChannel()
-  })
-
-  test('opens the filtered realtime channel from the browser session before getUser resolves', async () => {
-    const { result } = renderHook(() =>
-      useTranscriptsRealtime({ userId: 'user-from-session' })
-    )
-
-    await waitFor(() => {
-      expect(result.current.connectionStatus).toBe('connected')
-    })
-
-    expect(mockChannelFactory).toHaveBeenCalledWith(
-      expect.stringMatching(/^transcripts-changes:user_id=eq\.user-from-session:[^:]+:\d+:\d+:\d+$/)
-    )
-    expect(channelMock.on).toHaveBeenCalledWith(
-      'postgres_changes',
-      expect.objectContaining({
-        table: 'transcripts',
-        filter: 'user_id=eq.user-from-session',
-      }),
-      expect.any(Function)
-    )
-  })
-
-  test('uses separate channel topics for overlapping transcripts subscriptions', async () => {
-    renderHook(() => useTranscriptsRealtime({ userId: 'user-from-session' }))
-    renderHook(() => useTranscriptsRealtime({ userId: 'user-from-session' }))
-
-    await waitFor(() => {
-      expect(mockChannelFactory).toHaveBeenCalledTimes(2)
-    })
-
-    const firstTopic = mockChannelFactory.mock.calls[0][0]
-    const secondTopic = mockChannelFactory.mock.calls[1][0]
-
-    expect(firstTopic).toMatch(/^transcripts-changes:user_id=eq\.user-from-session:[^:]+:\d+:\d+:\d+$/)
-    expect(secondTopic).toMatch(/^transcripts-changes:user_id=eq\.user-from-session:[^:]+:\d+:\d+:\d+$/)
-    expect(firstTopic).not.toBe(secondTopic)
   })
 
   test('rejects signed-out writes without issuing queries', async () => {
@@ -160,7 +95,6 @@ describe('useTranscriptsRealtime', () => {
     const transcript = { id: 'transcript-1', created_at: '2026-04-01T12:00:00Z' }
     // The reconciling refetch never settles, so only the local rollback can restore the row.
     mockFetchTranscripts
-      .mockResolvedValueOnce([transcript])
       .mockResolvedValueOnce([transcript])
       .mockReturnValue(new Promise(() => undefined))
     mockDeleteTranscript.mockRejectedValueOnce(error)
@@ -209,78 +143,31 @@ describe('useTranscriptsRealtime', () => {
     }
   })
 
-  test('stores full-row realtime INSERT and UPDATE payloads as summaries', async () => {
-    mockFetchTranscripts.mockResolvedValue([])
-    const { result: hook } = renderHook(() =>
-      useTranscriptsRealtime({ userId: 'user-from-session' })
-    )
-    await waitFor(() => expect(hook.current.connectionStatus).toBe('connected'))
-    const onChange = channelMock.on.mock.calls[0][2] as (payload: unknown) => void
-    const id = '00000000-0000-4000-8000-000000000010'
-    const row = makeTranscript({ id, status: 'processing', source_object_key: 'user/media.webm' })
-    const expected = summary({
-      id,
-      title: row.title,
-      status: 'processing',
-      duration_seconds: row.duration_seconds,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    })
-
-    act(() => {
-      onChange({ eventType: 'INSERT', new: row })
-    })
-    expect(hook.current.transcripts).toEqual([expected])
-
-    act(() => {
-      onChange({ eventType: 'UPDATE', new: { ...row, status: 'completed' } })
-    })
-    expect(hook.current.transcripts).toEqual([{ ...expected, status: 'completed' }])
-    expect(Object.keys(hook.current.transcripts[0])).toHaveLength(7)
-  })
-
-  test('keeps concurrent realtime changes when rolling back a failed delete', async () => {
+  test('keeps concurrent list changes when rolling back a failed delete', async () => {
     const oldest = { id: 'transcript-0', created_at: '2026-03-01T12:00:00Z' }
     const deleted = { id: 'transcript-1', created_at: '2026-04-01T12:00:00Z' }
-    const inserted = summary({
-      id: '00000000-0000-4000-8000-000000000002',
-      created_at: '2026-04-02T12:00:00Z',
-    })
+    const inserted = summary({ id: 'transcript-2', created_at: '2026-04-02T12:00:00Z' })
+    const request = deferred<void>()
     mockFetchTranscripts
       .mockResolvedValueOnce([deleted, oldest])
-      .mockResolvedValueOnce([deleted, oldest])
       .mockReturnValue(new Promise(() => undefined))
-    let rejectDelete!: (reason: unknown) => void
-    mockDeleteTranscript.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        rejectDelete = reject
-      })
-    )
+    mockDeleteTranscript.mockReturnValueOnce(request.promise)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
-
-    await waitFor(() => {
-      expect(hook.current.transcripts).toEqual([deleted, oldest])
-      expect(hook.current.connectionStatus).toBe('connected')
-    })
-    const onChange = channelMock.on.mock.calls[0][2] as (payload: unknown) => void
+    await waitFor(() => expect(hook.current.transcripts).toEqual([deleted, oldest]))
 
     let deletion!: Promise<unknown>
     act(() => {
       deletion = hook.current.deleteTranscript(deleted.id)
     })
     expect(hook.current.transcripts).toEqual([oldest])
-
-    act(() => {
-      onChange({ eventType: 'INSERT', new: inserted })
-    })
+    act(() => hook.current.mutate((current) => [inserted, ...current]))
 
     await act(async () => {
-      rejectDelete(new Error('row delete denied'))
+      request.reject(new Error('row delete denied'))
       await expect(deletion).rejects.toThrow('row delete denied')
     })
-
     expect(hook.current.transcripts).toEqual([inserted, deleted, oldest])
   })
 
@@ -438,7 +325,6 @@ describe('useProjectsRealtime', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     mockFetchProjects.mockResolvedValue([existing])
-    makeChannel()
   })
 
   test('rejects signed-out writes without issuing queries', async () => {
@@ -483,7 +369,6 @@ describe('useProjectsRealtime', () => {
       updated_at: '2026-09-01T00:00:00Z',
     }
     mockFetchProjects
-      .mockResolvedValueOnce([original])
       .mockResolvedValueOnce([original])
       .mockReturnValue(new Promise(() => undefined))
     mockRenameProject.mockReturnValueOnce(renameRequest.promise)

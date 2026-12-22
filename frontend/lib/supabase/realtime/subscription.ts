@@ -1,241 +1,166 @@
 /**
- * Supabase channel ownership for the realtime hook: connection status,
- * payload forwarding, polling fallback, bounded retries, and cleanup.
+ * The page's one live-update channel. The database sends a private signal
+ * naming the list that changed (`broadcast_list_change`), never any row data,
+ * and that list reloads. While signals can't arrive, both lists are polled.
  *
- * Row changes are forwarded to reconciliation; this module never touches
- * epoch-scoped data. The façade decides when `connect`, `resetScope`, and
- * `stop` run.
+ * This module never touches list data: `reconciliation.ts` decides when a
+ * requested reload runs.
  */
-import { useCallback, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createClient } from '@/infra/supabase/client'
-import type { RealtimeChannel, RealtimePostgresChangesPayload } from '@supabase/supabase-js'
-import { runBackgroundRealtimeRefetch } from './reconciliation'
-import type {
-    RealtimeScopeAccess,
-    RuntimeOptions,
-    ScopedConnectionStatus,
-    TableName,
-} from './types'
+import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { ConnectionStatus, ListReloads, ListTable } from './types'
 
-const MAX_REALTIME_RETRIES = 5
+const POLLING_INTERVAL_MS = 5000
+/** Reopening a channel the library won't rejoin: these, then every 10 s. */
+const REOPEN_MS = [1000, 2000, 5000]
+const SLOW_REOPEN_MS = 10_000
 
-interface UseRealtimeSubscriptionOptions<T extends { id: string }> {
-    scopeAccess: RealtimeScopeAccess<T>
-    scopeEpoch: number
-    enabled: boolean
-    subscriptionEnabled: boolean
-    table: TableName
-    realtimeFilter: string | null | undefined
-    subscriptionId: string
-    applyRealtimePayload: (
-        epoch: number,
-        payload: RealtimePostgresChangesPayload<T>,
-        runtime: RuntimeOptions<T>
-    ) => void
-    refetch: () => Promise<void>
-    requestPollingFetch: (pollingEpoch: number) => void
+type SignalMessage = { payload?: { table?: unknown } }
+
+const channelLifecycles = new Map<string, Promise<void>>()
+
+/** Opens and removals of one topic's channel run strictly in turn. */
+function enqueueChannelLifecycle(topic: string, operation: () => Promise<void>): Promise<void> {
+    const previous = channelLifecycles.get(topic) ?? Promise.resolve()
+    const current = previous.catch(() => undefined).then(operation)
+    channelLifecycles.set(topic, current)
+    void current.finally(() => {
+        if (channelLifecycles.get(topic) === current) channelLifecycles.delete(topic)
+    }).catch(() => undefined)
+    return current
 }
 
-export function useRealtimeSubscription<T extends { id: string }>({
-    scopeAccess,
-    scopeEpoch,
-    enabled,
-    subscriptionEnabled,
-    table,
-    realtimeFilter,
-    subscriptionId,
-    applyRealtimePayload,
-    refetch,
-    requestPollingFetch,
-}: UseRealtimeSubscriptionOptions<T>) {
-    const [connectionState, setConnectionState] = useState<ScopedConnectionStatus>(() => ({
-        epoch: scopeEpoch,
-        status: enabled ? 'connecting' : 'disconnected',
-    }))
-    const [subscriptionNonce, setSubscriptionNonce] = useState(0)
+export function useListSignals(
+    userId: string | null,
+    lists: Record<ListTable, ListReloads>
+): ConnectionStatus {
+    const [connection, setConnection] = useState<{
+        userId: string | null
+        status: ConnectionStatus
+    }>({ userId: null, status: 'connecting' })
 
-    const channelRef = useRef<RealtimeChannel | null>(null)
-    const subscriptionLifecycleRef = useRef<symbol | null>(null)
-    const subscriptionRunRef = useRef(0)
-    const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
-    const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const retryCountRef = useRef(0)
+    const listsRef = useRef(lists)
+    useLayoutEffect(() => {
+        listsRef.current = lists
+    })
 
-    const stopPolling = useCallback(() => {
-        if (pollingRef.current) {
-            clearInterval(pollingRef.current)
-            pollingRef.current = null
-        }
-    }, [])
+    useEffect(() => {
+        if (!userId) return
 
-    const startPolling = useCallback(() => {
-        const runtime = scopeAccess.getRuntime()
-        if (
-            !runtime
-            || scopeAccess.getCommittedEpoch() !== runtime.epoch
-            || !runtime.enablePollingFallback
-            || pollingRef.current
-        ) return
-
-        const pollingEpoch = runtime.epoch
-        pollingRef.current = setInterval(() => {
-            requestPollingFetch(pollingEpoch)
-        }, runtime.pollingInterval)
-    }, [requestPollingFetch, scopeAccess])
-
-    const clearRetryTimeout = useCallback(() => {
-        if (retryTimeoutRef.current) {
-            clearTimeout(retryTimeoutRef.current)
-            retryTimeoutRef.current = null
-        }
-    }, [])
-
-    /** Unmount: release polling and retry timers. */
-    const stop = useCallback(() => {
-        stopPolling()
-        clearRetryTimeout()
-    }, [clearRetryTimeout, stopPolling])
-
-    /** Scope change: reset retries and timers and report the new epoch's status. */
-    const resetScope = useCallback((nextEpoch: number, nextEnabled: boolean) => {
-        retryCountRef.current = 0
-        stopPolling()
-        clearRetryTimeout()
-        setConnectionState((previous) => previous.epoch === nextEpoch
-            ? previous
-            : {
-                epoch: nextEpoch,
-                status: nextEnabled ? 'connecting' : 'disconnected',
-            })
-    }, [clearRetryTimeout, stopPolling])
-
-    /**
-     * Opens the channel for the current scope and returns its cleanup. Its
-     * identity changes exactly when the subscription must be recreated.
-     */
-    const connect = useCallback(() => {
-        if (!enabled || !subscriptionEnabled) {
-            // Connection state follows subscription lifecycle rather than render state.
-            setConnectionState({
-                epoch: scopeEpoch,
-                status: enabled ? 'connecting' : 'disconnected',
-            })
-            retryCountRef.current = 0
-            stopPolling()
-            clearRetryTimeout()
-            return
-        }
-
-        const subscriptionEpoch = scopeEpoch
-        const subscriptionRun = ++subscriptionRunRef.current
-        const subscriptionLifecycle = Symbol('realtime-subscription')
-        subscriptionLifecycleRef.current = subscriptionLifecycle
         const supabase = createClient()
-        const changesFilter = {
-            event: '*',
-            schema: 'public',
-            table,
-            ...(realtimeFilter ? { filter: realtimeFilter } : {}),
-        } as const
-        const channelName = `${table}-changes:${realtimeFilter ?? 'all'}:${subscriptionId}:${subscriptionEpoch}:${subscriptionNonce}:${subscriptionRun}`
-        const channel = supabase
-            .channel(channelName)
-            .on<T>(
-                'postgres_changes',
-                changesFilter,
-                (payload: RealtimePostgresChangesPayload<T>) => {
-                    const runtime = scopeAccess.getRuntime()
-                    if (
-                        !scopeAccess.isMounted()
-                        || subscriptionLifecycleRef.current !== subscriptionLifecycle
-                        || !runtime
-                        || !runtime.enabled
-                        || runtime.epoch !== subscriptionEpoch
-                        || scopeAccess.getCommittedEpoch() !== subscriptionEpoch
-                    ) {
-                        return
-                    }
+        const topic = `projects-v1:${userId}`
+        const registered = () =>
+            supabase.getChannels().filter((candidate) => candidate.topic === `realtime:${topic}`)
 
-                    applyRealtimePayload(subscriptionEpoch, payload, runtime)
-                }
-            )
-            .subscribe((status) => {
-                if (
-                    !scopeAccess.isMounted()
-                    || subscriptionLifecycleRef.current !== subscriptionLifecycle
-                    || scopeAccess.getRuntime()?.epoch !== subscriptionEpoch
-                    || scopeAccess.getCommittedEpoch() !== subscriptionEpoch
-                ) {
-                    return
-                }
+        let active = true
+        // Callbacks from any other channel, such as one being replaced, are ignored.
+        let channel: RealtimeChannel | null = null
+        let polling: ReturnType<typeof setInterval> | null = null
+        let reopenTimeout: ReturnType<typeof setTimeout> | null = null
+        let reopenAttempts = 0
+        let loggedFailure = false
 
-                if (status === 'SUBSCRIBED') {
-                    retryCountRef.current = 0
-                    clearRetryTimeout()
-                    setConnectionState({ epoch: subscriptionEpoch, status: 'connected' })
-                    stopPolling()
-                    runBackgroundRealtimeRefetch(
-                        refetch,
-                        'realtime subscription synchronization'
-                    )
-                } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-                    startPolling()
+        const report = (status: ConnectionStatus) => setConnection({ userId, status })
 
-                    if (retryCountRef.current < MAX_REALTIME_RETRIES) {
-                        retryCountRef.current += 1
-                        setConnectionState({ epoch: subscriptionEpoch, status: 'connecting' })
-                        clearRetryTimeout()
-                        retryTimeoutRef.current = setTimeout(() => {
-                            if (
-                                !scopeAccess.isMounted()
-                                || subscriptionLifecycleRef.current !== subscriptionLifecycle
-                                || scopeAccess.getRuntime()?.epoch !== subscriptionEpoch
-                                || scopeAccess.getCommittedEpoch() !== subscriptionEpoch
-                            ) return
-                            setSubscriptionNonce((current) => current + 1)
-                        }, Math.min(250 * retryCountRef.current, 1000))
-                    } else {
-                        clearRetryTimeout()
-                        setConnectionState({ epoch: subscriptionEpoch, status: 'disconnected' })
-                    }
-                } else {
-                    setConnectionState({ epoch: subscriptionEpoch, status: 'connecting' })
-                    startPolling()
-                }
-            })
-
-        channelRef.current = channel
-        return () => {
-            stopPolling()
-            clearRetryTimeout()
-            if (channelRef.current === channel) {
-                channelRef.current = null
-            }
-            if (subscriptionLifecycleRef.current === subscriptionLifecycle) {
-                subscriptionLifecycleRef.current = null
-            }
-            void supabase.removeChannel(channel)
+        const onConnected = () => {
+            if (polling) clearInterval(polling)
+            polling = null
+            reopenAttempts = 0
+            loggedFailure = false
+            report('connected')
+            listsRef.current.projects.requestReload('connected')
+            listsRef.current.transcripts.requestReload('connected')
         }
-    }, [
-        applyRealtimePayload,
-        clearRetryTimeout,
-        enabled,
-        realtimeFilter,
-        refetch,
-        scopeAccess,
-        scopeEpoch,
-        startPolling,
-        stopPolling,
-        subscriptionId,
-        subscriptionEnabled,
-        subscriptionNonce,
-        table,
-    ])
 
-    return {
-        connectionState,
-        stop,
-        resetScope,
-        connect,
-    }
+        // An outage lasts until the next connection, however many failures the
+        // library reports in between: the first starts polling and its clock.
+        const onLost = () => {
+            if (polling) return
+            report('connecting')
+            polling = setInterval(() => {
+                report('disconnected')
+                listsRef.current.projects.poll()
+                listsRef.current.transcripts.poll()
+            }, POLLING_INTERVAL_MS)
+        }
+
+        const reopenLater = () => {
+            onLost()
+            if (reopenTimeout) return
+            reopenTimeout = setTimeout(() => {
+                reopenTimeout = null
+                open()
+            }, REOPEN_MS[reopenAttempts] ?? SLOW_REOPEN_MS)
+            reopenAttempts += 1
+        }
+
+        const open = () => {
+            const opening = enqueueChannelLifecycle(topic, async () => {
+                if (!active) return
+                await supabase.realtime.setAuth()
+                // A channel whose removal failed is still registered, and asking
+                // for the topic again would hand it back instead of a new one.
+                for (const leftover of registered()) {
+                    if (!active) return
+                    await supabase.removeChannel(leftover)
+                }
+                if (!active) return
+                if (registered().length > 0) {
+                    throw new Error('The previous channel could not be removed')
+                }
+
+                const opened = supabase.channel(topic, { config: { private: true } })
+                channel = opened
+                opened
+                    .on('broadcast', { event: 'changed' }, (message: SignalMessage) => {
+                        if (!active || channel !== opened) return
+                        const table = message.payload?.table
+                        if (table === 'projects' || table === 'transcripts') {
+                            listsRef.current[table].requestReload('signal')
+                        }
+                    })
+                    .subscribe((status) => {
+                        if (!active || channel !== opened) return
+                        if (status === 'SUBSCRIBED') {
+                            onConnected()
+                        } else if (status === 'CLOSED') {
+                            // The library rejoins after an error or a timeout, never after this.
+                            channel = null
+                            reopenLater()
+                        } else {
+                            onLost()
+                        }
+                    })
+            })
+            void opening.catch((error: unknown) => {
+                if (!active) return
+                if (!loggedFailure) {
+                    loggedFailure = true
+                    console.error('[realtime] Could not open the live update channel; still trying:', error)
+                }
+                reopenLater()
+            })
+        }
+
+        open()
+
+        return () => {
+            active = false
+            if (polling) clearInterval(polling)
+            if (reopenTimeout) clearTimeout(reopenTimeout)
+            const closing = channel
+            channel = null
+            if (!closing) return
+            // If this fails, the next open() on the topic tries again.
+            void enqueueChannelLifecycle(topic, async () => {
+                await supabase.removeChannel(closing)
+            }).catch((error: unknown) => {
+                console.error('[realtime] Could not remove the live update channel:', error)
+            })
+        }
+    }, [userId])
+
+    if (!userId) return 'disconnected'
+    return connection.userId === userId ? connection.status : 'connecting'
 }

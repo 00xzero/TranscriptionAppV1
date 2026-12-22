@@ -7,8 +7,7 @@ import {
 } from '@/lib/projects/ProjectsProvider'
 import { transcriptsInProject } from '@/core/projects/tree'
 import { AuthProvider } from '@/lib/auth/AuthProvider'
-import { useProjectsDeleteInvalidation } from '@/lib/supabase/hooks'
-import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
+import { useListSignals } from '@/lib/supabase/realtime'
 import type { Project, Transcript, TranscriptSummary } from '@/contracts/db'
 import {
   accessTokenFor,
@@ -17,7 +16,6 @@ import {
   workosUser,
 } from '@/__mocks__/workos-authkit-nextjs-components'
 
-// Realtime transcript rows are validated, so these ids must be real UUIDs.
 const TRANSCRIPT_A = '00000000-0000-4000-8000-00000000000a'
 const PROJECT_A = '00000000-0000-4000-8000-0000000000a1'
 const PROJECT_B = '00000000-0000-4000-8000-0000000000b1'
@@ -133,6 +131,38 @@ function project(id: string, userId: string): Project {
   }
 }
 
+const TOPIC = 'projects-v1:user-a'
+
+/** Every channel opened on user A's topic, oldest first, with ways to drive it. */
+function openedChannels() {
+  return mockChannel.mock.calls.flatMap(([topic], index) => {
+    if (topic !== TOPIC) return []
+    const channel: FakeChannel = mockChannel.mock.results[index].value
+    return [{
+      channel,
+      signal: (table: string) => act(() => channel.on.mock.calls[0][2]({ payload: { table } })),
+      status: (status: string) => act(() => {
+        // The library forgets a channel before reporting it closed.
+        if (status === 'CLOSED') mockActiveChannels.splice(mockActiveChannels.indexOf(channel), 1)
+        channel.subscribe.mock.calls[0][0](status)
+      }),
+    }]
+  })
+}
+
+async function openedChannel() {
+  await waitFor(() => expect(openedChannels()).toHaveLength(1))
+  return openedChannels()[0]
+}
+
+function listReloads() {
+  const lists = {
+    projects: { requestReload: jest.fn(), poll: jest.fn() },
+    transcripts: { requestReload: jest.fn(), poll: jest.fn() },
+  }
+  return lists
+}
+
 describe('ProjectsProvider realtime ownership', () => {
   beforeEach(() => {
     jest.clearAllMocks()
@@ -168,7 +198,7 @@ describe('ProjectsProvider realtime ownership', () => {
     })
   })
 
-  test('opens one channel per table plus one private delete-invalidation channel', async () => {
+  test('opens one private channel for both lists', async () => {
     signInAs('user-a')
 
     render(
@@ -178,21 +208,15 @@ describe('ProjectsProvider realtime ownership', () => {
       </AppProviders>
     )
 
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
+    const { channel } = await openedChannel()
+    expect(mockChannel).toHaveBeenCalledTimes(1)
+    expect(mockChannel).toHaveBeenCalledWith(TOPIC, { config: { private: true } })
+    expect(channel.on).toHaveBeenCalledTimes(1)
+    expect(channel.on).toHaveBeenCalledWith('broadcast', { event: 'changed' }, expect.any(Function))
     expect(mockRpc.mock.calls.filter(([name]) => name === 'current_user_id')).toHaveLength(1)
-    expect(mockChannel.mock.calls.map(([name]) => name)).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^projects-changes:user_id=eq\.user-a:/),
-        expect.stringMatching(/^transcripts-changes:user_id=eq\.user-a:/),
-        'projects-v1:user-a',
-      ])
-    )
     expect(mockSetAuth).toHaveBeenCalledTimes(2)
     expect(mockSetAuth).toHaveBeenNthCalledWith(1, accessTokenFor('workos-user-a'))
     expect(mockSetAuth).toHaveBeenNthCalledWith(2)
-    expect(mockChannel).toHaveBeenCalledWith('projects-v1:user-a', {
-      config: { private: true },
-    })
   })
 
   test('waits for same-topic removal before installing a fresh A lifecycle', async () => {
@@ -207,11 +231,9 @@ describe('ProjectsProvider realtime ownership', () => {
       if (channel === firstA) return delayedRemoval.promise.then(remove)
       return Promise.resolve(remove('ok'))
     })
-    const refetchProjects = jest.fn().mockResolvedValue(undefined)
-    const refetchTranscripts = jest.fn().mockResolvedValue(undefined)
+    const lists = listReloads()
     const { rerender, unmount } = renderHook(
-      ({ userId }: { userId: string }) =>
-        useProjectsDeleteInvalidation(userId, refetchProjects, refetchTranscripts),
+      ({ userId }: { userId: string }) => useListSignals(userId, lists),
       { initialProps: { userId: 'user-a' } }
     )
 
@@ -251,37 +273,156 @@ describe('ProjectsProvider realtime ownership', () => {
     await waitFor(() => expect(mockActiveChannels).toHaveLength(0))
   })
 
-  test('does not reuse a same-topic channel left listed after a removal error', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  test('polls until a channel that would not go away is removed, then opens a new one', async () => {
+    const lists = listReloads()
+    const first = renderHook(() => useListSignals('user-a', lists))
+    const stuck = (await openedChannel()).channel
     mockRemoveChannel.mockResolvedValue('error')
-    const refetchProjects = jest.fn().mockResolvedValue(undefined)
-    const refetchTranscripts = jest.fn().mockResolvedValue(undefined)
+    first.unmount()
+    await waitFor(() => expect(mockRemoveChannel).toHaveBeenCalledWith(stuck))
 
+    jest.useFakeTimers()
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     try {
-      const first = renderHook(() =>
-        useProjectsDeleteInvalidation('user-a', refetchProjects, refetchTranscripts)
-      )
-      await waitFor(() => {
-        expect(mockChannel).toHaveBeenCalledWith('projects-v1:user-a', {
-          config: { private: true },
-        })
+      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      // Never reused, and told once however many tries it takes.
+      expect(openedChannels()).toHaveLength(1)
+      expect(stuck.subscribe).toHaveBeenCalledTimes(1)
+      expect(errorSpy).toHaveBeenCalledTimes(1)
+      expect(result.current).toBe('disconnected')
+      expect(lists.projects.poll).toHaveBeenCalledTimes(4)
+      expect(lists.transcripts.poll).toHaveBeenCalledTimes(4)
+
+      mockRemoveChannel.mockImplementation(async (channel: FakeChannel) => {
+        mockActiveChannels.splice(mockActiveChannels.indexOf(channel), 1)
+        return 'ok'
       })
-      const staleChannel = mockActiveChannels[0]
-      first.unmount()
-      await waitFor(() => expect(mockRemoveChannel).toHaveBeenCalledWith(staleChannel))
+      await act(async () => { await jest.advanceTimersByTimeAsync(10_000) })
+      expect(openedChannels()).toHaveLength(2)
+      openedChannels()[1].status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
 
-      renderHook(() =>
-        useProjectsDeleteInvalidation('user-a', refetchProjects, refetchTranscripts)
-      )
-      await waitFor(() => expect(mockSetAuth).toHaveBeenCalledTimes(2))
-
-      expect(
-        mockChannel.mock.calls.filter(([topic]) => topic === 'projects-v1:user-a')
-      ).toHaveLength(1)
-      expect(staleChannel.subscribe).toHaveBeenCalledTimes(1)
-      expect(errorSpy).toHaveBeenCalled()
+      lists.projects.poll.mockClear()
+      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      expect(lists.projects.poll).not.toHaveBeenCalled()
+      expect(openedChannels()).toHaveLength(2)
     } finally {
+      unmount()
       errorSpy.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  test('goes amber, then red five seconds into an outage, however often it fails', async () => {
+    const lists = listReloads()
+    const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
+    const { status } = await openedChannel()
+    jest.useFakeTimers()
+    try {
+      status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
+      expect(lists.projects.requestReload.mock.calls).toEqual([['connected']])
+      expect(lists.transcripts.requestReload.mock.calls).toEqual([['connected']])
+
+      status('CHANNEL_ERROR')
+      expect(result.current).toBe('connecting')
+      for (const failure of ['TIMED_OUT', 'CHANNEL_ERROR', 'TIMED_OUT', 'CHANNEL_ERROR']) {
+        act(() => { jest.advanceTimersByTime(1000) })
+        status(failure)
+      }
+      expect(result.current).toBe('connecting')
+      expect(lists.projects.poll).not.toHaveBeenCalled()
+      act(() => { jest.advanceTimersByTime(1000) })
+      expect(result.current).toBe('disconnected')
+      expect(lists.projects.poll).toHaveBeenCalledTimes(1)
+      status('CHANNEL_ERROR')
+      expect(result.current).toBe('disconnected')
+
+      // The library rejoins the same channel by itself.
+      status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
+      expect(openedChannels()).toHaveLength(1)
+      expect(lists.projects.requestReload).toHaveBeenCalledTimes(2)
+      act(() => { jest.advanceTimersByTime(20_000) })
+      expect(lists.projects.poll).toHaveBeenCalledTimes(1)
+    } finally {
+      unmount()
+      jest.useRealTimers()
+    }
+  })
+
+  test('keeps reopening a channel the server closes, without giving up', async () => {
+    const lists = listReloads()
+    const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
+    await openedChannel()
+    jest.useFakeTimers()
+    try {
+      openedChannels()[0].status('SUBSCRIBED')
+      const delays = [1000, 2000, 5000, 10_000, 10_000, 10_000, 10_000]
+      for (const [index, delay] of delays.entries()) {
+        openedChannels()[index].status('CLOSED')
+        await act(async () => { await jest.advanceTimersByTimeAsync(delay - 1) })
+        expect(openedChannels()).toHaveLength(index + 1)
+        await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+        expect(openedChannels()).toHaveLength(index + 2)
+      }
+      expect(result.current).toBe('disconnected')
+      expect(lists.transcripts.poll).toHaveBeenCalledTimes(9)
+
+      // A replaced channel has no say any more.
+      openedChannels()[0].status('SUBSCRIBED')
+      openedChannels()[0].signal('projects')
+      expect(result.current).toBe('disconnected')
+      expect(lists.projects.requestReload).toHaveBeenCalledTimes(1)
+      openedChannels()[7].status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
+      expect(lists.projects.requestReload).toHaveBeenCalledTimes(2)
+    } finally {
+      unmount()
+      jest.useRealTimers()
+    }
+  })
+
+  test('keeps trying when the channel cannot be set up', async () => {
+    jest.useFakeTimers()
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockSetAuth.mockRejectedValue(new Error('no token'))
+    const lists = listReloads()
+    const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
+    try {
+      await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+      expect(mockSetAuth.mock.calls.length).toBeGreaterThan(6)
+      expect(errorSpy).toHaveBeenCalledTimes(1)
+      expect(lists.projects.poll).toHaveBeenCalledTimes(12)
+      mockSetAuth.mockResolvedValue(undefined)
+      await act(async () => { await jest.advanceTimersByTimeAsync(10_000) })
+      openedChannels()[0].status('SUBSCRIBED')
+      expect(result.current).toBe('connected')
+    } finally {
+      unmount()
+      errorSpy.mockRestore()
+      jest.useRealTimers()
+    }
+  })
+
+  test('does nothing more after unmount', async () => {
+    const lists = listReloads()
+    const { unmount } = renderHook(() => useListSignals('user-a', lists))
+    await openedChannel()
+    jest.useFakeTimers()
+    try {
+      const { signal, status } = openedChannels()[0]
+      status('CLOSED')
+      unmount()
+      status('SUBSCRIBED')
+      signal('projects')
+      await jest.advanceTimersByTimeAsync(60_000)
+      expect(openedChannels()).toHaveLength(1)
+      expect(lists.projects.requestReload).not.toHaveBeenCalled()
+      expect(lists.projects.poll).not.toHaveBeenCalled()
+    } finally {
+      jest.useRealTimers()
     }
   })
 
@@ -289,10 +430,9 @@ describe('ProjectsProvider realtime ownership', () => {
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <React.StrictMode>{children}</React.StrictMode>
     )
-    const refetchProjects = jest.fn().mockResolvedValue(undefined)
-    const refetchTranscripts = jest.fn().mockResolvedValue(undefined)
+    const lists = listReloads()
     const { unmount } = renderHook(
-      () => useProjectsDeleteInvalidation('user-a', refetchProjects, refetchTranscripts),
+      () => useListSignals('user-a', lists),
       { wrapper }
     )
 
@@ -327,7 +467,7 @@ describe('ProjectsProvider realtime ownership', () => {
       </AppProviders>
     )
 
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
+    await openedChannel()
     expect(onMount).toHaveBeenCalledTimes(1)
   })
 
@@ -400,21 +540,16 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(screen.getByTestId(PROJECT_A)).toHaveTextContent(TRANSCRIPT_A)
     })
 
-    const transcriptChannelIndex = mockChannel.mock.calls.findIndex(([name]) =>
-      String(name).startsWith('transcripts-changes:')
-    )
-    const transcriptChannel = mockChannel.mock.results[transcriptChannelIndex].value
-    const onChange = transcriptChannel.on.mock.calls[0][2]
+    mockFetchTranscripts.mockResolvedValue([{ ...transcript, project_id: PROJECT_B }])
+    ;(await openedChannel()).signal('transcripts')
 
-    act(() => {
-      onChange({ eventType: 'UPDATE', new: { ...transcript, project_id: PROJECT_B } })
+    await waitFor(() => {
+      expect(screen.getByTestId(PROJECT_B)).toHaveTextContent(TRANSCRIPT_A)
     })
-
     expect(screen.getByTestId(PROJECT_A)).toBeEmptyDOMElement()
-    expect(screen.getByTestId(PROJECT_B)).toHaveTextContent(TRANSCRIPT_A)
   })
 
-  test('refetches only the table named by a private delete invalidation', async () => {
+  test('reloads only the list a signal names', async () => {
     signInAs('user-a')
 
     render(
@@ -423,25 +558,26 @@ describe('ProjectsProvider realtime ownership', () => {
       </AppProviders>
     )
 
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
-    const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-      ([name]) => name === 'projects-v1:user-a'
-    )
-    const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-    const onDelete = invalidationChannel.on.mock.calls[0][2]
+    const { signal } = await openedChannel()
+    await waitFor(() => expect(screen.getByTestId('projects-loading')).toHaveTextContent('false'))
     mockFetchProjects.mockClear()
     mockFetchTranscripts.mockClear()
 
-    act(() => onDelete({ payload: { table: 'transcripts' } }))
+    signal('transcripts')
     await waitFor(() => expect(mockFetchTranscripts).toHaveBeenCalledTimes(1))
     expect(mockFetchProjects).not.toHaveBeenCalled()
 
-    act(() => onDelete({ payload: { table: 'projects' } }))
+    signal('projects')
     await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1))
+    expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
+
+    signal('jobs')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+    expect(mockFetchProjects).toHaveBeenCalledTimes(1)
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
   })
 
-  test('does not let a pre-delete snapshot restore rows after delete invalidation', async () => {
+  test('does not let a pre-delete snapshot restore rows after a delete signal', async () => {
     const preDeleteFetch = deferred<Project[]>()
     const postDeleteFetch = deferred<Project[]>()
     signInAs('user-a')
@@ -456,15 +592,10 @@ describe('ProjectsProvider realtime ownership', () => {
       </AppProviders>
     )
 
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
+    const { signal } = await openedChannel()
     await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1))
-    const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-      ([name]) => name === 'projects-v1:user-a'
-    )
-    const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-    const onDelete = invalidationChannel.on.mock.calls[0][2]
 
-    act(() => onDelete({ payload: { table: 'projects' } }))
+    signal('projects')
     expect(mockFetchProjects).toHaveBeenCalledTimes(1)
 
     await act(async () => {
@@ -531,7 +662,7 @@ describe('ProjectsProvider realtime ownership', () => {
     }
   })
 
-  test('coalesces a burst into one in-flight and one trailing refetch per table', async () => {
+  test('combines a burst of signals into one reload', async () => {
     signInAs('user-a')
 
     render(
@@ -540,137 +671,35 @@ describe('ProjectsProvider realtime ownership', () => {
       </AppProviders>
     )
 
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
-    const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-      ([name]) => name === 'projects-v1:user-a'
-    )
-    const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-    const onDelete = invalidationChannel.on.mock.calls[0][2]
-    const firstRefetch = deferred<unknown[]>()
-    mockFetchTranscripts.mockReset()
-    mockFetchTranscripts
-      .mockReturnValueOnce(firstRefetch.promise)
-      .mockResolvedValue([])
-
-    act(() => {
-      for (let index = 0; index < 5; index += 1) {
-        onDelete({ payload: { table: 'transcripts' } })
-      }
-    })
-
-    expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      firstRefetch.resolve([])
-      await firstRefetch.promise
-    })
-
-    await waitFor(() => expect(mockFetchTranscripts).toHaveBeenCalledTimes(2))
-  })
-
-  test('retries real delete reconciliation failures with bounded backoff', async () => {
-    jest.useFakeTimers()
-    const failure = new Error('temporary failure')
-    const refetchProjects = jest.fn().mockRejectedValue(failure)
-    const refetchTranscripts = jest.fn().mockResolvedValue(undefined)
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    const { unmount } = renderHook(() =>
-      useProjectsDeleteInvalidation('user-a', refetchProjects, refetchTranscripts)
-    )
-
-    try {
-      await act(async () => {
-        await Promise.resolve()
-      })
-      const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-        ([name]) => name === 'projects-v1:user-a'
-      )
-      const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-      const onDelete = invalidationChannel.on.mock.calls[0][2]
-
-      act(() => onDelete({ payload: { table: 'projects' } }))
-      await act(async () => {
-        await Promise.resolve()
-      })
-      expect(refetchProjects).toHaveBeenCalledTimes(1)
-
-      for (const delay of [250, 500, 1000]) {
-        await act(async () => {
-          jest.advanceTimersByTime(delay)
-          await Promise.resolve()
-          await Promise.resolve()
-        })
-      }
-
-      expect(refetchProjects).toHaveBeenCalledTimes(4)
-      expect(errorSpy).toHaveBeenCalledTimes(1)
-    } finally {
-      unmount()
-      errorSpy.mockRestore()
-      jest.useRealTimers()
-    }
-  })
-
-  test('treats scope cancellation as a quiet end to delete reconciliation', async () => {
-    jest.useFakeTimers()
-    const refetchProjects = jest.fn().mockRejectedValue(new RealtimeScopeAbortError())
-    const refetchTranscripts = jest.fn().mockResolvedValue(undefined)
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    const { unmount } = renderHook(() =>
-      useProjectsDeleteInvalidation('user-a', refetchProjects, refetchTranscripts)
-    )
-
-    try {
-      await act(async () => {
-        await Promise.resolve()
-      })
-      const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-        ([name]) => name === 'projects-v1:user-a'
-      )
-      const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-
-      act(() => invalidationChannel.on.mock.calls[0][2]({ payload: { table: 'projects' } }))
-      await act(async () => {
-        await Promise.resolve()
-        jest.advanceTimersByTime(5000)
-      })
-
-      expect(refetchProjects).toHaveBeenCalledTimes(1)
-      expect(
-        errorSpy.mock.calls.filter(([message]) => String(message).startsWith('[projects]'))
-      ).toHaveLength(0)
-    } finally {
-      unmount()
-      errorSpy.mockRestore()
-      jest.useRealTimers()
-    }
-  })
-
-  test('refetches both tables on initial subscribe and reconnect', async () => {
-    signInAs('user-a')
-
-    render(
-      <AppProviders>
-        <Consumer />
-      </AppProviders>
-    )
-
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledTimes(3))
-    const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-      ([name]) => name === 'projects-v1:user-a'
-    )
-    const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-    const onStatus = invalidationChannel.subscribe.mock.calls[0][0]
-    mockFetchProjects.mockClear()
+    const { signal } = await openedChannel()
+    await waitFor(() => expect(screen.getByTestId('projects-loading')).toHaveTextContent('false'))
     mockFetchTranscripts.mockClear()
+    for (let index = 0; index < 5; index += 1) signal('transcripts')
 
-    act(() => onStatus('SUBSCRIBED'))
-    await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockFetchTranscripts).toHaveBeenCalledTimes(1))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+    expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
+  })
+
+  test('reads each list once more on every connect', async () => {
+    signInAs('user-a')
+
+    render(
+      <AppProviders>
+        <Consumer />
+      </AppProviders>
+    )
+
+    const { status } = await openedChannel()
+    await waitFor(() => expect(screen.getByTestId('projects-loading')).toHaveTextContent('false'))
+    expect(mockFetchProjects).toHaveBeenCalledTimes(1)
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
 
-    act(() => onStatus('SUBSCRIBED'))
-    await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(2))
-    expect(mockFetchTranscripts).toHaveBeenCalledTimes(2)
+    for (const reads of [2, 3]) {
+      status('SUBSCRIBED')
+      await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(reads))
+      expect(mockFetchTranscripts).toHaveBeenCalledTimes(reads)
+    }
   })
 
   test('isolates project and transcript consumers while mixed consumers follow both', async () => {
@@ -709,46 +738,22 @@ describe('ProjectsProvider realtime ownership', () => {
     )
     await waitFor(() => expect(screen.getByTestId('isolated-project')).toHaveTextContent('project-a'))
     await waitFor(() => expect(screen.getByTestId('isolated-transcript')).toHaveTextContent(TRANSCRIPT_A))
-    const projectChannelIndex = mockChannel.mock.calls.findIndex(([name]) =>
-      String(name).startsWith('projects-changes:')
-    )
-    const transcriptChannelIndex = mockChannel.mock.calls.findIndex(([name]) =>
-      String(name).startsWith('transcripts-changes:')
-    )
-    const projectChannel = mockChannel.mock.results[projectChannelIndex].value
-    const transcriptChannel = mockChannel.mock.results[transcriptChannelIndex].value
+    const { signal } = await openedChannel()
 
     jest.useFakeTimers()
     try {
-      const beforeProject = {
-        projectRenders: projectRenders.length,
-        transcriptRenders: transcriptRenders.length,
-        mixedRenders: mixedRenders.length,
+      const counts = () => [projectRenders.length, transcriptRenders.length, mixedRenders.length]
+      const renderedBy = async (table: string) => {
+        const before = counts()
+        signal(table)
+        await act(async () => { await jest.advanceTimersByTimeAsync(250) })
+        return counts().map((count, index) => count - before[index])
       }
-      act(() => {
-        projectChannel.on.mock.calls[0][2]({
-          eventType: 'UPDATE',
-          new: { ...project('project-a', 'user-a'), name: 'Updated project' },
-        })
-      })
-      expect(projectRenders.length - beforeProject.projectRenders).toBe(1)
-      expect(transcriptRenders.length - beforeProject.transcriptRenders).toBe(0)
-      expect(mixedRenders.length - beforeProject.mixedRenders).toBe(1)
 
-      const beforeTranscript = {
-        projectRenders: projectRenders.length,
-        transcriptRenders: transcriptRenders.length,
-        mixedRenders: mixedRenders.length,
-      }
-      act(() => {
-        transcriptChannel.on.mock.calls[0][2]({
-          eventType: 'UPDATE',
-          new: { ...transcriptSummary({ title: 'Updated transcript' }), user_id: 'user-a' },
-        })
-      })
-      expect(projectRenders.length - beforeTranscript.projectRenders).toBe(0)
-      expect(transcriptRenders.length - beforeTranscript.transcriptRenders).toBe(1)
-      expect(mixedRenders.length - beforeTranscript.mixedRenders).toBe(1)
+      mockFetchProjects.mockResolvedValue([{ ...project('project-a', 'user-a'), name: 'Updated project' }])
+      expect(await renderedBy('projects')).toEqual([1, 0, 1])
+      mockFetchTranscripts.mockResolvedValue([transcriptSummary({ title: 'Updated transcript' })])
+      expect(await renderedBy('transcripts')).toEqual([0, 1, 1])
     } finally {
       view.unmount()
       jest.useRealTimers()
@@ -818,53 +823,30 @@ describe('ProjectsProvider realtime ownership', () => {
     expect(projectCommits).toHaveLength(1)
     expect(transcriptCommits).toHaveLength(1)
 
-    const projectChannelIndex = mockChannel.mock.calls.findIndex(([name]) =>
-      String(name).startsWith('projects-changes:')
-    )
-    const projectChannel = mockChannel.mock.results[projectChannelIndex].value
-    const projectRendersBeforeRealtime = projectRenders.length
-    await act(async () => {
-      projectChannel.on.mock.calls[0][2]({
-        eventType: 'UPDATE',
-        new: { ...projects[0], name: 'Updated project' },
-      })
-    })
-    await waitFor(() => expect(screen.getByTestId('large-project-count')).toHaveTextContent('Updated project'))
-    expect(projectRenders.length - projectRendersBeforeRealtime).toBe(1)
-
-    const invalidationChannelIndex = mockChannel.mock.calls.findIndex(
-      ([name]) => name === 'projects-v1:user-a'
-    )
-    const invalidationChannel = mockChannel.mock.results[invalidationChannelIndex].value
-    mockFetchProjects.mockClear()
-    mockFetchTranscripts.mockClear()
-    act(() => invalidationChannel.subscribe.mock.calls[0][0]('SUBSCRIBED'))
-    await waitFor(() => expect(mockFetchProjects).toHaveBeenCalledTimes(1))
-    expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
-
-    const transcriptChannelIndex = mockChannel.mock.calls.findIndex(([name]) =>
-      String(name).startsWith('transcripts-changes:')
-    )
-    const transcriptChannel = mockChannel.mock.results[transcriptChannelIndex].value
-    mockFetchProjects.mockClear()
-    mockFetchTranscripts.mockClear()
+    const { signal, status } = await openedChannel()
     jest.useFakeTimers()
     try {
-      act(() => {
-        projectChannel.subscribe.mock.calls[0][0]('TIMED_OUT')
-        transcriptChannel.subscribe.mock.calls[0][0]('TIMED_OUT')
-      })
-      await act(async () => {
-        await jest.advanceTimersByTimeAsync(5000)
-      })
+      const rendersBeforeSignal = projectRenders.length
+      mockFetchProjects.mockResolvedValue([{ ...projects[0], name: 'Updated project' }, ...projects.slice(1)])
+      signal('projects')
+      await act(async () => { await jest.advanceTimersByTimeAsync(250) })
+      expect(screen.getByTestId('large-project-count')).toHaveTextContent('Updated project')
+      expect(projectRenders.length - rendersBeforeSignal).toBe(1)
+      expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
+
+      mockFetchProjects.mockClear()
+      mockFetchTranscripts.mockClear()
+      await act(async () => status('SUBSCRIBED'))
       expect(mockFetchProjects).toHaveBeenCalledTimes(1)
       expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
+
+      status('TIMED_OUT')
+      await act(async () => { await jest.advanceTimersByTimeAsync(5000) })
+      expect(mockFetchProjects).toHaveBeenCalledTimes(2)
+      expect(mockFetchTranscripts).toHaveBeenCalledTimes(2)
     } finally {
-      try {
-        unmount()
-      } finally {
-        jest.useRealTimers()
-      }
+      unmount()
+      jest.useRealTimers()
     }
   })
 })

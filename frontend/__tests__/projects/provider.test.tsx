@@ -13,13 +13,15 @@ jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').a
 
 const mockUseProjectsRealtime = jest.fn()
 const mockUseTranscriptsRealtime = jest.fn()
-const mockUseProjectsDeleteInvalidation = jest.fn()
+const mockUseListSignals = jest.fn()
 
 jest.mock('@/lib/supabase/hooks', () => ({
   useProjectsRealtime: (...args: unknown[]) => mockUseProjectsRealtime(...args),
   useTranscriptsRealtime: (...args: unknown[]) => mockUseTranscriptsRealtime(...args),
-  useProjectsDeleteInvalidation: (...args: unknown[]) =>
-    mockUseProjectsDeleteInvalidation(...args),
+}))
+
+jest.mock('@/lib/supabase/realtime', () => ({
+  useListSignals: (...args: unknown[]) => mockUseListSignals(...args),
 }))
 
 const project = (id: string, userId = 'user-a'): Project => ({
@@ -61,6 +63,7 @@ const projectActions = {
   renameProject: jest.fn(),
   mutate: jest.fn(),
   refetch: jest.fn(),
+  reloads: { requestReload: jest.fn(), poll: jest.fn() },
 }
 
 const transcriptActions = {
@@ -69,6 +72,7 @@ const transcriptActions = {
   addTranscripts: jest.fn(),
   mutate: jest.fn(),
   refetch: jest.fn(),
+  reloads: { requestReload: jest.fn(), poll: jest.fn() },
 }
 
 function mockData(projects: Project[], transcripts: Transcript[]) {
@@ -77,14 +81,12 @@ function mockData(projects: Project[], transcripts: Transcript[]) {
     tree: buildProjectTree(projects),
     isLoading: false,
     error: null,
-    connectionStatus: 'connected',
     ...projectActions,
   })
   mockUseTranscriptsRealtime.mockReturnValue({
     transcripts,
     isLoading: false,
     error: null,
-    connectionStatus: 'connected',
     ...transcriptActions,
   })
 }
@@ -127,10 +129,9 @@ describe('ProjectsProvider', () => {
       userId: 'user-a',
       enabled: true,
     })
-    expect(mockUseProjectsDeleteInvalidation).toHaveBeenCalledWith(
+    expect(mockUseListSignals).toHaveBeenCalledWith(
       'user-a',
-      projectActions.refetch,
-      transcriptActions.refetch
+      { projects: projectActions.reloads, transcripts: transcriptActions.reloads }
     )
   })
 
@@ -159,10 +160,9 @@ describe('ProjectsProvider', () => {
     expect(screen.getByText('settled')).toBeInTheDocument()
     expect(mockUseProjectsRealtime).toHaveBeenCalledWith({ userId: null, enabled: false })
     expect(mockUseTranscriptsRealtime).toHaveBeenCalledWith({ userId: null, enabled: false })
-    expect(mockUseProjectsDeleteInvalidation).toHaveBeenCalledWith(
+    expect(mockUseListSignals).toHaveBeenCalledWith(
       null,
-      projectActions.refetch,
-      transcriptActions.refetch
+      { projects: projectActions.reloads, transcripts: transcriptActions.reloads }
     )
   })
 
