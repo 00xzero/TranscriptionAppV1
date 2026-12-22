@@ -11,8 +11,8 @@ or would undo behaviour that was chosen on purpose (see "Not in this plan").
 
 | PR | Branch | Contents | Starts from |
 | --- | --- | --- | --- |
-| 1 | `library-cleanup-app` | Everything that needs no migration: fixes, speed, shared pieces | `library-cleanup` |
-| 2 | `library-cleanup-db` | What needs the database: project deletes in batches, bulk add, tags in one read | `library-cleanup`, after PR 1 merges |
+| 1 | `library-cleanup-pr1` | Everything that needs no migration: fixes, speed, shared pieces | `library-cleanup` |
+| 2 | `library-cleanup-pr2` | What needs the database: project deletes in batches, bulk add, tags in one read | `library-cleanup`, after PR 1 merges |
 
 This plan and the baseline measurements are committed on `library-cleanup`
 itself; each PR's changes are made on its own branch and merge back into it.
