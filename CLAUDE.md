@@ -62,7 +62,7 @@ The codebase is layered, and the layering is load-bearing — respect it when ad
 Three separate Supabase client factories — use the correct one for the context:
 
 - `infra/supabase/client.ts` — browser-side (Client Components); one shared client signed with the WorkOS access token from `infra/workos/access-token.ts`, which `AuthProvider` fills from AuthKit
-- `infra/supabase/server.ts` — server-side (RSC, API routes, Server Actions); signed with the token from AuthKit's `withAuth()`. The proxy renews a token with under 30 s left, which is enough for short routes. Only the two delete routes pass `refreshSession: true` to renew it as they run, since they may wait 55 s for a save
+- `infra/supabase/server.ts` — server-side (RSC, API routes, Server Actions); signed with the token from AuthKit's `withAuth()`. The proxy renews a token with under 30 s left, which is enough for short routes and for exports (10 hours of transcript took 5 s at most). Only the two delete routes pass `refreshSession: true` to renew it as they run, since they may wait 55 s for a save
 - `infra/supabase/admin.ts` — service-role client for Inngest functions (bypasses RLS)
 
 All three are typed from `database.types.ts`, so a renamed column or a wrong RPC argument fails `typecheck`. Browser queries live by area in `lib/supabase/queries/`; database functions are called through its one `callRpc(name, args, schema)`. What a failed call means is read from its code in `core/db-errors.ts`; the words a person sees stay with each area (`lib/people/errors.ts`, `lib/supabase/project-errors.ts`).
