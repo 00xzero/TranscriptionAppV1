@@ -1,7 +1,8 @@
 /**
  * Rate Limiting Utility
  *
- * Simple in-memory rate limiter with sliding window.
+ * Simple in-memory rate limiter with a fixed window: the count starts
+ * again when the window ends.
  * For production at scale, consider using Redis or Upstash.
  *
  * This implementation is suitable for single-instance deployments
@@ -110,12 +111,6 @@ export const RATE_LIMITS = {
     /** Sign-in page actions: 10 per minute per IP. Counted per server instance only. */
     SIGN_IN: {
         maxRequests: 10,
-        windowMs: 60 * 1000, // 1 minute
-    } as RateLimitConfig,
-
-    /** API general: 100 requests per minute per user */
-    API_GENERAL: {
-        maxRequests: 100,
         windowMs: 60 * 1000, // 1 minute
     } as RateLimitConfig,
 } as const;

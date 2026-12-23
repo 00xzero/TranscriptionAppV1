@@ -76,11 +76,5 @@ describe('Rate Limiting', () => {
             expect(RATE_LIMITS.TRANSCRIPTION_START.maxRequests).toBe(10);
             expect(RATE_LIMITS.TRANSCRIPTION_START.windowMs).toBe(60 * 60 * 1000); // 1 hour
         });
-
-        it('should have API_GENERAL preset configured', () => {
-            expect(RATE_LIMITS.API_GENERAL).toBeDefined();
-            expect(RATE_LIMITS.API_GENERAL.maxRequests).toBe(100);
-            expect(RATE_LIMITS.API_GENERAL.windowMs).toBe(60 * 1000); // 1 minute
-        });
     });
 });
