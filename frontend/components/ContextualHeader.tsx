@@ -202,7 +202,7 @@ export default function ContextualHeader() {
                 </div>
                 <div className="flex h-[15px] items-center justify-center rounded px-[6px] bg-subtle">
                   <span className="font-sans text-[8.5px] text-ink/50 dark:text-paper/50 leading-[15px]">
-                    {'\u2318'}F
+                    {apple ? '⌘F' : 'Ctrl+F'}
                   </span>
                 </div>
               </button>
