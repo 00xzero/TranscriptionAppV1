@@ -38,9 +38,17 @@ export function useTranscriptTitleEditing({
   // The title as the database holds it, as far as this editor knows.
   const current = useRef(transcriptTitle)
   useEffect(() => { current.current = transcriptTitle }, [transcriptTitle])
+  // The title asked to be saved, until it is: a refused one stays in the open field.
+  const unsaved = useRef<string | null>(null)
+
+  const changeTitleInput = useCallback((title: string) => {
+    if (unsaved.current !== null) unsaved.current = title
+    setTitleInput(title)
+  }, [])
 
   const startEditingTitle = useCallback(() => {
     if (blocked(['title'])) return
+    unsaved.current = null
     setTitleInput(current.current || '')
     setSaveFailure(null)
     setTooLongSaveBlocked(false)
@@ -54,10 +62,12 @@ export function useTranscriptTitleEditing({
 
     const after = titleInput.trim()
     if (!after || after === current.current) {
+      unsaved.current = null
       setEditingTitle(false)
       setSaveFailure(null)
       return
     }
+    unsaved.current = after
     // Over the limit: keep the field open with the typed text; Escape cancels.
     if (transcriptTitleTooLong(after)) {
       setTooLongSaveBlocked(true)
@@ -84,6 +94,7 @@ export function useTranscriptTitleEditing({
     }
     const perform = async () => {
       await write(before, after)
+      unsaved.current = null
       setEditingTitle(false)
     }
     original(step, perform, (error) => {
@@ -97,6 +108,7 @@ export function useTranscriptTitleEditing({
       e.preventDefault()
       saveTitle()
     } else if (e.key === 'Escape') {
+      unsaved.current = null
       setEditingTitle(false)
       setSaveFailure(null)
       setTooLongSaveBlocked(false)
@@ -111,7 +123,9 @@ export function useTranscriptTitleEditing({
 
   return {
     editingTitle,
-    titleInput, setTitleInput,
+    titleInput, setTitleInput: changeTitleInput,
+    /** The title typed and not saved, while its save waits or after it was refused. */
+    unsavedTitle: useCallback(() => unsaved.current, []),
     titleSaveError,
     titleInputRef,
     startEditingTitle,

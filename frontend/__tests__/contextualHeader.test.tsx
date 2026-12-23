@@ -77,6 +77,13 @@ describe('ContextualHeader', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  test.each([['MacIntel', '⌘F'], ['Win32', 'Ctrl+F']])('names the find shortcut for %s', (platform, shortcut) => {
+    const platformSpy = jest.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform)
+    renderHeader()
+    expect(screen.getByRole('button', { name: 'Open find and replace' })).toHaveTextContent(shortcut)
+    platformSpy.mockRestore()
+  })
+
   test('the undo list names the steps newest first and undoes up to the one chosen', async () => {
     const user = userEventLib.setup(); const undoMany = jest.fn()
     publishUndoControls(controls({ canUndo: true, undoLabel: 'title', undoNames: () => ['Title', 'Split', 'Typing "sno"'], undoMany }))

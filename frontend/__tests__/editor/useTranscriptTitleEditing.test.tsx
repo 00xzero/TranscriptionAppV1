@@ -22,7 +22,7 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function TitleHarness({ onTitleSaved, exposeHistory }: { onTitleSaved: (title: string | null) => void; exposeHistory?: (history: EditorHistory) => void }) {
+function TitleHarness({ onTitleSaved, exposeHistory, exposeUnsaved }: { onTitleSaved: (title: string | null) => void; exposeHistory?: (history: EditorHistory) => void; exposeUnsaved?: (unsavedTitle: () => string | null) => void }) {
   const [title, setTitle] = useState<string | null>('Original title')
   const enqueue = useEditorWriteQueue()
   const holds = useSegmentHolds()
@@ -38,6 +38,7 @@ function TitleHarness({ onTitleSaved, exposeHistory }: { onTitleSaved: (title: s
     startEditingTitle,
     onTitleKeyDown,
     onTitleBlur,
+    unsavedTitle,
   } = useTranscriptTitleEditing({
     transcriptId: 'transcript-1',
     transcriptTitle: title,
@@ -47,6 +48,8 @@ function TitleHarness({ onTitleSaved, exposeHistory }: { onTitleSaved: (title: s
     history,
     holds,
   })
+
+  exposeUnsaved?.(unsavedTitle)
 
   return (
     <div>
@@ -138,6 +141,33 @@ describe('useTranscriptTitleEditing', () => {
     expect(onTitleSaved).not.toHaveBeenCalled()
     expect(screen.getByTestId('saved-title')).toHaveTextContent('Original title')
     expect(screen.getByRole('textbox', { name: 'Transcript title' })).toHaveValue('Rejected title')
+    consoleSpy.mockRestore()
+  })
+
+  test('a refused title counts as unsaved, as typed since, until it is saved or cancelled', async () => {
+    const user = userEvent.setup()
+    updateTitleMock.mockRejectedValueOnce({ code: 'XX000', message: 'save failed' })
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    let unsaved!: () => string | null
+    render(<TitleHarness onTitleSaved={jest.fn()} exposeUnsaved={(read) => { unsaved = read }} />)
+
+    await user.click(screen.getByRole('button', { name: 'Edit title' }))
+    await user.type(screen.getByRole('textbox', { name: 'Transcript title' }), ' two{enter}')
+    await screen.findByText('Failed to save title. Please try again.')
+    expect(unsaved()).toBe('Original title two')
+    await user.type(screen.getByRole('textbox', { name: 'Transcript title' }), '!')
+    expect(unsaved()).toBe('Original title two!')
+
+    updateTitleMock.mockResolvedValueOnce({ title: 'Original title two!' } as Saved)
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Transcript title' })).toBeNull())
+    expect(unsaved()).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Edit title' }))
+    await user.type(screen.getByRole('textbox', { name: 'Transcript title' }), 'x'.repeat(130) + '{Enter}')
+    expect(unsaved()).not.toBeNull()
+    await user.keyboard('{Escape}')
+    expect(unsaved()).toBeNull()
     consoleSpy.mockRestore()
   })
 

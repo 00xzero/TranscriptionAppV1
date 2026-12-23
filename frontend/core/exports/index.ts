@@ -182,21 +182,22 @@ export interface GenerateVttParams {
     transcriptId: string
 }
 
-/**
- * Escape special characters for VTT content.
- * Prevents breaking cues if text contains '<' or '&'.
- */
+/** Escape VTT's special characters. `>` matters too: `-->` would end the cue. */
+function escapeVtt(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Cue text keeps its line breaks, but not blank lines: one would end the cue. */
 function escapeVttText(text: string): string {
-    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    return escapeVtt(text).split(/[\r\n]+/).filter((line) => line.trim()).join('\n')
 }
 
 /**
- * Escape a speaker label for a WebVTT voice tag, `<v LABEL>`. On top of cue-text
- * escaping, `>` would close the tag early and a line break would split the cue,
- * so both are neutralised.
+ * Escape a speaker label for a WebVTT voice tag, `<v LABEL>`, which can't hold
+ * a line break.
  */
 function escapeVttVoice(label: string): string {
-    return escapeVttText(label).replace(/>/g, '&gt;').replace(/[\r\n]+/g, ' ')
+    return escapeVtt(label).replace(/[\r\n]+/g, ' ')
 }
 
 /**

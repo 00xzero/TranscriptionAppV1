@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error('Global error boundary caught:', error)
   }, [error])
@@ -45,7 +45,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           )}
           <button
             type="button"
-            onClick={reset}
+            onClick={retry}
             className="mt-10 cursor-pointer rounded-full border-0 bg-ember-red px-7 py-3 text-sm font-medium text-paper transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-red focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
           >
             Try again
