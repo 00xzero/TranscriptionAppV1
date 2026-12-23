@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Sign-in clean-up
+
+- Coming back after a break no longer signs you out a few minutes later: the proxy was dropping the renewed session cookie.
+- When a session ends, open tabs show "You're signed out" where they are, instead of leaving for the sign-in page. Unsaved text can be copied and a recording stopped and kept.
+- A page that can't confirm who is signed in says so after 20 seconds, offers Reload, and keeps trying.
+- Every page needs a sign-in unless it is listed, so a new page can't be left open by mistake.
+- A sign-in attempt too big for a cookie shows the usual error at once, instead of failing later.
+- Only the delete routes renew the session while they work; the others no longer wait for WorkOS.
+- Limits: during a WorkOS outage, moving to another page still loads the "trying again" page; the browser asks first if there is work to lose.
+
 ## [2026-12-23] - Transcription pipeline clean-up
 
 - A failed transcript always says why in our own words. The cause is kept for us, and `scripts/list-failures.ts` lists it.
