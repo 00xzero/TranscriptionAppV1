@@ -14,7 +14,7 @@
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { engineFailureMessage } from "@/core/transcription/errors";
-import { confirmReceiptCompleted, persistWebhookFailure, recordEngineResult } from "@/core/transcription/webhook";
+import { confirmReceiptCompleted, persistWebhookFailure, recordEngineResult } from "@/lib/transcription/webhook";
 import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
 import type { SonioxCallbackData } from "@/contracts/events";
 import { assemblyaiCallbackTrigger, sonioxCallbackTrigger } from "@/lib/inngest/events";

@@ -25,7 +25,7 @@ jest.mock('@/infra/deepgram', () => ({
     startAsyncTranscription: (...a: unknown[]) => startAsyncTranscriptionMock(...a),
     getCallbackUrl: () => 'https://app.test/api/webhooks/deepgram',
 }))
-jest.mock('@/core/transcription/transition', () => ({
+jest.mock('@/lib/transcription/transition', () => ({
     transitionJob: (...a: unknown[]) => transitionJobMock(...a),
 }))
 

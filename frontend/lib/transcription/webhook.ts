@@ -1,5 +1,5 @@
 /**
- * Core: Record a transcription engine's result
+ * Record a transcription engine's result
  *
  * Business logic for an engine's callback, once its route has checked it:
  * claim the receipt, store the result as the engine sent it, link it to the
@@ -14,7 +14,7 @@ import {
     removeTranscriptionResult,
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
-import { forceJobError } from '@/core/transcription/transition'
+import { forceJobError } from '@/lib/transcription/transition'
 import type { TranscriptionEngine } from '@/contracts/transcription-options'
 import { randomUUID } from 'crypto'
 

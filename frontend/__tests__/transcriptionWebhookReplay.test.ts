@@ -40,7 +40,7 @@ jest.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => mockAdmin.db!.asClient(),
 }))
 
-import { recordEngineResult } from '@/core/transcription/webhook'
+import { recordEngineResult } from '@/lib/transcription/webhook'
 import { handleTranscriptionWebhook } from '@/lib/inngest/functions'
 
 const userId = '22222222-2222-4222-8222-222222222222'

@@ -9,7 +9,7 @@
 
 import { inngest, sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { transitionJob } from "@/core/transcription/transition";
+import { transitionJob } from "@/lib/transcription/transition";
 import { classifyStartError } from "@/core/transcription/errors";
 import { getMediaUrlForEngine } from "@/infra/supabase/storage";
 import { transcriptionRequestedTrigger } from "@/lib/inngest/events";

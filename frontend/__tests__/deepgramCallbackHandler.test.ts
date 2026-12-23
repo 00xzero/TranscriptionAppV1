@@ -21,7 +21,7 @@ jest.mock('@/lib/inngest/engine-callback-state', () => ({
   readEngineCallbackState: (...a: unknown[]) => mockReadState(...a),
   engineHandoffState: (...a: unknown[]) => mockHandoffState(...a),
 }))
-jest.mock('@/core/transcription/webhook', () => ({
+jest.mock('@/lib/transcription/webhook', () => ({
   recordEngineResult: (...a: unknown[]) => mockRecord(...a),
   confirmReceiptCompleted: (...a: unknown[]) => mockConfirm(...a),
 }))

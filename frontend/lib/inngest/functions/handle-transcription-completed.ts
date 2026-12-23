@@ -6,7 +6,7 @@
 
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { transitionJob } from "@/core/transcription/transition";
+import { transitionJob } from "@/lib/transcription/transition";
 import { transcriptionCompletedTrigger } from "@/lib/inngest/events";
 
 export const handleTranscriptionCompleted = inngest.createFunction(

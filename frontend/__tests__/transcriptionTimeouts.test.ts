@@ -4,7 +4,7 @@ import { InngestTestEngine } from '@inngest/test'
 
 const transitionJobMock = jest.fn()
 
-jest.mock('@/core/transcription/transition', () => ({
+jest.mock('@/lib/transcription/transition', () => ({
   transitionJob: (...args: unknown[]) => transitionJobMock(...args),
   forceJobError: jest.fn(),
 }))

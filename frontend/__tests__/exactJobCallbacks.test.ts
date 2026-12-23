@@ -18,7 +18,7 @@ jest.mock('@/infra/inngest/client', () => ({
   sendInngestEvent: (...a: unknown[]) => mockSend(...(a as [])),
 }))
 
-import { confirmReceiptCompleted, persistWebhookFailure, recordEngineResult } from '@/core/transcription/webhook'
+import { confirmReceiptCompleted, persistWebhookFailure, recordEngineResult } from '@/lib/transcription/webhook'
 import { readEngineCallbackState, engineHandoffState } from '@/lib/inngest/engine-callback-state'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 

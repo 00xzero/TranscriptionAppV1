@@ -30,7 +30,7 @@ import { createAdminClient } from "@/infra/supabase/admin";
 import { DeepgramErrorCallbackSchema, DeepgramWebhookPayloadSchema } from "@/contracts/webhook";
 import { UuidSchema } from "@/contracts/primitives";
 import { engineFailureMessage, TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
-import { persistWebhookFailure, stageDeepgramResult } from "@/core/transcription/webhook";
+import { persistWebhookFailure, stageDeepgramResult } from "@/lib/transcription/webhook";
 import { DEEPGRAM_WEBHOOK_USER } from "@/infra/deepgram";
 
 // Tell Vercel the maximum execution time: a long recording's result is uploaded

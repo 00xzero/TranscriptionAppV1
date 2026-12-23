@@ -14,7 +14,7 @@ import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { getTranscriptionResultPath } from "@/infra/supabase/storage";
 import { removeTranscriptionResult } from "@/infra/supabase/transcription-results.server";
-import { confirmReceiptCompleted, recordEngineResult } from "@/core/transcription/webhook";
+import { confirmReceiptCompleted, recordEngineResult } from "@/lib/transcription/webhook";
 import type { DeepgramCallbackData } from "@/contracts/events";
 import { deepgramCallbackTrigger } from "@/lib/inngest/events";
 import { readEngineCallbackState } from "@/lib/inngest/engine-callback-state";

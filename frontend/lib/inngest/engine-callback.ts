@@ -10,7 +10,7 @@ import { RetryAfterError } from "inngest";
 import { sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
-import type { WebhookHandleResult } from "@/core/transcription/webhook";
+import type { WebhookHandleResult } from "@/lib/transcription/webhook";
 import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
 import { engineHandoffState } from "@/lib/inngest/engine-callback-state";
 import { writeTranscriptionFailureFallback } from "@/lib/inngest/functions/_shared";

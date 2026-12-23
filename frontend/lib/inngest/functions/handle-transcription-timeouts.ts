@@ -7,7 +7,7 @@
 import { cron } from "inngest";
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { transitionJob } from "@/core/transcription/transition";
+import { transitionJob } from "@/lib/transcription/transition";
 import { TIMED_OUT_MESSAGE } from "@/core/transcription/errors";
 import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";

@@ -1,5 +1,5 @@
 /**
- * Core: Start Transcription
+ * Start a transcription
  *
  * Business logic for triggering a transcription job.
  * Receives an authenticated Supabase client and pre-extracted params — no NextRequest.
@@ -11,7 +11,7 @@ import { createAdminClient } from '@/infra/supabase/admin'
 import { getMediaUrlForEngine } from '@/infra/supabase/storage'
 import { checkRateLimit, RATE_LIMITS } from '@/core/limits/rate-limit'
 import { START_FAILED_MESSAGE } from '@/core/transcription/errors'
-import { forceJobError } from '@/core/transcription/transition'
+import { forceJobError } from '@/lib/transcription/transition'
 import {
     DEFAULT_TRANSCRIPTION_OPTIONS,
     TranscriptionOptionsSchema,

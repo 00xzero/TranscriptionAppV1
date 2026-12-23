@@ -2,7 +2,7 @@
 
 import { InngestTestEngine, mockCtx } from '@inngest/test'
 
-jest.mock('@/core/transcription/transition', () => ({
+jest.mock('@/lib/transcription/transition', () => ({
   transitionJob: jest.fn(async () => ({ outcome: 'applied', previousStatus: 'processing' })),
   forceJobError: jest.fn(async () => undefined),
 }))
@@ -126,7 +126,7 @@ import {
   handleTranscriptionFailed,
   handleTranscriptionWebhook,
 } from '@/lib/inngest/functions'
-import { forceJobError, transitionJob } from '@/core/transcription/transition'
+import { forceJobError, transitionJob } from '@/lib/transcription/transition'
 import { writeTranscriptionFailureFallback } from '@/lib/inngest/functions/_shared'
 import { downloadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
 

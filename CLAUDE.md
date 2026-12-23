@@ -50,7 +50,7 @@ The codebase is layered, and the layering is load-bearing — respect it when ad
 | Layer        | Contains                                                                    | Rule                                          |
 | ------------ | --------------------------------------------------------------------------- | --------------------------------------------- |
 | `contracts/` | Zod schemas + derived types (`api`, `db`, `events`, `webhook`, `state-machine`, `editor`, `primitives`) | Source of truth for shapes. No logic.         |
-| `core/`      | Pure domain logic: transcription state machine, segment builder, exports, rate limiting | No framework or network imports.              |
+| `core/`      | Pure domain logic: transcription state machine, segment builder, exports, rate limiting | No framework or network imports (lint enforces it). |
 | `infra/`     | External adapters: Supabase clients, Deepgram, Inngest client, storage       | Only place that talks to third parties.       |
 | `lib/`       | App glue: recording engine, capture/upload, Inngest handlers, Supabase queries/hooks/realtime | Wires `core` to `infra` and React.            |
 | `app/`       | Next App Router: pages + 15 API routes                                      | Thin — delegate to `core`/`lib`.              |
@@ -129,7 +129,7 @@ Handlers live in `lib/inngest/functions/` (one file per handler, barrel-exported
 
 Every callback handler reads our records first (`lib/inngest/engine-callback-state.ts`) and share how storing is read, how a held receipt is waited out and what running out of retries does (`lib/inngest/engine-callback.ts`).
 
-The state machine itself is pure and lives in `core/transcription/` (`machine.ts`, `start.ts`, `transition.ts`, `webhook.ts`). Statuses: jobs `queued|processing|completed|error`; transcripts `created|queued|processing|completed|error`; waveforms `pending|processing|ready|error|skipped`.
+The state machine is the database's `transition_job_status`; `lib/transcription/` holds the code around it (`start.ts`, `transition.ts`, `webhook.ts`). Statuses: jobs `queued|processing|completed|error`; transcripts `created|queued|processing|completed|error`; waveforms `pending|processing|ready|error|skipped`.
 
 ### Waveform Pipeline
 

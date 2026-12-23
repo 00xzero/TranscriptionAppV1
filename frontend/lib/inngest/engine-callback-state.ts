@@ -2,7 +2,7 @@
  * Where an engine's callback stands against our own records, read before any
  * fetch or write: a duplicate long after Inngest's 24-hour deduplication must
  * not fetch, write or fail anything. The writes repeat their own checks
- * (core/transcription/webhook.ts), since state can change after this read.
+ * (lib/transcription/webhook.ts), since state can change after this read.
  */
 
 import type { DbClient } from "@/infra/supabase/types";

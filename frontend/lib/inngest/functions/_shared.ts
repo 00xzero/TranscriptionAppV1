@@ -3,7 +3,7 @@
  */
 
 import { createAdminClient } from "@/infra/supabase/admin";
-import { forceJobError } from "@/core/transcription/transition";
+import { forceJobError } from "@/lib/transcription/transition";
 import type { JobErrorFields } from "@/contracts/state-machine";
 
 export async function writeTranscriptionFailureFallback({

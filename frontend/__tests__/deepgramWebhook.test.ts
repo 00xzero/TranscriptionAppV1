@@ -7,7 +7,7 @@
  * deepgramCallbackHandler.test.ts.
  */
 
-jest.mock('@/core/transcription/transition', () => ({
+jest.mock('@/lib/transcription/transition', () => ({
   transitionJob: jest.fn(),
   forceJobError: jest.fn(async () => true),
 }))
@@ -24,7 +24,7 @@ jest.mock('@/infra/inngest/client', () => {
 })
 
 import { POST } from '../app/api/webhooks/deepgram/route'
-import { forceJobError } from '@/core/transcription/transition'
+import { forceJobError } from '@/lib/transcription/transition'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import {
   removeTranscriptionResult,
