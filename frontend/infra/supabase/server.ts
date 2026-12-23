@@ -2,13 +2,13 @@
  * Supabase client for server-side (RSC, API Routes, Server Actions).
  *
  * Signs every request with the signed-in person's WorkOS access token, which
- * Supabase accepts as a third-party auth provider. The proxy has already
- * refreshed the session, so a request starts with a token that is not yet
- * due for renewal.
+ * Supabase accepts as a third-party auth provider. The proxy renews a token
+ * with under 30 seconds left, and Supabase's API accepts one for 30 seconds
+ * after it expires, so a route that answers in seconds needs no more.
  *
- * Route handlers pass `refreshSession: true` and hold the client with
- * `await using`, so work that outlasts the token (a large delete) renews it on
- * time rather than failing midway. Leaving the scope stops renewing and waits
+ * The delete routes can outlast that, waiting up to 55 seconds for a save. They
+ * pass `refreshSession: true` and hold the client with `await using`, so the
+ * token is renewed on time rather than failing midway. Leaving the scope stops renewing and waits
  * for a renewal under way, so its session cookie goes out with the response.
  * A Server Component must not renew: renewing uses up the refresh token at
  * WorkOS, and a Server Component cannot write the new session cookie, so the

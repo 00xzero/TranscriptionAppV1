@@ -14,7 +14,7 @@ import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
 export async function POST(request: NextRequest) {
     try {
-        await using supabase = await createClient({ refreshSession: true })
+        const supabase = await createClient()
 
         const user = await getCurrentUser(supabase)
         if (!user) {
