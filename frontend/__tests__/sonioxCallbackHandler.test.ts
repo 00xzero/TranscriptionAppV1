@@ -135,7 +135,7 @@ describe('handleSonioxCallback', () => {
       jobId,
       requestId,
       transcriptId,
-      message: 'Transcription failed: Audio could not be decoded',
+      message: "Soniox couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.",
     }))
     expect(mockDelete).toHaveBeenCalledWith(requestId)
   })

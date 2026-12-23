@@ -29,6 +29,7 @@ import { timingSafeEqual } from "crypto";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { DeepgramErrorCallbackSchema, DeepgramWebhookPayloadSchema } from "@/contracts/webhook";
 import { UuidSchema } from "@/contracts/primitives";
+import { engineFailureMessage, TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { persistWebhookFailure, stageDeepgramResult } from "@/core/transcription/webhook";
 import { DEEPGRAM_WEBHOOK_USER } from "@/infra/deepgram";
 
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
         supabase,
         engine: "deepgram",
         requestId,
-        message: `Transcription failed: ${errMsg.slice(0, 200)}`,
+        message: engineFailureMessage("deepgram", errMsg),
         detail: JSON.stringify(errorCallback.data),
       });
       if (failed === 'nothing') {
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
       const partialTranscriptId = UuidSchema.safeParse(rawPayload?.metadata?.extra?.transcript_id).data;
       console.warn("[deepgram-webhook] Malformed payload:", payloadParsed.error.issues[0]?.message ?? "Invalid input");
       const supabase = createAdminClient();
-      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId: partialTranscriptId, requestId: partialRequestId, message: 'Malformed Deepgram payload' });
+      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId: partialTranscriptId, requestId: partialRequestId, message: TRANSCRIPTION_FAILED_MESSAGE, detail: 'Malformed Deepgram payload' });
       return NextResponse.json({ error: 'Invalid payload structure' }, { status: 400 });
     }
 
@@ -137,7 +138,7 @@ export async function POST(request: NextRequest) {
       // them can only be from a job started before they were sent.
       console.warn("[deepgram-webhook] Missing transcript_id, job_id, user_id or request_id");
       const supabase = createAdminClient();
-      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId, requestId, message: "Deepgram webhook missing its transcript, job or request id." });
+      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId, requestId, message: TRANSCRIPTION_FAILED_MESSAGE, detail: "Deepgram webhook missing its transcript, job or request id." });
       return NextResponse.json({ error: "Missing transcript_id, job_id, user_id or request_id" }, { status: 400 });
     }
 

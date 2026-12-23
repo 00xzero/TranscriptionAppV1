@@ -10,6 +10,7 @@ import { sendInngestEvent } from '@/infra/inngest/client'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { getMediaUrlForEngine } from '@/infra/supabase/storage'
 import { checkRateLimit, RATE_LIMITS } from '@/core/limits/rate-limit'
+import { START_FAILED_MESSAGE } from '@/core/transcription/errors'
 import { forceJobError } from '@/core/transcription/transition'
 import {
     DEFAULT_TRANSCRIPTION_OPTIONS,
@@ -215,7 +216,7 @@ export async function startTranscription(opts: {
             supabase: adminSupabase,
             jobId: job.id,
             extraJobFields: {
-                error_message: 'Failed to start transcription. Please try again.',
+                error_message: START_FAILED_MESSAGE,
                 error_type: 'transcription_error',
                 error_detail: errorMessage.slice(0, 500),
             },

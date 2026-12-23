@@ -337,7 +337,8 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
         jobId: 'job-1',
         context: 'persistWebhookFailure',
         extraJobFields: expect.objectContaining({
-          error_message: 'Deepgram webhook missing its transcript, job or request id.',
+          error_message: 'Something went wrong while transcribing. Please try again.',
+          error_detail: 'Deepgram webhook missing its transcript, job or request id.',
           error_type: 'transcription_error',
         }),
       })
@@ -383,7 +384,8 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
         jobId: 'job-1',
         context: 'persistWebhookFailure',
         extraJobFields: expect.objectContaining({
-          error_message: 'Transcription failed: Bad Request: failed to process audio: corrupt or unsupported data',
+          error_message: "Deepgram couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.",
+          error_detail: expect.stringContaining('corrupt or unsupported data'),
           error_type: 'transcription_error',
         }),
       })

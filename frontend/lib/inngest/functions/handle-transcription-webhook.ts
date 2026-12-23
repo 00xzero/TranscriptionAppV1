@@ -14,6 +14,7 @@ import {
     SaveTranscriptSegmentsPayloadSchema,
     SaveTranscriptSegmentsResultSchema,
 } from "@/contracts/db";
+import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { transcriptionWebhookTrigger } from "@/lib/inngest/events";
 import { getEngine } from "@/lib/transcription/engines.server";
 import { buildRpcPayload } from "@/lib/transcription/segments-payload";
@@ -78,7 +79,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
                     transcriptId,
                     jobId,
                     error: {
-                        error_message: `Transcription failed: ${errorMessage.slice(0, 200)}`,
+                        error_message: TRANSCRIPTION_FAILED_MESSAGE,
                         error_type: "transcription_error",
                         error_detail: errorMessage.slice(0, 500),
                     },

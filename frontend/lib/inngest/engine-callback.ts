@@ -9,6 +9,7 @@ import { RetryAfterError } from "inngest";
 
 import { sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
+import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import type { WebhookHandleResult } from "@/core/transcription/webhook";
 import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
 import { engineHandoffState } from "@/lib/inngest/engine-callback-state";
@@ -97,7 +98,7 @@ export async function onEngineCallbackFailure(
             transcriptId,
             jobId,
             error: {
-                error_message: `Transcription failed: ${errorMessage.slice(0, 200)}`,
+                error_message: TRANSCRIPTION_FAILED_MESSAGE,
                 error_type: "transcription_error",
                 error_detail: errorMessage.slice(0, 500),
             },

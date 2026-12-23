@@ -1,19 +1,27 @@
 /**
- * Failure messages for transcription jobs, whatever the engine. Key terms are
- * sent to every engine, so their errors are recognised here once.
+ * What a person is told when a transcription fails, whatever the engine. The
+ * cause itself (an engine's answer, a database error) is kept in the job's
+ * error_detail and never shown: it means nothing to the person and can name
+ * internals.
  */
 
-// Error type constants matching legacy worker and UI
+import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
+
 export const ERROR_TYPE_KEYTERM = "keyterm_error" as const;
 export const ERROR_TYPE_GENERAL = "transcription_error" as const;
 
 export type ErrorType = typeof ERROR_TYPE_KEYTERM | typeof ERROR_TYPE_GENERAL;
 
+export const TRANSCRIPTION_FAILED_MESSAGE = "Something went wrong while transcribing. Please try again.";
+export const START_FAILED_MESSAGE = "Failed to start transcription. Please try again.";
+export const TIMED_OUT_MESSAGE = "Transcription timed out. Please try again.";
+
 /**
- * Classify an error and return user-friendly message.
- * Ported from legacy worker._classify_error()
+ * Why an engine refused to start a job. Key terms are sent to every engine, so
+ * their errors are recognised here once; only a refused start can be about
+ * them, so no other failure goes through this.
  */
-export function classifyError(errorText: string): {
+export function classifyStartError(errorText: string): {
     type: ErrorType;
     message: string;
 } {
@@ -61,9 +69,21 @@ export function classifyError(errorText: string): {
         };
     }
 
-    // General transcription error
-    return {
-        type: ERROR_TYPE_GENERAL,
-        message: `Transcription failed: ${errorText.slice(0, 200)}`,
-    };
+    return { type: ERROR_TYPE_GENERAL, message: START_FAILED_MESSAGE };
+}
+
+/**
+ * What to say when an engine took the job but reports it could not transcribe
+ * the file: the causes a person can act on, else that this engine couldn't.
+ */
+export function engineFailureMessage(engine: TranscriptionEngine, reason: string | null): string {
+    const brand = TRANSCRIPTION_ENGINE_BRANDS[engine];
+    const text = (reason ?? "").toLowerCase();
+    if (/no spoken audio|no speech|too short/.test(text)) {
+        return `${brand} found no speech in this file, or it is too short.`;
+    }
+    if (/corrupt|unsupported|decod|transcod|not contain audio|no audio/.test(text)) {
+        return `${brand} couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.`;
+    }
+    return `${brand} couldn't transcribe this file. Try again, or upload it again and choose another engine.`;
 }

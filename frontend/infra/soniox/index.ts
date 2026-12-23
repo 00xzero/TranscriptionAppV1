@@ -151,8 +151,11 @@ export async function startSonioxTranscription(input: {
  * The job itself: its status, and its error when it failed. Returned as Soniox
  * sent it too, for storing.
  */
-export async function fetchSonioxTranscription(id: string): Promise<{ raw: unknown; transcription: SonioxTranscription }> {
-    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`);
+export async function fetchSonioxTranscription(
+    id: string,
+    timeoutMs = ENGINE_REQUEST_TIMEOUT_MS
+): Promise<{ raw: unknown; transcription: SonioxTranscription }> {
+    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`, {}, timeoutMs);
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcription: SonioxTranscriptionSchema.parse(raw) };

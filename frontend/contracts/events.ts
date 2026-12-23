@@ -29,8 +29,11 @@ export const TranscriptionCompletedDataSchema = z.object({
 export const TranscriptionFailedDataSchema = z.object({
   transcriptId: UuidSchema,
   jobId: UuidSchema.optional(),
+  // The cause, for us; kept in the job's error_detail.
   error: z.string(),
   errorType: z.enum(['keyterm_error', 'transcription_error']),
+  // What the person is told; a general sentence when left out.
+  message: z.string().optional(),
 })
 
 // A Soniox job's callback, passed on by its route: the exact job attempt it

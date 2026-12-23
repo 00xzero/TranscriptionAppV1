@@ -7,7 +7,6 @@ function modeWith(env: Record<string, string>) {
   process.env = { ...ENV, ...env } as NodeJS.ProcessEnv
   let mode: string | undefined
   jest.isolateModules(() => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     mode = (require('@/infra/inngest/client') as { inngest: { mode: string } }).inngest.mode
   })
   return mode

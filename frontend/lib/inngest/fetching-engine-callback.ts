@@ -13,6 +13,7 @@
 
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
+import { engineFailureMessage } from "@/core/transcription/errors";
 import { confirmReceiptCompleted, persistWebhookFailure, recordEngineResult } from "@/core/transcription/webhook";
 import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
 import type { SonioxCallbackData } from "@/contracts/events";
@@ -122,14 +123,13 @@ export function createFetchingEngineCallback(source: FetchingEngine) {
                     })
                     : await step.run("record-failure", async () => {
                         const { reason, detail } = await source.fetchFailure(requestId);
-                        const message = reason || `${brand} could not transcribe the audio`;
                         const failed = await persistWebhookFailure({
                             supabase: createAdminClient(),
                             engine,
                             jobId,
                             transcriptId,
                             requestId,
-                            message: `Transcription failed: ${message.slice(0, 200)}`,
+                            message: engineFailureMessage(engine, reason),
                             detail,
                         });
                         if (failed === "job") return { state: "recorded" as const, attemptId: null };

@@ -1,13 +1,13 @@
 /**
  * Handle transcription failure
  * Triggered when transcription fails for any reason.
- * Classifies error type and updates job/transcript status.
+ * Records what the person is told and, apart from it, the cause.
  */
 
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/core/transcription/transition";
-import { classifyError } from "@/core/transcription/errors";
+import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { transcriptionFailedTrigger } from "@/lib/inngest/events";
 
 export const handleTranscriptionFailed = inngest.createFunction(
@@ -17,10 +17,9 @@ export const handleTranscriptionFailed = inngest.createFunction(
         retries: 1,
     },
     async ({ event, step }) => {
-        const { transcriptId, jobId: providedJobId, error, errorType } = event.data;
+        const { transcriptId, jobId: providedJobId, error, errorType, message } = event.data;
 
-        console.log(`[inngest] Transcription failed for transcript: ${transcriptId}`);
-        console.log(`[inngest] Error type: ${errorType}, message: ${error}`);
+        console.error(`[inngest] Transcription failed for transcript ${transcriptId} (${errorType}):`, error);
 
         await step.run("update-error-status", async () => {
             const supabase = createAdminClient();
@@ -28,11 +27,6 @@ export const handleTranscriptionFailed = inngest.createFunction(
 
             // Coerce error to string for safe slicing
             const errorString = typeof error === "string" ? error : String(error);
-
-            // Classify error if not already classified
-            const classified = classifyError(errorString);
-            const finalErrorType = errorType || classified.type;
-            const finalMessage = classified.message;
 
             // If jobId is empty, try to find the most recent processing job for this transcript
             let jobId = providedJobId;
@@ -66,11 +60,11 @@ export const handleTranscriptionFailed = inngest.createFunction(
                     to: "error",
                     extraJobFields: {
                         finished_at: now,
-                        error_message: finalMessage,
-                        error_type: finalErrorType,
+                        error_message: message ?? TRANSCRIPTION_FAILED_MESSAGE,
+                        error_type: errorType,
                         error_detail: errorString.slice(0, 500),
                     },
-                    metadata: { error_type: finalErrorType },
+                    metadata: { error_type: errorType },
                     context: "handleTranscriptionFailed",
                 });
 
@@ -96,7 +90,7 @@ export const handleTranscriptionFailed = inngest.createFunction(
                 }
             }
 
-            console.log(`[inngest] Transcript ${transcriptId} marked as error: ${finalErrorType}`);
+            console.log(`[inngest] Transcript ${transcriptId} marked as error: ${errorType}`);
         });
 
         return {

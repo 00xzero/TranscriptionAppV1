@@ -38,10 +38,18 @@ export interface EngineWords {
     model?: string | null;
 }
 
+/** How a job stands at its engine: still queued or running, or how it ended. */
+export type EngineJobStatus = "running" | "completed" | "error";
+
 export interface TranscriptionEngine {
     id: EngineId;
     /** Ask the engine to transcribe; it calls back on its own route when done. */
     start(input: EngineStartInput): Promise<EngineStartResult>;
+    /**
+     * How the job stands, for a callback that never came. Left out by an
+     * engine that can't be asked (Deepgram keeps no job to ask about).
+     */
+    status?(requestId: string): Promise<EngineJobStatus>;
     /** The stored result file, exactly as the engine sent it, as our words. */
     resultToWords(rawJson: string): EngineWords;
 }

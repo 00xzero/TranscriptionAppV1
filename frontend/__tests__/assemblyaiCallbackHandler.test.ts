@@ -135,7 +135,7 @@ describe('handleAssemblyAICallback', () => {
       jobId,
       requestId,
       transcriptId,
-      message: 'Transcription failed: Transcoding failed. File type application/octet-stream (data) may be unsupported.',
+      message: "AssemblyAI couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.",
       detail: JSON.stringify({ status: 'error', error: failed.error }),
     }))
     expect(mockPersistFailure.mock.invocationCallOrder[0]).toBeLessThan(mockDelete.mock.invocationCallOrder[0])
@@ -148,7 +148,7 @@ describe('handleAssemblyAICallback', () => {
     await run('error')
 
     expect(mockPersistFailure).toHaveBeenCalledWith(expect.objectContaining({
-      message: 'Transcription failed: AssemblyAI could not transcribe the audio',
+      message: "AssemblyAI couldn't transcribe this file. Try again, or upload it again and choose another engine.",
     }))
   })
 

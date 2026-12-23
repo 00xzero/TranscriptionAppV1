@@ -1,13 +1,19 @@
 /**
- * Detect and mark stuck transcription jobs.
- * Runs on a schedule to fail jobs that have exceeded the timeout threshold.
+ * Detect stuck transcription jobs. Runs on a schedule: a job past the timeout
+ * is carried on if its result can still be had (lib/inngest/stale-jobs.ts), and
+ * failed otherwise.
  */
 
 import { cron } from "inngest";
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/core/transcription/transition";
+import { TIMED_OUT_MESSAGE } from "@/core/transcription/errors";
 import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
+import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";
+
+const STALE_JOB_COLUMNS =
+    "id, transcript_id, status, created_at, started_at, inngest_event_id, result_object_key, transcripts(engine)";
 
 export const handleTranscriptionTimeouts = inngest.createFunction(
     {
@@ -24,11 +30,11 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
         const now = Date.now();
         const cutoffIso = new Date(now - timeoutMs).toISOString();
 
-        const staleJobs = await step.run("find-stale-jobs", async () => {
+        const staleJobs = await step.run("find-stale-jobs", async (): Promise<StaleJob[]> => {
             const supabase = createAdminClient();
             const { data: processingJobs, error: processingError } = await supabase
                 .from("jobs")
-                .select("id, transcript_id, status, created_at, started_at")
+                .select(STALE_JOB_COLUMNS)
                 .eq("type", "transcription")
                 .eq("status", "processing")
                 .lt("started_at", cutoffIso);
@@ -39,7 +45,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
 
             const { data: processingNoStartJobs, error: processingNoStartError } = await supabase
                 .from("jobs")
-                .select("id, transcript_id, status, created_at, started_at")
+                .select(STALE_JOB_COLUMNS)
                 .eq("type", "transcription")
                 .eq("status", "processing")
                 .is("started_at", null)
@@ -51,7 +57,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
 
             const { data: queuedJobs, error: queuedError } = await supabase
                 .from("jobs")
-                .select("id, transcript_id, status, created_at, started_at")
+                .select(STALE_JOB_COLUMNS)
                 .eq("type", "transcription")
                 .eq("status", "queued")
                 .lt("created_at", cutoffIso);
@@ -68,16 +74,31 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
         });
 
         if (staleJobs.length === 0) {
-            return { timedOutJobs: 0, timeoutMinutes };
+            return { timedOutJobs: 0, recoveredJobs: 0, timeoutMinutes };
+        }
+
+        const decisions = await step.run("decide-stale-jobs", () => decideStaleJobs(staleJobs));
+        const decisionOf = new Map(decisions.map(({ id, decision }) => [id, decision]));
+        const events = staleJobs.flatMap((job) => {
+            const event = recoveryEvent(job, decisionOf.get(job.id)!);
+            return event ? [event] : [];
+        });
+        if (events.length > 0) {
+            console.warn(`[inngest] Timeout: carrying on ${events.length} job(s) whose result was never processed`);
+            await step.sendEvent("recover-stale-jobs", events);
+        }
+
+        const timedOut = staleJobs.filter((job) => decisionOf.get(job.id)?.action === "fail");
+        if (timedOut.length === 0) {
+            return { timedOutJobs: 0, recoveredJobs: events.length, timeoutMinutes };
         }
 
         await step.run("mark-stale-jobs", async () => {
             const supabase = createAdminClient();
             const finishedAt = new Date().toISOString();
-            const errorMessage = `Transcription timed out after ${timeoutMinutes} minutes. Please try again.`;
             const failures: { id: string; message: string }[] = [];
 
-            for (const job of staleJobs) {
+            for (const job of timedOut) {
                 try {
                     // Transition via RPC (transcript status derived by trigger)
                     const { outcome, error: transitionError } = await transitionJob({
@@ -86,7 +107,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                         to: "error",
                         extraJobFields: {
                             finished_at: finishedAt,
-                            error_message: errorMessage,
+                            error_message: TIMED_OUT_MESSAGE,
                             error_type: "transcription_error",
                             error_detail: "timeout",
                         },
@@ -117,6 +138,6 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             }
         });
 
-        return { timedOutJobs: staleJobs.length, timeoutMinutes };
+        return { timedOutJobs: timedOut.length, recoveredJobs: events.length, timeoutMinutes };
     }
 );

@@ -100,8 +100,9 @@ export async function persistWebhookFailure(params: {
     requestId?: string | null
     /** The exact attempt; requires transcriptId and requestId. */
     jobId?: string
+    /** What the person is told. */
     message: string
-    /** Defaults to the message. */
+    /** The cause, for us. Defaults to the message. */
     detail?: string
 }): Promise<'job' | 'transcript' | 'nothing' | 'stale'> {
     const { supabase } = params
@@ -165,7 +166,7 @@ export async function persistWebhookFailure(params: {
             .insert({
                 event_name: `${params.engine}/webhook_failure`,
                 event_data: { transcriptId: resolvedTranscriptId, requestId: params.requestId },
-                error_message: params.message,
+                error_message: params.detail ?? params.message,
                 transcript_id: resolvedTranscriptId,
             })
         if (insertError) {

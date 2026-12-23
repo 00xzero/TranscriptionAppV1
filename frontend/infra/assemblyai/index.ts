@@ -159,8 +159,11 @@ export async function startAssemblyAITranscription(input: {
  * The transcript, or its error when it failed. Returned as AssemblyAI sent it
  * too, for storing.
  */
-export async function fetchAssemblyAITranscript(id: string): Promise<{ raw: unknown; transcript: AssemblyAITranscript }> {
-    const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`, {}, ENGINE_RESULT_TIMEOUT_MS);
+export async function fetchAssemblyAITranscript(
+    id: string,
+    timeoutMs = ENGINE_RESULT_TIMEOUT_MS
+): Promise<{ raw: unknown; transcript: AssemblyAITranscript }> {
+    const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`, {}, timeoutMs);
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcript: AssemblyAITranscriptSchema.parse(raw) };

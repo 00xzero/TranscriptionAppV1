@@ -764,6 +764,22 @@ describe('Inngest handlers', () => {
     expect(transcriptUpdateEqMock).toHaveBeenCalledWith('id', transcriptId)
   })
 
+  test.each([
+    ['the sentence its sender chose', 'Too many key terms.', 'Too many key terms.'],
+    ['a general sentence when none came', undefined, 'Something went wrong while transcribing. Please try again.'],
+  ])('handleTranscriptionFailed tells the person %s and keeps the cause apart', async (_case, message, told) => {
+    mockTransitionJob.mockResolvedValue({ outcome: 'applied' })
+    const engine = new InngestTestEngine({ function: handleTranscriptionFailed })
+
+    await engine.execute({
+      events: [{ ...failedEvent, data: { ...failedEvent.data, jobId, error: 'PGRST301: connection refused', message } }],
+    })
+
+    expect(mockTransitionJob).toHaveBeenCalledWith(expect.objectContaining({
+      extraJobFields: expect.objectContaining({ error_message: told, error_detail: 'PGRST301: connection refused' }),
+    }))
+  })
+
   test('failure fallback marks transcript error when no job can be resolved', async () => {
     await writeTranscriptionFailureFallback({
       transcriptId,

@@ -111,13 +111,17 @@ Each transcript is made by one **engine** (`transcripts.engine`, chosen with the
 6. **Processing** → Inngest function downloads that file, has the transcript's engine turn it into words, stores canonical segments/words (`lib/transcription/segments-payload.ts`) and assigns speaker-linked segments. `save_transcript_segments` replaces every segment, so it names its job and is refused (`SP005`) once the transcript is `completed` or unless that job is the transcript's and still `processing`, both checked under the transcript row lock it already took (the order delete takes too; the job is not locked, which would deadlock with delete or completion); the handler then skips without completing. It has its own 45 s limit, since a 10-hour transcript can outlast the API's usual 8 s; `delete_transcript`, `delete_project_transcripts` and `finish_project_delete` wait up to 55 s, so they outlast a save rather than fail after their routes removed the files. All must stay under the 60 s an API request may take. A late duplicate run can never overwrite edits made after completion; a future re-transcription, as a new job, saves as usual. `transcription/webhook` is sent with the id `transcription-webhook:<jobId>`, so Inngest drops a resend. `scripts/smoke-test-segment-save-guard.sql` and `scripts/concurrency-test-segment-save.sh` (local only) test it
 7. **Complete** → `transcription/completed`, transcript marked `completed`; open tabs follow by signal (see Live updates)
 
+**When it fails.** `jobs.error_message` is what the person is told, always one of our own sentences (`core/transcription/errors.ts`); the cause (an engine's answer, a database error) goes to `error_detail` and is never shown. `transcription/failed` carries both, as `message` and `error`. `scripts/list-failures.ts` lists recent failures with their causes, and unresolved `failed_events`.
+
+**When nothing comes back.** `handle-transcription-timeouts` looks at jobs past 45 minutes and asks before failing one (`lib/inngest/stale-jobs.ts`): a stored result is processed again, a Soniox or AssemblyAI job that has finished gets the callback it missed, and one still running, or an engine that can't be reached, is waited for, up to 3 hours after the start (`TRANSCRIPTION_GIVE_UP_MS`). Deepgram keeps no job to ask about (an engine without `status` in the contract), so it fails at 45 minutes unless its result is stored. The events it sends carry fixed ids ending in `:recovered`: the original ids would be dropped as repeats.
+
 Inngest events: `media/prepare-requested`, `transcription/requested`, `transcription/webhook`, `transcription/completed`, `transcription/failed`, `waveform/requested`, `soniox/callback`, `assemblyai/callback`, `deepgram/callback`.
 
 Handlers live in `lib/inngest/functions/` (one file per handler, barrel-exported from `index.ts`), served via `app/api/inngest/route.ts`:
 
 - `handle-media-prepare` — probes and possibly shrinks the upload, then requests transcription and the waveform
 - `handle-transcription-requested` / `-webhook` / `-completed` / `-failed`
-- `handle-transcription-timeouts` — cron `*/10 * * * *`, reaps stuck jobs
+- `handle-transcription-timeouts` — cron `*/10 * * * *`, carries on or fails stuck jobs
 - `handle-waveform-requested` — generates waveform peaks
 - `handle-soniox-callback` — fetches, stores and hands off a Soniox result, then deletes it at Soniox
 - `handle-assemblyai-callback` — the same for an AssemblyAI result (both built by `lib/inngest/fetching-engine-callback.ts`)

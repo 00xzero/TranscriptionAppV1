@@ -123,6 +123,37 @@ describe('Transcription timeouts', () => {
     expect(staleEqMock).toHaveBeenCalledWith('type', 'transcription')
   })
 
+  test('carries on a job whose result is stored instead of failing it', async () => {
+    const started = new Date(Date.now() - 50 * 60_000).toISOString()
+    staleLtMock
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'job-1',
+          transcript_id: 'proj-1',
+          status: 'processing',
+          created_at: started,
+          started_at: started,
+          inngest_event_id: 'request-1',
+          result_object_key: 'u/t/j.json.gz',
+          transcripts: { engine: 'deepgram' },
+        }],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+    const engine = new InngestTestEngine({ function: handleTranscriptionTimeouts })
+    const sent = jest.fn()
+
+    const { result } = await engine.execute({
+      events: [scheduledEvent],
+      steps: [{ id: 'recover-stale-jobs', handler: sent }],
+    })
+
+    expect(result).toEqual(expect.objectContaining({ timedOutJobs: 0, recoveredJobs: 1 }))
+    expect(sent).toHaveBeenCalledTimes(1)
+    expect(transitionJobMock).not.toHaveBeenCalled()
+  })
+
   test('skips jobs that are already handled (noop/conflict)', async () => {
     const job1 = {
       id: 'job-1',

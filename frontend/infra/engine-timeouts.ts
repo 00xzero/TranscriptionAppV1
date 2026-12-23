@@ -9,3 +9,6 @@ export const ENGINE_REQUEST_TIMEOUT_MS = 60_000
 
 /** For reading a finished result, which is tens of MB for a long recording. */
 export const ENGINE_RESULT_TIMEOUT_MS = 120_000
+
+/** For asking how a job stands: many are asked in one go, and asked again later. */
+export const ENGINE_STATUS_TIMEOUT_MS = 20_000
