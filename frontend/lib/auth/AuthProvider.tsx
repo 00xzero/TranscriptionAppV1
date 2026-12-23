@@ -308,6 +308,9 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   }, [freeze])
 
   const sessionOver = useCallback(() => {
+    // The news can come more than once, and the cover may now hold the only
+    // copy of the text.
+    if (changeRef.current) return
     const holdsText = unsavedEditorTexts().length > 0 || retainedToastTexts().length > 0
     if (snapshotRef.current.userId || holdsText) {
       // The account cookie knows better when someone has signed in since.

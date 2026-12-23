@@ -689,6 +689,10 @@ describe('AuthProvider', () => {
         await act(async () => { await jest.advanceTimersByTimeAsync(0) })
 
         act(() => setAuthKitState({ tokenError: over() }))
+        // Covering the page unmounts the editor, and its guard with it; the
+        // same news then arrives again, by AuthKit's next request.
+        removeGuard()
+        act(() => setAuthKitState({ tokenError: over() }))
         const lookups = mockRpc.mock.calls.length
         await act(async () => { await jest.advanceTimersByTimeAsync(90_000) })
 
