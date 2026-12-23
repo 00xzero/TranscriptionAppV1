@@ -15,7 +15,7 @@ All active code is in `frontend/`. Node >= 24 required.
 Run from `frontend/`:
 
 ```bash
-npm run dev          # Dev server at http://localhost:3000 (webpack, binds 0.0.0.0)
+npm run dev          # Dev server at http://localhost:3000 (Turbopack, binds 0.0.0.0); compiles every route once it starts
 npm run build        # Production build
 npm run typecheck    # next typegen && tsc --noEmit
 npm run lint         # eslint .
@@ -36,6 +36,8 @@ cd infra && ./stop-local.sh    # Stop local services
 ```
 
 `start-local.sh` starts Supabase via the Supabase CLI, then brings up `infra/docker-compose.dev.yml` (Inngest `v1.19.2` + the frontend container). See `infra/Docker-setup.md`.
+
+**Dev server speed.** `next dev` compiles a route on its first visit, which production never does, so don't judge the app's speed by it: measure a production build. To keep first visits quick, `instrumentation.ts` compiles every route in the background each time the dev server starts (`lib/dev/warm-routes.ts`, through Next's own `/_next/mcp` tool; the log says "Warmed N routes"). Don't pin `--webpack` again: it made first visits 2–3 times slower even without the warm-up, and webpack drops pages left idle for a minute.
 
 # App test Authentication (login)
 Use this to log in to the app as a test user on our own `/auth` page (WorkOS staging environment, password sign-in):
@@ -160,6 +162,8 @@ The editor opens only completed transcripts (the page redirects others to `/tran
 Other tabs follow transcripts and projects by signal and reload. Statement triggers on both tables call `broadcast_list_change()`, which sends each owner touched one private broadcast, `changed` with `{ table }` and no row data, on `projects-v1:<user id>`. It goes out with the write's own transaction, so never for a change rolled back. The only policy on `realtime.messages` lets a person receive their own topic and nobody send (`authenticated` holds the INSERT grant there, so adding a send policy would open it; `test:db` checks). `supabase_realtime` publishes no table: don't subscribe to row changes.
 
 `lib/supabase/realtime/` keeps one channel per page (`useListSignals`), which reads both lists on connecting and on returning to the tab, and polls every 5 s while there is no connection. A list stays due until a read that started later succeeds (`requestReload`); failed reads are retried, one that never answers is given up after 30 s, and one overlapping the tab's own unsaved change is discarded. Known limits: while a tab's own delete, move or rename waits for an answer that never comes, it stops following other changes; two windows side by side can miss a lost signal until the next change or reconnect; tags don't cross tabs.
+
+**Prefetching.** Navigation uses links (`GuardedLink`), not buttons with a router push, so Next has the page before the click. A route with an `[id]` is not prefetched usefully unless the link says `prefetch`; `PersonRow` does, since its page is all client code. Editor links don't: that would read the database for every visible row and could open with an old title.
 
 **Long lists.** Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
 

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Faster first visits
+
+- Local development: the first visit to each page takes 0.2–1 second instead of 1–9. The dev server uses Turbopack and compiles every route in the background when it starts, in about 8 seconds.
+- Production: People and a person's dialog open without waiting for the server, because Next now loads them ahead of the click.
+- Library, Projects and People in the sidebar are links, so they can be opened in a new tab.
+- Limits: in development, a page's first visit is still a little slower than its next. Nothing in production compiles on a visit.
+
 ## [2026-12-23] - Light-theme contrast
 
 - Secondary text in the light theme (dates, times, counts, hints, placeholders) is one darker grey that passes 4.5:1, instead of a dozen fainter ones.

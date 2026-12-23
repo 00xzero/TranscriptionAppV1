@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { usePathname } from 'next/navigation'
 import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { useGuardedNavigate } from '@/lib/recording/guardedNavigation'
+import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
 import { isRemoteRecordingBlocking, useRemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
@@ -346,13 +346,13 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           )}
         </div>
 
-        {/* Primary Nav */}
+        {/* Primary Nav: links, not buttons, so Next has each page ready before the click. */}
         <div className={`flex-1 pt-3 pb-6 space-y-1 ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
           {/* Library */}
           <Tooltip disabled={!isCollapsed}>
             <TooltipTrigger asChild>
-              <button
-                onClick={() => navigateTo('/')}
+              <GuardedLink
+                href="/"
                 aria-label="Library"
                 className={`
                   w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
@@ -372,7 +372,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                 >
                   Library
                 </span>
-              </button>
+              </GuardedLink>
             </TooltipTrigger>
             <TooltipContent side="right" align="center" sideOffset={10}>Library</TooltipContent>
           </Tooltip>
@@ -380,8 +380,8 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           {/* Projects */}
           <Tooltip disabled={!isCollapsed}>
             <TooltipTrigger asChild>
-              <button
-                onClick={() => navigateTo('/projects')}
+              <GuardedLink
+                href="/projects"
                 aria-label="Projects"
                 className={`
                   w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
@@ -401,7 +401,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                 >
                   Projects
                 </span>
-              </button>
+              </GuardedLink>
             </TooltipTrigger>
             <TooltipContent side="right" align="center" sideOffset={10}>Projects</TooltipContent>
           </Tooltip>
@@ -409,8 +409,8 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           {/* People */}
           <Tooltip disabled={!isCollapsed}>
             <TooltipTrigger asChild>
-              <button
-                onClick={() => navigateTo('/people')}
+              <GuardedLink
+                href="/people"
                 aria-label="People"
                 className={`
                   w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
@@ -430,7 +430,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                 >
                   People
                 </span>
-              </button>
+              </GuardedLink>
             </TooltipTrigger>
             <TooltipContent side="right" align="center" sideOffset={10}>People</TooltipContent>
           </Tooltip>

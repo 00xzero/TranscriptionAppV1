@@ -71,6 +71,9 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
     return (
       <Link
         href={href}
+        // By default Next prefetches nothing useful of a route with an [id].
+        // This page is all client code, so a copy fetched early is never stale.
+        prefetch
         onClick={onClick}
         data-testid={`person-row-${person.id}`}
         className={cn(ROW, open && 'bg-subtle')}
