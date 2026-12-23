@@ -1,6 +1,6 @@
 'use client'
 
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
@@ -46,6 +46,10 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
   href?: string
   onOpen: (personId: string) => void
 }) {
+  // The page behind a row is fetched once a click looks likely, not for every
+  // row on screen.
+  const [likely, setLikely] = useState(false)
+  const expectClick = () => setLikely(true)
   const onClick = () => onOpen(person.id)
   const content = (
     <>
@@ -71,9 +75,11 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
     return (
       <Link
         href={href}
-        // By default Next prefetches nothing useful of a route with an [id].
-        // This page is all client code, so a copy fetched early is never stale.
-        prefetch
+        // In full, or a route with an [id] prefetches nothing useful. The page
+        // is all client code, so a copy fetched early is never stale.
+        prefetch={likely}
+        onPointerEnter={expectClick}
+        onFocus={expectClick}
         onClick={onClick}
         data-testid={`person-row-${person.id}`}
         className={cn(ROW, open && 'bg-subtle')}

@@ -4,10 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [2026-12-23] - Faster first visits
 
-- Local development: the first visit to each page takes 0.2–1 second instead of 1–9. The dev server uses Turbopack and compiles every route in the background when it starts, in about 8 seconds.
-- Production: People and a person's dialog open without waiting for the server, because Next now loads them ahead of the click.
+- Local development: the first visit to each page takes 0.2–1 second instead of 1–9. The dev server uses Turbopack and compiles the app's pages in the background when it starts, in about 7 seconds.
+- Production: moving to People, or opening a person after hovering over them, shows the page about 0.2 seconds sooner on a simulated 80 ms connection. What is on it (the list, a person's transcripts) still loads after the click.
 - Library, Projects and People in the sidebar are links, so they can be opened in a new tab.
-- Limits: in development, a page's first visit is still a little slower than its next. Nothing in production compiles on a visit.
+- Limits: in development, a page's first visit is still a little slower than its next. In production, opening the app for the first time is as fast as before: only moving around in it changed.
 
 ## [2026-12-23] - Light-theme contrast
 

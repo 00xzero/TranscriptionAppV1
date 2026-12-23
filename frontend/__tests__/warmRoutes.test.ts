@@ -9,20 +9,27 @@ describe('warmRoutes', () => {
   const realFetch = global.fetch
   let compiled: string[]
   let requested: string[]
+  let log: jest.SpyInstance
+  let warn: jest.SpyInstance
 
   beforeEach(() => {
     compiled = []
     requested = []
-    jest.spyOn(console, 'log').mockImplementation(() => {})
+    log = jest.spyOn(console, 'log').mockImplementation(() => {})
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
       if (!init) {
         requested.push(url.replace(ORIGIN, ''))
         return new Response('')
       }
       const { params } = JSON.parse(String(init.body))
-      if (params.name === 'get_routes') return text({ appRouter: ['/api/a', '/auth', '/broken', '/people'] })
-      compiled.push(params.arguments.routeSpecifier)
-      return text({}, params.arguments.routeSpecifier === '/broken')
+      if (params.name === 'get_routes') {
+        return text({ appRouter: ['/', '/api/a', '/api/inngest', '/api/webhooks/b', '/auth', '/broken', '/gone', '/icon.svg', '/people'] })
+      }
+      const route = params.arguments.routeSpecifier
+      compiled.push(route)
+      if (route === '/gone') return text({ notFound: true }, true)
+      return text({ routeSpecifier: route, issues: route === '/broken' ? [{ severity: 'error' }] : [{ severity: 'warning' }] })
     }) as unknown as typeof fetch
   })
 
@@ -31,16 +38,22 @@ describe('warmRoutes', () => {
     jest.restoreAllMocks()
   })
 
-  it('compiles every route, pages first, past one that fails', async () => {
+  it('compiles the app pages only', async () => {
     await warmRoutes(ORIGIN)
-    expect(compiled).toEqual(['/broken', '/people', '/api/a', '/auth'])
-    expect(requested[0]).toBe('/auth')
+    expect(compiled).toEqual(['/', '/broken', '/gone', '/people'])
+    expect(requested).toEqual(['/auth', expect.stringMatching(/media-url$/), expect.stringMatching(/waveform-url$/)])
+  })
+
+  it('counts only the pages that compiled, and names the others', async () => {
+    await warmRoutes(ORIGIN)
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^✓ Warmed 2 of 4 pages in /))
+    expect(warn).toHaveBeenCalledWith('Could not warm /broken, /gone')
   })
 
   it('never throws when the dev server has no such tool', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
     global.fetch = jest.fn(async () => new Response('Not found', { status: 404 })) as unknown as typeof fetch
     await expect(warmRoutes(ORIGIN)).resolves.toBeUndefined()
+    expect(log).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
   })
 })
