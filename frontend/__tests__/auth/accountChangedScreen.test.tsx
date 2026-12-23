@@ -105,11 +105,45 @@ describe('AccountChangedScreen', () => {
     }
   })
 
-  test('signed out in another tab offers Sign in', () => {
+  test('signed out offers Sign in', () => {
     freezeAs('signed-out')
     render(<AccountChangedScreen />)
 
-    expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed out in another tab")
+    expect(screen.getByRole('alertdialog')).toHaveTextContent("You're signed out")
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  test('a session that ended without its cookie changing offers Sign in, then follows a later sign-in', () => {
+    jest.useFakeTimers()
+    try {
+      freezeAs('signed-out')
+      markAccount('app-user-a')
+      render(<AccountChangedScreen />)
+      act(() => jest.advanceTimersByTime(3000))
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+
+      markAccount('app-user-b')
+      act(() => jest.advanceTimersByTime(1000))
+      expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed in to another account")
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+
+      // Back to the first account: that is a sign-in seen here, not the ended session.
+      markAccount('app-user-a')
+      act(() => jest.advanceTimersByTime(1000))
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('This tab needs a reload')
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  test('a page that never learned its account still offers the unsaved text and Sign in', () => {
+    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft text'] })
+    setTestAuth({ userId: null, ready: false, accountChange: 'signed-out' })
+    render(<AccountChangedScreen />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy unsaved text' }))
+    expect(copyText).toHaveBeenCalledWith(['Draft text'])
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 

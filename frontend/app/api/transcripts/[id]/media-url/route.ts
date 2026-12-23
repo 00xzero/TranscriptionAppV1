@@ -16,7 +16,7 @@ export async function GET(
 ) {
     try {
         const { id: transcriptId } = await params
-        await using supabase = await createClient({ refreshSession: true })
+        const supabase = await createClient()
 
         const user = await getCurrentUser(supabase)
         if (!user) {

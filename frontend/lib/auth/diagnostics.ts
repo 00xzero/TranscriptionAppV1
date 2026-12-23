@@ -1,10 +1,10 @@
 import { randomId } from '@/lib/ids'
 
 type Operation = 'proxy' | 'session-read' | 'identity' | 'sign-in-completion' | 'renewal'
-  | 'password' | 'sign-up' | 'code' | 'oauth' | 'reset' | 'resend' | 'reset-request'
+  | 'password' | 'sign-up' | 'code' | 'oauth' | 'reset' | 'resend' | 'reset-request' | 'attempt-cookie'
 export type AuthStage = 'lookup' | 'token' | 'realtime' | 'provisioning' | 'save-session' | 'tokens'
 type Category = 'unknown' | 'unconfirmed' | 'network' | 'upstream' | 'throttled'
-  | 'permission' | 'configuration' | 'transient' | 'refused' | 'session-mismatch' | 'missing-tokens'
+  | 'permission' | 'configuration' | 'transient' | 'refused' | 'session-mismatch' | 'missing-tokens' | 'too-large'
 
 // Only recognized codes leave this module; SDK messages, causes and payloads never do.
 const CATEGORIES: Record<string, Category> = {
@@ -20,7 +20,7 @@ export function authDiagnostics(operation: Operation, retryLimit?: number) {
   return (
     event: 'failed' | 'recovered' | 'unavailable' | 'refused',
     error?: unknown,
-    details: { stage?: AuthStage; category?: Category } = {}
+    details: { stage?: AuthStage; category?: Category; bytes?: number } = {}
   ): void => {
     if (event === 'failed') {
       failures++
@@ -42,6 +42,7 @@ export function authDiagnostics(operation: Operation, retryLimit?: number) {
       category: event === 'recovered' ? undefined : category,
       status,
       code,
+      bytes: details.bytes,
     }
     console[event === 'recovered' ? 'info' : 'warn']('[auth]', JSON.stringify(record))
     if (event === 'recovered') failures = 0

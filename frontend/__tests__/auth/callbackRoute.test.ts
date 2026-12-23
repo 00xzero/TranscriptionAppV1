@@ -128,6 +128,25 @@ describe('GET /auth/callback', () => {
     })
   })
 
+  test('a pending token too big for a cookie goes back to sign-in with the usual error', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const state = await attempt()
+    exchange.mockRejectedValue(
+      workosError({
+        name: 'AuthenticationException',
+        status: 400,
+        code: 'email_verification_required',
+        pendingAuthenticationToken: 'p'.repeat(4000),
+        rawData: { email: 'ada@example.com', email_verification_id: 'email_verification_1' },
+      })
+    )
+
+    expect(location(await callback(`code=c1&state=${state}`))).toBe(
+      'http://localhost:3000/auth?error=oauth&next=%2Feditor%2Fabc%3Ft%3D12'
+    )
+    expect(mockJar.names()).toEqual([])
+  })
+
   test('a Radar block says so', async () => {
     const blocked = await attempt()
     exchange.mockRejectedValueOnce(workosError({ name: 'GenericServerException', status: 403, code: 'policy_denied' }))

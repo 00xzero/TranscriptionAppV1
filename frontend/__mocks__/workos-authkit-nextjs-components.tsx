@@ -16,9 +16,11 @@ export interface MockWorkosUser {
 interface AuthKitState {
   user: MockWorkosUser | null
   loading: boolean
+  /** AuthKit's last failed token request. */
+  tokenError: Error | null
 }
 
-const SIGNED_OUT: AuthKitState = { user: null, loading: false }
+const SIGNED_OUT: AuthKitState = { user: null, loading: false, tokenError: null }
 
 let state: AuthKitState = SIGNED_OUT
 const listeners = new Set<() => void>()
@@ -62,10 +64,11 @@ function subscribe(listener: () => void) {
 export const AuthKitProvider = ({ children }: { children: ReactNode }) => children
 
 export function useAuth() {
-  const current = useSyncExternalStore(subscribe, () => state, () => state)
-  return { ...current, signOut: mockSignOut, refreshAuth: mockRefreshAuth }
+  const { user, loading } = useSyncExternalStore(subscribe, () => state, () => state)
+  return { user, loading, signOut: mockSignOut, refreshAuth: mockRefreshAuth }
 }
 
 export function useAccessToken() {
-  return { getAccessToken: mockGetAccessToken }
+  const { tokenError } = useSyncExternalStore(subscribe, () => state, () => state)
+  return { getAccessToken: mockGetAccessToken, error: tokenError }
 }

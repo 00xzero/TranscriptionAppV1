@@ -39,7 +39,7 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('a code attempt keeps the pending token server-side; the page only gets its id', async () => {
-    const id = await codeAttempts.save(emailAttempt())
+    const id = (await codeAttempts.save(emailAttempt()))!
 
     expect(id).toMatch(/^[a-z0-9]+-[a-f0-9]{24}$/)
     expect(mockJar.store.get(`olivetti-code-${id}`)!.value).not.toContain('pending-1')
@@ -47,7 +47,7 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('refuses a tampered, wrong-shaped, expired or unknown cookie', async () => {
-    const id = await codeAttempts.save(emailAttempt())
+    const id = (await codeAttempts.save(emailAttempt()))!
     const name = `olivetti-code-${id}`
 
     const sealed = mockJar.store.get(name)!.value
@@ -71,7 +71,7 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('an unsigned version marker cannot reinterpret the authenticated attempt', async () => {
-    const id = await codeAttempts.save(emailAttempt())
+    const id = (await codeAttempts.save(emailAttempt()))!
     const name = `olivetti-code-${id}`
     const body = mockJar.store.get(name)!.value.split('~')[0]
 
@@ -81,9 +81,9 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('two attempts stay independent, and clearing one leaves the other', async () => {
-    const first = await codeAttempts.save(emailAttempt('first@example.com'))
+    const first = (await codeAttempts.save(emailAttempt('first@example.com')))!
     now += 1
-    const second = await codeAttempts.save(emailAttempt('second@example.com'))
+    const second = (await codeAttempts.save(emailAttempt('second@example.com')))!
 
     await codeAttempts.clear(first)
 
@@ -95,7 +95,7 @@ describe('sign-in attempt cookies', () => {
     const ids: string[] = []
     for (let i = 0; i < 6; i++) {
       now += 1000
-      ids.push(await codeAttempts.save(emailAttempt(`person${i}@example.com`)))
+      ids.push((await codeAttempts.save(emailAttempt(`person${i}@example.com`)))!)
     }
     const state = newAttemptId()
     await oauthAttempts.save({ state, provider: 'microsoft', codeVerifier: 'v'.repeat(43), next: '/' })
@@ -106,5 +106,44 @@ describe('sign-in attempt cookies', () => {
     await expect(codeAttempts.read(ids[5])).resolves.toMatchObject({ email: 'person5@example.com' })
     // The other kind is counted on its own.
     await expect(oauthAttempts.read(state)).resolves.toMatchObject({ provider: 'microsoft' })
+  })
+
+  test('refuses an attempt that would not fit in a cookie, says how big it was, and keeps the older ones', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const kept: (string | null)[] = []
+    for (let i = 0; i < 5; i++) {
+      now += 1000
+      kept.push(await codeAttempts.save(emailAttempt(`person${i}@example.com`)))
+    }
+    const before = mockJar.names()
+
+    now += 1000
+    await expect(codeAttempts.save({ ...emailAttempt(), pendingAuthenticationToken: 'p'.repeat(3000) })).resolves.toBeNull()
+    const state = newAttemptId()
+    await expect(
+      oauthAttempts.save({ state, provider: 'google', codeVerifier: 'v'.repeat(43), next: '/', signalsId: 's'.repeat(4000) })
+    ).resolves.toBe(false)
+
+    expect(mockJar.names()).toEqual(before)
+    await expect(codeAttempts.read(kept[0]!)).resolves.not.toBeNull()
+    expect(JSON.parse(warn.mock.calls[0][1])).toMatchObject({
+      event: 'auth.attempt-cookie.refused', category: 'too-large', bytes: expect.any(Number),
+    })
+  })
+
+  test('the whole line counts, name and attributes included, up to 4,096 bytes', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const { setCookieLine } = jest.requireActual<typeof import('@/lib/auth/set-cookie.server')>('@/lib/auth/set-cookie.server')
+    let largest = 0
+    // The sealed value grows in steps, so walk up to the first that is refused.
+    for (let length = 2400; ; length += 16) {
+      const id = await codeAttempts.save({ ...emailAttempt(), pendingAuthenticationToken: 'p'.repeat(length) })
+      if (!id) break
+      const { value, options } = mockJar.store.get(`olivetti-code-${id}`)!
+      largest = setCookieLine(`olivetti-code-${id}`, value, options).length
+      mockJar.clear()
+    }
+    expect(largest).toBeLessThanOrEqual(4096)
+    expect(largest).toBeGreaterThan(4096 - 64)
   })
 })

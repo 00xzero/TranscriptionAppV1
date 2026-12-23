@@ -14,13 +14,6 @@ export const authkit = jest.fn(async () => ({
   headers: new Headers(),
 }))
 
-export const handleAuthkitHeaders = jest.fn(
-  (request: NextRequest, _headers: Headers, options?: { redirect?: string | URL }) =>
-    options?.redirect
-      ? NextResponse.redirect(new URL(options.redirect, request.url))
-      : NextResponse.next({ request })
-)
-
 /** As AuthKit does: only browser-safe headers (cookies, cache control) reach the response. */
 export const partitionAuthkitHeaders = jest.fn((request: NextRequest, authkitHeaders: Headers) => {
   const responseHeaders = new Headers()
@@ -34,6 +27,17 @@ export const applyResponseHeaders = jest.fn((response: Response, responseHeaders
   for (const [name, value] of responseHeaders) response.headers.append(name, value)
   return response
 })
+
+/** As AuthKit does: the answer carries AuthKit's browser-safe headers. */
+export const handleAuthkitHeaders = jest.fn(
+  (request: NextRequest, authkitHeaders: Headers, options?: { redirect?: string | URL }) =>
+    applyResponseHeaders(
+      options?.redirect
+        ? NextResponse.redirect(new URL(options.redirect, request.url))
+        : NextResponse.next({ request }),
+      partitionAuthkitHeaders(request, authkitHeaders).responseHeaders
+    )
+)
 
 export const signOut = jest.fn(async (_options?: { returnTo?: string }) => undefined)
 

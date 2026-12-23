@@ -63,10 +63,12 @@ function setOpen(id: number, open: boolean): void {
   }
 }
 
-/** Test hook: clear the toast store between tests. */
+/**
+ * Test hook: clear the toast store between tests. Ids go on counting, so a
+ * removal still due from one test can't take a toast of the next.
+ */
 export function __resetToastsForTesting(): void {
   items = []
-  nextId = 0
   emit()
 }
 

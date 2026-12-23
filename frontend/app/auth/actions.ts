@@ -63,6 +63,7 @@ async function after(outcome: Authenticated, next: string, email: string): Promi
   if (outcome.kind === 'challenge') {
     const shownEmail = outcome.attempt.email || email
     const attempt = await codeAttempts.save({ ...outcome.attempt, email: shownEmail, next })
+    if (!attempt) return { kind: 'error', error: 'not_finished' }
     return { kind: 'code', attempt, challenge: outcome.attempt.challenge, email: shownEmail }
   }
   return outcome

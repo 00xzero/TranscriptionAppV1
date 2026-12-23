@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
   }
   if (outcome.kind === 'challenge') {
     const id = await codeAttempts.save({ ...outcome.attempt, next: attempt.next })
-    return noStore(NextResponse.redirect(authUrl({ attempt: id, next: attempt.next }, request)))
+    return noStore(NextResponse.redirect(authUrl({ ...(id ? { attempt: id } : { error: 'oauth' }), next: attempt.next }, request)))
   }
   const error = outcome.error === 'blocked' || outcome.error === 'unsupported' ? outcome.error : 'oauth'
   return noStore(NextResponse.redirect(authUrl({ error, next: attempt.next }, request)))

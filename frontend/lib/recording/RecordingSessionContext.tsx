@@ -2,7 +2,7 @@
 
 import { cancelRecordingPreparationForAccountChange } from './sessionUpload'
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import {
   attachAndStart as attachAndStartAction,
@@ -70,6 +70,9 @@ const actions: RecordingActions = {
   updateSessionKeyTerms: updateSessionKeyTermsAction,
 }
 
+/** Whether this device has been checked for a recording to recover. */
+const RecoveryCheckedContext = createContext(true)
+
 export function RecordingSessionProvider({
   children,
 }: {
@@ -91,6 +94,7 @@ export function RecordingSessionProvider({
   const warnedDurationRef = useRef<number | null>(null)
   const noticedAutoStopRef = useRef<number | null>(null)
   const probedUserRef = useRef<string | null>(null)
+  const [recoveryCheckedFor, setRecoveryCheckedFor] = useState<string | null>(null)
   const warnedTranscriptIdRef = useRef<string | null>(null)
   const submissionToastRef = useRef<{ transcriptId: string; dismiss: () => void } | null>(null)
   const captureToastRef = useRef<{ warning: string; startedAt: number | null; dismiss: () => void } | null>(null)
@@ -264,7 +268,9 @@ export function RecordingSessionProvider({
         // Recovery is best-effort; never hard-block on a probe failure.
       })
       .finally(() => {
-        if (!cancelled) probedUserRef.current = userId
+        if (cancelled) return
+        probedUserRef.current = userId
+        setRecoveryCheckedFor(userId)
       })
 
     return () => {
@@ -277,9 +283,13 @@ export function RecordingSessionProvider({
       ? recoveryInfo
       : null
 
+  const recoveryChecked = identity.ready && identity.userId !== null && identity.userId === recoveryCheckedFor
+
   return (
     <RemotePresenceProvider value={remoteStatus}>
-      {children}
+      <RecoveryCheckedContext.Provider value={recoveryChecked}>
+        {children}
+      </RecoveryCheckedContext.Provider>
       {recoverable && (
         <RecoveryModal
           key={recoverable.sessionId}
@@ -312,6 +322,14 @@ export function useRecordingActive(): boolean {
 
 export function useRecordingRecoveryPending(): boolean {
   return useRecordingSelector((snapshot) => snapshot.state === 'recoverable')
+}
+
+/**
+ * False until this device has been checked for a recording to recover, which
+ * waits for the account. Until then, idle doesn't mean there is none.
+ */
+export function useRecoveryChecked(): boolean {
+  return useContext(RecoveryCheckedContext)
 }
 
 export function useRecordingActions(): RecordingActions {

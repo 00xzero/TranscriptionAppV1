@@ -1,4 +1,4 @@
-import { CELL, LIFT, RADIUS, gridFor, ground, hillHeight, project } from '@/components/auth/iso-sheet'
+import { CELL, LIFT, RADIUS, gridFor, ground, hillHeight, project } from '@/components/archive/iso-sheet'
 
 describe('iso sheet geometry', () => {
   it('reads a screen point back to the ground point that projects onto it', () => {

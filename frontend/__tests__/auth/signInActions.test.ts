@@ -283,6 +283,16 @@ describe('the code step', () => {
     expect(mockJar.names()).toHaveLength(1)
   })
 
+  test('a pending token too big for a cookie asks for a fresh sign-in, rather than a code step that cannot work', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    um.authenticateWithPassword.mockRejectedValueOnce(
+      Object.assign(verificationRequired(), { pendingAuthenticationToken: 'p'.repeat(4000) })
+    )
+
+    await expect(signIn(IDLE, passwordForm())).resolves.toEqual({ kind: 'error', error: 'not_finished' })
+    expect(mockJar.names()).toEqual([])
+  })
+
   test('signed in by the code, then provisioning fails: the attempt is spent and they sign in again', async () => {
     const { attempt } = await startCode()
     um.authenticateWithEmailVerification.mockResolvedValue(AUTH)

@@ -1,9 +1,10 @@
 import 'server-only'
 
 import { cookies } from 'next/headers'
-import type { NextRequest, NextResponse } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { ACCOUNT_MARKER_COOKIE, SIGNED_OUT_MARKER } from './account-marker'
 import { secureCookies } from './origin.server'
+import { setCookieLine } from './set-cookie.server'
 
 // The longest browsers keep a cookie, whatever WORKOS_COOKIE_MAX_AGE says,
 // so it outlasts the session even when a renewal happens out of the proxy's
@@ -43,8 +44,16 @@ export async function renewAccountMark(): Promise<void> {
   if (userId) jar.set(ACCOUNT_MARKER_COOKIE, userId, markerOptions())
 }
 
-/** For the proxy, after AuthKit has renewed the session cookie. */
-export function renewAccountMarkOn(request: NextRequest, response: NextResponse): void {
+/**
+ * For the proxy, after AuthKit has renewed the session cookie: the
+ * `Set-Cookie` value to send beside it, or null when there is nothing to renew.
+ */
+export function renewedAccountMark(request: NextRequest): string | null {
   const userId = signedInMark(request.cookies.get(ACCOUNT_MARKER_COOKIE)?.value)
-  if (userId) response.cookies.set(ACCOUNT_MARKER_COOKIE, userId, markerOptions())
+  return userId ? setCookieLine(ACCOUNT_MARKER_COOKIE, userId, markerOptions()) : null
+}
+
+/** For the proxy, when AuthKit has deleted the session cookie: the session is over. */
+export function signedOutMark(): string {
+  return setCookieLine(ACCOUNT_MARKER_COOKIE, SIGNED_OUT_MARKER, markerOptions())
 }
