@@ -60,7 +60,7 @@ function PreviewContent({
         <p className="font-sans text-sm font-medium text-ink dark:text-paper">
           {title}
         </p>
-        <p className="mt-0.5 font-mono text-[11px] text-ink/60 dark:text-paper/60">
+        <p className="mt-0.5 font-mono text-[11px] text-muted dark:text-paper/60">
           {status}
         </p>
       </div>
@@ -74,7 +74,7 @@ function PreviewContent({
           {warning}
         </p>
       )}
-      <p className="font-sans text-xs leading-relaxed text-ink/60 dark:text-paper/60">
+      <p className="font-sans text-xs leading-relaxed text-muted dark:text-paper/60">
         {action}
       </p>
     </div>
@@ -92,7 +92,7 @@ function TerminalStatusPill({ terminal }: { terminal: TerminalPill }) {
       className={`inline-flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-xs transition-all motion-safe:animate-[fadeIn_150ms_ease-out] ${
         isSaved
           ? 'border-trust-blue/35 bg-trust-blue/10 text-trust-blue dark:bg-trust-blue/15 dark:text-paper'
-          : 'border-border bg-surface text-ink/60 dark:bg-night-surface dark:text-paper/60'
+          : 'border-border bg-surface text-muted dark:bg-night-surface dark:text-paper/60'
       }`}
     >
       <span

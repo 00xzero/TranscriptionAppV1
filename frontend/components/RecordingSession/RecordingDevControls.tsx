@@ -15,7 +15,7 @@ export default function RecordingDevControls() {
       data-testid="recording-dev-controls"
       className="rounded-md border border-dashed border-ink/20 bg-paper/50 p-6 dark:border-night-border dark:bg-night-surface/40"
     >
-      <h2 className="mb-4 font-mono text-xs uppercase tracking-wider text-ink/50 dark:text-paper/50">
+      <h2 className="mb-4 font-mono text-xs uppercase tracking-wider text-muted dark:text-paper/50">
         Dev controls — mock state
       </h2>
       <div className="flex flex-wrap gap-2">

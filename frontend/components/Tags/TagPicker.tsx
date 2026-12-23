@@ -160,7 +160,7 @@ export function TagPicker({ title, tags, selected, countOf, handlers, blocked = 
             }
             keys.onKeyDown(event)
           }}
-          className="h-6 min-w-[8.5rem] flex-1 bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-foreground/40"
+          className="h-6 min-w-[8.5rem] flex-1 bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-muted dark:placeholder:text-foreground/40"
         />
       </div>
       {tooLong && (

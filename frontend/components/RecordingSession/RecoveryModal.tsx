@@ -135,7 +135,7 @@ export default function RecoveryModal({
       >
         <div className="px-6 pt-6 pb-4">
           <DialogTitle>Recovered recording</DialogTitle>
-          <p className="mt-1 text-[10px] font-mono text-foreground/50">
+          <p className="mt-1 text-[11px] font-mono text-muted dark:text-foreground/50">
             Your audio is still on this device.
             {info.remainingCount > 0 ? ` (1 of ${total})` : ''}
           </p>
@@ -219,7 +219,7 @@ export default function RecoveryModal({
             type="button"
             onClick={() => setDiscardOpen(true)}
             disabled={busy}
-            className="rounded-lg px-3 py-2 text-sm font-medium text-ink/60 transition-colors hover:text-ink disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper"
+            className="rounded-lg px-3 py-2 text-sm font-medium text-muted transition-colors hover:text-ink disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper"
           >
             Discard
           </button>

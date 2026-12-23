@@ -31,7 +31,7 @@ export default function KeyTermsInput({
   const keyTermsInputId = inputId
   return (
     <div className="space-y-3 pt-2 border-t border-border">
-      <Label className="block text-[10px] font-mono uppercase tracking-wider opacity-60 mt-4" htmlFor={keyTermsInputId}>Key Terms (Optional)</Label>
+      <Label className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60 mt-4" htmlFor={keyTermsInputId}>Key Terms (Optional)</Label>
 
       <div className="flex gap-2">
         <Input
@@ -60,8 +60,8 @@ export default function KeyTermsInput({
       </div>
 
       <div className="flex justify-between items-center">
-        <p className="text-[10px] text-foreground/40">Add up to 100 terms. Separate with commas.</p>
-        <p className="text-[10px] font-mono opacity-40">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
+        <p className="text-[11px] text-muted dark:text-foreground/40">Add up to 100 terms. Separate with commas.</p>
+        <p className="text-[11px] font-mono text-muted dark:text-foreground/40">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
       </div>
 
       {keyTermsError && (

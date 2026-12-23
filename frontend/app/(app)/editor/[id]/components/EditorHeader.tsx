@@ -99,7 +99,7 @@ export default function EditorHeader({
           <span role="alert" className="text-sm text-ember-red">{titleSaveError}</span>
         )}
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0 flex-1 flex-wrap text-xs font-mono uppercase tracking-wider text-ink/50 dark:text-paper/40">
+          <div className="flex items-center gap-4 min-w-0 flex-1 flex-wrap text-xs font-mono uppercase tracking-wider text-muted dark:text-paper/40">
             {showStatusInMetaRow ? (
               <span className={isStatusError ? 'text-ember-red/90 dark:text-ember-red/90' : ''}>
                 {status}

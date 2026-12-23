@@ -55,7 +55,7 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
               <p className="truncate text-sm font-medium text-ink transition-colors group-hover:text-trust-blue dark:text-paper">
                 {title}
               </p>
-              <p className="truncate font-mono text-[10px] text-ink/50 dark:text-paper/50">
+              <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">
                 {project && <span title={project.full}>{project.label} · </span>}
                 {formatPeopleDate(appearance.created_at)} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
               </p>

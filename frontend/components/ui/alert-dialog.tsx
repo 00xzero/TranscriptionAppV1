@@ -87,7 +87,7 @@ const AlertDialogCancel = React.forwardRef<
   <AlertDialogPrimitive.Cancel
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-ink/60 outline-hidden transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper',
+      'inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-muted outline-hidden transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ink/30 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper',
       className
     )}
     {...props}

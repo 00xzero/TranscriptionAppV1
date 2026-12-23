@@ -43,7 +43,7 @@ export default function RecordingKeyTerms() {
         aria-expanded={expanded}
         aria-controls={KEY_TERMS_PANEL_ID}
         data-testid="recording-key-terms-toggle"
-        className="inline-flex items-center gap-2 text-sm text-ink/60 transition-colors hover:text-ink dark:text-paper/60 dark:hover:text-paper"
+        className="inline-flex items-center gap-2 text-sm text-muted transition-colors hover:text-ink dark:text-paper/60 dark:hover:text-paper"
       >
         <svg
           viewBox="0 0 24 24"

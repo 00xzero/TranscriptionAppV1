@@ -42,7 +42,7 @@ export default function FloatingPlayerDeck({
         {/* Left: Time display */}
         <div className="font-mono text-xs select-none min-w-[80px]">
           <span className="text-trust-blue">{formatClockTime(currentTime, 'always')}</span>
-          <span className="text-ink/40 dark:text-paper/40"> / {formatClockTime(duration, 'always')}</span>
+          <span className="text-muted dark:text-paper/40"> / {formatClockTime(duration, 'always')}</span>
         </div>
 
         {/* Center: Transport controls */}

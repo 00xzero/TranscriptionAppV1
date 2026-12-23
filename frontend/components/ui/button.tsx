@@ -16,7 +16,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   destructive: 'bg-destructive text-solid-foreground shadow-xs hover:bg-destructive/90',
   transcribe: 'border border-transcribe-hover bg-transcribe text-solid-foreground shadow-xs hover:bg-transcribe-hover',
   secondary: 'border border-border bg-control text-foreground shadow-xs hover:bg-control-hover',
-  ghost: 'bg-transparent text-foreground/60 hover:text-foreground',
+  ghost: 'bg-transparent text-muted dark:text-foreground/60 hover:text-foreground',
   // Text-coloured fill: the one main action on a page (sign-in).
   ink: 'border border-foreground bg-foreground text-background shadow-xs hover:bg-foreground/90',
 }

@@ -38,12 +38,12 @@ export function ProjectRow({
             {project.name}
           </p>
           {isDeleting && (
-            <span className="rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-mono text-[9px] text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+            <span className="rounded-sm border border-amber-300 bg-amber-50 px-1.5 py-px font-mono text-[11px] leading-4 text-amber-700 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
               Deleting…
             </span>
           )}
         </div>
-        <p className="font-mono text-[10px] text-ink/50 dark:text-paper/50">
+        <p className="font-mono text-[11px] text-muted dark:text-paper/50">
           {countLabel(directTranscriptCount, 'transcript', 'transcripts')} ·{' '}
           {countLabel(nestedProjectCount, 'nested project', 'nested projects')}
         </p>

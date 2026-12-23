@@ -60,7 +60,7 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
         </span>
         {person.organisation_name && <span className="block truncate text-xs text-muted">{person.organisation_name}</span>}
       </span>
-      <span className="col-start-2 block min-w-0 font-mono text-[10px] text-muted sm:shrink-0 sm:text-right">
+      <span className="col-start-2 block min-w-0 font-mono text-[11px] text-muted sm:shrink-0 sm:text-right">
         <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
         <span className="block">{secondFigure(person)}</span>
       </span>
@@ -107,7 +107,7 @@ export function PersonRowSkeleton() {
         <span className="block text-sm"><span className={cn(BAR, 'h-3 w-36')} /></span>
         <span className="block text-xs"><span className={cn(BAR, 'h-2 w-24')} /></span>
       </span>
-      <span className="col-start-2 block min-w-0 font-mono text-[10px] sm:shrink-0 sm:text-right">
+      <span className="col-start-2 block min-w-0 font-mono text-[11px] sm:shrink-0 sm:text-right">
         <span className="block"><span className={cn(BAR, 'h-2 w-20')} /></span>
         <span className="block"><span className={cn(BAR, 'h-2 w-32')} /></span>
       </span>

@@ -95,7 +95,7 @@ export default function ContextualHeader() {
           <RecordingPill />
           {/* Shown while an edit waits for the connection; undo and redo pause meanwhile. */}
           {undoControls?.reconnecting && (
-            <span role="status" className="rounded-full border border-subtle-border bg-subtle px-2.5 py-0.5 font-sans text-[10px] leading-[16px] text-muted whitespace-nowrap">
+            <span role="status" className="rounded-full border border-subtle-border bg-subtle px-2.5 py-0.5 font-sans text-[11px] leading-[16px] text-muted whitespace-nowrap">
               Reconnecting…
             </span>
           )}
@@ -196,12 +196,12 @@ export default function ContextualHeader() {
                       strokeLinecap="round"
                     />
                   </svg>
-                  <span className="font-sans text-[10px] leading-[16px] text-ink/50 dark:text-paper/50 group-hover:text-ink/80 dark:group-hover:text-paper/80 whitespace-nowrap transition-colors">
+                  <span className="font-sans text-[11px] leading-[16px] text-muted dark:text-paper/50 group-hover:text-ink/80 dark:group-hover:text-paper/80 whitespace-nowrap transition-colors">
                     Find & Replace
                   </span>
                 </div>
                 <div className="flex h-[15px] items-center justify-center rounded px-[6px] bg-subtle">
-                  <span className="font-sans text-[8.5px] text-ink/50 dark:text-paper/50 leading-[15px]">
+                  <span className="font-sans text-[11px] text-muted dark:text-paper/50 leading-[15px]">
                     {apple ? '⌘F' : 'Ctrl+F'}
                   </span>
                 </div>

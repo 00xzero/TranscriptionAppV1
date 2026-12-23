@@ -180,7 +180,7 @@ export function SpeakersSidebar({ ref, id, open, overview, onJump, onClose }: Sp
                   <span className="flex items-baseline gap-2">
                     <span className="truncate text-sm font-medium text-foreground">{row.label}</span>
                     {row.unnamed && (
-                      <span className="shrink-0 rounded-full bg-warm-highlight px-1.5 text-[10px] text-transcribe dark:bg-night-highlight dark:text-warm-highlight">
+                      <span className="shrink-0 rounded-full bg-warm-highlight px-1.5 text-[11px] text-transcribe dark:bg-night-highlight dark:text-warm-highlight">
                         unnamed
                       </span>
                     )}
@@ -273,7 +273,7 @@ function TurnNavigator({ row, turnIndex, timelineMs, onGoToTurn }: {
             />
           ))}
         </div>
-        <div className="mt-1 flex justify-between font-mono text-[10px] text-muted" aria-hidden="true">
+        <div className="mt-1 flex justify-between font-mono text-[11px] text-muted" aria-hidden="true">
           <span>{formatElapsedTime(0)}</span>
           <span>{formatElapsedTime(timelineMs)}</span>
         </div>

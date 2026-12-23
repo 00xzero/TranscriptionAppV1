@@ -86,9 +86,9 @@ function FindResults({ matches, segments, matchIndex, onMatchClick }: Pick<
                 }`}
               onClick={() => onMatchClick(i)}
             >
-              <span className="text-ink/60 dark:text-paper/50">{from > 0 ? '...' : ''}{text.slice(from, match.index)}</span>
+              <span className="text-muted dark:text-paper/50">{from > 0 ? '...' : ''}{text.slice(from, match.index)}</span>
               <span className="rounded-sm bg-warm-highlight px-0.5 text-ink dark:bg-trust-blue dark:text-solid-foreground">{text.slice(match.index, end)}</span>
-              <span className="text-ink/60 dark:text-paper/50">{text.slice(end, to)}{to < text.length ? '...' : ''}</span>
+              <span className="text-muted dark:text-paper/50">{text.slice(end, to)}{to < text.length ? '...' : ''}</span>
             </button>
           </div>
         )
@@ -204,7 +204,7 @@ export default function FindReplaceModal({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input
-            className="flex-1 bg-transparent border-none text-base font-serif italic text-ink placeholder:text-ink/30 focus:outline-hidden focus:ring-0 dark:text-paper dark:placeholder:text-paper/30"
+            className="flex-1 bg-transparent border-none text-base font-serif italic text-ink placeholder:text-muted focus:outline-hidden focus:ring-0 dark:text-paper dark:placeholder:text-paper/30"
             value={findInput}
             onChange={(e) => setFindInput(e.target.value)}
             onKeyDown={onFindKeyDown}
@@ -238,7 +238,7 @@ export default function FindReplaceModal({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
             </svg>
             <input
-              className="flex-1 bg-transparent border-none text-base font-serif italic text-ink placeholder:text-ink/30 focus:outline-hidden focus:ring-0 dark:text-paper dark:placeholder:text-paper/30"
+              className="flex-1 bg-transparent border-none text-base font-serif italic text-ink placeholder:text-muted focus:outline-hidden focus:ring-0 dark:text-paper dark:placeholder:text-paper/30"
               value={replaceTerm}
               onChange={(e) => setReplaceTerm(e.target.value)}
               placeholder="Replacement"
@@ -316,7 +316,7 @@ export default function FindReplaceModal({
             </button>
             <span
               data-testid="match-summary"
-              className="ml-1 text-[11px] font-mono text-ink/50 dark:text-paper/40"
+              className="ml-1 text-[11px] font-mono text-muted dark:text-paper/40"
             >
               {matchSummary}
             </span>
@@ -326,7 +326,7 @@ export default function FindReplaceModal({
               type="button"
               onClick={onClear}
               title="Clear search"
-              className="text-[11px] font-mono text-ink/40 transition-colors hover:text-ink dark:text-paper/40 dark:hover:text-paper"
+              className="text-[11px] font-mono text-muted transition-colors hover:text-ink dark:text-paper/40 dark:hover:text-paper"
             >
               Clear
             </button>
@@ -335,9 +335,9 @@ export default function FindReplaceModal({
               onClick={() => handleClose()}
               aria-label="Close find/replace (Esc)"
               title="Close (Esc)"
-              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-mono transition-colors ${flashEsc
-                ? 'border-ink/20 bg-ink/10 text-ink/60 dark:border-paper/20 dark:bg-paper/10 dark:text-paper/50'
-                : 'border-ink/10 bg-ink/5 text-ink/40 hover:bg-ink/10 dark:border-paper/10 dark:bg-paper/5 dark:text-paper/30 dark:hover:bg-paper/10'
+              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${flashEsc
+                ? 'border-ink/20 bg-ink/10 text-ink/80 dark:border-paper/20 dark:bg-paper/10 dark:text-paper/50'
+                : 'border-ink/10 bg-ink/5 text-ink/70 hover:bg-ink/10 dark:border-paper/10 dark:bg-paper/5 dark:text-paper/30 dark:hover:bg-paper/10'
                 }`}
             >
               ESC

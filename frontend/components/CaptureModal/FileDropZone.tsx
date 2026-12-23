@@ -87,8 +87,8 @@ export default function FileDropZone({
 
   return (
     <div className="space-y-3">
-      <Label className="block text-[10px] font-mono uppercase tracking-wider opacity-60" htmlFor={fileInputId}>Select File</Label>
-      <p className="mb-2 text-[10px] text-foreground/40">
+      <Label className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60" htmlFor={fileInputId}>Select File</Label>
+      <p className="mb-2 text-[11px] text-muted dark:text-foreground/40">
         MP3, WAV, M4A, AAC, FLAC, MP4, MOV, WebM, OGG, AVI (up to {maxFileSizeLabel})
       </p>
 
@@ -133,7 +133,7 @@ export default function FileDropZone({
                 <p className="max-w-[300px] truncate text-sm font-medium text-foreground/80">
                   {selectedFile.name}
                 </p>
-                <p className="mt-1 text-xs text-foreground/40">
+                <p className="mt-1 text-xs text-muted dark:text-foreground/40">
                   {formatFileSize(selectedFile.size)}
                 </p>
               </div>
@@ -147,7 +147,7 @@ export default function FileDropZone({
               </div>
               <div className="text-center">
                 <p className="text-sm font-medium text-foreground/80">Drop recording here</p>
-                <p className="my-1 text-xs text-foreground/40">or</p>
+                <p className="my-1 text-xs text-muted dark:text-foreground/40">or</p>
                 <span className="text-xs font-mono border border-(--border) px-2 py-1 rounded-sm bg-paper dark:bg-(--field)">Browse Files</span>
               </div>
             </>

@@ -91,8 +91,8 @@ function SegmentHeaderRow({
           <TooltipContent>{speakerOrganisation ? `${speakerLabel} · ${speakerOrganisation}` : 'Click to change speaker'}</TooltipContent>
         </Tooltip>
       )}
-      <span className="font-mono text-[10px] text-ink/40 dark:text-paper/30">{timestamp}</span>
-      <span className="text-[10px] font-mono">
+      <span className="font-mono text-[11px] text-muted dark:text-paper/30">{timestamp}</span>
+      <span className="text-[11px] font-mono">
         {busy && BUSY_LABEL[busy] ? (
           <span className="text-trust-blue">{BUSY_LABEL[busy]}</span>
         ) : (

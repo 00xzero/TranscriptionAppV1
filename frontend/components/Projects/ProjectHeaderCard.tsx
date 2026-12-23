@@ -63,7 +63,7 @@ export function ProjectHeaderCard({
         <time
           dateTime={project.updated_at}
           title="Last updated"
-          className="shrink-0 font-sans text-xs text-ink/60 sm:mt-2 dark:text-paper/60"
+          className="shrink-0 font-sans text-xs text-muted sm:mt-2 dark:text-paper/60"
         >
           <RelativeTime date={project.updated_at} />
         </time>

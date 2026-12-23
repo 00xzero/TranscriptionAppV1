@@ -127,7 +127,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
       >
         <div className="px-6 pt-6 pb-4">
           <DialogTitle>Export Transcript</DialogTitle>
-          <p className="mt-1 text-[10px] font-mono text-foreground/50">
+          <p className="mt-1 text-[11px] font-mono text-muted dark:text-foreground/50">
             Select your preferred download format
           </p>
         </div>
@@ -166,7 +166,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
                   <div className="flex items-center gap-2 text-sm font-medium text-ink dark:text-paper">
                     {fmt.label}
                   </div>
-                  <div className="text-xs text-ink/50 dark:text-paper/40">{fmt.description}</div>
+                  <div className="text-xs text-muted dark:text-paper/40">{fmt.description}</div>
                 </div>
               </div>
             )
@@ -205,7 +205,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
             onClick={handleClose}
             disabled={isExporting}
             title="Cancel export"
-            className="rounded-lg px-4 py-2 text-sm font-medium text-ink/60 transition-colors hover:text-ink disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-muted transition-colors hover:text-ink disabled:opacity-40 dark:text-paper/50 dark:hover:text-paper"
           >
             Cancel
           </button>

@@ -67,7 +67,7 @@ function RailBadge({ value }: { value: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute -top-1.5 right-0 rounded-sm bg-panel px-0.5 font-mono text-[10px] leading-none text-muted"
+      className="absolute -top-1.5 right-0 rounded-sm bg-panel px-0.5 font-mono text-[11px] leading-none text-muted"
     >
       {value > 99 ? '99+' : value}
     </span>

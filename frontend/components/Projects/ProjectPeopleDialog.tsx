@@ -429,7 +429,7 @@ function UnnamedVoices({ project, tree, voices, open, onOpenChange }: {
           <span className="block text-sm font-medium text-foreground">
             {countLabel(total, 'unnamed voice', 'unnamed voices')}
           </span>
-          <span className="block font-mono text-[10px] text-muted">
+          <span className="block font-mono text-[11px] text-muted">
             in {countLabel(rows.length, 'transcript', 'transcripts')}
           </span>
         </span>
@@ -458,7 +458,7 @@ function UnnamedVoices({ project, tree, voices, open, onOpenChange }: {
                   <span className="block truncate text-sm font-medium text-ink transition-colors group-hover:text-trust-blue dark:text-paper">
                     {title}
                   </span>
-                  <span className="block truncate font-mono text-[10px] text-ink/50 dark:text-paper/50">
+                  <span className="block truncate font-mono text-[11px] text-muted dark:text-paper/50">
                     {place && <span title={place.full}>{place.label} · </span>}
                     {formatPeopleDate(transcript.created_at)} · {shown.map((voice) => voice.label).join(', ')}
                   </span>

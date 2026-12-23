@@ -75,7 +75,7 @@ export default function RecordAudioPanel({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <p className="block text-[10px] font-mono uppercase tracking-wider opacity-60">Microphone</p>
+        <p className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60">Microphone</p>
 
         {codecSupported === false && (
           <div

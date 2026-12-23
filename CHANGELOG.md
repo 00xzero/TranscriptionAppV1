@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Light-theme contrast
+
+- Secondary text in the light theme (dates, times, counts, hints, placeholders) is one darker grey that passes 4.5:1, instead of a dozen fainter ones.
+- The smallest text is 11px, in both themes. The dark theme's colours are unchanged.
+- Left for later: the header search box, and blue text in the dark theme.
+
 ## [2026-12-23] - Crash and export fixes
 
 - A page that crashes keeps the sidebar, the header and a recording's controls on screen. "Try again" on every error page now fetches the data again.

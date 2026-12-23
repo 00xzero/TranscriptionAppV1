@@ -193,7 +193,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                 className="hidden pr-3 text-sm font-medium md:block"
                 style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
               >
-                Drafts <span className="ml-1 font-mono text-[10px] font-normal opacity-50">(coming soon)</span>
+                Drafts <span className="ml-1 font-mono text-[11px] font-normal opacity-50">(coming soon)</span>
               </span>
             </div>
             <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md py-2.5 text-ink/70 dark:text-paper/70">
@@ -204,7 +204,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                 className="hidden pr-3 text-sm font-medium md:block"
                 style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
               >
-                Shared <span className="ml-1 font-mono text-[10px] font-normal opacity-50">(coming soon)</span>
+                Shared <span className="ml-1 font-mono text-[11px] font-normal opacity-50">(coming soon)</span>
               </span>
             </div>
           </div>
@@ -452,7 +452,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                   aria-hidden={isCollapsed}
                   className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
                 >
-                  Drafts <span className="text-[10px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
+                  Drafts <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
                 </span>
               </button>
             </TooltipTrigger>
@@ -475,7 +475,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                   aria-hidden={isCollapsed}
                   className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
                 >
-                  Shared <span className="text-[10px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
+                  Shared <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
                 </span>
               </button>
             </TooltipTrigger>

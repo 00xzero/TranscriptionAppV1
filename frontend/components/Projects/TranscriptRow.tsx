@@ -61,7 +61,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       title={isCompleted ? `Open ${title}` : `Open transcript list for ${title}`}
       updatedAt={transcript.updated_at}
       // One tag stays on one line; several may wrap.
-      className={cn(tags.length > 0 && '[--row-content:3.8125rem]', tags.length > 1 && '[--row-visibility:visible]')}
+      className={cn(tags.length > 0 && '[--row-content:3.90625rem]', tags.length > 1 && '[--row-visibility:visible]')}
       actions={(
         <TranscriptActionsMenu
           title={target.title}
@@ -81,13 +81,13 @@ export const TranscriptRow = memo(function TranscriptRow({
           </p>
           {badge && (
             <span
-              className={`rounded-sm border px-1.5 py-0.5 font-mono text-[9px] ${badge.className}`}
+              className={`rounded-sm border px-1.5 py-px font-mono text-[11px] leading-4 ${badge.className}`}
             >
               {badge.label}
             </span>
           )}
         </div>
-        <p className="truncate font-mono text-[10px] text-ink/50 dark:text-paper/50">
+        <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">
           {formatDuration(transcript.duration_seconds) || 'Duration unknown'}
           {projectPath && (
             <>

@@ -144,7 +144,7 @@ export function MergePeopleDialog({ survivor, people, onOpenChange, onMerge }: {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">
                       {person.name}
-                      {person.hidden && <span className="ml-2 font-mono text-[10px] text-muted">Hidden</span>}
+                      {person.hidden && <span className="ml-2 font-mono text-[11px] text-muted">Hidden</span>}
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {[person.organisation_name, countLabel(person.transcript_count, 'transcript', 'transcripts')].filter(Boolean).join(' · ')}

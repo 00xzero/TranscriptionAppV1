@@ -45,7 +45,7 @@ export default function CaptureProjectField({ projectId, onProjectChange, disabl
           <button
             type="button"
             onClick={retry}
-            className="text-xs text-foreground/60 underline underline-offset-2 hover:text-foreground"
+            className="text-xs text-muted dark:text-foreground/60 underline underline-offset-2 hover:text-foreground"
           >
             Retry
           </button>

@@ -76,7 +76,7 @@ function OptionSwitch({
     <div className="flex items-center justify-between gap-3">
       <div>
         <p className="text-xs font-medium opacity-80">{label}</p>
-        <p className="text-[10px] text-foreground/40">{hint}</p>
+        <p className="text-[11px] text-muted dark:text-foreground/40">{hint}</p>
       </div>
       <Switch
         checked={checked}
@@ -111,8 +111,8 @@ export default function CaptureAdvancedOptions({ options, onOptionsChange, disab
     <Accordion type="single" collapsible onValueChange={revealWhenOpened} className="border-t border-border">
       <AccordionItem ref={itemRef} value="advanced" className="border-b-0">
         <AccordionTrigger className="mt-2">
-          <span className="text-[10px] font-mono uppercase tracking-wider opacity-60">Advanced</span>
-          <span className="ml-auto truncate text-[11px] text-foreground/40">{summarizeTranscriptionOptions(options)}</span>
+          <span className="text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60">Advanced</span>
+          <span className="ml-auto truncate text-[11px] text-muted dark:text-foreground/40">{summarizeTranscriptionOptions(options)}</span>
         </AccordionTrigger>
         <AccordionContent className="space-y-4 pt-2">
           <div className="space-y-1">
@@ -160,7 +160,7 @@ export default function CaptureAdvancedOptions({ options, onOptionsChange, disab
               </SelectContent>
             </Select>
             {options.language === 'multi' && (
-              <p className="text-[10px] text-foreground/40">{MULTI_LANGUAGE_HINTS[options.engine]}</p>
+              <p className="text-[11px] text-muted dark:text-foreground/40">{MULTI_LANGUAGE_HINTS[options.engine]}</p>
             )}
           </div>
 

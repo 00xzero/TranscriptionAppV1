@@ -263,7 +263,7 @@ export default function RecordingNewPage() {
           <h1 className="font-serif text-3xl text-ink dark:text-paper">
             {remoteTitle ?? 'Recording in another tab'}
           </h1>
-          <p className="mt-2 text-sm text-ink/60 dark:text-paper/60">
+          <p className="mt-2 text-sm text-muted dark:text-paper/60">
             A recording is in progress in another browser tab.
           </p>
         </header>
@@ -289,7 +289,7 @@ export default function RecordingNewPage() {
           <h1 className="font-serif text-3xl text-ink dark:text-paper">
             Recording session
           </h1>
-          <p className="mt-2 text-sm text-ink/60 dark:text-paper/60">
+          <p className="mt-2 text-sm text-muted dark:text-paper/60">
             {recoveryChecked ? 'No active recording.' : 'Checking for a saved recording…'}
           </p>
         </header>
@@ -347,9 +347,9 @@ export default function RecordingNewPage() {
     return (
       <RecordingStatusLayout
         title={title}
-        labelClassName="mt-2 text-sm text-ink/60 dark:text-paper/60"
+        labelClassName="mt-2 text-sm text-muted dark:text-paper/60"
       >
-        <p className="text-sm text-ink/60 dark:text-paper/60">
+        <p className="text-sm text-muted dark:text-paper/60">
           Recovering a previous recording…
         </p>
       </RecordingStatusLayout>
@@ -382,10 +382,10 @@ export default function RecordingNewPage() {
     return (
       <RecordingStatusLayout
         title={title}
-        labelClassName="mt-2 text-sm text-ink/60 dark:text-paper/60"
+        labelClassName="mt-2 text-sm text-muted dark:text-paper/60"
       >
         {stopBanner}
-        <p className="text-sm text-ink/60 dark:text-paper/60">
+        <p className="text-sm text-muted dark:text-paper/60">
           Returning to library…
         </p>
         <a

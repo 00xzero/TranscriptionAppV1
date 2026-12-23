@@ -10,7 +10,7 @@ const VARIANTS = {
   // Case, the People list's order and Show hidden.
   outline: cn(
     'h-auto select-none border px-2.5 py-1 font-mono text-[11px]',
-    'border-ink/10 text-ink/40 data-[state=off]:hover:bg-ink/5',
+    'border-ink/10 text-muted data-[state=off]:hover:bg-ink/5',
     'dark:border-paper/10 dark:text-paper/40 dark:data-[state=off]:hover:bg-paper/5',
     'data-[state=on]:border-trust-blue/30 dark:data-[state=on]:border-trust-blue/40 dark:data-[state=on]:bg-trust-blue/20 dark:data-[state=on]:text-trust-blue'
   ),

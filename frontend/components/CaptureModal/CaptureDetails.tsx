@@ -28,7 +28,7 @@ export default function CaptureDetails({
 }: CaptureDetailsProps) {
   return (
     <div className="space-y-4 pt-2 border-t border-border">
-      <p className="block text-[10px] font-mono uppercase tracking-wider opacity-60 mt-4">Transcript Details</p>
+      <p className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60 mt-4">Transcript Details</p>
 
       <div className="space-y-1">
         {/* The count shares the label's line, so it needs no row of its own: the

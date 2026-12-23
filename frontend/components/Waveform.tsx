@@ -164,7 +164,7 @@ export default function Waveform({
         </div>
       </div>
       {rulerTicks.length > 0 && (
-        <div aria-hidden className="flex justify-between mt-4 mb-3 text-[10px] font-mono text-ink/40 dark:text-paper/30 px-2">
+        <div aria-hidden className="flex justify-between mt-4 mb-3 text-[11px] font-mono text-muted dark:text-paper/30 px-2">
           {rulerTicks.map((t, i) => (
             <span key={i}>{formatClockTime(t)}</span>
           ))}

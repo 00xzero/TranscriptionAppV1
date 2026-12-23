@@ -85,7 +85,7 @@ export function ListRow({ testId, href, title, updatedAt, actions, className, ch
         <div className={mainClassName}>{children}</div>
       )}
       <div className="flex items-center gap-4">
-        <span className="hidden font-sans text-xs text-ink/60 md:block dark:text-paper/60">
+        <span className="hidden font-sans text-xs text-muted md:block dark:text-paper/60">
           <RelativeTime date={updatedAt} />
         </span>
         {actions}

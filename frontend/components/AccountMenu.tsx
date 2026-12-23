@@ -125,7 +125,7 @@ function ThemeToggle({
 
   return (
     <div className="flex items-center gap-2 px-3 py-2">
-      <span className="text-xs text-ink/60 dark:text-paper/60">Appearance</span>
+      <span className="text-xs text-muted dark:text-paper/60">Appearance</span>
       <DropdownMenuRadioGroup
         value={theme}
         onValueChange={(value) => onSetTheme(value as AppTheme)}
@@ -211,7 +211,7 @@ export default function AccountMenu({
                 {displayName}
               </p>
               {email && (
-                <p className="text-[10px] text-ink/50 dark:text-paper/50 font-mono truncate">
+                <p className="text-[11px] text-muted dark:text-paper/50 font-mono truncate">
                   {email}
                 </p>
               )}
@@ -228,7 +228,7 @@ export default function AccountMenu({
           <div className="min-w-0">
             <p className="text-sm font-bold text-ink dark:text-paper truncate">{displayName}</p>
             {email && (
-              <p className="text-xs text-ink/50 dark:text-paper/50 font-mono truncate">{email}</p>
+              <p className="text-xs text-muted dark:text-paper/50 font-mono truncate">{email}</p>
             )}
           </div>
         </div>
@@ -239,12 +239,12 @@ export default function AccountMenu({
         <DropdownMenuItem disabled className="gap-2.5">
           <UserIcon className="w-4 h-4 opacity-60 shrink-0" strokeWidth={1.75} />
           <span>Profile</span>
-          <span className="text-[10px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
+          <span className="text-[11px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
         </DropdownMenuItem>
         <DropdownMenuItem disabled className="gap-2.5">
           <Settings className="w-4 h-4 opacity-60 shrink-0" strokeWidth={1.75} />
           <span>Settings</span>
-          <span className="text-[10px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
+          <span className="text-[11px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />

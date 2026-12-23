@@ -106,7 +106,7 @@ body {
   --accent-foreground: var(--solid-foreground);
   --brand-red: var(--color-ember-red);
   /* olivetti brand red */
-  --muted: #6F6B63;
+  --muted: #625E56;
   /* warm gray */
   --field: var(--panel);
   /* input/well surface (use at reduced alpha for resting fields) */
