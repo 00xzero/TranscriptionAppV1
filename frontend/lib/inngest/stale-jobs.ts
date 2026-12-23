@@ -81,7 +81,7 @@ export function recoveryEvent(job: Pick<StaleJob, "id" | "transcript_id">, decis
         return {
             name: "transcription/webhook" as const,
             id: `transcription-webhook:${job.id}:recovered:${decision.period}`,
-            data: { transcriptId: job.transcript_id, requestId: decision.requestId },
+            data: { transcriptId: job.transcript_id, jobId: job.id, requestId: decision.requestId },
         };
     }
     if (decision.action === "make-up-callback") {

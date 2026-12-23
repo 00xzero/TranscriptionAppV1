@@ -38,28 +38,10 @@ export const handleTranscriptionWebhook = inngest.createFunction(
             // When retries are exhausted, emit failure event so job/transcript get error status
             // In onFailure, original event is nested under event.data.event
             const originalEvent = event.data.event;
-            const { transcriptId, requestId } = originalEvent.data;
+            const { transcriptId, jobId } = originalEvent.data;
             const errorMessage = error.message || String(error);
 
             console.error(`[inngest] Webhook handler failed for transcript ${transcriptId}:`, errorMessage);
-
-            // Look up the job by requestId to get the real jobId
-            let jobId: string | undefined;
-            try {
-                const supabase = createAdminClient();
-                const { data: job } = await supabase
-                    .from("jobs")
-                    .select("id")
-                    .eq("transcript_id", transcriptId)
-                    .eq("inngest_event_id", requestId)
-                    .single();
-
-                if (job) {
-                    jobId = job.id;
-                }
-            } catch (lookupError) {
-                console.error("[inngest] Failed to lookup job in onFailure:", lookupError);
-            }
 
             // Emit transcription/failed to update job/transcript status
             try {
@@ -67,7 +49,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
                     name: "transcription/failed",
                     data: {
                         transcriptId,
-                        ...(jobId ? { jobId } : {}),
+                        jobId,
                         error: errorMessage,
                         errorType: "transcription_error",
                     },
@@ -76,7 +58,6 @@ export const handleTranscriptionWebhook = inngest.createFunction(
                 console.error("[inngest] Failed to emit transcription/failed:", sendError);
                 // Fallback: write error directly so the UI can surface it
                 await writeTranscriptionFailureFallback({
-                    transcriptId,
                     jobId,
                     error: {
                         error_message: TRANSCRIPTION_FAILED_MESSAGE,
@@ -89,21 +70,20 @@ export const handleTranscriptionWebhook = inngest.createFunction(
         },
     },
     async ({ event, step }) => {
-        const { requestId, transcriptId } = event.data;
+        const { requestId, transcriptId, jobId } = event.data;
 
         console.log(`[inngest] Webhook received for transcript: ${transcriptId}, request: ${requestId}`);
 
-        // Step 1: Find the job for this transcript
+        // Step 1: Read the job this result belongs to
         const job = await step.run("find-job", async () => {
             const supabase = createAdminClient();
 
             const { data, error } = await supabase
                 .from("jobs")
                 .select("id, status")
+                .eq("id", jobId)
                 .eq("transcript_id", transcriptId)
                 .eq("inngest_event_id", requestId)
-                .order("created_at", { ascending: false })
-                .limit(1)
                 .single();
 
             if (error || !data) {

@@ -71,7 +71,7 @@ describe('decideStaleJob', () => {
     expect(recoveryEvent(job, decision)).toEqual({
       name: 'transcription/webhook',
       id: `transcription-webhook:${job.id}:recovered:1`,
-      data: { transcriptId: job.transcript_id, requestId: 'request-1' },
+      data: { transcriptId: job.transcript_id, jobId: job.id, requestId: 'request-1' },
     })
     expect(mockSonioxStatus).not.toHaveBeenCalled()
   })

@@ -60,7 +60,6 @@ export const handleMediaPrepare = inngest.createFunction(
             } catch (sendError) {
                 console.error("[inngest] Failed to emit transcription/failed:", sendError);
                 await writeTranscriptionFailureFallback({
-                    transcriptId,
                     jobId,
                     error: {
                         error_message: START_FAILED_MESSAGE,

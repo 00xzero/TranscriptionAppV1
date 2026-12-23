@@ -67,7 +67,7 @@ describe('handleDeepgramCallback', () => {
     const { result, sendEvent } = await run()
 
     expect(sendEvent).toHaveBeenCalledWith('hand-off', {
-      name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, requestId },
+      name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, jobId, requestId },
     })
     expect(send).toHaveBeenCalledTimes(1)
     expect(mockUpload).not.toHaveBeenCalled()

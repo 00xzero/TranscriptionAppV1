@@ -85,6 +85,10 @@ async function linkAgainstFailure() {
   assert.equal(await fail(first.callback), 'linked')
   const second = await startedJob()
   assert.equal(await fail(second.callback), 'recorded')
+  const { rows: history } = await pg.query(
+    "SELECT from_status, metadata ->> 'context' AS context FROM job_events WHERE job_id = $1 AND to_status = 'error'", [second.callback.jobId]
+  )
+  assert.deepEqual(history, [{ from_status: 'processing', context: 'failAttempt' }], 'the failure is missing from the job history')
   assert.equal(await store(second.callback), 'failed')
   return `linked ${seen.linked}, failed ${seen.failed}`
 }

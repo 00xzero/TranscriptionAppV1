@@ -64,7 +64,6 @@ export const handleTranscriptionRequested = inngest.createFunction(
                 console.error("[inngest] Failed to emit transcription/failed:", sendError);
                 // Fallback: write error directly so the UI can surface it
                 await writeTranscriptionFailureFallback({
-                    transcriptId,
                     jobId,
                     error: {
                         error_message: classified.message,

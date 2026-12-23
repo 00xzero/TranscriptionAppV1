@@ -123,15 +123,12 @@ jest.mock('@/infra/supabase/admin', () => {
 
 import {
   handleTranscriptionCompleted,
-  handleTranscriptionFailed,
   handleTranscriptionWebhook,
 } from '@/lib/inngest/functions'
-import { forceJobError, transitionJob } from '@/lib/transcription/transition'
-import { writeTranscriptionFailureFallback } from '@/lib/inngest/functions/_shared'
+import { transitionJob } from '@/lib/transcription/transition'
 import { downloadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
 
 const mockTransitionJob = transitionJob as jest.MockedFunction<typeof transitionJob>
-const mockForceJobError = forceJobError as jest.MockedFunction<typeof forceJobError>
 const mockDownload = downloadTranscriptionResult as jest.MockedFunction<typeof downloadTranscriptionResult>
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
@@ -155,18 +152,9 @@ const completedEvent = {
   data: { transcriptId, jobId, duration: 120 },
 } as const
 
-const failedEvent = {
-  name: 'transcription/failed',
-  data: {
-    transcriptId,
-    error: 'Deepgram request failed',
-    errorType: 'transcription_error' as const,
-  },
-} as const
-
 const webhookEvent = {
   name: 'transcription/webhook',
-  data: { transcriptId, requestId },
+  data: { transcriptId, jobId, requestId },
 } as const
 
 function resetMockDb() {
@@ -752,47 +740,5 @@ describe('Inngest handlers', () => {
     })
 
     expect(transcriptUpdateMock).not.toHaveBeenCalled()
-  })
-
-  test('handleTranscriptionFailed marks transcript error when no active job can be found', async () => {
-    const engine = new InngestTestEngine({ function: handleTranscriptionFailed })
-
-    await engine.execute({ events: [failedEvent] })
-
-    expect(mockTransitionJob).not.toHaveBeenCalled()
-    expect(transcriptUpdateMock).toHaveBeenCalledWith({ status: 'error' })
-    expect(transcriptUpdateEqMock).toHaveBeenCalledWith('id', transcriptId)
-  })
-
-  test.each([
-    ['the sentence its sender chose', 'Too many key terms.', 'Too many key terms.'],
-    ['a general sentence when none came', undefined, 'Something went wrong while transcribing. Please try again.'],
-  ])('handleTranscriptionFailed tells the person %s and keeps the cause apart', async (_case, message, told) => {
-    mockTransitionJob.mockResolvedValue({ outcome: 'applied' })
-    const engine = new InngestTestEngine({ function: handleTranscriptionFailed })
-
-    await engine.execute({
-      events: [{ ...failedEvent, data: { ...failedEvent.data, jobId, error: 'PGRST301: connection refused', message } }],
-    })
-
-    expect(mockTransitionJob).toHaveBeenCalledWith(expect.objectContaining({
-      extraJobFields: expect.objectContaining({ error_message: told, error_detail: 'PGRST301: connection refused' }),
-    }))
-  })
-
-  test('failure fallback marks transcript error when no job can be resolved', async () => {
-    await writeTranscriptionFailureFallback({
-      transcriptId,
-      error: {
-        error_message: 'Transcription failed: send failed',
-        error_type: 'transcription_error',
-        error_detail: 'send failed',
-      },
-      context: 'onFailure',
-    })
-
-    expect(mockForceJobError).not.toHaveBeenCalled()
-    expect(transcriptUpdateMock).toHaveBeenCalledWith({ status: 'error' })
-    expect(transcriptUpdateEqMock).toHaveBeenCalledWith('id', transcriptId)
   })
 })

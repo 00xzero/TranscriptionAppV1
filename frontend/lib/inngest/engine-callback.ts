@@ -15,7 +15,7 @@ export function handOffEvent({ transcriptId, jobId, requestId }: EngineCallback)
     return {
         name: "transcription/webhook" as const,
         id: `transcription-webhook:${jobId}`,
-        data: { transcriptId, requestId },
+        data: { transcriptId, jobId, requestId },
     };
 }
 

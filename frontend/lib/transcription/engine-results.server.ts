@@ -138,6 +138,17 @@ function failure(message: string, detail: string) {
 }
 
 /**
+ * The job's history, which transition_job_status keeps for the writes that go
+ * through it. A write of its own, so losing it never undoes the failure.
+ */
+async function recordFailure(supabase: DbClient, jobId: string, from: string, context: string, detail: string): Promise<void> {
+    const { error } = await supabase
+        .from('job_events')
+        .insert({ job_id: jobId, from_status: from, to_status: 'error', metadata: { context, detail: detail.slice(0, 500) } })
+    if (error) console.error(`[engine-results] Failed to record that job ${jobId} failed:`, error)
+}
+
+/**
  * Fail a job that has no request at an engine yet, only while it still has the
  * status it was read with: one that has started since is left alone. False
  * when it had moved on.
@@ -158,7 +169,9 @@ export async function failUnstartedJob({ supabase, jobId, status, message, detai
         .eq('status', status)
         .select('id')
     if (error) throw new Error(`Failed to fail job ${jobId}: ${error.message}`)
-    return failed.length > 0
+    if (failed.length === 0) return false
+    await recordFailure(supabase, jobId, status, 'failUnstartedJob', detail)
+    return true
 }
 
 /**
@@ -196,6 +209,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
         .select('id')
     if (error) throw new Error(`Failed to fail job ${jobId}: ${error.message}`)
     if (failed.length === 0) throw new Error(`Job ${jobId} changed while it was being failed; trying again`)
+    await recordFailure(supabase, jobId, 'processing', 'failAttempt', detail)
     return 'recorded'
 }
 

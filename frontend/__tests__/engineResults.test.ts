@@ -247,6 +247,9 @@ describe('failUnstartedJob', () => {
 
     await expect(failQueued(db)).resolves.toBe(true)
     expect(job(db)).toEqual(expect.objectContaining({ status: 'error', error_message: 'Told', error_detail: 'timeout' }))
+    expect(db.rows('job_events')).toEqual([expect.objectContaining({
+      job_id: jobA, from_status: 'queued', to_status: 'error', metadata: { context: 'failUnstartedJob', detail: 'timeout' },
+    })])
   })
 
   test.each(['processing', 'completed', 'error'])('leaves one that is %s by now alone', async (status) => {
@@ -255,6 +258,7 @@ describe('failUnstartedJob', () => {
 
     await expect(failQueued(db)).resolves.toBe(false)
     expect(job(db)).toEqual(before)
+    expect(db.rows('job_events')).toEqual([])
   })
 
   test('a write that fails throws', async () => {

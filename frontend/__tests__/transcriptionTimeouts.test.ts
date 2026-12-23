@@ -87,13 +87,14 @@ test('a job that moved on after it was read is left alone', async () => {
   const jobs = [processing('linked'), queued('started'), queued('finished'), queued('still-waiting')]
   setup(jobs)
 
-  const { error } = await run(() => {
+  const { result, error } = await run(() => {
     jobs[0].result_object_key = 'owner/t-1/linked.json.gz'
     Object.assign(jobs[1], { status: 'processing', inngest_event_id: 'request-new', started_at: minutesAgo(0) })
     jobs[2].status = 'completed'
   })
 
   expect(error).toBeUndefined()
+  expect(result).toEqual(expect.objectContaining({ timedOutJobs: 1 }))
   expect(statuses()).toEqual({ 'linked': 'processing', 'started': 'processing', 'finished': 'completed', 'still-waiting': 'error' })
 })
 

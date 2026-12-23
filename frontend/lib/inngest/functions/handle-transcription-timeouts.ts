@@ -93,9 +93,10 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             return { timedOutJobs: 0, recoveredJobs: events.length, timeoutMinutes };
         }
 
-        await step.run("mark-stale-jobs", async () => {
+        const timedOutJobs = await step.run("mark-stale-jobs", async () => {
             const supabase = createAdminClient();
             const failures: { id: string; message: string }[] = [];
+            let written = 0;
 
             for (const job of timedOut) {
                 try {
@@ -108,7 +109,8 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                             callback: { transcriptId: job.transcript_id, jobId: job.id, requestId: job.inngest_event_id },
                         }) === "recorded"
                         : await failUnstartedJob({ ...told, jobId: job.id, status: job.status });
-                    if (!failed) console.log(`[inngest] Timeout: job ${job.id} has moved on, skipping`);
+                    if (failed) written++;
+                    else console.log(`[inngest] Timeout: job ${job.id} has moved on, skipping`);
                 } catch (error) {
                     const message = error instanceof Error ? error.message : String(error);
                     failures.push({ id: job.id, message });
@@ -121,8 +123,9 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                     .join("; ");
                 throw new Error(`Failed to mark ${failures.length} job(s) as timed out: ${summary}`);
             }
+            return written;
         });
 
-        return { timedOutJobs: timedOut.length, recoveredJobs: events.length, timeoutMinutes };
+        return { timedOutJobs, recoveredJobs: events.length, timeoutMinutes };
     }
 );

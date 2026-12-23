@@ -16,8 +16,9 @@ export const TranscriptionRequestedDataSchema = z.object({
 export const MediaPrepareRequestedDataSchema = TranscriptionRequestedDataSchema
 
 export const TranscriptionWebhookDataSchema = z.object({
-  requestId: z.string(),
   transcriptId: UuidSchema,
+  jobId: UuidSchema,
+  requestId: z.string(),
 })
 
 export const TranscriptionCompletedDataSchema = z.object({
@@ -28,7 +29,8 @@ export const TranscriptionCompletedDataSchema = z.object({
 
 export const TranscriptionFailedDataSchema = z.object({
   transcriptId: UuidSchema,
-  jobId: UuidSchema.optional(),
+  // The attempt that failed. Never guessed: a newer one may be running.
+  jobId: UuidSchema,
   // The cause, for us; kept in the job's error_detail.
   error: z.string(),
   errorType: z.enum(['keyterm_error', 'transcription_error']),

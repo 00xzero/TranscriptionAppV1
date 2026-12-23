@@ -39,7 +39,7 @@ const jobId = '33333333-3333-4333-8333-333333333333'
 const requestId = 'engine-job-1'
 const key = `${userId}/${transcriptId}/${jobId}.json.gz`
 const callback = { transcriptId, jobId, requestId }
-const handOff = { name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, requestId } }
+const handOff = { name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, jobId, requestId } }
 
 const sonioxJob = { id: requestId, status: 'completed', model: 'stt-async-v5' }
 const sonioxText = { id: requestId, text: 'Hello.', tokens: [] }

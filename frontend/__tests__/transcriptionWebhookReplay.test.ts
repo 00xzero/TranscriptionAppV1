@@ -81,7 +81,7 @@ function setup(state: { job: Row; transcript: Row }) {
   return { db, rpcCalls }
 }
 
-const webhookEvent = { name: 'transcription/webhook', data: { requestId, transcriptId } } as const
+const webhookEvent = { name: 'transcription/webhook', data: { transcriptId, jobId, requestId } } as const
 
 beforeEach(() => {
   jest.clearAllMocks()
