@@ -3,7 +3,7 @@
 import { NextRequest } from 'next/server'
 import { authkit } from '@workos-inc/authkit-nextjs'
 import { SESSION_OVER_MESSAGE } from '../contracts/auth'
-import { proxy } from '../proxy'
+import { config, proxy } from '../proxy'
 
 const authkitMock = authkit as unknown as jest.Mock
 
@@ -94,14 +94,40 @@ describe('proxy', () => {
     }
   )
 
-  test('sends signed-out visitors on protected routes to our sign-in page, with where they were going', async () => {
+  test('sends signed-out visitors on every page to our sign-in page, with where they were going', async () => {
     expect((await proxy(request('/'))).headers.get('location')).toBe('http://localhost:3000/auth')
-    for (const path of ['/transcripts', '/editor/abc?t=12', '/recording/new', '/projects/p1', '/people']) {
+    for (const path of ['/transcripts', '/editor/abc?t=12', '/recording/new', '/projects/p1', '/people', '/a-page-added-later', '/authors']) {
       const response = await proxy(request(path))
       expect(response.headers.get('location')).toBe(
         `http://localhost:3000/auth?${new URLSearchParams({ next: path })}`
       )
     }
+  })
+
+  // The local tunnel, through which an engine fetches media (next.config.mjs).
+  test.each([
+    ['true', '/storage/v1/object/sign/media/u/t/a.m4a?token=x', true],
+    ['true', '/storage/v1/object/sign/waveforms/u/t/a.json?token=x', false],
+    ['true', '/storage/v1/object/media/u/t/a.m4a', false],
+    ['false', '/storage/v1/object/sign/media/u/t/a.m4a?token=x', false],
+  ])('with the tunnel %s, %s passes without a session: %s', async (tunnel, path, passes) => {
+    jest.replaceProperty(process, 'env', { ...process.env, DEEPGRAM_USE_PROXY: tunnel })
+
+    const response = await proxy(request(path))
+
+    expect(authkitMock).toHaveBeenCalledTimes(passes ? 0 : 1)
+    expect(response.headers.get('location') === null).toBe(passes)
+    jest.restoreAllMocks()
+  })
+
+  test.each([
+    ['/_next/static/chunks/a.js', false],
+    ['/_next/webpack-hmr', false],
+    ['/icon.svg', false],
+    ['/projects', true],
+    ['/_nextdoor', true],
+  ])('Next’s own files are left out of the proxy: %s runs it: %s', (path, runs) => {
+    expect(new RegExp(`^${config.matcher[0]}$`).test(path)).toBe(runs)
   })
 
   // An eager token is read before AuthKit knows the user, so an account switch

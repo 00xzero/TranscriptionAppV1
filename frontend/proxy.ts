@@ -1,11 +1,14 @@
 /**
  * Next.js Proxy for WorkOS AuthKit.
  *
- * - Skips session processing for `/api/inngest` and `/api/webhooks/` requests;
- *   webhook routes own callback authentication and health access checks
+ * - Skips session processing for `/api/inngest` and `/api/webhooks/` requests,
+ *   whose handlers check their callers themselves, and for the local tunnel's
+ *   signed media links, which Storage checks
  * - Refreshes the AuthKit session on other matched requests (so `withAuth()`
  *   works in routes and pages)
- * - Sends signed-out visitors on protected routes to our sign-in page
+ * - Protects every page but the sign-in pages; API routes answer signed-out
+ *   requests themselves
+ * - Sends signed-out visitors to our sign-in page
  *   (app/auth/page.tsx), which returns them to the page they asked for; an
  *   open page whose session ended is told so instead, and keeps its work
  * - Never treats a WorkOS outage as being signed out (see `sessionUnconfirmed`)
@@ -21,12 +24,6 @@ import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { renewedAccountMark, signedOutMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
 import { signInPath } from '@/lib/auth/sign-in-page'
-
-// Routes that require authentication
-const PROTECTED_ROUTES = ['/transcripts', '/editor', '/recording', '/projects', '/people']
-
-// Routes that should redirect to / if already authenticated
-const AUTH_ROUTES = ['/auth']
 
 // Routes that should be excluded from auth redirect logic (callbacks, etc).
 // Sign-out is posted by signed-in visitors, so it must not bounce to /;
@@ -119,11 +116,21 @@ function unavailable(request: NextRequest, authkitHeaders: Headers, path: string
   return applyResponseHeaders(response, responseHeaders)
 }
 
+/** `path` is `route` or below it. */
+function within(path: string, route: string): boolean {
+  return path === route || path.startsWith(`${route}/`)
+}
+
+/** Requests from services, not people: no session, and their own checks. */
+function skipsSession(path: string): boolean {
+  if (path === '/api/inngest' || path.startsWith('/api/webhooks/')) return true
+  // Only where next.config.mjs forwards these links to local Storage.
+  return process.env.DEEPGRAM_USE_PROXY === 'true' && path.startsWith('/storage/v1/object/sign/media/')
+}
+
 export async function proxy(request: NextRequest) {
-  if (
-    request.nextUrl.pathname === '/api/inngest' ||
-    request.nextUrl.pathname.startsWith('/api/webhooks/')
-  ) {
+  const path = request.nextUrl.pathname
+  if (skipsSession(path)) {
     return NextResponse.next({ request })
   }
 
@@ -134,19 +141,9 @@ export async function proxy(request: NextRequest) {
   const diagnose = authDiagnostics('proxy')
   const { session, headers } = await authkit(request)
 
-  const path = request.nextUrl.pathname
-
-  const isProtectedRoute =
-    path === '/' ||
-    PROTECTED_ROUTES.some(route => path === route || path.startsWith(`${route}/`))
-
-  const isAuthRoute = AUTH_ROUTES.some(route =>
-    path === route || path.startsWith(`${route}/`)
-  )
-
-  const isCallbackRoute = CALLBACK_ROUTES.some(route =>
-    path === route || path.startsWith(`${route}/`)
-  )
+  const isAuthRoute = within(path, '/auth')
+  const isApiRoute = within(path, '/api')
+  const isCallbackRoute = CALLBACK_ROUTES.some((route) => within(path, route))
 
   // Sign-in pages write the account cookie themselves; only a load of the
   // sign-in page, which writes nothing, passes on that the session is over.
@@ -161,13 +158,12 @@ export async function proxy(request: NextRequest) {
 
   // A WorkOS outage: answer without sending anyone to sign in. The sign-in
   // pages themselves are left as they are.
-  const isApiRoute = path.startsWith('/api/')
-  if ((isProtectedRoute || isApiRoute) && sessionUnconfirmed(request, session.user, headers)) {
+  if (!isAuthRoute && sessionUnconfirmed(request, session.user, headers)) {
     diagnose('unavailable', undefined, { category: 'unconfirmed' })
     return unavailable(request, headers, path)
   }
 
-  if (isProtectedRoute && !session.user) {
+  if (!isAuthRoute && !isApiRoute && !session.user) {
     if (fromOpenPage(request)) return sessionOver(request, headers)
     return handleAuthkitHeaders(request, headers, { redirect: signInPath(`${path}${request.nextUrl.search}`) })
   }
@@ -198,6 +194,6 @@ function mirrorSession(request: NextRequest, authkitHeaders: Headers): void {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
