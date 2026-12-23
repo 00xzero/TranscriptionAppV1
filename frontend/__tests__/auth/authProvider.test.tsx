@@ -6,6 +6,7 @@ import { getAccessToken, notifyAccountChanged } from '@/infra/workos/access-toke
 import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
 import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
+import { setLeaveGuard } from '@/lib/editor/leaveGuard'
 import {
   accessTokenFor,
   mockGetAccessToken,
@@ -676,6 +677,30 @@ describe('AuthProvider', () => {
 
       expect(goToSignIn).toHaveBeenCalledTimes(1)
       expectChange('')
+    })
+
+    test('but one holding unsaved text covers itself instead, and stops asking', async () => {
+      jest.useFakeTimers()
+      const removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft'] })
+      try {
+        mockRpc.mockResolvedValue(lookupFailure)
+        setAuthKitState({ user: workosUser('user_A') })
+        render(<><AuthProvider><Probe /></AuthProvider><Toaster /></>)
+        await act(async () => { await jest.advanceTimersByTimeAsync(0) })
+
+        act(() => setAuthKitState({ tokenError: over() }))
+        const lookups = mockRpc.mock.calls.length
+        await act(async () => { await jest.advanceTimersByTimeAsync(90_000) })
+
+        expectChange('signed-out')
+        expect(goToSignIn).not.toHaveBeenCalled()
+        expect(mockRpc).toHaveBeenCalledTimes(lookups)
+        expect(screen.queryByText("We can't confirm you're signed in yet")).not.toBeInTheDocument()
+      } finally {
+        removeGuard()
+        act(() => __resetToastsForTesting())
+        jest.useRealTimers()
+      }
     })
   })
 

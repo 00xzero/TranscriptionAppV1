@@ -16,7 +16,7 @@ import {
   useAccessToken,
   useAuth as useAuthKit,
 } from '@workos-inc/authkit-nextjs/components'
-import { toast } from '@/components/ui/toaster'
+import { retainedToastTexts, toast } from '@/components/ui/toaster'
 import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { createClient } from '@/infra/supabase/client'
 import {
@@ -29,6 +29,7 @@ import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { readAccountMarker } from '@/lib/auth/account-marker'
 import { authDiagnostics, type AuthStage } from '@/lib/auth/diagnostics'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
+import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
 import {
   accountChangeFromMarker,
   decideTokenRequest,
@@ -198,7 +199,8 @@ interface PageAccount {
  * token issued for someone else; or from a route answering ACCOUNT_CHANGED.
  * A session that is simply over (expired, revoked) stops it the same way: the
  * proxy says so when AuthKit asks for the next token. A page that has not
- * settled on an account yet has nothing to keep, and goes to sign in.
+ * settled on an account yet goes to sign in, unless it holds unsaved text: the
+ * editor can load, and be typed in, while the account is still being looked up.
  *
  * Pages are prerendered, so AuthKit learns the user only after the page has
  * loaded, while pages start their reads at once. Until AuthKit knows, the
@@ -302,7 +304,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   }, [freeze])
 
   const sessionOver = useCallback(() => {
-    if (snapshotRef.current.userId) {
+    const holdsText = unsavedEditorTexts().length > 0 || retainedToastTexts().length > 0
+    if (snapshotRef.current.userId || holdsText) {
       // The account cookie knows better when someone has signed in since.
       if (!hasStopped()) freeze('signed-out')
     } else if (!leavingRef.current) {
@@ -413,7 +416,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (noUserUnconfirmed && failedReads === 0) readSession()
   }, [noUserUnconfirmed, failedReads, readSession])
-  useRetryWhileFailing(readFailing ? failedReads : 0, readSession)
+  useRetryWhileFailing(readFailing && !accountChange ? failedReads : 0, readSession)
 
   const settled = Boolean(account)
   useEffect(() => {
@@ -463,8 +466,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   const failedLookups =
     !settled && lookup?.status === 'failed' && lookup.workosUserId === workosUserId ? lookup.attempt : 0
   const rerunLookup = useCallback(() => setLookupRun((run) => run + 1), [])
-  useRetryWhileFailing(failedLookups, rerunLookup)
-  useUnsettledNotice(!ready)
+  useRetryWhileFailing(accountChange ? 0 : failedLookups, rerunLookup)
+  useUnsettledNotice(!ready && !accountChange)
 
   const signOut = useCallback(() => {
     // A plain form POST: the browser follows the redirects itself, so there

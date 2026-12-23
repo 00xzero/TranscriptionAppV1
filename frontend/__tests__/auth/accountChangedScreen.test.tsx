@@ -131,6 +131,16 @@ describe('AccountChangedScreen', () => {
     }
   })
 
+  test('a page that never learned its account still offers the unsaved text and Sign in', () => {
+    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft text'] })
+    setTestAuth({ userId: null, ready: false, accountChange: 'signed-out' })
+    render(<AccountChangedScreen />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy unsaved text' }))
+    expect(copyText).toHaveBeenCalledWith(['Draft text'])
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
   test('a session from before the account cookie signs out first, then signs in', () => {
     freezeAs('sign-in-again')
     render(<AccountChangedScreen />)
