@@ -390,25 +390,17 @@ describe('Inngest handlers', () => {
 
     const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
     expect(allWords).toHaveLength(6)
-    expect(allWords[0]).toEqual(expect.objectContaining({
-      speaker: 0,
-      speaker_confidence: 0.91,
+    // Exactly the fields the RPC stores: anything more is dead weight in a
+    // request that is tens of MB for a long transcript.
+    expect(allWords[0]).toEqual({
+      start_ms: 0,
+      end_ms: 200,
+      text: 'Hello',
       punctuated_text: 'Hello',
-      paragraph_index: 0,
-      sentence_end: false,
-    }))
-    expect(allWords[1]).toEqual(expect.objectContaining({
-      speaker: 0,
-      punctuated_text: 'there.',
-      paragraph_index: 0,
-      sentence_end: true,
-    }))
-    expect(allWords[3]).toEqual(expect.objectContaining({
-      speaker: 1,
-      punctuated_text: 'voice.',
-      paragraph_index: 1,
-      sentence_end: true,
-    }))
+      order_index: 0,
+    })
+    expect(allWords[1]).toEqual(expect.objectContaining({ punctuated_text: 'there.' }))
+    expect(allWords[3]).toEqual(expect.objectContaining({ punctuated_text: 'voice.' }))
 
     // Speakers are deduped and sorted. They carry only Deepgram's number: the
     // RPC keys transcript speakers on it and joins segments on speaker_num.
@@ -516,9 +508,6 @@ describe('Inngest handlers', () => {
 
     const payload = getSavePayload()
     expect(payload.segments).toHaveLength(2)
-    const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
-    expect(allWords.map((w) => w.paragraph_index)).toEqual([null, null, null, null])
-    expect(allWords.map((w) => w.sentence_end)).toEqual([false, true, false, true])
   })
 
   test('handleTranscriptionWebhook stores a transcript made without speaker detection', async () => {
@@ -560,8 +549,6 @@ describe('Inngest handlers', () => {
     const payload = getSavePayload()
     expect(payload.speakers).toEqual([])
     expect(payload.segments.every((segment) => segment.speaker_num === null)).toBe(true)
-    const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
-    expect(allWords.map((w) => w.paragraph_index)).toEqual([0, 0, 1, 1])
   })
 
   test('handleTranscriptionWebhook does not send completed event when the RPC fails (atomicity guard)', async () => {

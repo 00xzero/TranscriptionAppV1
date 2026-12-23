@@ -29,7 +29,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: processingJobs, error: processingError } = await supabase
                 .from("jobs")
                 .select("id, transcript_id, status, created_at, started_at")
-                .in("type", ["transcription", "transcribe"])
+                .eq("type", "transcription")
                 .eq("status", "processing")
                 .lt("started_at", cutoffIso);
 
@@ -40,7 +40,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: processingNoStartJobs, error: processingNoStartError } = await supabase
                 .from("jobs")
                 .select("id, transcript_id, status, created_at, started_at")
-                .in("type", ["transcription", "transcribe"])
+                .eq("type", "transcription")
                 .eq("status", "processing")
                 .is("started_at", null)
                 .lt("created_at", cutoffIso);
@@ -52,7 +52,7 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: queuedJobs, error: queuedError } = await supabase
                 .from("jobs")
                 .select("id, transcript_id, status, created_at, started_at")
-                .in("type", ["transcription", "transcribe"])
+                .eq("type", "transcription")
                 .eq("status", "queued")
                 .lt("created_at", cutoffIso);
 

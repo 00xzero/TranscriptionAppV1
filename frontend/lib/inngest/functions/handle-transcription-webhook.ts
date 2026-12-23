@@ -157,7 +157,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
             // Build the canonical transcript in TypeScript. The RPC just persists it.
             const payload = buildRpcPayload(engineWords);
 
-            // Defence-in-depth: validate the payload we're about to send.
+            // Validate the payload, and drop the word fields the RPC doesn't store.
             const validatedPayload = SaveTranscriptSegmentsPayloadSchema.parse(payload);
 
             // The model that really made it, when the engine says (AssemblyAI

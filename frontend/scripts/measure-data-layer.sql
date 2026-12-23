@@ -62,7 +62,7 @@ SELECT 'heavy account: ' || count(*) FILTER (WHERE t.project_id IS NULL) || ' tr
 FROM public.transcripts t WHERE t.user_id = '5eed0000-0000-4000-8000-00000000000a';
 
 -- A 10-hour transcript (5,000 segments x 30 words, four speakers) as
--- buildRpcPayload sends it, for a transcript with a running job.
+-- the pipeline sends it, for a transcript with a running job.
 INSERT INTO public.transcripts (id, user_id, title, status)
 SELECT '5eed0000-0000-4000-8000-0000000000c1', id, 'Saving', 'processing'
 FROM public.app_users WHERE id = '5eed0000-0000-4000-8000-00000000000a';
@@ -78,8 +78,7 @@ SELECT jsonb_build_object(
   CROSS JOIN LATERAL (
     SELECT string_agg('word' || n, ' ' ORDER BY n) AS text, jsonb_agg(jsonb_build_object(
       'start_ms', i * 7200 + n * 230, 'end_ms', i * 7200 + n * 230 + 200, 'text', 'word' || n,
-      'confidence', 0.98, 'order_index', n, 'speaker', i % 4, 'speaker_confidence', 0.9,
-      'punctuated_text', 'word' || n, 'paragraph_index', i / 5, 'sentence_end', n = 29) ORDER BY n) AS words
+      'order_index', n, 'punctuated_text', 'word' || n) ORDER BY n) AS words
     FROM generate_series(0, 29) AS n
   ) AS w)) AS payload;
 GRANT SELECT ON save_payload TO service_role;

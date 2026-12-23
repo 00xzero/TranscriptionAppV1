@@ -31,6 +31,7 @@ import type {
 } from '@/contracts/webhook'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import { fillerWordsApply } from '@/core/transcription/engines/capabilities'
+import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
 export type { DeepgramAsyncResponse, DeepgramWord, DeepgramUtterance, DeepgramParagraph, DeepgramSentence, DeepgramResponse }
 
 /** The Basic Auth user Deepgram's callbacks carry; the password is DEEPGRAM_WEBHOOK_SECRET. */
@@ -180,6 +181,7 @@ export async function startAsyncTranscription(
             body: JSON.stringify({
                 url: mediaUrl,
             }),
+            signal: AbortSignal.timeout(ENGINE_REQUEST_TIMEOUT_MS),
         });
 
         if (!response.ok) {

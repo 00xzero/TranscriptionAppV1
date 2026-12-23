@@ -23,13 +23,11 @@ import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 
 const jobsSelectMock = jest.fn()
 
-const staleInMock = jest.fn()
 const staleEqMock = jest.fn()
 const staleIsMock = jest.fn()
 const staleLtMock = jest.fn()
 
 const staleSelectChain = {
-  in: staleInMock,
   eq: staleEqMock,
   is: staleIsMock,
   lt: staleLtMock,
@@ -56,7 +54,6 @@ describe('Transcription timeouts', () => {
   beforeEach(() => {
     jest.clearAllMocks()
 
-    staleInMock.mockImplementation(() => staleSelectChain)
     staleEqMock.mockImplementation(() => staleSelectChain)
     staleIsMock.mockImplementation(() => staleSelectChain)
 
@@ -123,7 +120,7 @@ describe('Transcription timeouts', () => {
         context: 'handleTranscriptionTimeouts',
       })
     )
-    expect(staleInMock).toHaveBeenCalledWith('type', ['transcription', 'transcribe'])
+    expect(staleEqMock).toHaveBeenCalledWith('type', 'transcription')
   })
 
   test('skips jobs that are already handled (noop/conflict)', async () => {

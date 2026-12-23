@@ -35,7 +35,7 @@ describe('proxy', () => {
       ['POST', '/api/webhooks/deepgram?delivery=1'],
       ['POST', '/api/webhooks/soniox?delivery=1'],
       ['POST', '/api/webhooks/assemblyai?delivery=1'],
-      ['GET', '/api/webhooks/deepgram/health?token=health-test'],
+      ['GET', '/api/webhooks/deepgram/health'],
       ['POST', '/api/webhooks/future/provider?delivery=1'],
     ])('forwards %s %s without AuthKit', async (method, path) => {
       authkitMock.mockImplementation(() => {

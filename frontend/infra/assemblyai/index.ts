@@ -14,6 +14,7 @@ import {
     type AssemblyAITranscript,
 } from "@/contracts/assemblyai";
 import type { TranscriptionLanguage, TranscriptionOptions } from "@/contracts/transcription-options";
+import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
 
 /** The EU servers, unless another region is configured. */
@@ -86,13 +87,18 @@ function apiKey(): string | null {
     return process.env.ASSEMBLYAI_API_KEY || null;
 }
 
-async function assemblyAIFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function assemblyAIFetch(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = ENGINE_REQUEST_TIMEOUT_MS
+): Promise<Response> {
     const key = apiKey();
     if (!key) throw new Error("ASSEMBLYAI_API_KEY is not configured");
     // The key goes as it is, without "Bearer".
     return fetch(`${getAssemblyAIApiUrl()}${path}`, {
         ...init,
         headers: { Authorization: key, ...init.headers },
+        signal: AbortSignal.timeout(timeoutMs),
     });
 }
 
@@ -154,7 +160,7 @@ export async function startAssemblyAITranscription(input: {
  * too, for storing.
  */
 export async function fetchAssemblyAITranscript(id: string): Promise<{ raw: unknown; transcript: AssemblyAITranscript }> {
-    const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`);
+    const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`, {}, ENGINE_RESULT_TIMEOUT_MS);
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcript: AssemblyAITranscriptSchema.parse(raw) };
