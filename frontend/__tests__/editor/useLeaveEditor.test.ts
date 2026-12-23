@@ -2,7 +2,7 @@ import { StrictMode, createElement, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { useEditorWriteQueue } from '@/app/(app)/editor/[id]/hooks/useEditorWriteQueue'
 import { LEAVE_SHOW_AFTER_MS, LEAVE_STALL_MS, useLeaveEditor } from '@/app/(app)/editor/[id]/hooks/useLeaveEditor'
-import { holdLeave } from '@/lib/editor/leaveGuard'
+import { holdLeave, unsavedEditorTexts } from '@/lib/editor/leaveGuard'
 import { LEFT_UNSAVED_TOAST } from '@/lib/editor/unsavedToasts'
 import type { SegmentTextEdit } from '@/contracts/db'
 
@@ -29,16 +29,17 @@ async function settle(ms = 0) {
   await act(async () => { await jest.advanceTimersByTimeAsync(ms) })
 }
 
-function setup({ drafts = false, strict = false } = {}) {
-  const state = { drafts }
+function setup({ drafts = false, title = null as string | null, strict = false } = {}) {
+  const state = { drafts, title }
   const editing = {
     saveNow: jest.fn(),
     hasDrafts: jest.fn(() => state.drafts),
     draftEdits: jest.fn(() => state.drafts ? { edits: [EDIT], texts: ['typed'] } : { edits: [], texts: [] }),
   }
+  const unsavedTitle = () => state.title
   const hook = renderHook(({ reconnecting }: { reconnecting: boolean }) => {
     const queue = useEditorWriteQueue()
-    return { queue, leaving: useLeaveEditor({ queue, editing, reconnecting }) }
+    return { queue, leaving: useLeaveEditor({ queue, editing, unsavedTitle, reconnecting }) }
   }, {
     initialProps: { reconnecting: false },
     wrapper: strict ? ({ children }: { children: ReactNode }) => createElement(StrictMode, null, children) : undefined,
@@ -128,6 +129,44 @@ describe('leaving the editor', () => {
     expect(editing.saveNow).toHaveBeenCalledTimes(2)
     expect(result.current.leaving.phase).toBe('failed')
     expect(go).not.toHaveBeenCalled()
+  })
+
+  describe('saving before an export', () => {
+    const track = (saving: Promise<boolean>) => {
+      const outcome: { saved?: boolean } = {}
+      void saving.then((saved) => { outcome.saved = saved })
+      return outcome
+    }
+
+    it('waits for queued writes and drafts', async () => {
+      const { result, editing, state } = setup({ drafts: true })
+      const write = deferred()
+      void result.current.queue(() => write.promise)
+      const outcome = track(result.current.leaving.saveAll())
+      expect(editing.saveNow).toHaveBeenCalled()
+      await settle(100)
+      expect(outcome.saved).toBeUndefined()
+      state.drafts = false
+      write.resolve()
+      await settle()
+      expect(outcome.saved).toBe(true)
+    })
+
+    it('says so when a draft could not be saved, or saving takes too long', async () => {
+      const refused = setup({ drafts: true })
+      const outcome = track(refused.result.current.leaving.saveAll())
+      await settle()
+      expect(outcome.saved).toBe(false)
+      refused.unmount()
+
+      const stuck = setup()
+      void stuck.result.current.queue(() => new Promise<void>(() => {}))
+      const late = track(stuck.result.current.leaving.saveAll())
+      await settle(LEAVE_STALL_MS - 1)
+      expect(late.saved).toBeUndefined()
+      await settle(1)
+      expect(late.saved).toBe(false)
+    })
   })
 
   it('goes to where the user asked last', async () => {
@@ -221,7 +260,37 @@ describe('leaving the editor', () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
+  it('treats a title that was not saved as unsaved text', async () => {
+    const { result, state } = setup({ title: 'New title' })
+    const outcome: { saved?: boolean } = {}
+    void result.current.leaving.saveAll().then((saved) => { outcome.saved = saved })
+    await settle()
+    expect(outcome.saved).toBe(false)
+    expect(unsavedEditorTexts()).toEqual(['New title'])
+
+    const go = jest.fn()
+    act(() => { expect(holdLeave(go)).toBe(true) })
+    await settle()
+    expect(result.current.leaving.phase).toBe('failed')
+    expect(go).not.toHaveBeenCalled()
+    act(() => result.current.leaving.stay())
+
+    state.title = null
+    expect(holdLeave(go)).toBe(false)
+  })
+
   describe('closing without being held (browser Back)', () => {
+    it('offers a title that was not saved to copy, though the drafts were', async () => {
+      const { unmount } = setup({ drafts: true, title: 'New title' })
+      unmount()
+      await settle(1)
+      expect(mockSetSegmentTexts).toHaveBeenCalledWith([EDIT])
+      expect(mockToast).toHaveBeenCalledTimes(1)
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
+        title: LEFT_UNSAVED_TOAST, action: expect.objectContaining({ label: 'Copy text' }),
+      }))
+    })
+
     it('sends waiting drafts once, saying nothing when they are saved', async () => {
       const { unmount } = setup({ drafts: true })
       unmount()

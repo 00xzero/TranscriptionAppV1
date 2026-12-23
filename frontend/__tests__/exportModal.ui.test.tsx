@@ -14,6 +14,8 @@ const makeExportResponse = (status = 200) => ({
   blob: async () => new Blob(['export-content'], { type: 'text/plain' }),
 })
 
+const saved = async () => true
+
 describe('ExportModal - Phase 7 UI regressions', () => {
   const originalCreateObjectURL = window.URL.createObjectURL
   const originalRevokeObjectURL = window.URL.revokeObjectURL
@@ -41,7 +43,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
     ;(global as any).fetch = fetchMock
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={onClose} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
 
     await user.click(screen.getByRole('radio', { name: /^VTT$/i }))
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
@@ -69,7 +71,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
       new Promise((resolve) => { resolveExport = resolve })
     )
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
 
     // The region exists before the export starts, so later text changes are announced.
     const status = screen.getByRole('status')
@@ -93,12 +95,42 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     const user = userEventLib.setup()
     ;(global as any).fetch = jest.fn().mockResolvedValue(makeExportResponse(500))
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: 500')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  test('reads the transcript only once the editor has saved its edits', async () => {
+    const user = userEventLib.setup()
+    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    globalThis.fetch = fetchMock
+    let finishSaving: (saved: boolean) => void = () => {}
+    const saveEdits = () => new Promise<boolean>((resolve) => { finishSaving = resolve })
+
+    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={saveEdits} onClose={jest.fn()} />)
+    await user.click(screen.getByRole('button', { name: /^Export$/i }))
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing your export...')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await act(async () => finishSaving(true))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+  })
+
+  test('says when edits could not be saved, and exports without them only when asked', async () => {
+    const user = userEventLib.setup()
+    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    globalThis.fetch = fetchMock
+
+    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={async () => false} onClose={jest.fn()} />)
+    await user.click(screen.getByRole('button', { name: /^Export$/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Some of your edits aren't saved yet")
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Export anyway' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
   })
 
   test('exports TXT via the txt endpoint', async () => {
@@ -107,7 +139,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
     ;(global as any).fetch = fetchMock
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={onClose} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
 
     await user.click(screen.getByRole('radio', { name: /^TXT$/i }))
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
@@ -130,7 +162,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     clickSpy.mockImplementation(function (this: HTMLAnchorElement) {
       downloadedName = this.download
     })
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
     await waitFor(() => expect(downloadedName).toBe(expected))
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-download')
@@ -142,7 +174,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     ;(global as any).fetch = jest.fn().mockResolvedValue(makeExportResponse())
 
     const { unmount } = render(
-      <ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" onClose={onClose} />
+      <ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />
     )
 
     const docxRadio = screen.getByRole('radio', { name: /Word \(\.docx\)/i })

@@ -119,8 +119,28 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     onSpeakersReloaded: readMissingPeople,
   })
   const textHistory = useTextHistory(history, editing)
+  const handleTitleSaved = useCallback((newTitle: string | null) => {
+    mutateTranscripts((current) =>
+      current.map((transcript) =>
+        transcript.id === transcriptId
+          ? { ...transcript, title: newTitle }
+          : transcript
+      )
+    )
+  }, [mutateTranscripts, transcriptId])
+
+  const title = useTranscriptTitleEditing({
+    transcriptId,
+    transcriptTitle: data.transcriptTitle,
+    setTranscriptTitle: data.setTranscriptTitle,
+    onTitleSaved: handleTitleSaved,
+    send,
+    history,
+    holds,
+  })
+
   // Leaving waits for what the editor has not saved yet.
-  const leaving = useLeaveEditor({ queue: enqueue, editing, reconnecting })
+  const leaving = useLeaveEditor({ queue: enqueue, editing, unsavedTitle: title.unsavedTitle, reconnecting })
   const { abandon } = leaving
   const finishDeletion = useCallback(() => {
     abandon()
@@ -165,26 +185,6 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   }, [enqueue, reloadSegments, reportWordLoadFailure])
 
   const splitting = useSegmentSplit({ segments: segmentsStore, words: wordsStore, history, editing, send, holds })
-
-  const handleTitleSaved = useCallback((newTitle: string | null) => {
-    mutateTranscripts((current) =>
-      current.map((transcript) =>
-        transcript.id === transcriptId
-          ? { ...transcript, title: newTitle }
-          : transcript
-      )
-    )
-  }, [mutateTranscripts, transcriptId])
-
-  const title = useTranscriptTitleEditing({
-    transcriptId,
-    transcriptTitle: data.transcriptTitle,
-    setTranscriptTitle: data.setTranscriptTitle,
-    onTitleSaved: handleTitleSaved,
-    send,
-    history,
-    holds,
-  })
 
   const transcriptTags = useTranscriptTags({ transcriptId, send, history, holds })
 
@@ -615,6 +615,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
         <ExportModal
           transcriptId={transcriptId}
           transcriptTitle={data.transcriptTitle}
+          saveEdits={leaving.saveAll}
           onClose={() => setExportModalOpen(false)}
         />
       )}

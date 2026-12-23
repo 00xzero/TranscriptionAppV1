@@ -13,15 +13,19 @@ type ExportFormat = 'DOCX' | 'VTT' | 'TXT' | 'MD'
 interface ExportModalProps {
   transcriptId: string
   transcriptTitle?: string | null
+  /** Saves the editor's waiting edits, which the export reads from the database; false if some weren't saved. */
+  saveEdits: () => Promise<boolean>
   onClose: () => void
 }
 
-export default function ExportModal({ transcriptId, transcriptTitle, onClose }: ExportModalProps) {
+export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, onClose }: ExportModalProps) {
   const { captureFocus, restoreFocus } = useDialogFocusRestore()
   const [selectedFormat, setSelectedFormat] = useState<ExportFormat>('DOCX')
   const [isExporting, setIsExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
+  // Some edits couldn't be saved: the next click exports without them.
+  const [editsUnsaved, setEditsUnsaved] = useState(false)
 
   useLayoutEffect(() => {
     captureFocus()
@@ -37,6 +41,12 @@ export default function ExportModal({ transcriptId, transcriptTitle, onClose }: 
     setExportError(null)
 
     try {
+      if (!editsUnsaved && !(await saveEdits())) {
+        setEditsUnsaved(true)
+        setExportError("Some of your edits aren't saved yet, so the export would miss them. Close this to check them, or export without them.")
+        return
+      }
+
       // Use new Next.js API routes (session cookie handles auth)
       const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}`
 
@@ -206,7 +216,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, onClose }: 
             title={isExporting ? 'Export in progress' : 'Export transcript'}
             className="rounded-lg px-5 disabled:opacity-40"
           >
-            {isExporting ? 'Exporting...' : 'Export'}
+            {isExporting ? 'Exporting...' : editsUnsaved ? 'Export anyway' : 'Export'}
           </Button>
         </div>
       </DialogContent>

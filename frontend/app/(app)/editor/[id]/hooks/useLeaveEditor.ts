@@ -38,12 +38,19 @@ type Drafts = {
  * waiting drafts once, and says so, with their text to copy, if that fails or
  * if an action (undo, a split, a speaker change) was cut off.
  */
-export function useLeaveEditor({ queue, editing, reconnecting }: {
+export function useLeaveEditor({ queue, editing, unsavedTitle, reconnecting }: {
   queue: WriteQueue
   editing: Drafts
+  /** A title typed and not saved. Only the user saves it again: it may have changed elsewhere. */
+  unsavedTitle: () => string | null
   reconnecting: boolean
 }) {
   const { saveNow, hasDrafts, draftEdits } = editing
+  const hasUnsaved = useCallback(() => hasDrafts() || unsavedTitle() !== null, [hasDrafts, unsavedTitle])
+  const unsavedTexts = useCallback(() => {
+    const title = unsavedTitle()
+    return [...(title === null ? [] : [title]), ...draftEdits().texts]
+  }, [draftEdits, unsavedTitle])
   const router = useRouter()
   const [phase, setPhase] = useState<Exclude<LeavePhase, 'offline'> | null>(null)
   // Where the user asked to go; the newest ask wins.
@@ -60,7 +67,7 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
   const leavingAnyway = useRef(false)
 
   const pending = useCallback(() => !deleted.current && !leavingAnyway.current &&
-    (queue.writesPending() || hasDrafts()), [queue, hasDrafts])
+    (queue.writesPending() || hasUnsaved()), [queue, hasUnsaved])
 
   // Ends the hold, if any: its timers, its target and its wait.
   const endHold = useCallback(() => {
@@ -80,12 +87,14 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
   // settles the queue.
   const mounted = useAfterUnmount(useCallback(() => {
     const cutOff = queue.actionsPending()
-    const drafts = draftEdits()
+    const { edits } = draftEdits()
+    const texts = unsavedTexts()
+    const title = unsavedTitle()
     return () => {
       endHold()
-      if (!abandoned.current && !deleted.current) void sendOnce(cutOff, drafts)
+      if (!abandoned.current && !deleted.current) void sendOnce(cutOff, edits, texts, title)
     }
-  }, [queue, draftEdits, endHold]))
+  }, [queue, draftEdits, unsavedTexts, unsavedTitle, endHold]))
 
   const go = useCallback(() => {
     const next = target.current
@@ -94,6 +103,23 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
     else if (next?.replace) router.replace(next.href, { scroll: next.scroll })
     else if (next) router.push(next.href, { scroll: next.scroll })
   }, [release, router])
+
+  /** Whether everything got saved, once nothing is queued; stops waiting when `wanted` says so. */
+  const untilSaved = useCallback(async (wanted: () => boolean) => {
+    let retried = false
+    for (;;) {
+      await queue.idle()
+      if (!wanted()) return false
+      // Queued since the queue went idle: wait for that too.
+      if (queue.writesPending()) continue
+      if (!hasUnsaved()) return true
+      // Text left with nothing queued was typed since, or its save failed:
+      // drafts are saved once more, then the user decides.
+      if (retried) return false
+      retried = true
+      saveNow()
+    }
+  }, [queue, saveNow, hasUnsaved])
 
   const leave = useCallback((next: LeaveTarget) => {
     const holding = target.current !== null
@@ -105,22 +131,32 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
     saveNow()
     timers.current.add(window.setTimeout(() => { if (current()) setPhase((p) => p ?? 'saving') }, LEAVE_SHOW_AFTER_MS))
     timers.current.add(window.setTimeout(() => { if (current()) setPhase((p) => p === 'failed' ? p : 'slow') }, LEAVE_STALL_MS))
-    void (async () => {
-      let retried = false
-      for (;;) {
-        await queue.idle()
-        if (!current()) return
-        // Queued since the queue went idle: wait for that too.
-        if (queue.writesPending()) continue
-        if (!hasDrafts()) { go(); return }
-        // Drafts left with nothing queued were typed since, or their save
-        // failed: saved once more, then the user decides.
-        if (retried) { setPhase('failed'); return }
-        retried = true
-        saveNow()
-      }
-    })()
-  }, [queue, saveNow, hasDrafts, go, mounted])
+    void untilSaved(current).then((saved) => {
+      if (!current()) return
+      if (saved) go()
+      else setPhase('failed')
+    })
+  }, [saveNow, untilSaved, go, mounted])
+
+  /**
+   * Saves what is waiting and says whether all of it was saved, giving up
+   * after LEAVE_STALL_MS: for what reads the transcript from the database.
+   */
+  const saveAll = useCallback(async () => {
+    if (!pending()) return true
+    saveNow()
+    let waiting = true
+    let timer: number | undefined
+    const stalled = new Promise<false>((resolve) => {
+      timer = window.setTimeout(() => resolve(false), LEAVE_STALL_MS)
+    })
+    try {
+      return await Promise.race([untilSaved(() => waiting && mounted()), stalled])
+    } finally {
+      waiting = false
+      window.clearTimeout(timer)
+    }
+  }, [pending, saveNow, untilSaved, mounted])
 
   /** Leaves at once, sending nothing more. */
   const leaveAnyway = useCallback(() => {
@@ -130,8 +166,8 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
   }, [go])
 
   useEffect(
-    () => setLeaveGuard({ pending, leave, unsavedTexts: () => draftEdits().texts }),
-    [pending, leave, draftEdits]
+    () => setLeaveGuard({ pending, leave, unsavedTexts }),
+    [pending, leave, unsavedTexts]
   )
 
   useEffect(() => {
@@ -152,20 +188,21 @@ export function useLeaveEditor({ queue, editing, reconnecting }: {
     /** Stays in the editor; its saves go on as before. */
     stay: release,
     leaveAnyway,
+    saveAll,
     /** Leaving from now on sends nothing: the transcript is gone. */
     abandon: useCallback(() => { deleted.current = true }, []),
-    hasUnsaved: hasDrafts,
-    copyUnsaved: useCallback(() => copyText(draftEdits().texts), [draftEdits]),
+    hasUnsaved,
+    copyUnsaved: useCallback(() => copyText(unsavedTexts()), [unsavedTexts]),
   }
 }
 
 /**
  * The editor has closed without being held: its waiting drafts are sent once,
  * not again if that fails. A draft whose save was already out is safe to send
- * again: the write recognises its own earlier success.
+ * again: the write recognises its own earlier success. A title is not sent.
  */
-async function sendOnce(cutOff: boolean, { edits, texts }: { edits: SegmentTextEdit[]; texts: string[] }) {
+async function sendOnce(cutOff: boolean, edits: SegmentTextEdit[], texts: string[], title: string | null) {
   const saved = edits.length ? await setSegmentTexts(edits).then(() => true, () => false) : true
   if (!saved) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, texts)
-  else if (cutOff) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE)
+  else if (cutOff || title !== null) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, title === null ? [] : [title])
 }
