@@ -6,7 +6,8 @@
  * - Refreshes the AuthKit session on other matched requests (so `withAuth()`
  *   works in routes and pages)
  * - Sends signed-out visitors on protected routes to our sign-in page
- *   (app/auth/page.tsx), which returns them to the page they asked for
+ *   (app/auth/page.tsx), which returns them to the page they asked for; an
+ *   open page whose session ended is told so instead, and keeps its work
  * - Never treats a WorkOS outage as being signed out (see `sessionUnconfirmed`)
  */
 import {
@@ -16,8 +17,10 @@ import {
   partitionAuthkitHeaders,
 } from '@workos-inc/authkit-nextjs'
 import { NextResponse, type NextRequest } from 'next/server'
-import { renewedAccountMark } from '@/lib/auth/account-marker.server'
+import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
+import { renewedAccountMark, signedOutMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
+import { signInPath } from '@/lib/auth/sign-in-page'
 
 // Routes that require authentication
 const PROTECTED_ROUTES = ['/transcripts', '/editor', '/recording', '/projects', '/people']
@@ -66,10 +69,40 @@ const UNAVAILABLE_PAGE = `<!doctype html>
  */
 function sessionUnconfirmed(request: NextRequest, user: unknown, authkitHeaders: Headers): boolean {
   if (user || !request.cookies.get(SESSION_COOKIE)?.value) return false
-  const deleted = authkitHeaders
-    .getSetCookie()
-    .some((cookie) => cookie.split(';')[0].trim() === `${SESSION_COOKIE}=`)
-  return !deleted
+  return sessionWrite(authkitHeaders) !== 'deleted'
+}
+
+/** What AuthKit did to the session cookie in this response, if anything. */
+function sessionWrite(authkitHeaders: Headers): 'renewed' | 'deleted' | null {
+  for (const cookie of authkitHeaders.getSetCookie()) {
+    const [name, value] = cookie.split(';')[0].trim().split('=')
+    if (name === SESSION_COOKIE) return value ? 'renewed' : 'deleted'
+  }
+  return null
+}
+
+/**
+ * A request made by a page that is already open, not a page load: a Server
+ * Action (AuthKit's token refresh) or any fetch, such as an in-app navigation.
+ * Next hides its own `rsc` header from the proxy; browsers send this one.
+ */
+function fromOpenPage(request: NextRequest): boolean {
+  return request.headers.has('next-action') || request.headers.get('sec-fetch-dest') === 'empty'
+}
+
+/**
+ * Tells an open page that its session is over. A redirect would take the page
+ * away, with its unsaved text or running recording; this lets it cover itself
+ * instead (AuthProvider, AccountChangedScreen). An in-app navigation becomes a
+ * full page load, so the browser asks first when there is work to lose.
+ */
+function sessionOver(request: NextRequest, authkitHeaders: Headers): NextResponse {
+  const { responseHeaders } = partitionAuthkitHeaders(request, authkitHeaders)
+  const response = new NextResponse(SESSION_OVER_MESSAGE, {
+    status: 401,
+    headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' },
+  })
+  return applyResponseHeaders(response, responseHeaders)
 }
 
 /** Answers a request whose session can't be confirmed right now, keeping AuthKit's other headers. */
@@ -102,7 +135,6 @@ export async function proxy(request: NextRequest) {
   const { session, headers } = await authkit(request)
 
   const path = request.nextUrl.pathname
-  mirrorSession(request, headers, path)
 
   const isProtectedRoute =
     path === '/' ||
@@ -115,6 +147,13 @@ export async function proxy(request: NextRequest) {
   const isCallbackRoute = CALLBACK_ROUTES.some(route =>
     path === route || path.startsWith(`${route}/`)
   )
+
+  // Sign-in pages write the account cookie themselves; only a load of the
+  // sign-in page, which writes nothing, passes on that the session is over.
+  if (!isAuthRoute) mirrorSession(request, headers)
+  else if (!isCallbackRoute && !request.headers.has('next-action') && sessionWrite(headers) === 'deleted') {
+    headers.append('Set-Cookie', signedOutMark())
+  }
 
   if (isCallbackRoute) {
     return handleAuthkitHeaders(request, headers)
@@ -129,22 +168,8 @@ export async function proxy(request: NextRequest) {
   }
 
   if (isProtectedRoute && !session.user) {
-    const next = `${path}${request.nextUrl.search}`
-    const signIn = next === '/' ? '/auth' : `/auth?${new URLSearchParams({ next })}`
-    // A Server Action from a page whose session ended elsewhere (signed out in
-    // another tab). A plain redirect would be followed by the action's fetch
-    // and ignored, leaving the page showing the old account. Next's own answer
-    // for an action redirect is a 200 with `x-action-redirect`; with no Flight
-    // body the client loads that page in full, so the old view is gone.
-    if (request.headers.has('next-action')) {
-      const { responseHeaders } = partitionAuthkitHeaders(request, headers)
-      const response = new NextResponse(null, {
-        status: 200,
-        headers: { 'x-action-redirect': `${signIn};replace`, 'content-type': 'text/plain', 'cache-control': 'no-store' },
-      })
-      return applyResponseHeaders(response, responseHeaders)
-    }
-    return handleAuthkitHeaders(request, headers, { redirect: signIn })
+    if (fromOpenPage(request)) return sessionOver(request, headers)
+    return handleAuthkitHeaders(request, headers, { redirect: signInPath(`${path}${request.nextUrl.search}`) })
   }
 
   if (isAuthRoute && session.user) {
@@ -155,31 +180,20 @@ export async function proxy(request: NextRequest) {
 }
 
 /**
- * The account cookie lives as long as the session (account-marker.server.ts),
- * so a renewed session renews it in the same response. Sign-in pages write it
- * themselves.
+ * The account cookie follows the session cookie (account-marker.server.ts):
+ * renewed when AuthKit renews it, `none` when AuthKit deletes it, so every open
+ * tab learns the session is over. Never when AuthKit wrote neither: a slow
+ * answer could then replay an old account, or end one signed in meanwhile.
  *
  * It joins AuthKit's own headers, before any response is built from them.
  * `response.cookies.set()` would rebuild `Set-Cookie` without the session
  * cookie AuthKit put there: the browser then keeps a refresh token already
  * used, and is signed out when that is refused.
  */
-function mirrorSession(request: NextRequest, authkitHeaders: Headers, path: string): void {
-  if (path === '/auth' || path.startsWith('/auth/')) return
-  if (!renewedSession(authkitHeaders)) return
-  const mark = renewedAccountMark(request)
+function mirrorSession(request: NextRequest, authkitHeaders: Headers): void {
+  const write = sessionWrite(authkitHeaders)
+  const mark = write === 'renewed' ? renewedAccountMark(request) : write === 'deleted' ? signedOutMark() : null
   if (mark) authkitHeaders.append('Set-Cookie', mark)
-}
-
-/**
- * Only mirror an actual session-cookie renewal. A non-renewing Server
- * Action must not replay an old marker after another tab signs in or out.
- */
-function renewedSession(authkitHeaders: Headers): boolean {
-  return authkitHeaders.getSetCookie().some((cookie) => {
-    const [name, value] = cookie.split(';')[0].trim().split('=')
-    return name === SESSION_COOKIE && Boolean(value)
-  })
 }
 
 export const config = {

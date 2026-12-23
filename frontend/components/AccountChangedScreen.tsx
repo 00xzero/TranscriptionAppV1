@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { readAccountMarker } from '@/lib/auth/account-marker'
 import { accountChangeFromMarker, type AccountChange } from '@/lib/auth/auth-policy'
+import { goToSignIn } from '@/lib/auth/sign-in-page'
 import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
 import { copyText } from '@/lib/editor/unsavedToasts'
 import { retainedToastTexts } from '@/components/ui/toaster'
@@ -27,8 +28,8 @@ const TEXT: Record<SessionNow, { heading: string; description: string }> = {
     description: 'This tab still belongs to the account you used before. Reload to continue as the new one.',
   },
   'signed-out': {
-    heading: "You've signed out in another tab",
-    description: 'Sign in again to carry on.',
+    heading: "You're signed out",
+    description: 'Sign in again to continue.',
   },
   'sign-in-again': {
     heading: 'Please sign in again',
@@ -36,7 +37,7 @@ const TEXT: Record<SessionNow, { heading: string; description: string }> = {
   },
   back: {
     heading: 'This tab needs a reload',
-    description: 'Reload to carry on.',
+    description: 'Reload to continue.',
   },
 }
 
@@ -47,10 +48,14 @@ const COOKIE_CHECK_MS = 1_000
  * What the browser's session is now, from the account cookie: other tabs may
  * have signed in or out since this page stopped. The page itself never takes
  * on another account; only what this screen says and does follows.
+ *
+ * The cookie naming this page's account means it is back, unless it already
+ * did when the page stopped: a session can end without its cookie changing.
  */
-function sessionNow(pageUserId: string | null, stoppedAs: AccountChange): SessionNow {
+function sessionNow(pageUserId: string | null, stoppedAs: AccountChange, markAtStop: string | null): SessionNow {
   if (!pageUserId) return stoppedAs
-  return accountChangeFromMarker(pageUserId, readAccountMarker(document.cookie)) ?? 'back'
+  return accountChangeFromMarker(pageUserId, readAccountMarker(document.cookie))
+    ?? (markAtStop === pageUserId ? stoppedAs : 'back')
 }
 
 /**
@@ -66,12 +71,12 @@ export function CurrentAccountOnly({ children }: { children: ReactNode }) {
 
 /**
  * Shown on a page whose account is no longer the browser's session (another
- * tab signed out or signed in as someone else; see AuthProvider). The page
- * has stopped for good and its content is gone (CurrentAccountOnly), so this
- * never closes: it offers what can still be kept from this tab (the
- * editor's unsaved text, read before the editor unmounts and still guarded
- * against leaving; a recording in progress, or its audio as a file when the
- * device can't keep it) before reloading or signing in.
+ * tab signed out or signed in as someone else, or the session is over; see
+ * AuthProvider). The page has stopped for good and its content is gone
+ * (CurrentAccountOnly), so this never closes: it offers what can still be kept
+ * from this tab (the editor's unsaved text, read before the editor unmounts
+ * and still guarded against leaving; a recording in progress, or its audio as
+ * a file when the device can't keep it) before reloading or signing in.
  */
 export default function AccountChangedScreen() {
   const { accountChange } = useAuth()
@@ -88,7 +93,8 @@ function Covered({ change }: { change: AccountChange }) {
   const [stopping, setStopping] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
-  const [now, setNow] = useState(() => sessionNow(userId, change))
+  const [markAtStop] = useState(() => readAccountMarker(document.cookie))
+  const [now, setNow] = useState(() => sessionNow(userId, change, markAtStop))
   const recordingLive = recording.state === 'recording' || recording.state === 'paused'
   // A device that can't keep recordings holds the stopped one only in memory.
   const memoryOnly = recording.durable ? null : getFinalizedRecordingFile()
@@ -96,14 +102,14 @@ function Covered({ change }: { change: AccountChange }) {
   const signsIn = now === 'signed-out' || now === 'sign-in-again'
 
   useEffect(() => {
-    const check = () => setNow(sessionNow(userId, change))
+    const check = () => setNow(sessionNow(userId, change, markAtStop))
     const timer = setInterval(check, COOKIE_CHECK_MS)
     window.addEventListener('focus', check)
     return () => {
       clearInterval(timer)
       window.removeEventListener('focus', check)
     }
-  }, [userId, change])
+  }, [userId, change, markAtStop])
 
   // The editor's own warning left with it: leaving still asks while its text is held here.
   useEffect(() => {
@@ -139,17 +145,11 @@ function Covered({ change }: { change: AccountChange }) {
   // Decided from the session as it is at the click: a button left over from
   // an earlier state must never sign out an account that signed in since.
   const carryOn = () => {
-    const current = sessionNow(userId, change)
+    const current = sessionNow(userId, change, markAtStop)
     setNow(current)
     // A session from before the account cookie: end it, then sign in.
     if (current === 'sign-in-again') return void signOut()
-    if (current === 'signed-out') {
-      // A full page load, not the router: nothing of this stopped page may carry on.
-      const signIn = new URL('/auth', window.location.origin)
-      signIn.searchParams.set('next', `${window.location.pathname}${window.location.search}`)
-      window.location.assign(signIn.href)
-      return
-    }
+    if (current === 'signed-out') return goToSignIn()
     window.location.reload()
   }
 

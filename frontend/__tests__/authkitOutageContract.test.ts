@@ -2,6 +2,7 @@
 
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
+import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 
 // proxy.ts tells a WorkOS outage from a sign-out by whether AuthKit deleted
 // the session cookie. This runs the installed AuthKit itself (Jest can't load
@@ -57,6 +58,16 @@ describe('AuthKit, as proxy.ts relies on it', () => {
 })
 
 describe('proxy.ts on the installed AuthKit', () => {
+  test('a session that is over leaves the page open, and reaches it as AuthKit’s token error', () => {
+    expect(runProbe('session-over-probe')).toEqual({
+      status: 401,
+      cookies: ['wos-session=', 'olivetti-account=none'],
+      url: '/editor/abc',
+      leavesPage: false,
+      tokenError: SESSION_OVER_MESSAGE,
+    })
+  })
+
   const results = runProbe('proxy-probe')
 
   test('coming back after a break, the renewed session reaches the browser and outlives the next refresh', () => {

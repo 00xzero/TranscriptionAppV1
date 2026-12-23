@@ -24,6 +24,13 @@ export const AttemptIdSchema = z.string().regex(/^[a-z0-9]{6,12}-[a-f0-9]{24}$/)
 /** Radar's browser signals token, passed through to WorkOS as it is. */
 export const SignalsIdSchema = z.string().min(1).max(4096).optional()
 
+/**
+ * What the proxy answers an open page whose session is over, as plain text.
+ * Next hands exactly this to whoever called the Server Action, so the page can
+ * tell it from any other failure (AuthProvider).
+ */
+export const SESSION_OVER_MESSAGE = "You're signed out. Sign in again to continue."
+
 export const SignInErrorSchema = z.enum([
   'invalid_input',
   'invalid_credentials',

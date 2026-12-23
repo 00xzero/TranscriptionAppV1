@@ -3,6 +3,8 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import { AuthProvider, SIGN_IN_UNCONFIRMED_MESSAGE, useAuth } from '@/lib/auth/AuthProvider'
 import { getAccessToken, notifyAccountChanged } from '@/infra/workos/access-token'
 import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
+import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
+import { goToSignIn } from '@/lib/auth/sign-in-page'
 import {
   accessTokenFor,
   mockGetAccessToken,
@@ -22,6 +24,9 @@ jest.mock('@/infra/supabase/client', () => ({
     realtime: { setAuth: mockSetRealtimeAuth, disconnect: mockRealtimeDisconnect },
   }),
 }))
+
+// jsdom can't navigate.
+jest.mock('@/lib/auth/sign-in-page', () => ({ goToSignIn: jest.fn() }))
 
 type RpcResult = { data: string | null; error: { message: string } | null }
 
@@ -506,6 +511,78 @@ describe('AuthProvider', () => {
         window.dispatchEvent(new Event('focus'))
       })
 
+      expectChange('')
+    })
+  })
+
+  // The proxy's answer to AuthKit's token refresh once the session is over.
+  describe('when the session ends', () => {
+    const over = () => new Error(SESSION_OVER_MESSAGE)
+
+    test('AuthKit’s own refresh being told so covers a settled page, even a hidden one, and never leaves it', async () => {
+      await renderAsA()
+      const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+
+      act(() => setAuthKitState({ tokenError: over() }))
+
+      expectChange('signed-out')
+      expectIdentity('app-user-a', true)
+      expect(goToSignIn).not.toHaveBeenCalled()
+      visibility.mockRestore()
+    })
+
+    test('a request being told so covers the page and is not sent', async () => {
+      await renderAsA()
+      mockGetAccessToken.mockRejectedValue(over())
+
+      await act(async () => {
+        await expect(getAccessToken()).rejects.toThrow(ACCOUNT_CHANGED_MESSAGE)
+      })
+
+      expectChange('signed-out')
+    })
+
+    test('someone else having signed in since is a switch', async () => {
+      await renderAsA()
+      markAccount('app-user-b')
+
+      act(() => setAuthKitState({ tokenError: over() }))
+
+      expectChange('switched')
+    })
+
+    test('any other token error leaves the page alone', async () => {
+      await renderAsA()
+
+      act(() => setAuthKitState({ tokenError: new Error('Failed to fetch') }))
+
+      expectChange('')
+      expect(goToSignIn).not.toHaveBeenCalled()
+    })
+
+    test('a page that has not settled goes to sign in, once, when its session read is told so', async () => {
+      jest.useFakeTimers()
+      try {
+        mockRefreshAuth.mockResolvedValue({ error: SESSION_OVER_MESSAGE } as never)
+        renderProvider()
+        await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+
+        expect(goToSignIn).toHaveBeenCalledTimes(1)
+        expect(mockRefreshAuth).toHaveBeenCalledTimes(1)
+        expectIdentity('', false)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    test('and when a token request is told so while its account is being looked up', async () => {
+      mockRpc.mockReturnValue(new Promise(() => {}))
+      setAuthKitState({ user: workosUser('user_A') })
+      renderProvider()
+
+      act(() => setAuthKitState({ tokenError: over() }))
+
+      expect(goToSignIn).toHaveBeenCalledTimes(1)
       expectChange('')
     })
   })

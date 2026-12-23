@@ -16,6 +16,7 @@ import {
   useAccessToken,
   useAuth as useAuthKit,
 } from '@workos-inc/authkit-nextjs/components'
+import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { createClient } from '@/infra/supabase/client'
 import {
   accessTokenSubject,
@@ -26,6 +27,7 @@ import { getCurrentUserId } from '@/lib/auth/current-user-id'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { readAccountMarker } from '@/lib/auth/account-marker'
 import { authDiagnostics, type AuthStage } from '@/lib/auth/diagnostics'
+import { goToSignIn } from '@/lib/auth/sign-in-page'
 import {
   accountChangeFromMarker,
   decideTokenRequest,
@@ -129,6 +131,11 @@ function useRetryWhileFailing(attempt: number, retry: () => void) {
 export const SIGN_IN_UNCONFIRMED_MESSAGE =
   'Could not confirm you are signed in. Check your connection and try again.'
 
+/** The proxy's answer once the session is over, as AuthKit passes it on. */
+function isSessionOver(error: unknown): boolean {
+  return error instanceof Error && error.message === SESSION_OVER_MESSAGE
+}
+
 /** The account a page settled on, for the rest of its life. */
 interface PageAccount {
   userId: string
@@ -150,6 +157,9 @@ interface PageAccount {
  * account cookie (account-marker.ts), read before and after every token and
  * whenever the tab is visible; from AuthKit reporting another user; from a
  * token issued for someone else; or from a route answering ACCOUNT_CHANGED.
+ * A session that is simply over (expired, revoked) stops it the same way: the
+ * proxy says so when AuthKit asks for the next token. A page that has not
+ * settled on an account yet has nothing to keep, and goes to sign in.
  *
  * Pages are prerendered, so AuthKit learns the user only after the page has
  * loaded, while pages start their reads at once. Until AuthKit knows, the
@@ -164,7 +174,7 @@ interface PageAccount {
  */
 function AppAuthProvider({ children }: { children: ReactNode }) {
   const { user: workosUser, loading, refreshAuth } = useAuthKit()
-  const { getAccessToken } = useAccessToken()
+  const { getAccessToken, error: tokenError } = useAccessToken()
   const [lookup, setLookup] = useState<Lookup | null>(null)
   const [lookupRun, setLookupRun] = useState(0)
   // Whether AuthKit has read the session since load, and failed reads so far.
@@ -202,6 +212,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   const changeRef = useRef<AccountChange | null>(null)
   const activeRef = useRef(true)
   const readingRef = useRef(false)
+  const leavingRef = useRef(false)
   const readDiagnosticsRef = useRef<ReturnType<typeof authDiagnostics> | null>(null)
   const lookupDiagnosticsRef = useRef<{
     workosUserId: string
@@ -251,6 +262,21 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     return Boolean(change)
   }, [freeze])
 
+  const sessionOver = useCallback(() => {
+    if (snapshotRef.current.userId) {
+      // The account cookie knows better when someone has signed in since.
+      if (!hasStopped()) freeze('signed-out')
+    } else if (!leavingRef.current) {
+      leavingRef.current = true
+      goToSignIn()
+    }
+  }, [freeze, hasStopped])
+
+  // AuthKit asks for the next token on its own timer, seen or not.
+  useEffect(() => {
+    if (isSessionOver(tokenError)) sessionOver()
+  }, [tokenError, sessionOver])
+
   // Layout effects run before any component's data-loading effects, so the
   // first Supabase request already carries the token.
   useLayoutEffect(() => {
@@ -266,7 +292,11 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       if (decision === 'account-changed') throw new AccountChangedError()
       if (decision === 'no-token') return undefined
       if (decision === 'sign-in-unconfirmed') throw new Error(SIGN_IN_UNCONFIRMED_MESSAGE)
-      const token = await getAccessToken()
+      const token = await getAccessToken().catch((error: unknown) => {
+        if (isSessionOver(error)) sessionOver()
+        if (changeRef.current) throw new AccountChangedError()
+        throw error
+      })
       if (!activeRef.current) return undefined
       // The account can change while AuthKit is fetching/refreshing its token.
       if (hasStopped()) throw new AccountChangedError()
@@ -285,7 +315,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       return undefined
     }, () => freeze('switched'))
     return () => setAccessTokenGetter(null)
-  }, [getAccessToken, freeze, hasStopped, untilAuthKnown])
+  }, [getAccessToken, freeze, hasStopped, sessionOver, untilAuthKnown])
 
   // Once settled, watch for the account changing while nothing is being
   // sent, so the old account's page is covered as soon as anyone looks.
@@ -314,7 +344,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   }, [account, loading, workosUserId, freeze])
 
   const readSession = useCallback(() => {
-    if (readingRef.current) return
+    // Leaving: AuthKit finishing its read would otherwise start another.
+    if (readingRef.current || leavingRef.current) return
     readingRef.current = true
     const diagnose = readDiagnosticsRef.current ??= authDiagnostics('session-read', TIMED_RETRIES + 1)
     const failed = (error: unknown) => {
@@ -323,7 +354,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     }
     void refreshAuth()
       .then((result) => {
-        if (result && 'error' in result) failed(result.error)
+        if (result && 'error' in result && result.error === SESSION_OVER_MESSAGE) sessionOver()
+        else if (result && 'error' in result) failed(result.error)
         else {
           diagnose('recovered')
           readDiagnosticsRef.current = null
@@ -334,7 +366,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         readingRef.current = false
       })
-  }, [refreshAuth])
+  }, [refreshAuth, sessionOver])
   // "No user" from AuthKit's check on load: confirm it with a read, then
   // retry a failing read with backoff and on reconnect.
   useEffect(() => {

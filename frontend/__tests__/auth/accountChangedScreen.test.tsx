@@ -105,12 +105,30 @@ describe('AccountChangedScreen', () => {
     }
   })
 
-  test('signed out in another tab offers Sign in', () => {
+  test('signed out offers Sign in', () => {
     freezeAs('signed-out')
     render(<AccountChangedScreen />)
 
-    expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed out in another tab")
+    expect(screen.getByRole('alertdialog')).toHaveTextContent("You're signed out")
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  test('a session that ended without its cookie changing offers Sign in, then follows a later sign-in', () => {
+    jest.useFakeTimers()
+    try {
+      freezeAs('signed-out')
+      markAccount('app-user-a')
+      render(<AccountChangedScreen />)
+      act(() => jest.advanceTimersByTime(3000))
+      expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+
+      markAccount('app-user-b')
+      act(() => jest.advanceTimersByTime(1000))
+      expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed in to another account")
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   test('a session from before the account cookie signs out first, then signs in', () => {

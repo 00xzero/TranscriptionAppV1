@@ -2,6 +2,7 @@
 
 import { NextRequest } from 'next/server'
 import { authkit } from '@workos-inc/authkit-nextjs'
+import { SESSION_OVER_MESSAGE } from '../contracts/auth'
 import { proxy } from '../proxy'
 
 const authkitMock = authkit as unknown as jest.Mock
@@ -165,21 +166,24 @@ describe('proxy', () => {
     }
   })
 
-  // Signed out in another tab: this tab's next Server Action (AuthKit's focus
-  // check, a refresh) must leave the page, not follow a redirect it ignores.
-  test('answers a signed-out Server Action with Next’s action redirect, so the page reloads on sign-in', async () => {
+  // Signed out in another tab, expired or revoked: the page covers itself
+  // (AuthProvider) and keeps its unsaved work, so nothing may take it away.
+  test.each([
+    ['a Server Action', { method: 'POST', headers: { 'next-action': 'abc123' } }],
+    ['an in-app navigation', { headers: { 'sec-fetch-dest': 'empty' } }],
+  ])('tells an open page that its session is over, for %s, with no redirect', async (_name, init) => {
     authkitMock.mockResolvedValue({
       session: { user: null },
       headers: new Headers({ 'set-cookie': 'wos-session=; Max-Age=0; Path=/', 'x-workos-middleware': 'true' }),
     })
 
-    const response = await proxy(
-      new NextRequest('http://localhost:3000/projects?view=grid', { method: 'POST', headers: { 'next-action': 'abc123' } })
-    )
+    const response = await proxy(new NextRequest('http://localhost:3000/projects?view=grid', init))
 
-    expect(response.status).toBe(200)
+    expect(response.status).toBe(401)
+    await expect(response.text()).resolves.toBe(SESSION_OVER_MESSAGE)
     expect(response.headers.get('location')).toBeNull()
-    expect(response.headers.get('x-action-redirect')).toBe('/auth?next=%2Fprojects%3Fview%3Dgrid;replace')
+    expect(response.headers.get('x-action-redirect')).toBeNull()
+    // Next passes on the text only for exactly this type.
     expect(response.headers.get('content-type')).toBe('text/plain')
     expect(response.headers.get('cache-control')).toBe('no-store')
     // AuthKit's own session headers still reach the browser; its internal ones don't.
@@ -187,23 +191,25 @@ describe('proxy', () => {
     expect(response.headers.get('x-workos-middleware')).toBeNull()
   })
 
-  test('lets a signed-in Server Action through, and the Library’s action keeps a plain sign-in target', async () => {
+  test('a page load still goes to sign-in', async () => {
+    const response = await proxy(new NextRequest('http://localhost:3000/projects', { headers: { 'sec-fetch-dest': 'document' } }))
+
+    expect(response.headers.get('location')).toBe('http://localhost:3000/auth?next=%2Fprojects')
+  })
+
+  test('lets a signed-in Server Action through', async () => {
     sessionFor({ id: 'user_01' })
-    const signedIn = await proxy(
+    const response = await proxy(
       new NextRequest('http://localhost:3000/projects', { method: 'POST', headers: { 'next-action': 'abc123' } })
     )
-    expect(signedIn.headers.get('x-action-redirect')).toBeNull()
-    expect(signedIn.headers.get('location')).toBeNull()
-
-    sessionFor(null)
-    const library = await proxy(new NextRequest('http://localhost:3000/', { method: 'POST', headers: { 'next-action': 'abc123' } }))
-    expect(library.headers.get('x-action-redirect')).toBe('/auth;replace')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('location')).toBeNull()
   })
 
   test('a signed-out Server Action on the sign-in page itself is left alone', async () => {
     const response = await proxy(new NextRequest('http://localhost:3000/auth', { method: 'POST', headers: { 'next-action': 'abc123' } }))
 
-    expect(response.headers.get('x-action-redirect')).toBeNull()
+    expect(response.status).toBe(200)
     expect(response.headers.get('location')).toBeNull()
   })
 
@@ -295,14 +301,14 @@ describe('proxy during a WorkOS outage', () => {
     expect(response.headers.get('location')).toBeNull()
   })
 
-  test('a session that is over (cookie deleted) still goes to sign-in', async () => {
+  test('a session that is over (cookie deleted) is not an outage', async () => {
     answer({ deleted: true })
 
     const page = await proxy(withCookie('/editor/abc'))
     const action = await proxy(withCookie('/editor/abc', { method: 'POST', headers: { 'next-action': 'action-id' } }))
 
     expect(page.headers.get('location')).toBe(`http://localhost:3000/auth?${new URLSearchParams({ next: '/editor/abc' })}`)
-    expect(action.headers.get('x-action-redirect')).toBe(`/auth?${new URLSearchParams({ next: '/editor/abc' })};replace`)
+    expect(action.status).toBe(401)
   })
 
   test('no session cookie at all is simply signed out', async () => {
@@ -397,6 +403,46 @@ describe('the account cookie lives as long as the session', () => {
     authkitMock.mockResolvedValue({ session: { user: null }, headers: new Headers({ 'Set-Cookie': RENEWED_SESSION }) })
 
     const response = await proxy(withCookies('/auth', 'app-user-a', { method: 'POST', headers: { 'next-action': 'sign-in' } }))
+
+    expect(accountCookie(response)).toBeUndefined()
+  })
+
+  describe('when AuthKit ends the session', () => {
+    const ENDED_SESSION = 'wos-session=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/'
+    const ACTION = { method: 'POST', headers: { 'next-action': 'action-id' } }
+
+    beforeEach(() => {
+      authkitMock.mockResolvedValue({ session: { user: null }, headers: new Headers({ 'Set-Cookie': ENDED_SESSION }) })
+    })
+
+    test.each([
+      ['a page load', '/editor/abc', {}],
+      ['an in-app navigation', '/editor/abc', { headers: { 'sec-fetch-dest': 'empty' } }],
+      ['a Server Action', '/editor/abc', ACTION],
+      ['an API call', '/api/transcripts', {}],
+      ['a load of the sign-in page', '/auth', {}],
+    ])('says signed out beside the deleted session cookie, for %s', async (_name, path, init) => {
+      const response = await proxy(withCookies(path, 'app-user-a', init))
+
+      expect(response.headers.getSetCookie()).toEqual([ENDED_SESSION, expect.stringMatching(/^olivetti-account=none;/)])
+    })
+
+    test.each([
+      ['a sign-in action', '/auth', ACTION],
+      ['the OAuth callback', '/auth/callback?code=c&state=s', {}],
+      ['the finish step', '/auth/finish', {}],
+      ['sign-out', '/auth/sign-out', { method: 'POST' }],
+      ['an OAuth start', '/auth/oauth/google', { method: 'POST' }],
+      ['a password reset', '/auth/reset-password?token=t', {}],
+    ])('left to %s, which writes its own', async (_name, path, init) => {
+      expect(accountCookie(await proxy(withCookies(path, 'app-user-a', init)))).toBeUndefined()
+    })
+  })
+
+  test('not marked signed out when AuthKit deleted nothing: someone may have signed in meanwhile', async () => {
+    authkitMock.mockResolvedValue({ session: { user: null }, headers: new Headers() })
+
+    const response = await proxy(new NextRequest('http://localhost:3000/projects', { headers: { cookie: 'olivetti-account=app-user-a' } }))
 
     expect(accountCookie(response)).toBeUndefined()
   })
