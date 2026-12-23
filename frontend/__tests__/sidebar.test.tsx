@@ -88,8 +88,8 @@ describe('Sidebar', () => {
     usePathnameMock.mockReturnValue('/projects/project-a')
     await renderSidebar()
 
-    const library = screen.getByRole('button', { name: 'Library' })
-    const projects = screen.getByRole('button', { name: 'Projects' })
+    const library = screen.getByRole('link', { name: 'Library' })
+    const projects = screen.getByRole('link', { name: 'Projects' })
     const drafts = screen.getByRole('button', { name: 'Drafts (coming soon)' })
     expect(library.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(projects.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -101,22 +101,25 @@ describe('Sidebar', () => {
     usePathnameMock.mockReturnValue('/people/11111111-1111-4111-8111-111111111111')
     await renderSidebar()
 
-    const projects = screen.getByRole('button', { name: 'Projects' })
-    const people = screen.getByRole('button', { name: 'People' })
+    const library = screen.getByRole('link', { name: 'Library' })
+    const projects = screen.getByRole('link', { name: 'Projects' })
+    const people = screen.getByRole('link', { name: 'People' })
     const drafts = screen.getByRole('button', { name: 'Drafts (coming soon)' })
     expect(projects.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(people.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(people).toHaveClass('border')
     expect(projects).not.toHaveClass('border')
 
-    await user.click(people)
-    expect(routerPushMock).toHaveBeenCalledWith('/people')
+    // Links, so Next prefetches the pages behind them.
+    expect(library).toHaveAttribute('href', '/')
+    expect(projects).toHaveAttribute('href', '/projects')
+    expect(people).toHaveAttribute('href', '/people')
   })
 
   it('does not mark a route that merely starts with "people" active', async () => {
     usePathnameMock.mockReturnValue('/peoplesoft')
     await renderSidebar()
-    expect(screen.getByRole('button', { name: 'People' })).not.toHaveClass('border')
+    expect(screen.getByRole('link', { name: 'People' })).not.toHaveClass('border')
   })
 
   it('shows the provider user in the account menu', async () => {
