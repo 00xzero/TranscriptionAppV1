@@ -67,6 +67,10 @@ class FakeQuery implements PromiseLike<Result> {
         this.filters.push((row) => values.includes(row[column]))
         return this
     }
+    lt(column: string, value: string) {
+        this.filters.push((row) => typeof row[column] === 'string' && (row[column] as string) < value)
+        return this
+    }
     is(column: string, value: null) {
         this.filters.push((row) => (row[column] ?? null) === value)
         return this

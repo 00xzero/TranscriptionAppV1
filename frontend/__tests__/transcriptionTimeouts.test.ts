@@ -1,224 +1,110 @@
 /** @jest-environment node */
 
+/**
+ * The timeout job against an in-memory database: it settles jobs past the
+ * timeout, and never one that has moved on since it was read. What it decides
+ * for each job is tested in staleJobs.test.ts.
+ */
+
 import { InngestTestEngine } from '@inngest/test'
+import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
-const transitionJobMock = jest.fn()
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 
-jest.mock('@/lib/transcription/transition', () => ({
-  transitionJob: (...args: unknown[]) => transitionJobMock(...args),
-  forceJobError: jest.fn(),
-}))
+jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
-const fromMock = jest.fn()
+import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 
-jest.mock('@/infra/supabase/admin', () => {
-  return {
-    createAdminClient: () => ({
-      from: fromMock,
-    }),
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+const processing = (id: string, over: Partial<Row> = {}): Row => ({
+  id, transcript_id: 't-1', type: 'transcription', status: 'processing', created_at: minutesAgo(50), started_at: minutesAgo(50),
+  inngest_event_id: `request-${id}`, result_object_key: null, transcripts: { engine: 'deepgram' }, ...over,
+})
+const queued = (id: string, over: Partial<Row> = {}) =>
+  processing(id, { status: 'queued', started_at: null, inngest_event_id: null, ...over })
+
+function setup(jobs: Row[]) {
+  mockAdmin.db = new FakeAdmin()
+  mockAdmin.db.tables.transcripts.push({ id: 't-1', user_id: 'owner' })
+  mockAdmin.db.tables.jobs.push(...jobs)
+}
+const statuses = () => Object.fromEntries(mockAdmin.db.rows('jobs').map((job) => [job.id, job.status]))
+
+const recover = jest.fn()
+/** `sinceRead` changes the database after the jobs were read, before they are settled. */
+async function run(sinceRead?: () => void) {
+  const found = sinceRead && mockAdmin.db.rows('jobs').map((job) => ({ ...job }))
+  sinceRead?.()
+  const out = await new InngestTestEngine({ function: handleTranscriptionTimeouts }).execute({
+    events: [{ name: 'inngest/scheduled.timer', data: { cron: '*/10 * * * *' } }],
+    steps: [
+      { id: 'recover-stale-jobs', handler: () => recover() },
+      ...(found ? [{ id: 'find-stale-jobs', handler: () => found }] : []),
+    ],
+  })
+  return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as jest.Mock }
+}
+
+beforeEach(() => {
+  jest.clearAllMocks()
+})
+
+test('fails jobs past the timeout, queued or running, and leaves the rest', async () => {
+  setup([
+    processing('running'), queued('waiting'), processing('no-start', { started_at: null }),
+    processing('recent', { started_at: minutesAgo(5) }), queued('just-queued', { created_at: minutesAgo(5) }),
+    processing('other-work', { type: 'something-else' }), processing('done', { status: 'completed' }),
+  ])
+
+  const { result } = await run()
+
+  expect(result).toEqual({ timedOutJobs: 3, recoveredJobs: 0, timeoutMinutes: 45 })
+  expect(statuses()).toEqual({
+    'running': 'error', 'waiting': 'error', 'no-start': 'error',
+    'recent': 'processing', 'just-queued': 'queued', 'other-work': 'processing', 'done': 'completed',
+  })
+  for (const id of ['running', 'waiting']) {
+    expect(mockAdmin.db.rows('jobs').find((job) => job.id === id)).toEqual(expect.objectContaining({
+      error_message: 'Transcription timed out. Please try again.',
+      error_type: 'transcription_error',
+      error_detail: 'timeout',
+    }))
   }
 })
 
-import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
-import { FakeAdmin } from './helpers/fakeAdmin'
+test('carries on a job whose result is stored instead of failing it', async () => {
+  setup([processing('job-1', { result_object_key: 'u/t/j.json.gz' })])
 
-const jobsSelectMock = jest.fn()
+  const { result, sendEvent } = await run()
 
-const staleEqMock = jest.fn()
-const staleIsMock = jest.fn()
-const staleLtMock = jest.fn()
+  expect(result).toEqual(expect.objectContaining({ timedOutJobs: 0, recoveredJobs: 1 }))
+  expect(sendEvent).toHaveBeenCalledWith('recover-stale-jobs', [expect.objectContaining({ name: 'transcription/webhook' })])
+  expect(recover).toHaveBeenCalledTimes(1)
+  expect(statuses()).toEqual({ 'job-1': 'processing' })
+})
 
-const staleSelectChain = {
-  eq: staleEqMock,
-  is: staleIsMock,
-  lt: staleLtMock,
-}
+test('a job that moved on after it was read is left alone', async () => {
+  const jobs = [processing('linked'), queued('started'), queued('finished'), queued('still-waiting')]
+  setup(jobs)
 
-function getErrorMessage(error: unknown): string {
-  if (!error) return ''
-  if (error instanceof Error) return error.message
-  if (typeof error === 'string') return error
-  if (typeof error === 'object' && error !== null) {
-    if ('message' in error && typeof error.message === 'string') return error.message
-    if ('error' in error && typeof error.error === 'string') return error.error
-    return JSON.stringify(error)
-  }
-  return String(error)
-}
-
-const scheduledEvent = {
-  name: 'inngest/scheduled.timer',
-  data: { cron: '*/10 * * * *' },
-} as const
-
-describe('Transcription timeouts', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-
-    staleEqMock.mockImplementation(() => staleSelectChain)
-    staleIsMock.mockImplementation(() => staleSelectChain)
-
-    jobsSelectMock.mockImplementation(() => staleSelectChain)
-
-    fromMock.mockImplementation((table: string) => {
-      if (table === 'jobs') {
-        return { select: jobsSelectMock }
-      }
-      return {}
-    })
+  const { error } = await run(() => {
+    jobs[0].result_object_key = 'owner/t-1/linked.json.gz'
+    Object.assign(jobs[1], { status: 'processing', inngest_event_id: 'request-new', started_at: minutesAgo(0) })
+    jobs[2].status = 'completed'
   })
 
-  test('calls transitionJob per stale job with to: error', async () => {
-    const job1 = {
-      id: 'job-1',
-      transcript_id: 'proj-1',
-      status: 'processing',
-      created_at: '2020-01-01T00:00:00.000Z',
-      started_at: '2020-01-01T00:00:00.000Z',
-    }
-    const job2 = {
-      id: 'job-2',
-      transcript_id: 'proj-2',
-      status: 'queued',
-      created_at: '2020-01-01T00:00:00.000Z',
-      started_at: null,
-    }
+  expect(error).toBeUndefined()
+  expect(statuses()).toEqual({ 'linked': 'processing', 'started': 'processing', 'finished': 'completed', 'still-waiting': 'error' })
+})
 
-    staleLtMock
-      .mockResolvedValueOnce({ data: [job1], error: null })
-      .mockResolvedValueOnce({ data: [], error: null })
-      .mockResolvedValueOnce({ data: [job2], error: null })
+test('writes that fail are reported together, so the step is retried', async () => {
+  setup([processing('job-1'), queued('job-2')])
+  mockAdmin.db.failingUpdates.add('jobs')
 
-    transitionJobMock.mockResolvedValue({ outcome: 'applied' })
-    const engine = new InngestTestEngine({ function: handleTranscriptionTimeouts })
+  const { error } = await run()
 
-    const { result } = await engine.execute({ events: [scheduledEvent] })
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        timedOutJobs: 2,
-      })
-    )
-    expect(transitionJobMock).toHaveBeenCalledTimes(2)
-    expect(transitionJobMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jobId: 'job-1',
-        to: 'error',
-        context: 'handleTranscriptionTimeouts',
-        extraJobFields: expect.objectContaining({
-          error_message: expect.stringContaining('Transcription timed out'),
-          error_type: 'transcription_error',
-          error_detail: 'timeout',
-        }),
-      })
-    )
-    // Errors go to their own columns; nothing reads the job row first.
-    expect(jobsSelectMock).not.toHaveBeenCalledWith('payload')
-    expect(transitionJobMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jobId: 'job-2',
-        to: 'error',
-        context: 'handleTranscriptionTimeouts',
-      })
-    )
-    expect(staleEqMock).toHaveBeenCalledWith('type', 'transcription')
-  })
-
-  test('a job whose result was linked after the decision is not failed', async () => {
-    const started = new Date(Date.now() - 50 * 60_000).toISOString()
-    const stale = {
-      id: 'job-1', transcript_id: 't-1', status: 'processing', created_at: started, started_at: started,
-      inngest_event_id: 'request-1', result_object_key: null, transcripts: { engine: 'deepgram' },
-    }
-    const db = new FakeAdmin()
-    db.tables.transcripts.push({ id: 't-1', user_id: 'owner' })
-    db.tables.jobs.push({ ...stale, result_object_key: 'owner/t-1/job-1.json.gz' }, { ...stale, id: 'job-2', inngest_event_id: 'request-2' })
-    fromMock.mockImplementation((table: string) => db.from(table))
-
-    await new InngestTestEngine({ function: handleTranscriptionTimeouts }).execute({
-      events: [scheduledEvent],
-      steps: [{ id: 'find-stale-jobs', handler: () => [stale, { ...stale, id: 'job-2', inngest_event_id: 'request-2' }] }],
-    })
-
-    expect(db.rows('jobs').map((job) => job.status)).toEqual(['processing', 'error'])
-    expect(db.rows('jobs')[1]).toEqual(expect.objectContaining({ error_message: expect.stringContaining('timed out'), error_detail: 'timeout' }))
-    expect(transitionJobMock).not.toHaveBeenCalled()
-  })
-
-  test('carries on a job whose result is stored instead of failing it', async () => {
-    const started = new Date(Date.now() - 50 * 60_000).toISOString()
-    staleLtMock
-      .mockResolvedValueOnce({
-        data: [{
-          id: 'job-1',
-          transcript_id: 'proj-1',
-          status: 'processing',
-          created_at: started,
-          started_at: started,
-          inngest_event_id: 'request-1',
-          result_object_key: 'u/t/j.json.gz',
-          transcripts: { engine: 'deepgram' },
-        }],
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: [], error: null })
-      .mockResolvedValueOnce({ data: [], error: null })
-    const engine = new InngestTestEngine({ function: handleTranscriptionTimeouts })
-    const sent = jest.fn()
-
-    const { result } = await engine.execute({
-      events: [scheduledEvent],
-      steps: [{ id: 'recover-stale-jobs', handler: sent }],
-    })
-
-    expect(result).toEqual(expect.objectContaining({ timedOutJobs: 0, recoveredJobs: 1 }))
-    expect(sent).toHaveBeenCalledTimes(1)
-    expect(transitionJobMock).not.toHaveBeenCalled()
-  })
-
-  test('skips jobs that are already handled (noop/conflict)', async () => {
-    const job1 = {
-      id: 'job-1',
-      transcript_id: 'proj-1',
-      status: 'queued',
-      created_at: '2020-01-01T00:00:00.000Z',
-      started_at: null,
-    }
-
-    staleLtMock
-      .mockResolvedValueOnce({ data: [], error: null })
-      .mockResolvedValueOnce({ data: [], error: null })
-      .mockResolvedValueOnce({ data: [job1], error: null })
-
-    transitionJobMock.mockResolvedValueOnce({ outcome: 'noop' })
-    const engine = new InngestTestEngine({ function: handleTranscriptionTimeouts })
-
-    await engine.execute({ events: [scheduledEvent] })
-
-    expect(transitionJobMock).toHaveBeenCalledTimes(1)
-  })
-
-  test('aggregates failures from invalid transitions', async () => {
-    const job1 = {
-      id: 'job-1',
-      transcript_id: 'proj-1',
-      status: 'processing',
-      created_at: '2020-01-01T00:00:00.000Z',
-      started_at: '2020-01-01T00:00:00.000Z',
-    }
-
-    staleLtMock
-      .mockResolvedValueOnce({ data: [job1], error: null })
-      .mockResolvedValueOnce({ data: [], error: null })
-      .mockResolvedValueOnce({ data: [], error: null })
-
-    transitionJobMock.mockResolvedValueOnce({ outcome: 'invalid', error: 'transition rejected' })
-
-    const engine = new InngestTestEngine({ function: handleTranscriptionTimeouts })
-    const { error } = await engine.execute({ events: [scheduledEvent] })
-
-    expect(error).not.toBeNull()
-    expect(getErrorMessage(error)).toContain('job-1')
-    expect(getErrorMessage(error)).toContain('transition rejected')
-  })
+  const message = (error as { message?: string }).message
+  expect(message).toContain('Failed to mark 2 job(s)')
+  expect(message).toContain('job-1')
+  expect(message).toContain('job-2')
 })

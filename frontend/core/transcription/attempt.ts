@@ -29,8 +29,8 @@ export type Attempt =
     | { state: 'gone' }
     /** No such job, another transcript's, or an owner who isn't the transcript's: touch nothing. */
     | { state: 'stale' }
-    /** The job runs another request of the engine's: this start was an orphan nothing will read. */
-    | { state: 'replaced' }
+    /** A start nothing will ever read: the job runs another request, or failed without saving this one. */
+    | { state: 'orphaned' }
     | { state: 'done' }
     | { state: 'failed' }
     /** The start has not saved its request id yet: it could still be another start's. */
@@ -43,9 +43,11 @@ export function classifyAttempt({ transcript, job }: AttemptRows, callback: Engi
     if (!job || job.transcript_id !== callback.transcriptId) return { state: 'stale' }
     if (callback.userId !== undefined && callback.userId !== transcript.user_id) return { state: 'stale' }
     // Before the status: an orphaned start is one even when the job has since failed.
-    if (job.inngest_event_id && job.inngest_event_id !== callback.requestId) return { state: 'replaced' }
+    if (job.inngest_event_id && job.inngest_event_id !== callback.requestId) return { state: 'orphaned' }
     if (job.status === 'completed') return { state: 'done' }
-    if (job.status === 'error') return { state: 'failed' }
+    // A failed job without a request id was given up on while the engine had
+    // taken the start: its answer was lost, so nothing of ours names it.
+    if (job.status === 'error') return { state: job.inngest_event_id ? 'failed' : 'orphaned' }
     // A job starts processing and gets its request id in one write.
     if (job.status !== 'processing' || !job.inngest_event_id) return { state: 'not_ready' }
     return { state: 'active', ownerId: transcript.user_id, resultObjectKey: job.result_object_key }

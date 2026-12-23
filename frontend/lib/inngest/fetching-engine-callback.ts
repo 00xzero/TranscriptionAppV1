@@ -43,10 +43,10 @@ export interface FetchingEngine {
  * finished or its failure recorded, the transcript is gone, or the start was
  * an orphan. In every other state it may be the only copy.
  */
-const FORGET_WHEN: ReadonlySet<string> = new Set(["stored", "recorded", "done", "gone", "replaced"]);
+const FORGET_WHEN: ReadonlySet<string> = new Set(["stored", "recorded", "done", "gone", "orphaned"]);
 
 /** What the run reports when it only cleaned up. */
-const FORGOTTEN_STATUS: Record<string, string> = { gone: "forgotten", replaced: "stale" };
+const FORGOTTEN_STATUS: Record<string, string> = { gone: "forgotten", orphaned: "stale" };
 
 /**
  * When retries run out. The engine's copy is never deleted here: before the

@@ -14,7 +14,7 @@ jest.mock('@/infra/supabase/transcription-results.server', () => ({
   removeTranscriptionResult: (...a: unknown[]) => mockRemove(...(a as [])),
 }))
 
-import { failAttempt, failRequest, storeEngineResult } from '@/lib/transcription/engine-results.server'
+import { failAttempt, failRequest, failUnstartedJob, storeEngineResult } from '@/lib/transcription/engine-results.server'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const userId = '22222222-2222-4222-8222-222222222222'
@@ -96,7 +96,7 @@ describe('storeEngineResult', () => {
   test.each([
     ['done', { status: 'completed' }],
     ['failed', { status: 'error' }],
-    ['replaced', { inngest_event_id: requestB }],
+    ['orphaned', { inngest_event_id: requestB }],
     ['stale', { transcript_id: 'another' }],
   ])('a job that is %s is left alone', async (outcome, state) => {
     const db = setup([{ id: jobA, ...state }])
@@ -188,7 +188,7 @@ describe('failAttempt', () => {
     ['not_ready', { status: 'queued', inngest_event_id: null }],
     ['done', { status: 'completed' }],
     ['failed', { status: 'error', error_message: 'first' }],
-    ['replaced', { inngest_event_id: requestB }],
+    ['orphaned', { inngest_event_id: requestB }],
     ['stale', { transcript_id: 'another' }],
   ])('a job that is %s is left alone', async (outcome, state) => {
     const db = setup([{ id: jobA, ...state }])
@@ -235,6 +235,32 @@ describe('failAttempt', () => {
     const db = setup([{ id: jobA }])
     db.failingUpdates.add('jobs')
     await expect(fail(db)).rejects.toThrow('Failed to fail job')
+  })
+})
+
+describe('failUnstartedJob', () => {
+  const failQueued = (db: FakeAdmin) =>
+    failUnstartedJob({ supabase: db.asClient(), jobId: jobA, status: 'queued', message: 'Told', detail: 'timeout' })
+
+  test('fails a job still queued', async () => {
+    const db = setup([{ id: jobA, status: 'queued', inngest_event_id: null }])
+
+    await expect(failQueued(db)).resolves.toBe(true)
+    expect(job(db)).toEqual(expect.objectContaining({ status: 'error', error_message: 'Told', error_detail: 'timeout' }))
+  })
+
+  test.each(['processing', 'completed', 'error'])('leaves one that is %s by now alone', async (status) => {
+    const db = setup([{ id: jobA, status }])
+    const before = { ...job(db) }
+
+    await expect(failQueued(db)).resolves.toBe(false)
+    expect(job(db)).toEqual(before)
+  })
+
+  test('a write that fails throws', async () => {
+    const db = setup([{ id: jobA, status: 'queued' }])
+    db.failingUpdates.add('jobs')
+    await expect(failQueued(db)).rejects.toThrow('Failed to fail job')
   })
 })
 

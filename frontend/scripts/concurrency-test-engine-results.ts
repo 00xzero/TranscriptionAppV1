@@ -8,11 +8,11 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { Pool } from 'pg'
+import { Pool, type PoolClient } from 'pg'
 import type { Database } from '@/infra/supabase/database.types'
 import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage'
 import { downloadTranscriptionResult, uploadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
-import { failAttempt, storeEngineResult } from '@/lib/transcription/engine-results.server'
+import { failAttempt, failUnstartedJob, storeEngineResult } from '@/lib/transcription/engine-results.server'
 
 const { SUPABASE_URL: url = '', SUPABASE_SERVICE_ROLE_KEY: key = '', SUPABASE_DB_URL: dbUrl = '' } = process.env
 for (const address of [url, dbUrl]) {
@@ -87,6 +87,41 @@ async function linkAgainstFailure() {
   assert.equal(await fail(second.callback), 'recorded')
   assert.equal(await store(second.callback), 'failed')
   return `linked ${seen.linked}, failed ${seen.failed}`
+}
+
+/** A job queued past the timeout starts just as it is timed out: the start holds the row while the timeout writes. */
+async function startAgainstTimeout() {
+  const queued = async () => {
+    const { callback: { jobId } } = await startedJob()
+    await pg.query("UPDATE jobs SET status = 'queued', inngest_event_id = NULL, started_at = NULL WHERE id = $1", [jobId])
+    return jobId
+  }
+  const start = async (on: Pick<PoolClient, 'query'>, jobId: string) => (await on.query(
+    "SELECT transition_job_status($1, 'processing', jsonb_build_object('inngest_event_id', $2::text), '{}', 'race') ->> 'outcome' AS outcome",
+    [jobId, `race-${randomUUID()}`]
+  )).rows[0].outcome
+  const timeOut = (jobId: string) => failUnstartedJob({ supabase, jobId, status: 'queued', message: 'Failed', detail: 'race' })
+
+  const starting = await queued()
+  const session = await pg.connect()
+  try {
+    await session.query('BEGIN')
+    assert.equal(await start(session, starting), 'applied')
+    let answered = false
+    const timingOut = timeOut(starting).finally(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    assert.equal(answered, false, 'the timeout did not wait for the start')
+    await session.query('COMMIT')
+    assert.equal(await timingOut, false, 'a job that had just started was failed')
+  } finally {
+    session.release()
+  }
+  assert.equal((await readJob(starting)).status, 'processing')
+
+  const waiting = await queued()
+  assert.equal(await timeOut(waiting), true)
+  assert.equal(await start(pg, waiting), 'invalid', 'a timed-out job must not start')
+  return 'whoever is first wins'
 }
 
 async function overlappingUploads() {
@@ -178,7 +213,7 @@ async function main() {
   await cleanUp()
   await pg.query("INSERT INTO app_users (id, workos_user_id) VALUES ($1, 'user_d90000000000400080000000000000e1')", [USER_ID])
   try {
-    for (const check of [linkAgainstFailure, overlappingUploads, overlappingCallbacks, deletedDuringUpload, savingAroundAFailure]) {
+    for (const check of [linkAgainstFailure, startAgainstTimeout, overlappingUploads, overlappingCallbacks, deletedDuringUpload, savingAroundAFailure]) {
       console.log(`${check.name}: ${await check()}`)
     }
   } finally {

@@ -141,3 +141,28 @@ test('decides every job, a few at a time', async () => {
   expect(decided.map(({ id }) => id)).toEqual(jobs.map(({ id }) => id))
   expect(most).toBe(5)
 })
+
+test('out of time to ask engines, it still settles every job it needn\'t ask about', async () => {
+  const start = Date.now()
+  const recent = new Date(start - 50 * 60_000).toISOString()
+  // The first five answers take the whole budget.
+  mockSonioxStatus.mockImplementation(async () => {
+    clock.mockReturnValue(start + 201_000)
+    return { transcription: { status: 'processing' } }
+  })
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+  const asked = Array.from({ length: 5 }, (_, i) => stale({ id: `asked-${i}`, started_at: recent }))
+  const rest = [
+    stale({ id: 'soniox', started_at: recent }),
+    stale({ id: 'stored', started_at: recent, result_object_key: 'u/t/j.json.gz' }),
+    stale({ id: 'deepgram', started_at: recent, transcripts: { engine: 'deepgram' } }),
+    stale({ id: 'queued', started_at: null, status: 'queued', inngest_event_id: null }),
+  ]
+
+  const decided = await decideStaleJobs([...asked, ...rest])
+  clock.mockRestore()
+
+  expect(mockSonioxStatus).toHaveBeenCalledTimes(5)
+  expect(decided.slice(5).map(({ id, decision }) => `${id}: ${decision.action}`))
+    .toEqual(['soniox: wait', 'stored: process-stored', 'deepgram: fail', 'queued: fail'])
+})

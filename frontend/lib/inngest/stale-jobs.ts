@@ -31,7 +31,8 @@ export type StaleJobAction =
     /** The engine finished, and its callback never reached us. */
     | { action: "make-up-callback"; engine: "soniox" | "assemblyai"; requestId: string; status: "completed" | "error"; period: number };
 
-export async function decideStaleJob(job: StaleJob, now: number): Promise<StaleJobAction> {
+/** `mayAsk` false: there is no time left to ask an engine, so only a job that needs asking about waits. */
+export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true): Promise<StaleJobAction> {
     const requestId = job.inngest_event_id;
     if (job.status !== "processing" || !requestId || !job.transcripts) return { action: "fail" };
     const age = now - Date.parse(job.started_at ?? job.created_at);
@@ -40,6 +41,7 @@ export async function decideStaleJob(job: StaleJob, now: number): Promise<StaleJ
 
     const engine = getEngine(job.transcripts.engine);
     if (!engine.status || engine.id === "deepgram") return { action: "fail" };
+    if (!mayAsk) return { action: "wait" };
     try {
         const status = await engine.status(requestId);
         if (status !== "running") return { action: "make-up-callback", engine: engine.id, requestId, status, period };
@@ -58,10 +60,10 @@ export async function decideStaleJobs(jobs: readonly StaleJob[]): Promise<{ id: 
     const started = Date.now();
     const decided: { id: string; decision: StaleJobAction }[] = [];
     for (let i = 0; i < jobs.length; i += ASK_AT_ONCE) {
-        const outOfTime = Date.now() - started > ASK_BUDGET_MS;
+        const mayAsk = Date.now() - started <= ASK_BUDGET_MS;
         decided.push(...await Promise.all(jobs.slice(i, i + ASK_AT_ONCE).map(async (job) => ({
             id: job.id,
-            decision: outOfTime ? { action: "wait" as const } : await decideStaleJob(job, started),
+            decision: await decideStaleJob(job, started, mayAsk),
         }))));
     }
     return decided;

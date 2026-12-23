@@ -148,6 +148,7 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
       ['a finished job', { status: 'completed' }, status],
       ['an orphaned start', { inngest_event_id: 'another-request' }, 'stale'],
       ['an orphaned start whose job failed', { inngest_event_id: 'another-request', status: 'error' }, 'stale'],
+      ['a start whose answer was lost, on a job that then failed', { inngest_event_id: null, status: 'error' }, 'stale'],
       ['a deleted transcript', null, 'forgotten'],
     ])('%s: fetches and writes nothing, and deletes the engine\'s copy', async (_label, state, reported) => {
       const db = setup(state)

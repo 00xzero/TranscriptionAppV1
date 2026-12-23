@@ -125,6 +125,42 @@ async function removeLeftBehind(supabase: DbClient, resultKey: string): Promise<
     }
 }
 
+function failure(message: string, detail: string) {
+    const now = new Date().toISOString()
+    return {
+        status: 'error',
+        finished_at: now,
+        updated_at: now,
+        error_message: message,
+        error_type: 'transcription_error',
+        error_detail: detail.slice(0, 500),
+    }
+}
+
+/**
+ * Fail a job that has no request at an engine yet, only while it still has the
+ * status it was read with: one that has started since is left alone. False
+ * when it had moved on.
+ */
+export async function failUnstartedJob({ supabase, jobId, status, message, detail }: {
+    supabase: DbClient
+    jobId: string
+    status: string
+    /** What the person is told. */
+    message: string
+    /** The cause, for us. */
+    detail: string
+}): Promise<boolean> {
+    const { data: failed, error } = await supabase
+        .from('jobs')
+        .update(failure(message, detail))
+        .eq('id', jobId)
+        .eq('status', status)
+        .select('id')
+    if (error) throw new Error(`Failed to fail job ${jobId}: ${error.message}`)
+    return failed.length > 0
+}
+
 /**
  * `recorded`: this call failed the job. `linked`: its result arrived first, so
  * it is not a failure. Otherwise, why there was nothing to fail.
@@ -149,17 +185,9 @@ export async function failAttempt({ supabase, callback, message, detail }: {
     if (attempt.state !== 'active') return attempt.state
     if (attempt.resultObjectKey) return 'linked'
 
-    const now = new Date().toISOString()
     const { data: failed, error } = await supabase
         .from('jobs')
-        .update({
-            status: 'error',
-            finished_at: now,
-            updated_at: now,
-            error_message: message,
-            error_type: 'transcription_error',
-            error_detail: detail.slice(0, 500),
-        })
+        .update(failure(message, detail))
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
         .eq('inngest_event_id', requestId)

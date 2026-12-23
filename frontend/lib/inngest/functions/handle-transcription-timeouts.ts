@@ -7,8 +7,7 @@
 import { cron } from "inngest";
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { failAttempt } from "@/lib/transcription/engine-results.server";
-import { transitionJob } from "@/lib/transcription/transition";
+import { failAttempt, failUnstartedJob } from "@/lib/transcription/engine-results.server";
 import { TIMED_OUT_MESSAGE } from "@/core/transcription/errors";
 import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";
@@ -96,48 +95,20 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
 
         await step.run("mark-stale-jobs", async () => {
             const supabase = createAdminClient();
-            const finishedAt = new Date().toISOString();
             const failures: { id: string; message: string }[] = [];
 
             for (const job of timedOut) {
                 try {
-                    // The decision is a moment old: a job with a request is
-                    // failed only if no result has been linked since.
-                    if (job.status === "processing" && job.inngest_event_id) {
-                        const outcome = await failAttempt({
-                            supabase,
+                    // The decision is a moment old: each write fails the job
+                    // only if it has not started, or got its result, since.
+                    const told = { supabase, message: TIMED_OUT_MESSAGE, detail: "timeout" };
+                    const failed = job.status === "processing" && job.inngest_event_id
+                        ? await failAttempt({
+                            ...told,
                             callback: { transcriptId: job.transcript_id, jobId: job.id, requestId: job.inngest_event_id },
-                            message: TIMED_OUT_MESSAGE,
-                            detail: "timeout",
-                        });
-                        if (outcome !== "recorded") console.log(`[inngest] Timeout: job ${job.id} moved on (${outcome}), skipping`);
-                        continue;
-                    }
-
-                    // Transition via RPC (transcript status derived by trigger)
-                    const { outcome, error: transitionError } = await transitionJob({
-                        supabase,
-                        jobId: job.id,
-                        to: "error",
-                        extraJobFields: {
-                            finished_at: finishedAt,
-                            error_message: TIMED_OUT_MESSAGE,
-                            error_type: "transcription_error",
-                            error_detail: "timeout",
-                        },
-                        metadata: { timeout_minutes: timeoutMinutes },
-                        context: "handleTranscriptionTimeouts",
-                    });
-
-                    if (outcome === "noop" || outcome === "conflict") {
-                        // Job was already handled by another process
-                        console.log(`[inngest] Timeout: job ${job.id} already transitioned (${outcome}), skipping`);
-                        continue;
-                    }
-
-                    if (outcome === "invalid") {
-                        throw new Error(`Failed to timeout job ${job.id}: ${transitionError || "invalid transition"}`);
-                    }
+                        }) === "recorded"
+                        : await failUnstartedJob({ ...told, jobId: job.id, status: job.status });
+                    if (!failed) console.log(`[inngest] Timeout: job ${job.id} has moved on, skipping`);
                 } catch (error) {
                     const message = error instanceof Error ? error.message : String(error);
                     failures.push({ id: job.id, message });

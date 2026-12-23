@@ -21,7 +21,15 @@ const config = [
       "no-restricted-imports": ["error", {
         patterns: [
           {
-            group: ["@/infra/*", "@/lib/*", "@/app/*", "@/components/*", "next", "next/*", "inngest", "inngest/*"],
+            group: [
+              "@/infra/*", "@/lib/*", "@/app/*", "@/components/*",
+              "next", "next/*", "react", "react/*", "react-dom", "react-dom/*",
+              "inngest", "inngest/*", "@supabase/*",
+            ],
+            message: "core/ is pure: move this to lib/, or pass in what it needs.",
+          },
+          {
+            regex: "^(\\.\\./)+(infra|lib|app|components)(/|$)",
             message: "core/ is pure: move this to lib/, or pass in what it needs.",
           },
         ],
