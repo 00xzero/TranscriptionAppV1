@@ -12,7 +12,8 @@ import { ACCOUNT_CHANGED_MESSAGE, isAccountChangedError } from '@/lib/auth/accou
 
 function deleteErrorMessage(error: unknown): string {
   if (isAccountChangedError(error)) return ACCOUNT_CHANGED_MESSAGE
-  if (!(error instanceof DeleteProjectRequestError)) {
+  // No stage means the route's answer couldn't be read, such as a gateway's page.
+  if (!(error instanceof DeleteProjectRequestError) || error.stage === null) {
     return 'The project could not be deleted. Try again.'
   }
   const remaining = error.remainingTranscripts

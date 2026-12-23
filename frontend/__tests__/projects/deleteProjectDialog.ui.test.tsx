@@ -98,6 +98,17 @@ describe('DeleteProjectDialog', () => {
     expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
   })
 
+  test('an answer that could not be read gets a plain message', async () => {
+    const user = userEvent.setup()
+    mockDeleteProject.mockRejectedValueOnce(new DeleteProjectRequestError(502, null))
+    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    await screen.findByText(/2 transcripts/)
+    await user.click(screen.getByRole('button', { name: 'Delete Project' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^The project could not be deleted\. Try again\.$/)
+    expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
+  })
+
   test('account-change rejection stays open and retries the same project', async () => {
     const user = userEvent.setup()
     const onClose = jest.fn()
