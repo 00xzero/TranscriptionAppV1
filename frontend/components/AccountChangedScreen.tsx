@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -50,12 +50,13 @@ const COOKIE_CHECK_MS = 1_000
  * on another account; only what this screen says and does follows.
  *
  * The cookie naming this page's account means it is back, unless it already
- * did when the page stopped: a session can end without its cookie changing.
+ * did when the page stopped and hasn't changed since: a session can end
+ * without its cookie changing.
  */
-function sessionNow(pageUserId: string | null, stoppedAs: AccountChange, markAtStop: string | null): SessionNow {
+function sessionNow(pageUserId: string | null, stoppedAs: AccountChange, markUnchanged: boolean): SessionNow {
   if (!pageUserId) return stoppedAs
   return accountChangeFromMarker(pageUserId, readAccountMarker(document.cookie))
-    ?? (markAtStop === pageUserId ? stoppedAs : 'back')
+    ?? (markUnchanged ? stoppedAs : 'back')
 }
 
 /**
@@ -94,7 +95,12 @@ function Covered({ change }: { change: AccountChange }) {
   const [downloaded, setDownloaded] = useState(false)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [markAtStop] = useState(() => readAccountMarker(document.cookie))
-  const [now, setNow] = useState(() => sessionNow(userId, change, markAtStop))
+  const markUnchangedRef = useRef(true)
+  const readSession = useCallback(() => {
+    if (readAccountMarker(document.cookie) !== markAtStop) markUnchangedRef.current = false
+    return sessionNow(userId, change, markUnchangedRef.current)
+  }, [userId, change, markAtStop])
+  const [now, setNow] = useState(() => sessionNow(userId, change, true))
   const recordingLive = recording.state === 'recording' || recording.state === 'paused'
   // A device that can't keep recordings holds the stopped one only in memory.
   const memoryOnly = recording.durable ? null : getFinalizedRecordingFile()
@@ -102,14 +108,14 @@ function Covered({ change }: { change: AccountChange }) {
   const signsIn = now === 'signed-out' || now === 'sign-in-again'
 
   useEffect(() => {
-    const check = () => setNow(sessionNow(userId, change, markAtStop))
+    const check = () => setNow(readSession())
     const timer = setInterval(check, COOKIE_CHECK_MS)
     window.addEventListener('focus', check)
     return () => {
       clearInterval(timer)
       window.removeEventListener('focus', check)
     }
-  }, [userId, change, markAtStop])
+  }, [readSession])
 
   // The editor's own warning left with it: leaving still asks while its text is held here.
   useEffect(() => {
@@ -145,7 +151,7 @@ function Covered({ change }: { change: AccountChange }) {
   // Decided from the session as it is at the click: a button left over from
   // an earlier state must never sign out an account that signed in since.
   const carryOn = () => {
-    const current = sessionNow(userId, change, markAtStop)
+    const current = readSession()
     setNow(current)
     // A session from before the account cookie: end it, then sign in.
     if (current === 'sign-in-again') return void signOut()

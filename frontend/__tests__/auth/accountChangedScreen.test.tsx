@@ -126,6 +126,12 @@ describe('AccountChangedScreen', () => {
       act(() => jest.advanceTimersByTime(1000))
       expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed in to another account")
       expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+
+      // Back to the first account: that is a sign-in seen here, not the ended session.
+      markAccount('app-user-a')
+      act(() => jest.advanceTimersByTime(1000))
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('This tab needs a reload')
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
     } finally {
       jest.useRealTimers()
     }
