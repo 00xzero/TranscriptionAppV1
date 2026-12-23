@@ -12,6 +12,9 @@ import { expiredToken, sealSession, startWorkos } from './fake-workos.mjs'
 const issued = new Map()
 let graceOver = false
 const workos = await startWorkos({
+  // Already due for renewal (AuthKit renews with under 30 s left), so every
+  // request here has to renew again, with whatever refresh token it was left.
+  tokenLife: '10s',
   onRefresh(token) {
     if (issued.has(token)) return graceOver ? 'refused' : issued.get(token)
     issued.set(token, `refresh-${issued.size + 2}`)
@@ -37,12 +40,12 @@ async function visit(headers = {}) {
     redirect: response.headers.get('location') ?? response.headers.get('x-action-redirect'),
     account: jar['olivetti-account'] ?? null,
     session: 'wos-session' in jar,
+    renewals: issued.size,
   }
 }
 
 const results = { load: await visit() }
 graceOver = true
-// The token itself has run out again by the time AuthKit asks for the next one.
 results.laterRefresh = await visit({ 'next-action': 'refresh' })
 workos.close()
 process.stdout.write(JSON.stringify(results))

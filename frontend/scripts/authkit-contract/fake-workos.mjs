@@ -40,7 +40,10 @@ export const sealSession = (accessToken) =>
     },
   }, { password: PASSWORD })
 
-/** `answers.jwksDown`, and `answers.onRefresh(token)`: 'down', 'refused' or the next refresh token. */
+/**
+ * `answers.jwksDown`; `answers.onRefresh(token)`: 'down', 'refused' or the next
+ * refresh token; and `answers.tokenLife`, for the access tokens it hands out.
+ */
 export async function startWorkos(answers) {
   const server = http.createServer(async (request, response) => {
     const send = (status, body) => {
@@ -56,7 +59,7 @@ export async function startWorkos(answers) {
       const next = answers.onRefresh(JSON.parse(body).refresh_token)
       if (next === 'down') return send(503, { message: 'down' })
       if (next === 'refused') return send(400, { error: 'invalid_grant', error_description: 'refresh token revoked' })
-      return send(200, { user, access_token: await tokenExpiring('5m'), refresh_token: next })
+      return send(200, { user, access_token: await tokenExpiring(answers.tokenLife ?? '5m'), refresh_token: next })
     }
     send(404, {})
   })

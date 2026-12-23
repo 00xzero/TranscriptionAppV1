@@ -72,7 +72,7 @@ describe('proxy.ts on the installed AuthKit', () => {
 
   test('coming back after a break, the renewed session reaches the browser and outlives the next refresh', () => {
     const signedIn = { status: 200, redirect: null, account: 'app-user-a', session: true }
-    expect(results.load).toEqual(signedIn)
-    expect(results.laterRefresh).toEqual(signedIn)
+    expect(results.load).toEqual({ ...signedIn, renewals: 1 })
+    expect(results.laterRefresh).toEqual({ ...signedIn, renewals: 2 })
   })
 })
