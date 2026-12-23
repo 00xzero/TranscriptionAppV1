@@ -1,23 +1,23 @@
 # TranscriptionAppV1
 
-A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and Deepgram. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, key terms, and exports (DOCX, VTT, Markdown, and plain text).
+A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a choice of three speech-to-text engines: Deepgram, Soniox and AssemblyAI. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, key terms, and exports (DOCX, VTT, Markdown, and plain text).
 
 ## Current Stack
 
-- Frontend and API routes: Next.js 16.3.1 App Router, React 19, TypeScript 6, Tailwind CSS 4
+- Frontend and API routes: Next.js 16 App Router, React 19, TypeScript 6, Tailwind CSS 4
 - Runtime: Node.js 24 or newer and npm
 - Auth: Custom sign-in page with WorkOS AuthKit sessions
 - Data/Storage/Realtime: Supabase (Postgres with RLS, Storage, Realtime)
 - Background jobs: Inngest
-- Speech-to-text: Deepgram Nova 3
+- Speech-to-text, chosen per transcript: Deepgram (Nova-3), Soniox (v5) or AssemblyAI (Universal-3.5 Pro, EU servers)
 - Local infrastructure: Supabase CLI, Docker Compose, and optional ngrok
 
 ## Repository Layout
 
 - `frontend/`: Next.js app, API routes, Inngest functions, Jest tests
   - `contracts/`: Zod schemas — single source of truth for all runtime-validated types
-  - `core/`: Domain logic and application services (transcription, transcripts, exports, rate limiting)
-  - `infra/`: External service adapters (Supabase client factories, Deepgram, Inngest)
+  - `core/`: Pure domain logic (transcription, segments, exports, rate limiting)
+  - `infra/`: External service adapters (Supabase client factories, the engines, Inngest)
   - `lib/`: Cross-cutting utilities, recording state, Supabase queries/realtime, and shared hooks
   - `components/`: React UI components
   - `app/`: Next.js App Router pages and API routes
@@ -25,7 +25,6 @@ A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and De
   - `scripts/`: Local smoke tests, maintenance scripts, and result inspection tools
 - `infra/`: local stack scripts (`start-local.sh`, `stop-local.sh`), Supabase config, Docker Compose
 - `.docs/`: design documents that still apply
-- `soniox-poc/`: separate proof of concept; it is not part of the active application
 
 ## Prerequisites
 
@@ -158,6 +157,7 @@ Commonly used vars:
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` for trusted maintenance/smoke scripts
 - `NEXT_PUBLIC_APP_URL` (normally `http://localhost:3000` locally)
+- `SONIOX_API_KEY` and `SONIOX_WEBHOOK_SECRET`, `ASSEMBLYAI_API_KEY` and `ASSEMBLYAI_WEBHOOK_SECRET`, to use those engines
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
 - `DEEPGRAM_CALLBACK_URL` for the public Deepgram webhook URL
 - `DEEPGRAM_USE_PROXY` for the local media proxy
@@ -194,7 +194,9 @@ cd infra
 docker compose -f docker-compose.dev.yml logs -f
 ```
 
-Reset local Supabase DB:
+Reset the local Supabase DB. This deletes everything in it, including your test
+account and transcripts; to apply new migrations and keep your data, run
+`supabase migration up --local` from `infra/` instead:
 
 ```bash
 cd infra/supabase

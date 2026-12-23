@@ -71,9 +71,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Check environment configuration
-    const deepgramKeyConfigured = !!(
-        process.env.DEEPGRAM_API_KEY || process.env.DG_API_KEY
-    );
+    const deepgramKeyConfigured = !!process.env.DEEPGRAM_API_KEY;
     const inngestConfigured = !!(
         process.env.INNGEST_EVENT_KEY || process.env.INNGEST_SIGNING_KEY
     );

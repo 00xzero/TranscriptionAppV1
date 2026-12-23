@@ -44,6 +44,38 @@ remove_pid() {
     rm -f "$PID_DIR/$service.pid"
 }
 
+# PIDs of the programs serving a port. Not everything connected to it, which
+# would include a browser with the app open.
+port_servers() {
+    command -v lsof >/dev/null || return 0
+    lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null
+}
+
+# Whether Docker serves this port, so it belongs to the infra/start-local.sh stack.
+docker_serves() {
+    local pid
+    for pid in $(port_servers "$1"); do
+        if ps -p "$pid" -o comm= | grep -qi docker; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Stop whatever still serves a port. Never Docker: killing it takes down every
+# container, the local database included.
+free_port() {
+    local port=$1
+    local pid
+    if docker_serves "$port"; then
+        echo "Port $port belongs to the Docker stack, left running. To stop it: infra/stop-local.sh"
+        return
+    fi
+    for pid in $(port_servers "$port"); do
+        kill -9 "$pid" 2>/dev/null
+    done
+}
+
 # --- Service Control Functions ---
 
 start_ngrok() {
@@ -83,6 +115,10 @@ stop_ngrok() {
         fi
         remove_pid ngrok
     fi
+    # With the Docker stack up, the tunnel to port 3000 is its own.
+    if docker_serves 3000; then
+        return
+    fi
     # Fallback cleanup
     pkill -f "ngrok http.*$NGROK_DOMAIN" 2>/dev/null || true
     pkill -f "ngrok http.*3000" 2>/dev/null || true
@@ -117,10 +153,7 @@ stop_inngest() {
         remove_pid inngest
     fi
     # Fallback cleanup
-    if command -v lsof >/dev/null; then
-        local pids=$(lsof -ti:8288)
-        [ ! -z "$pids" ] && echo "$pids" | xargs kill -9 2>/dev/null
-    fi
+    free_port 8288
     pkill -f "inngest-cli" 2>/dev/null || true
 }
 
@@ -153,10 +186,7 @@ stop_frontend() {
         remove_pid frontend
     fi
     # Fallback cleanup
-    if command -v lsof >/dev/null; then
-        local pids=$(lsof -ti:3000)
-        [ ! -z "$pids" ] && echo "$pids" | xargs kill -9 2>/dev/null
-    fi
+    free_port 3000
 }
 
 start_all() {
@@ -173,7 +203,7 @@ stop_all() {
     stop_frontend
     stop_inngest
     stop_ngrok
-    echo "All services stopped."
+    echo "Stopped everything ./dev.sh runs."
 }
 
 # --- Main Logic ---
@@ -186,6 +216,14 @@ if [ -n "$SERVICE" ]; then
     if [[ ! " $VALID_SERVICES " =~ " $SERVICE " ]]; then
         echo "Error: Unknown service '$SERVICE'"
         echo "Valid services: $VALID_SERVICES"
+        exit 1
+    fi
+fi
+
+# Both stacks use the same ports, so starting beside Docker's would only fail.
+if [ "$1" == "start" ] || [ "$1" == "restart" ]; then
+    if docker_serves 3000 || docker_serves 8288; then
+        echo "The Docker stack is running on these ports. Stop it first: infra/stop-local.sh"
         exit 1
     fi
 fi

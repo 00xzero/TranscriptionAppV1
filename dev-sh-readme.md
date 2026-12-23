@@ -49,9 +49,13 @@ When everything starts successfully:
 - Inngest Dev Server: http://localhost:8288
 - ngrok Inspector: http://localhost:4040
 
-The helper's direct Inngest command uses the CLI resolved by
-`npx inngest-cli@latest`; the Docker workflow uses the version pinned in
-`infra/docker-compose.dev.yml`.
+The helper and the Docker workflow run the same Inngest version: change it in
+`frontend/package.json` (the `inngest` script) and
+`infra/docker-compose.dev.yml` together.
+
+`stop` also ends anything left over that serves ports 3000 and 8288, but never
+Docker. If the Docker stack is running, stop it with `infra/stop-local.sh`;
+`start` and `restart` refuse until then, since both use the same ports.
 
 ## Logs and runtime files
 
