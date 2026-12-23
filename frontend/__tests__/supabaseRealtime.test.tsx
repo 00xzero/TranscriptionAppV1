@@ -58,6 +58,23 @@ describe('useLiveList', () => {
     expect(result.current.data).toEqual([{ id: 'new', title: 'New transcript' }])
   })
 
+  test('a reload that finds nothing changed keeps the same list', async () => {
+    const rows = () => [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]
+    const fetchFn = jest.fn().mockImplementation(async () => rows())
+    const { result } = renderHook(() => useLiveList<Row>(fetchFn))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    const held = result.current.data
+
+    await act(() => result.current.refetch())
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(result.current.data).toBe(held)
+
+    fetchFn.mockResolvedValueOnce([rows()[0], { id: 'b', title: 'Renamed' }])
+    await act(() => result.current.refetch())
+    expect(result.current.data[0]).toBe(held[0])
+    expect(result.current.data[1]).toEqual({ id: 'b', title: 'Renamed' })
+  })
+
   test('does not refetch an optimistic mutation before its write settles', async () => {
     jest.useFakeTimers()
     const preWriteFetch = deferred<Row[]>()

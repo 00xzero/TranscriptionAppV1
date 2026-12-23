@@ -80,6 +80,7 @@ jest.mock('./lib/supabase/queries', () => ({
     created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null,
     duration_seconds: null, waveform_status: 'skipped',
   }),
+  fetchJobErrors: jest.fn().mockResolvedValue(new Map()),
   fetchTranscriptWaveformStatus: jest.fn().mockResolvedValue('skipped'),
   fetchSegments: jest.fn().mockResolvedValue([]),
   // The editor's guarded writes answer with what they wrote.
@@ -112,8 +113,7 @@ jest.mock('./lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: jest.fn().mockResolvedValue(new Map()),
   fetchProjectPeople: jest.fn().mockResolvedValue({ people: [], voices: [] }),
   // Tags: none by default, and every write succeeds.
-  fetchTags: jest.fn().mockResolvedValue([]),
-  fetchTranscriptTags: jest.fn().mockResolvedValue([]),
+  fetchTagsSnapshot: jest.fn().mockResolvedValue({ tags: [], links: [] }),
   addTranscriptTag: jest.fn().mockResolvedValue(undefined),
   removeTranscriptTag: jest.fn().mockResolvedValue(undefined),
   createTranscriptTag: jest.fn(async (_transcriptId: string, id: string, name: string, color: string) => ({

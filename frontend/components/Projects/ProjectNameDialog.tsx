@@ -1,22 +1,13 @@
 'use client'
 
-import { useId, useState } from 'react'
 import type { Project } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { siblingNameTaken } from '@/core/projects/tree'
 import { validateProjectName } from '@/core/projects/validate'
+import { NameDialog } from '@/components/NameDialog'
 import { mapProjectWriteError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { CharacterCount } from '@/components/ui/character-count'
-import { Input } from '@/components/ui/input'
 
 type ProjectNameDialogProps = {
   open: boolean
@@ -28,101 +19,51 @@ type ProjectNameDialogProps = {
   onSubmit: (name: string) => Promise<Project>
 }
 
+/** Creates or renames a project, whose name must be free among its siblings. */
 export function ProjectNameDialog({
   open,
   onOpenChange,
   mode,
   parentId,
-  initialName = '',
+  initialName,
   projectId,
   onSubmit,
 }: ProjectNameDialogProps) {
   const { tree } = useProjectsData()
-  const [name, setName] = useState(initialName)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const counterId = useId()
 
-  const reset = () => {
-    setName(initialName)
-    setError(null)
-  }
-
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (pending && !nextOpen) return
-    if (!nextOpen) reset()
-    onOpenChange(nextOpen)
-  }
-
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const check = (name: string) => {
     const validated = validateProjectName(name)
-    if (!validated.valid) {
-      setError(validated.error)
-      return
-    }
-    if (siblingNameTaken(tree, parentId, validated.name, projectId)) {
-      setError('A project with that name already exists here.')
-      return
-    }
+    if (!validated.valid) return validated.error
+    return siblingNameTaken(tree, parentId, validated.name, projectId)
+      ? 'A project with that name already exists here.'
+      : null
+  }
 
-    setPending(true)
-    setError(null)
+  const submit = async (name: string) => {
     try {
-      await onSubmit(validated.name)
-      reset()
-      onOpenChange(false)
+      await onSubmit(name)
     } catch (caught) {
-      if (isRealtimeScopeAbortError(caught)) {
-        reset()
-        onOpenChange(false)
-        return
-      }
-      setError(mapProjectWriteError(caught))
-    } finally {
-      setPending(false)
+      // The account's lists changed under it: there is nothing left to say here.
+      if (!isRealtimeScopeAbortError(caught)) throw caught
     }
   }
 
   const isRename = mode === 'rename'
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="overflow-hidden p-0">
-        <form onSubmit={handleSubmit}>
-          <div className="space-y-4 px-6 pb-5 pt-6">
-            <div>
-              <DialogTitle>{isRename ? 'Rename Project' : 'New Project'}</DialogTitle>
-              <DialogDescription className="mt-1">
-                {isRename ? 'Choose a new name for this project.' : 'Create a project in the selected location.'}
-              </DialogDescription>
-            </div>
-            <Input
-              autoFocus
-              aria-label="Project name"
-              value={name}
-              aria-describedby={counterId}
-              aria-invalid={error ? true : undefined}
-              disabled={pending}
-              onChange={(event) => {
-                setName(event.target.value)
-                setError(null)
-              }}
-            />
-            <div className="-mt-2 flex items-start justify-between gap-3">
-              {error ? <p role="alert" className="text-sm text-ember-red">{error}</p> : <span />}
-              <CharacterCount id={counterId} length={name.trim().length} max={TEXT_LIMITS.projectName} />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3 border-t border-border bg-subtle px-6 py-4">
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => handleOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={pending}>
-              {pending ? (isRename ? 'Renaming…' : 'Creating…') : (isRename ? 'Rename' : 'Create')}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <NameDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isRename ? 'Rename Project' : 'New Project'}
+      description={isRename ? 'Choose a new name for this project.' : 'Create a project in the selected location.'}
+      label="Project name"
+      initialName={initialName}
+      maxLength={TEXT_LIMITS.projectName}
+      lengthOf={(name) => name.trim().length}
+      check={check}
+      errorText={mapProjectWriteError}
+      submitLabel={() => (isRename ? 'Rename' : 'Create')}
+      pendingLabel={isRename ? 'Renaming…' : 'Creating…'}
+      onSubmit={submit}
+    />
   )
 }

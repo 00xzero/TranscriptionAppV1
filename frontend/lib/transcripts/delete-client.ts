@@ -7,6 +7,8 @@ import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 
 export class DeleteTranscriptRequestError extends Error {
   readonly status: number
+  /** Why the route refused, in its own words; null when its answer couldn't be read. */
+  readonly reason: string | null
 
   constructor(status: number, details: DeleteTranscriptError | null, cause?: unknown) {
     super(
@@ -15,6 +17,7 @@ export class DeleteTranscriptRequestError extends Error {
     )
     this.name = 'DeleteTranscriptRequestError'
     this.status = status
+    this.reason = details?.error ?? null
   }
 }
 

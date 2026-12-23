@@ -8,7 +8,7 @@
 import type { DbClient } from '@/infra/supabase/types'
 import type { CreateTranscriptBody, CreateTranscriptWarning } from '@/contracts/api'
 import { getMediaPath } from '@/infra/supabase/storage'
-import { isProjectGoneError } from '@/lib/supabase/project-errors'
+import { isProjectGoneError } from '@/core/db-errors'
 import { fitTranscriptTitle } from './title'
 import {
     resolveTranscriptionOptions,

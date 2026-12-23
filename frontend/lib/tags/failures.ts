@@ -1,6 +1,6 @@
 import { ZodError } from 'zod'
 import { OutcomeUnknown } from '@/lib/editor/untilAnswered'
-import { errorCode, isUncertainOutcome } from '@/lib/people/errors'
+import { errorCode, isUncertainOutcome } from '@/core/db-errors'
 
 /**
  * Why a tag write failed, which decides what happens to its pending edit.

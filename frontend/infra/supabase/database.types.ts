@@ -807,6 +807,10 @@ export type Database = {
         Returns: undefined
       }
       delete_person: { Args: { p_person_id: string }; Returns: undefined }
+      delete_project_transcripts: {
+        Args: { p_id: string; p_transcript_ids: string[] }
+        Returns: number
+      }
       delete_tag: { Args: { p_tag_id: string }; Returns: boolean }
       delete_transcript: { Args: { p_id: string }; Returns: undefined }
       editor_create_person: {
@@ -871,6 +875,10 @@ export type Database = {
         Returns: Json
       }
       merge_tags: { Args: { p_from: string; p_into: string }; Returns: Json }
+      move_transcripts_to_project: {
+        Args: { p_ids: string[]; p_project_id: string }
+        Returns: string[]
+      }
       people_directory: { Args: never; Returns: Json }
       project_branch_ids: {
         Args: { p_id: string; p_user: string }
@@ -1177,6 +1185,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      tags_snapshot: { Args: never; Returns: Json }
       transcript_delete_inventory: {
         Args: { p_ids: string[] }
         Returns: {

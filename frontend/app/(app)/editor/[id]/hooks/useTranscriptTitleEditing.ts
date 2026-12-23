@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { updateTranscriptTitleGuarded } from '@/lib/supabase/queries'
 import { TRANSCRIPT_TITLE_TOO_LONG, transcriptTitleTooLong } from '@/core/transcripts/title'
 import type { Send } from '@/lib/editor/untilAnswered'
-import { changedSince } from '@/lib/people/errors'
+import { changedSince } from '@/core/db-errors'
 import type { EditorHistory, HistoryStep } from './useEditorHistory'
 import type { SegmentHolds } from './useSegmentHolds'
 

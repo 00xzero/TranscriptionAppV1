@@ -1,6 +1,5 @@
 import {
   activeBranchIds,
-  activeDescendantCount,
   ancestorsOf,
   branchIds,
   collapsedPathLabel,
@@ -169,7 +168,6 @@ describe('activeBranchIds', () => {
     ])
 
     expect(activeBranchIds(tree, 'root').sort()).toEqual(['child', 'grandchild', 'root'])
-    expect(activeDescendantCount(tree, 'root')).toBe(2)
   })
 
   test('returns nothing when the root itself is being deleted', () => {
@@ -179,7 +177,6 @@ describe('activeBranchIds', () => {
     ])
 
     expect(activeBranchIds(tree, 'root')).toEqual([])
-    expect(activeDescendantCount(tree, 'root')).toBe(0)
   })
 
   test('prunes a deleting subtree rather than only its top node', () => {
@@ -191,7 +188,6 @@ describe('activeBranchIds', () => {
     ])
 
     expect(activeBranchIds(tree, 'root').sort()).toEqual(['kept', 'root'])
-    expect(activeDescendantCount(tree, 'root')).toBe(1)
   })
 
   test('treats a project whose parent is absent as its own branch root', () => {

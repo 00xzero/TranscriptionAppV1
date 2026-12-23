@@ -7,12 +7,11 @@ import { keptToast, useTranscriptTags } from '@/app/(app)/editor/[id]/hooks/useT
 import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 import type { Send } from '@/lib/editor/untilAnswered'
-import { isUncertainOutcome } from '@/lib/people/errors'
+import { isUncertainOutcome } from '@/core/db-errors'
 import {
   addTranscriptTag,
   createTranscriptTag,
-  fetchTags,
-  fetchTranscriptTags,
+  fetchTagsSnapshot,
   removeTranscriptTag,
   undoCreatedTag,
 } from '@/lib/supabase/queries'
@@ -68,8 +67,7 @@ const answer = (id: string, name: string, color: string, outcome: 'own' | 'adopt
 
 beforeEach(() => {
   jest.clearAllMocks()
-  jest.mocked(fetchTags).mockResolvedValue([INTERVIEW])
-  jest.mocked(fetchTranscriptTags).mockResolvedValue([])
+  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [] })
   jest.mocked(createTranscriptTag).mockImplementation(async (_t, id, name, color) => answer(id, name, color, 'created'))
   jest.mocked(undoCreatedTag).mockResolvedValue('deleted')
 })
@@ -91,7 +89,7 @@ test('adding a tag is a step: undo takes it off, redo puts it back', async () =>
 })
 
 test('removing a tag is a step: undo puts it back', async () => {
-  jest.mocked(fetchTranscriptTags).mockResolvedValue([{ transcript_id: 't1', tag_id: 'g1' }])
+  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onRemove(INTERVIEW))
   await waitFor(() => expect(on(hook)).toEqual([]))
@@ -229,7 +227,7 @@ describe('creating a tag', () => {
 })
 
 test('undoing a remove whose tag was deleted elsewhere clears the history', async () => {
-  jest.mocked(fetchTranscriptTags).mockResolvedValue([{ transcript_id: 't1', tag_id: 'g1' }])
+  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onRemove(INTERVIEW))
   await waitFor(() => expect(on(hook)).toEqual([]))
@@ -247,7 +245,7 @@ test('a second choice while one is waiting is turned away', async () => {
   let release!: () => void
   jest.mocked(addTranscriptTag).mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve }))
   const other = tag('g2', 'Research')
-  jest.mocked(fetchTags).mockResolvedValue([INTERVIEW, other])
+  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW, other], links: [] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onAdd(INTERVIEW))
   await waitFor(() => expect(hook.result.current.tags.blocked).toBe(true))

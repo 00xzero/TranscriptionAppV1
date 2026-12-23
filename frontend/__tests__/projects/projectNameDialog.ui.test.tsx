@@ -74,6 +74,17 @@ describe('ProjectNameDialog', () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 
+  test('a name saved unchanged closes without writing', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = jest.fn()
+    const onSubmit = jest.fn()
+    render(<ProjectNameDialog open onOpenChange={onOpenChange} mode="rename" parentId={null} projectId="project-a" initialName="Existing" onSubmit={onSubmit} />)
+    await user.type(screen.getByLabelText('Project name'), ' ')
+    await user.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   test('closes quietly and resets local state on scope cancellation', async () => {
     const user = userEvent.setup()
     const onOpenChange = jest.fn()

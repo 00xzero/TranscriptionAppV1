@@ -1,13 +1,13 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProjectPage from '@/app/(app)/projects/[projectId]/page'
+import ProjectsPage from '@/app/(app)/projects/page'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Tag } from '@/contracts/db'
 import {
   addTranscriptTag,
   createTranscriptTag,
-  fetchTags,
-  fetchTranscriptTags,
+  fetchTagsSnapshot,
   mergeTags,
   renameTag,
 } from '@/lib/supabase/queries'
@@ -37,6 +37,15 @@ const INTERVIEW = tag('g1', 'Interview')
 const RESEARCH = tag('g2', 'Research', '#7C3AED')
 const STANDUP = tag('g3', 'Stand-up', '#C73E1D')
 const ELSEWHERE = tag('g4', 'Elsewhere', '#0D9488')
+const SNAPSHOT = {
+  tags: [INTERVIEW, RESEARCH, STANDUP, ELSEWHERE],
+  links: [
+    { transcript_id: 't1', tag_id: 'g1' },
+    { transcript_id: 't1', tag_id: 'g2' },
+    { transcript_id: 't2', tag_id: 'g2' },
+    { transcript_id: 't4', tag_id: 'g4' },
+  ],
+}
 
 function setUp() {
   const project = makeProject({ id: 'current', name: 'Current' })
@@ -48,13 +57,7 @@ function setUp() {
   ]
   mockUseProjectsData.mockReturnValue(projectProviderData([project]))
   mockUseTranscriptsData.mockReturnValue(transcriptProviderData(transcripts))
-  jest.mocked(fetchTags).mockResolvedValue([INTERVIEW, RESEARCH, STANDUP, ELSEWHERE])
-  jest.mocked(fetchTranscriptTags).mockResolvedValue([
-    { transcript_id: 't1', tag_id: 'g1' },
-    { transcript_id: 't1', tag_id: 'g2' },
-    { transcript_id: 't2', tag_id: 'g2' },
-    { transcript_id: 't4', tag_id: 'g4' },
-  ])
+  jest.mocked(fetchTagsSnapshot).mockResolvedValue(SNAPSHOT)
 }
 
 function renderPage() {
@@ -171,8 +174,8 @@ test('clicking elsewhere closes the tag box and leaves focus where the click put
 
 test('after a failed first load, Retry brings the tag box back and a new tag shows at once', async () => {
   const user = userEvent.setup()
-  jest.mocked(fetchTags).mockReset().mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
-    .mockResolvedValue([INTERVIEW, RESEARCH, STANDUP, ELSEWHERE])
+  jest.mocked(fetchTagsSnapshot).mockReset().mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
+    .mockResolvedValue(SNAPSHOT)
   renderPage()
   const more = await within(row('t3')).findByRole('button', { name: 'More options for Retro' })
   await user.click(more)
@@ -236,4 +239,31 @@ describe('the selected tag’s menu', () => {
     await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Colour' })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'More options for Research' })).toHaveFocus()
   })
+})
+
+test('Unfiled filters by its own transcripts\' tags', async () => {
+  const user = userEvent.setup()
+  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
+    makeTranscript({ id: 't4', project_id: null, title: 'Unfiled one' }),
+    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
+  ]))
+  render(<TooltipProvider><TagsProvider><ProjectsPage /></TagsProvider></TooltipProvider>)
+
+  await waitFor(() => expect(filter()).toBeInTheDocument())
+  expect(within(filter()).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All 2', 'Elsewhere1'])
+  await user.click(within(filter()).getByRole('button', { name: /^Elsewhere/ }))
+  expect(row('t4')).toBeInTheDocument()
+  expect(screen.queryByTestId('transcript-row-t5')).not.toBeInTheDocument()
+})
+
+test('Unfiled shows no filter while none of its transcripts has a tag', async () => {
+  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
+    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
+  ]))
+  render(<TooltipProvider><TagsProvider><ProjectsPage /></TagsProvider></TooltipProvider>)
+  await waitFor(() => expect(fetchTagsSnapshot).toHaveBeenCalled())
+  await screen.findByTestId('transcript-row-t5')
+  expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument()
 })

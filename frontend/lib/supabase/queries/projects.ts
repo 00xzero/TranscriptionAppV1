@@ -2,6 +2,8 @@ import { createClient } from '@/infra/supabase/client'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
 import type { Project, ProjectPeople, ProjectSpeakerSummary } from '@/contracts/db'
 import { ProjectPeopleSchema, ProjectSpeakerSummariesResultSchema } from '@/contracts/db'
+import { UuidSchema } from '@/contracts/primitives'
+import { z } from 'zod'
 import { callRpc, paginateRows } from './rpc'
 
 // ============================================================================
@@ -79,7 +81,7 @@ export type AddTranscriptsResult = {
 }
 
 /**
- * Adds transcripts to a project in one update. Database errors (a missing or
+ * Adds transcripts to a project in one statement. Database errors (a missing or
  * marked project) reject the whole statement, so ids absent from the result are
  * rows RLS cannot see: in practice, transcripts deleted after they were selected.
  * The visible rows have already committed, so missing ids are reported, not thrown.
@@ -91,18 +93,15 @@ export async function addTranscriptsToProject(
     const uniqueIds = [...new Set(ids)]
     if (uniqueIds.length === 0) return { addedIds: [], missingIds: [] }
 
-    const supabase = createClient()
-    const { data, error } = await supabase
-        .from('transcripts')
-        .update({ project_id: projectId })
-        .in('id', uniqueIds)
-        .select('id')
-
-    if (error) throw error
-    const updatedIds = new Set((data ?? []).map((row) => row.id))
+    // A function, so that the ids travel in the request's body: in an address,
+    // a few hundred are more than a gateway may accept.
+    const movedIds = new Set(await callRpc('move_transcripts_to_project', {
+        p_ids: uniqueIds,
+        p_project_id: projectId,
+    }, z.array(UuidSchema)))
     return {
-        addedIds: uniqueIds.filter((id) => updatedIds.has(id)),
-        missingIds: uniqueIds.filter((id) => !updatedIds.has(id)),
+        addedIds: uniqueIds.filter((id) => movedIds.has(id)),
+        missingIds: uniqueIds.filter((id) => !movedIds.has(id)),
     }
 }
 

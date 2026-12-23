@@ -1,14 +1,10 @@
-import {
-  classifyProjectLinkWriteRejection,
-  getProjectErrorCode,
-  isProjectGoneError,
-  mapProjectWriteError,
-} from '@/lib/supabase/project-errors'
+import { classifyProjectLinkWriteRejection, errorCode, isProjectGoneError } from '@/core/db-errors'
+import { mapProjectWriteError } from '@/lib/supabase/project-errors'
 
 describe('project write errors', () => {
   test('reads a driver error code without interpreting messages', () => {
-    expect(getProjectErrorCode({ code: 'PJ004' })).toBe('PJ004')
-    expect(getProjectErrorCode(new Error('PJ004'))).toBeNull()
+    expect(errorCode({ code: 'PJ004' })).toBe('PJ004')
+    expect(errorCode(new Error('PJ004'))).toBeNull()
   })
 
   test.each([

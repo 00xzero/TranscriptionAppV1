@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Plus, Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorFallback } from '@/components/ErrorFallback'
+import { NameDialog } from '@/components/NameDialog'
 import { DestructiveMenuItem, RowActionsMenu } from '@/components/RowActionsMenu'
 import { ProjectList } from '@/components/Projects/ProjectList'
 import { countLabel } from '@/components/Projects/format'
@@ -25,16 +26,15 @@ import {
   sortDirectory,
   updateDirectoryPerson,
 } from '@/core/people/directory'
-import { isConflict, isGone, mapPeopleWriteError } from '@/lib/people/errors'
+import { isConflict, isGone } from '@/core/db-errors'
+import { mapPeopleWriteError } from '@/lib/people/errors'
 import { refreshAfterConflict } from '@/lib/people/refreshAfterConflict'
 import { usePeopleDirectoryContext } from '@/lib/people/PeopleDirectoryContext'
 import { fromTranscriptId, personHref, personIdFromPathname } from '@/lib/people/routes'
 import { createPerson, deleteOrganisation, renameOrganisation } from '@/lib/supabase/queries'
 import { cn } from '@/lib/utils'
 import { BackToTranscript } from './BackToTranscript'
-import { PersonNameDialog } from './PersonNameDialog'
 import { PersonRow, PersonRowSkeleton } from './PersonRow'
-import { formatPeopleDate } from './format'
 
 type Dialog = 'create' | 'rename-organisation' | 'delete-organisation' | null
 
@@ -55,6 +55,7 @@ export function PeopleListView() {
   const [byName, setByName] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
+  const rowOpened = useCallback(() => { openedFromListRef.current = true }, [openedFromListRef])
 
   if (directory.loading) return <PeopleListSkeleton from={from} />
 
@@ -167,13 +168,7 @@ export function PeopleListView() {
                   person={person}
                   href={personHref(person.id, from)}
                   open={person.id === openPersonId}
-                  onClick={() => { openedFromListRef.current = true }}
-                  stats={(
-                    <>
-                      <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
-                      <span className="block">{person.last_seen_at ? `Last seen ${formatPeopleDate(person.last_seen_at)}` : 'Not in any transcript yet'}</span>
-                    </>
-                  )}
+                  onOpen={rowOpened}
                 />
               ))
             )}
@@ -182,13 +177,13 @@ export function PeopleListView() {
       )}
 
       {dialog === 'create' && (
-        <PersonNameDialog
+        <NameDialog
           onOpenChange={closeDialog}
           title="New person"
           description="Add someone to your directory. Their organisation is set on their page."
           label="Name"
           maxLength={TEXT_LIMITS.speakerName}
-          subject="person"
+          errorText={mapPeopleWriteError}
           submitLabel={(name) => namesakesOf(people, name).length > 0 ? `Create another “${name.trim()}”` : 'Create'}
           pendingLabel="Creating…"
           onSubmit={async (name) => {
@@ -200,18 +195,18 @@ export function PeopleListView() {
           }}
         >
           {(name) => <Namesakes people={namesakesOf(people, name)} />}
-        </PersonNameDialog>
+        </NameDialog>
       )}
 
       {dialog === 'rename-organisation' && menuOrganisation && (
-        <PersonNameDialog
+        <NameDialog
           onOpenChange={closeDialog}
           title="Rename organisation"
           description={`Everyone at ${menuOrganisation.name} shows the new name, in every transcript.`}
           label="Organisation name"
           initialName={menuOrganisation.name}
           maxLength={TEXT_LIMITS.organisationName}
-          subject="organisation"
+          errorText={(error) => mapPeopleWriteError(error, 'organisation')}
           submitLabel={() => 'Rename'}
           pendingLabel="Renaming…"
           onSubmit={async (name) => {

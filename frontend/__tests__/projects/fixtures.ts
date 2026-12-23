@@ -49,6 +49,7 @@ export function projectProviderData(projects: Project[]) {
     refetchProjects: jest.fn().mockResolvedValue(undefined),
     createProject: jest.fn(),
     renameProject: jest.fn(),
+    deleteProject: jest.fn().mockResolvedValue(undefined),
     mutateProjects: jest.fn(),
   }
 }

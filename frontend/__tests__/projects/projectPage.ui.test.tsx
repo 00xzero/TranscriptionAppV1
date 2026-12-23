@@ -21,6 +21,7 @@ jest.mock('@/lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: (...args: unknown[]) => mockFetchSpeakerSummaries(...args),
   fetchProjectPeople: (...args: unknown[]) => mockFetchProjectPeople(...args),
   fetchPersonAppearances: jest.fn().mockResolvedValue([]),
+  fetchProjectBranchTranscriptCount: jest.fn().mockResolvedValue(0),
 }))
 
 const mockUseProjectsData = jest.fn()
@@ -370,6 +371,26 @@ describe('ProjectPage', () => {
     expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New Project' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add Transcripts' })).not.toBeInTheDocument()
+  })
+
+  test('keeps the delete dialog, still deleting, when the project is marked partway through', async () => {
+    const user = userEvent.setup()
+    const { projectData } = mockData([makeCurrent()], [])
+    projectData.deleteProject.mockReturnValue(new Promise(() => {}))
+    const view = render(<ProjectPage />)
+    await user.click(screen.getByRole('button', { name: 'More options for Current' }))
+    await user.click(await screen.findByRole('menuitem', { name: /Delete/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(await screen.findByRole('button', { name: 'Delete Project' }))
+    expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled()
+
+    mockData([makeCurrent({ deleting_at: '2026-09-14T12:00:00Z' })], [])
+    view.rerender(<ProjectPage />)
+
+    expect(screen.getByText('This project is being deleted')).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBe(dialog)
+    expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled()
+    expect(projectData.deleteProject).toHaveBeenCalledTimes(1)
   })
 
   test('navigates to the nearest surviving ancestor when the project vanishes', async () => {

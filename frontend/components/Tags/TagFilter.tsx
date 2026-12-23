@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { ColourPicker } from '@/components/ColourPicker'
 import { FilterChips } from '@/components/FilterChips'
-import { PersonNameDialog } from '@/components/People/PersonNameDialog'
+import { NameDialog } from '@/components/NameDialog'
 import { DestructiveMenuItem, RowActionsMenu } from '@/components/RowActionsMenu'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -12,6 +12,7 @@ import type { Tag } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { exactByName } from '@/core/names'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { mapPeopleWriteError } from '@/lib/people/errors'
 import { useTagActions } from '@/lib/tags/actions'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { TagConfirmDialog, type TagConfirm } from './TagConfirmDialog'
@@ -84,14 +85,14 @@ export function TagFilter({ transcriptIds, selected, onChange }: {
         }}
       />
       {renaming && (
-        <PersonNameDialog
+        <NameDialog
           onOpenChange={(open) => { if (!open) setRenaming(null) }}
           title="Rename tag"
           description={`Every transcript tagged ${renaming.name} shows the new name.`}
           label="Tag name"
           initialName={renaming.name}
           maxLength={TEXT_LIMITS.tagName}
-          subject="tag"
+          errorText={(error) => mapPeopleWriteError(error, 'tag')}
           submitLabel={(name) => (exactByName(store.tags.filter((tag) => tag.id !== renaming.id), name) ? 'Merge…' : 'Rename')}
           pendingLabel="Renaming…"
           onSubmit={async (name) => {
@@ -111,7 +112,7 @@ export function TagFilter({ transcriptIds, selected, onChange }: {
               </p>
             )
           }}
-        </PersonNameDialog>
+        </NameDialog>
       )}
       <TagConfirmDialog
         confirm={confirm}

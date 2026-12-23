@@ -1,11 +1,13 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { memo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { speakerInitials } from '@/lib/speakers/palette'
+import { countLabel, formatDuration } from '@/components/Projects/format'
 import { cn } from '@/lib/utils'
+import { formatPeopleDate } from './format'
 import { HiddenBadge } from './HiddenBadge'
 
 type RowPerson = {
@@ -14,26 +16,37 @@ type RowPerson = {
   preferred_color: string
   organisation_name: string | null
   hidden: boolean
+  transcript_count: number
+  last_seen_at: string | null
+  /** How long they spoke in the project being looked at; shown instead of when they were last seen. */
+  talk_ms?: number
 }
 
 const ROW_LAYOUT = 'grid min-h-18 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 p-4 sm:flex'
-const ROW = cn(ROW_LAYOUT, 'group transition-colors hover:bg-subtle')
+const ROW = cn(ROW_LAYOUT, 'sm:skip-offscreen group transition-colors hover:bg-subtle')
 /** A grey bar on a line of text, so the line keeps the text's height. */
 const BAR = 'inline-block max-w-full rounded-sm bg-subtle align-middle'
 
+function secondFigure({ talk_ms, last_seen_at }: RowPerson): string {
+  if (talk_ms !== undefined) return `${formatDuration(talk_ms / 1000)} speaking`
+  return last_seen_at ? `Last seen ${formatPeopleDate(last_seen_at)}` : 'Not in any transcript yet'
+}
+
 /**
- * A person in a list: their face, name and organisation, with the caller's
- * figures on the right. A link where the row navigates (the People list), a
+ * A person in a list: their face, name and organisation, with their figures on
+ * the right. Redraws only when one of its props is a new value. A link where the row navigates (the People list), a
  * button where it opens something in place (a project's people dialog), which
  * also shows a chevron while hovered or focused.
  */
-export function PersonRow({ person, stats, open = false, ...target }: {
+export const PersonRow = memo(function PersonRow({ person, open = false, href, onOpen }: {
   person: RowPerson
-  /** The right-hand mono lines, as block spans. */
-  stats: ReactNode
   /** This person is open beside or over the list. */
   open?: boolean
-} & ({ href: string; onClick?: () => void } | { href?: undefined; onClick: () => void })) {
+  /** Where the row goes; without it the row is a button. */
+  href?: string
+  onOpen: (personId: string) => void
+}) {
+  const onClick = () => onOpen(person.id)
   const content = (
     <>
       <Avatar color={person.preferred_color} className="row-span-2 h-10 min-w-10 self-start text-xs sm:self-center">
@@ -48,16 +61,17 @@ export function PersonRow({ person, stats, open = false, ...target }: {
         {person.organisation_name && <span className="block truncate text-xs text-muted">{person.organisation_name}</span>}
       </span>
       <span className="col-start-2 block min-w-0 font-mono text-[10px] text-muted sm:shrink-0 sm:text-right">
-        {stats}
+        <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
+        <span className="block">{secondFigure(person)}</span>
       </span>
     </>
   )
 
-  if (target.href !== undefined) {
+  if (href !== undefined) {
     return (
       <Link
-        href={target.href}
-        onClick={target.onClick}
+        href={href}
+        onClick={onClick}
         data-testid={`person-row-${person.id}`}
         className={cn(ROW, open && 'bg-subtle')}
       >
@@ -68,7 +82,7 @@ export function PersonRow({ person, stats, open = false, ...target }: {
   return (
     <button
       type="button"
-      onClick={target.onClick}
+      onClick={onClick}
       data-testid={`person-row-${person.id}`}
       className={cn(ROW, 'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60', open && 'bg-subtle')}
     >
@@ -79,7 +93,7 @@ export function PersonRow({ person, stats, open = false, ...target }: {
       />
     </button>
   )
-}
+})
 
 /**
  * A person row while the list loads: the same layout and line heights as a

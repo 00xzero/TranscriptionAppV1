@@ -467,6 +467,12 @@ export const TranscriptTagSchema = z.object({
   tag_id: UuidSchema,
 })
 
+// tags_snapshot: every tag, in a fixed order, with the transcripts carrying it.
+export const TagsSnapshotResultSchema = z.array(z.object({
+  tag: TagSchema,
+  transcript_ids: z.array(UuidSchema),
+}))
+
 // create_transcript_tag: own = a tag already had the requested id (a resend, or
 // the redo of a kept tag); adopted = another tag already had the name; created = new.
 export const CreateTranscriptTagResultSchema = z.object({

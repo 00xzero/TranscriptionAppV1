@@ -6,10 +6,9 @@ import { CharacterCount } from '@/components/ui/character-count'
 import { Input } from '@/components/ui/input'
 import type { DirectoryOrganisation } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import { exactByName, matchByName } from '@/core/names'
+import { exactByName, matchByName, nameLength } from '@/core/names'
 import { useListboxKeys } from '@/lib/hooks/useListboxKeys'
 import { mapPeopleWriteError } from '@/lib/people/errors'
-import { nameLength } from './format'
 
 export type OrganisationChoice = { organisationId: string } | { newOrganisationName: string } | null
 

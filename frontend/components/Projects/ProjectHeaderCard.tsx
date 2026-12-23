@@ -4,7 +4,8 @@ import type { ReactNode, Ref } from 'react'
 import type { Project, ProjectSpeakerSummary } from '@/contracts/db'
 import { previewDisplay } from '@/lib/speakers/display'
 import { cn } from '@/lib/utils'
-import { countLabel, formatRelativeTime } from './format'
+import { countLabel } from './format'
+import { RelativeTime } from './RelativeTime'
 import { SpeakerAvatarGroup } from './SpeakerAvatarGroup'
 
 interface ProjectHeaderCardProps {
@@ -64,7 +65,7 @@ export function ProjectHeaderCard({
           title="Last updated"
           className="shrink-0 font-sans text-xs text-ink/60 sm:mt-2 dark:text-paper/60"
         >
-          {formatRelativeTime(project.updated_at)}
+          <RelativeTime date={project.updated_at} />
         </time>
       </div>
       {/* @container so the speaker count text can respond to THIS row's width

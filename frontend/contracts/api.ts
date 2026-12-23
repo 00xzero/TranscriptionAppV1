@@ -31,10 +31,11 @@ export const CreateTranscriptBodySchema = z.object({
 
 export const CreateTranscriptWarningSchema = z.literal('project_missing')
 
-export const DeleteProjectResponseSchema = z.object({
-  deleted_projects: z.number().int().nonnegative(),
-  deleted_transcripts: z.number().int().nonnegative(),
-})
+// A large project takes several requests: until `done`, the caller sends another.
+export const DeleteProjectResponseSchema = z.discriminatedUnion('done', [
+  z.object({ done: z.literal(true) }),
+  z.object({ done: z.literal(false), remaining_transcripts: z.number().int().positive() }),
+])
 
 export const DeleteProjectErrorSchema = z.discriminatedUnion('stage', [
   z.object({
@@ -46,8 +47,6 @@ export const DeleteProjectErrorSchema = z.discriminatedUnion('stage', [
   z.object({
     error: z.string(),
     stage: z.literal('storage'),
-    removed_media: z.number().int().nonnegative(),
-    removed_waveforms: z.number().int().nonnegative(),
     remaining_transcripts: z.number().int().nonnegative(),
   }),
   z.object({

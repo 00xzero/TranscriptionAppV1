@@ -1,15 +1,19 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import type { TranscriptSummary } from '@/contracts/db'
+import { memo } from 'react'
+import type { Tag, TranscriptSummary } from '@/contracts/db'
 import { TagChipList } from '@/components/Tags/TagChip'
-import { useTags } from '@/lib/tags/TagsProvider'
+import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
+import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { cn } from '@/lib/utils'
 import { ListRow } from './ProjectList'
 import { formatDuration, type TranscriptProjectLabel } from './format'
 
 interface TranscriptRowProps {
   transcript: TranscriptSummary
-  actions?: ReactNode
+  tags: readonly Tag[]
+  onMove: (target: TranscriptActionTarget) => void
+  onDelete: (target: TranscriptActionTarget) => void
   /**
    * Only surfaces that mix projects pass this. On a single project's page, or the
    * Unfiled list, every row would carry the same label and it would be noise.
@@ -37,11 +41,18 @@ function statusBadge(status: TranscriptSummary['status']) {
   }
 }
 
-export function TranscriptRow({ transcript, actions, projectPath }: TranscriptRowProps) {
+/** A transcript in a list, with its ⋯ menu. Redraws only when one of its props is a new value. */
+export const TranscriptRow = memo(function TranscriptRow({
+  transcript,
+  tags,
+  onMove,
+  onDelete,
+  projectPath,
+}: TranscriptRowProps) {
   const title = transcript.title || 'Untitled'
   const isCompleted = transcript.status === 'completed'
   const badge = statusBadge(transcript.status)
-  const tags = useTags().tagsOf(transcript.id)
+  const target = transcriptActionTarget(transcript)
 
   return (
     <ListRow
@@ -49,7 +60,16 @@ export function TranscriptRow({ transcript, actions, projectPath }: TranscriptRo
       href={isCompleted ? `/editor/${transcript.id}` : '/transcripts'}
       title={isCompleted ? `Open ${title}` : `Open transcript list for ${title}`}
       updatedAt={transcript.updated_at}
-      actions={actions}
+      // One tag stays on one line; several may wrap.
+      className={cn(tags.length > 0 && '[--row-content:3.8125rem]', tags.length > 1 && '[--row-visibility:visible]')}
+      actions={(
+        <TranscriptActionsMenu
+          title={target.title}
+          transcriptId={target.id}
+          onMove={() => onMove(target)}
+          onDelete={() => onDelete(target)}
+        />
+      )}
     >
       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-surface text-foreground/40 dark:bg-subtle">
         <span className="font-mono text-lg">¶</span>
@@ -80,4 +100,4 @@ export function TranscriptRow({ transcript, actions, projectPath }: TranscriptRo
       </div>
     </ListRow>
   )
-}
+})
