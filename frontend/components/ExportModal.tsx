@@ -24,7 +24,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
   const [isExporting, setIsExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [showSuccess, setShowSuccess] = useState(false)
-  // Some edits couldn't be saved: the next click exports without them.
+  // Not every edit was confirmed saved: the next click exports what is.
   const [editsUnsaved, setEditsUnsaved] = useState(false)
 
   useLayoutEffect(() => {
@@ -43,7 +43,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
     try {
       if (!editsUnsaved && !(await saveEdits())) {
         setEditsUnsaved(true)
-        setExportError("Some of your edits aren't saved yet, so the export would miss them. Close this to check them, or export without them.")
+        setExportError("Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.")
         return
       }
 

@@ -126,7 +126,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
     render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={async () => false} onClose={jest.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent("Some of your edits aren't saved yet")
+    expect(await screen.findByRole('alert')).toHaveTextContent("Some of your edits may not be saved yet")
     expect(fetchMock).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'Export anyway' }))
