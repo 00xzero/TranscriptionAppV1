@@ -206,13 +206,24 @@ describe('generateVtt', () => {
 
     it('keeps a line break in the text, but nothing that would end the cue early', () => {
         const result = generateVtt({
-            segments: [{ speaker_id: 's1', start_ms: 0, end_ms: 1000, text: 'One\nTwo\r\n \n\nThree --> <four> & five\n\n' }],
+            segments: [{ speaker_id: 's1', start_ms: 0, end_ms: 1000, text: 'One\n  Two\r\n \n\nThree --> <four> & five\n\n' }],
             speakers: speakersOf(sampleSpeakers),
             transcriptId: 't',
         })
         expect(result).toBe(
-            'WEBVTT\n\nt/0\n00:00:00.000 --> 00:00:01.000\n<v Speaker One>One\nTwo\nThree --&gt; &lt;four&gt; &amp; five</v>\n'
+            'WEBVTT\n\nt/0\n00:00:00.000 --> 00:00:01.000\n<v Speaker One>One\n  Two\nThree --&gt; &lt;four&gt; &amp; five</v>\n'
         )
+    })
+
+    it('handles a long run of spaces quickly', () => {
+        // Rescanning the run from each space would take many seconds and time out.
+        const text = `a${' '.repeat(200_000)}b`
+        const result = generateVtt({
+            segments: [{ speaker_id: 's1', start_ms: 0, end_ms: 1000, text }],
+            speakers: speakersOf(sampleSpeakers),
+            transcriptId: 't',
+        })
+        expect(result.includes(`<v Speaker One>${text}</v>`)).toBe(true)
     })
 
     it('voices an unassigned segment as Unknown speaker', () => {

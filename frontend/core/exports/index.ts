@@ -189,7 +189,7 @@ function escapeVtt(text: string): string {
 
 /** Cue text keeps its line breaks, but not blank lines: one would end the cue. */
 function escapeVttText(text: string): string {
-    return escapeVtt(text).trim().replace(/\s*[\r\n]\s*/g, '\n')
+    return escapeVtt(text).split(/[\r\n]+/).filter((line) => line.trim()).join('\n')
 }
 
 /**
