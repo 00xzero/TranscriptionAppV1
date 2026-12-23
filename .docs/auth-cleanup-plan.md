@@ -116,7 +116,8 @@ Build order: as numbered, the lost session cookie first.
    (measured on v14.5 and v14.10). AuthKit can pass on a shorter one when its own
    renewal fails for a moment; these routes finish well within the 30 s after expiry.
    - Exports too, if the largest one (a 10-hour transcript, all four formats) takes
-     under 15 s; otherwise they keep renewing.
+     under 15 s; otherwise they keep renewing. Measured on the local stack: at most
+     5.2 s on the first run in development, and 1.3 s after.
    - Both delete routes keep it. They can wait 55 s for a running save and still need
      the token after that.
 7. **Archive `IsoSheet`.** `IsoSheet.tsx` and `iso-sheet.ts` move from
