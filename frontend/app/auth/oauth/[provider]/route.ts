@@ -35,13 +35,14 @@ export async function POST(request: NextRequest, { params }: Context) {
   const workos = getWorkOS()
   const pkce = await workos.pkce.generate()
   const state = newAttemptId()
-  await oauthAttempts.save({
+  const saved = await oauthAttempts.save({
     state,
     provider: provider.data,
     codeVerifier: pkce.codeVerifier,
     next,
     signalsId: signals.success ? signals.data : undefined,
   })
+  if (!saved) return leave(authUrl({ error: 'oauth', next }, request))
 
   const url = workos.userManagement.getAuthorizationUrl({
     provider: WORKOS_PROVIDER[provider.data],
@@ -51,6 +52,10 @@ export async function POST(request: NextRequest, { params }: Context) {
     codeChallenge: pkce.codeChallenge,
     codeChallengeMethod: pkce.codeChallengeMethod,
   })
+  return leave(url)
+}
+
+function leave(url: string | URL): NextResponse {
   const response = NextResponse.redirect(url, 303)
   response.headers.set('Cache-Control', 'no-store')
   return response

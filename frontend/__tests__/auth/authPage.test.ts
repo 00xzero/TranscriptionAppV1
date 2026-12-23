@@ -25,13 +25,13 @@ describe('the sign-in page', () => {
   beforeEach(() => mockJar.clear())
 
   test('a refresh on the code step reopens it from the attempt’s own cookie, keeping the destination', async () => {
-    const attempt = await codeAttempts.save({
+    const attempt = (await codeAttempts.save({
       challenge: 'email-verification',
       pendingAuthenticationToken: 'pending-secret',
       email: 'ada@example.com',
       emailVerificationId: 'email_verification_1',
       next: '/editor/abc',
-    })
+    }))!
 
     const props = await formFor({ attempt, next: '/editor/abc' })
 
@@ -42,20 +42,20 @@ describe('the sign-in page', () => {
   })
 
   test('a Radar challenge reopens as a Radar challenge', async () => {
-    const attempt = await codeAttempts.save({
+    const attempt = (await codeAttempts.save({
       challenge: 'radar',
       pendingAuthenticationToken: 'pending-radar',
       email: 'ada@example.com',
       radarChallengeId: 'radar_challenge_1',
       next: '/',
-    })
+    }))!
 
     await expect(formFor({ attempt })).resolves.toMatchObject({ pendingCode: { attempt, challenge: 'radar' } })
   })
 
   test('two tabs’ attempts reopen independently', async () => {
-    const first = await codeAttempts.save({ challenge: 'email-verification', pendingAuthenticationToken: 'p1', email: 'one@example.com', next: '/' })
-    const second = await codeAttempts.save({ challenge: 'email-verification', pendingAuthenticationToken: 'p2', email: 'two@example.com', next: '/' })
+    const first = (await codeAttempts.save({ challenge: 'email-verification', pendingAuthenticationToken: 'p1', email: 'one@example.com', next: '/' }))!
+    const second = (await codeAttempts.save({ challenge: 'email-verification', pendingAuthenticationToken: 'p2', email: 'two@example.com', next: '/' }))!
 
     await expect(formFor({ attempt: first })).resolves.toMatchObject({ pendingCode: { email: 'one@example.com' } })
     await expect(formFor({ attempt: second })).resolves.toMatchObject({ pendingCode: { email: 'two@example.com' } })

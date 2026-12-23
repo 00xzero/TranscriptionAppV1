@@ -60,6 +60,16 @@ describe('POST /auth/oauth/[provider]', () => {
     expect(stored).not.toHaveProperty('signalsId')
   })
 
+  test('an attempt too big for a cookie goes back to sign-in with the usual error, never on to the provider', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const response = await start('google', { signalsId: 's'.repeat(4000) })
+
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('http://localhost:3000/auth?error=oauth&next=%2Feditor%2Fabc')
+    expect(mockJar.names()).toEqual([])
+    warn.mockRestore()
+  })
+
   test('refuses an unknown provider and a post from another site', async () => {
     expect((await start('github')).status).toBe(404)
     expect((await start('google', {}, 'https://evil.test')).status).toBe(403)
