@@ -1,4 +1,3 @@
-import { createClient } from '@/infra/supabase/client'
 import type {
     Tag,
     TranscriptTag,
@@ -8,49 +7,30 @@ import type {
 } from '@/contracts/db'
 import {
     TagSchema,
-    TranscriptTagSchema,
+    TagsSnapshotResultSchema,
     CreateTranscriptTagResultSchema,
     UndoCreatedTagResultSchema,
     MergeTagsResultSchema,
 } from '@/contracts/db'
-import { callRpc, paginateRows } from './rpc'
+import { callRpc } from './rpc'
 import { z } from 'zod'
 
 // ============================================================================
 // Tags
 // ============================================================================
 
-const TagsSchema = z.array(TagSchema)
-const TranscriptTagsSchema = z.array(TranscriptTagSchema)
-
-/** Every tag the user owns. */
-export async function fetchTags(): Promise<Tag[]> {
-    const supabase = createClient()
-    const rows = await paginateRows<{ id: string }>((from, to) =>
-        supabase
-            .from('tags')
-            .select('id, user_id, name, color, created_at, updated_at')
-            .order('created_at', { ascending: true })
-            .order('id', { ascending: true })
-            .range(from, to)
-    )
-    return TagsSchema.parse(rows)
-}
-
-/** Every tag on every one of the user's transcripts. */
-export async function fetchTranscriptTags(): Promise<TranscriptTag[]> {
-    const supabase = createClient()
-    const rows = await paginateRows<{ transcript_id: string; tag_id: string }>(
-        (from, to) =>
-            supabase
-                .from('transcript_tags')
-                .select('transcript_id, tag_id')
-                .order('transcript_id', { ascending: true })
-                .order('tag_id', { ascending: true })
-                .range(from, to),
-        (row) => `${row.transcript_id}:${row.tag_id}`
-    )
-    return TranscriptTagsSchema.parse(rows)
+/**
+ * Every tag the user owns and every tag on their transcripts, from one read,
+ * so each link names a tag that is there. An unchanged library reads the same,
+ * in the same order.
+ */
+export async function fetchTagsSnapshot(): Promise<{ tags: Tag[]; links: TranscriptTag[] }> {
+    const entries = await callRpc('tags_snapshot', TagsSnapshotResultSchema)
+    return {
+        tags: entries.map(({ tag }) => tag),
+        links: entries.flatMap(({ tag, transcript_ids }) =>
+            transcript_ids.map((transcript_id) => ({ transcript_id, tag_id: tag.id }))),
+    }
 }
 
 /** Put a tag on a transcript. Already there counts as done. */

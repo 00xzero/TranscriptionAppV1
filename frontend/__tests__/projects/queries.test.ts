@@ -153,7 +153,7 @@ describe('project list queries', () => {
     expect(renameBuilder.eq).toHaveBeenCalledWith('id', 'project-new')
   })
 
-  test('moves one transcript and adds many transcripts with one update each', async () => {
+  test('moves one transcript, and adds many in one request whose ids are not in its address', async () => {
     const moveBuilder: Record<string, jest.Mock> = {}
     moveBuilder.update = jest.fn(() => moveBuilder)
     moveBuilder.eq = jest.fn(() => moveBuilder)
@@ -169,24 +169,14 @@ describe('project list queries', () => {
     expect(moveBuilder.eq).toHaveBeenCalledWith('id', 'transcript-a')
     expect(moveBuilder.select).toHaveBeenCalledWith('id')
 
-    const addBuilder: Record<string, jest.Mock> = {}
-    addBuilder.update = jest.fn(() => addBuilder)
-    addBuilder.in = jest.fn(() => addBuilder)
-    addBuilder.select = jest.fn().mockResolvedValue({
-      data: [{ id: 'transcript-b' }, { id: 'transcript-a' }],
-      error: null,
-    })
-    mockFrom.mockReturnValueOnce(addBuilder)
+    const ids = Array.from({ length: 500 }, (_, index) => summaryId(index))
+    mockRpc.mockResolvedValueOnce({ data: [...ids].reverse(), error: null })
 
-    await expect(
-      addTranscriptsToProject(
-        ['transcript-a', 'transcript-b', 'transcript-a'],
-        'project-a'
-      )
-    ).resolves.toEqual({ addedIds: ['transcript-a', 'transcript-b'], missingIds: [] })
-    expect(addBuilder.update).toHaveBeenCalledWith({ project_id: 'project-a' })
-    expect(addBuilder.in).toHaveBeenCalledWith('id', ['transcript-a', 'transcript-b'])
-    expect(addBuilder.select).toHaveBeenCalledWith('id')
+    await expect(addTranscriptsToProject([...ids, ids[0]], 'project-a'))
+      .resolves.toEqual({ addedIds: ids, missingIds: [] })
+    expect(mockRpc.mock.calls).toEqual([
+      ['move_transcripts_to_project', { p_ids: ids, p_project_id: 'project-a' }],
+    ])
   })
 
   test('rejects a missing move and reports transcripts a batched add could not find', async () => {
@@ -201,18 +191,14 @@ describe('project list queries', () => {
       moveTranscriptToProject('missing-transcript', 'project-a')
     ).rejects.toThrow('no longer available')
 
-    const addBuilder: Record<string, jest.Mock> = {}
-    addBuilder.update = jest.fn(() => addBuilder)
-    addBuilder.in = jest.fn(() => addBuilder)
-    addBuilder.select = jest.fn().mockResolvedValue({
-      data: [{ id: 'transcript-a' }],
-      error: null,
-    })
-    mockFrom.mockReturnValueOnce(addBuilder)
+    const [kept, gone] = [summaryId(1), summaryId(2)]
+    mockRpc.mockResolvedValueOnce({ data: [kept], error: null })
+    await expect(addTranscriptsToProject([kept, gone], 'project-a'))
+      .resolves.toEqual({ addedIds: [kept], missingIds: [gone] })
 
-    await expect(
-      addTranscriptsToProject(['transcript-a', 'transcript-b'], 'project-a')
-    ).resolves.toEqual({ addedIds: ['transcript-a'], missingIds: ['transcript-b'] })
+    const refusal = { code: 'PJ002', message: 'project is being deleted' }
+    mockRpc.mockResolvedValueOnce({ data: null, error: refusal })
+    await expect(addTranscriptsToProject([kept], 'project-a')).rejects.toBe(refusal)
   })
 
   test('reads the recursive branch count RPC result', async () => {

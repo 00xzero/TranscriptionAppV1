@@ -113,8 +113,7 @@ jest.mock('./lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: jest.fn().mockResolvedValue(new Map()),
   fetchProjectPeople: jest.fn().mockResolvedValue({ people: [], voices: [] }),
   // Tags: none by default, and every write succeeds.
-  fetchTags: jest.fn().mockResolvedValue([]),
-  fetchTranscriptTags: jest.fn().mockResolvedValue([]),
+  fetchTagsSnapshot: jest.fn().mockResolvedValue({ tags: [], links: [] }),
   addTranscriptTag: jest.fn().mockResolvedValue(undefined),
   removeTranscriptTag: jest.fn().mockResolvedValue(undefined),
   createTranscriptTag: jest.fn(async (_transcriptId: string, id: string, name: string, color: string) => ({

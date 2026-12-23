@@ -26,60 +26,108 @@ import { ACCOUNT_CHANGED_CODE, ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } f
 import { POST } from '@/app/api/projects/[id]/delete/route'
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
+const USER = 'user-1'
+const LOST = { code: '', message: 'TypeError: fetch failed' }
 
-function request(id = PROJECT_ID, expectedUserId: string | null = 'user-1') {
+type RpcResult = { data: unknown; error: { code?: string; message?: string } | null }
+type Args = { p_ids?: string[]; p_transcript_ids?: string[] }
+
+function request(id = PROJECT_ID, expectedUserId: string | null = USER) {
   return POST(new Request(`http://localhost/api/projects/${id}/delete`, { method: 'POST', headers: expectedUserId === null ? {} : { [EXPECTED_USER_HEADER]: expectedUserId } }), {
     params: Promise.resolve({ id }),
   })
 }
 
-function inventory(overrides: Record<string, unknown> = {}) {
-  return {
-    project_ids: [PROJECT_ID],
-    transcript_ids: ['22222222-2222-4222-8222-222222222222'],
-    media_keys: ['user-1/t-1/audio.webm'],
-    waveform_keys: ['user-1/t-1/waveform.json'],
-    result_keys: ['user-1/t-1/job-1.json.gz'],
-    ...overrides,
-  }
-}
+const refused = (code: string): RpcResult => ({ data: null, error: { code } })
+const transcript = (index: number) => `t-${String(index).padStart(3, '0')}`
+const file = (index: number, name = 'audio.m4a') => `${USER}/${transcript(index)}/${name}`
 
 describe('project delete route', () => {
-  let callOrder: string[]
+  // What the database and Storage hold, changed as the real ones would be.
+  let project: 'here' | 'marked' | 'gone'
+  let transcripts: Set<string>
+  let files: Record<string, Set<string>>
+  let now: number
+  let calls: string[]
+  // Runs around a database call, e.g. to land a file before it or lose its answer.
+  // A result from `before` is a refusal: the call then changes nothing.
+  let before: (name: string, args: Args) => RpcResult | void
+  let after: (name: string, args: Args, result: RpcResult) => RpcResult
+  let consoleError: jest.SpyInstance
+
+  const inFolders = (bucket: string, ids: string[]) =>
+    [...files[bucket]].filter((key) => ids.includes(key.split('/')[1]))
+
+  const database: Record<string, (args: Args) => RpcResult> = {
+    begin_project_delete: () => {
+      if (project === 'gone') return refused('PJ001')
+      project = 'marked'
+      return {
+        data: [{ project_ids: [PROJECT_ID], transcript_ids: [...transcripts], media_keys: ['unused'], waveform_keys: [], result_keys: [] }],
+        error: null,
+      }
+    },
+    transcript_delete_inventory: ({ p_ids = [] }) => ({
+      data: [{
+        media_keys: inFolders('media', p_ids),
+        waveform_keys: inFolders('waveforms', p_ids),
+        result_keys: inFolders('transcription-results', p_ids),
+      }],
+      error: null,
+    }),
+    delete_project_transcripts: ({ p_transcript_ids = [] }) => {
+      if (project === 'gone') return refused('PJ001')
+      const held = p_transcript_ids.filter((id) => transcripts.has(id))
+      if (Object.keys(files).some((bucket) => inFolders(bucket, held).length > 0)) return refused('PJ005')
+      held.forEach((id) => transcripts.delete(id))
+      return { data: held.length, error: null }
+    },
+    finish_project_delete: () => {
+      if (project === 'gone') return refused('PJ001')
+      if (transcripts.size > 0) return refused('PJ004')
+      project = 'gone'
+      return { data: [{ deleted_projects: 1, deleted_transcripts: 0 }], error: null }
+    },
+  }
+
+  const callsTo = (name: string) => rpcMock.mock.calls.filter(([called]) => called === name)
+  const fill = (count: number) => {
+    transcripts = new Set(Array.from({ length: count }, (_, index) => transcript(index)))
+    files.media = new Set(Array.from({ length: count }, (_, index) => file(index)))
+  }
+  const remover = (client: string) => (bucket: string) => ({
+    remove: jest.fn(async (keys: string[]) => {
+      calls.push(`${client}:${bucket}`)
+      const removed = keys.filter((key) => files[bucket].delete(key))
+      return { data: removed.map((name) => ({ name })), error: null }
+    }),
+    info: jest.fn(async (key: string) =>
+      files[bucket].has(key) ? { data: { name: key }, error: null } : { data: null, error: { code: 'NoSuchKey' } }
+    ),
+  })
 
   beforeEach(() => {
     jest.clearAllMocks()
-    callOrder = []
-    getCurrentUserMock.mockResolvedValue({ id: 'user-1', email: '' })
-    rpcMock.mockImplementation(async (name: string) => {
-      callOrder.push(name)
-      if (name === 'begin_project_delete') return { data: [inventory()], error: null }
-      if (name === 'transcript_delete_inventory') {
-        return { data: [{ media_keys: [], waveform_keys: [] }], error: null }
-      }
-      return {
-        data: [{ deleted_projects: 1, deleted_transcripts: 1 }],
-        error: null,
-      }
+    project = 'here'
+    files = { media: new Set(), waveforms: new Set(), 'transcription-results': new Set() }
+    fill(1)
+    now = 1_000_000
+    calls = []
+    before = () => undefined
+    after = (_name, _args, result) => result
+    jest.spyOn(Date, 'now').mockImplementation(() => now)
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    getCurrentUserMock.mockResolvedValue({ id: USER, email: '' })
+    rpcMock.mockImplementation(async (name: string, args: Args) => {
+      calls.push(name)
+      return after(name, args, before(name, args) ?? database[name](args))
     })
-    storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
-        callOrder.push(`storage:${bucket}`)
-        return { data: keys.map((name) => ({ name })), error: null }
-      }),
-      info: jest.fn(),
-    }))
-    trustedStorageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
-        callOrder.push(`trusted:${bucket}`)
-        return { data: keys.map((name) => ({ name })), error: null }
-      }),
-      info: jest.fn(async () => ({ data: null, error: { code: 'NoSuchKey' } })),
-    }))
-    createAdminClientMock.mockReturnValue({
-      storage: { from: trustedStorageFromMock },
-    })
+    storageFromMock.mockImplementation(remover('storage'))
+    trustedStorageFromMock.mockImplementation(remover('trusted'))
+    createAdminClientMock.mockReturnValue({ storage: { from: trustedStorageFromMock } })
   })
+
+  afterEach(() => jest.restoreAllMocks())
 
   test('requires authentication before beginning', async () => {
     getCurrentUserMock.mockResolvedValue(null)
@@ -107,37 +155,53 @@ describe('project delete route', () => {
     expect(rpcMock).not.toHaveBeenCalled()
   })
 
-  test('runs begin, storage, and finish in order and returns verified counts', async () => {
+  test('marks the project, sweeps, deletes and sweeps its batch, then finishes', async () => {
+    files.waveforms.add(file(0, 'waveform.json'))
+    files['transcription-results'].add(file(0, 'job-1.json.gz'))
+
     const response = await request()
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ deleted_projects: 1, deleted_transcripts: 1 })
-    expect(callOrder[0]).toBe('begin_project_delete')
+    expect(await response.json()).toEqual({ done: true })
+    expect(calls.slice(0, 2)).toEqual(['begin_project_delete', 'transcript_delete_inventory'])
     // Results have no user policies, so the trusted client removes them.
-    expect(callOrder.slice(1, 4)).toEqual(
-      expect.arrayContaining(['storage:media', 'storage:waveforms', 'trusted:transcription-results'])
-    )
-    expect(callOrder[4]).toBe('finish_project_delete')
-    expect(callOrder[5]).toBe('transcript_delete_inventory')
+    expect(calls.slice(2, 5).sort()).toEqual(['storage:media', 'storage:waveforms', 'trusted:transcription-results'])
+    expect(calls.slice(5)).toEqual(['delete_project_transcripts', 'transcript_delete_inventory', 'finish_project_delete'])
+    expect(rpcMock).toHaveBeenCalledWith('finish_project_delete', { p_id: PROJECT_ID, p_transcript_ids: [] })
+    expect(project).toBe('gone')
+  })
+
+  test('deletes a large project in batches of 4', async () => {
+    fill(10)
+
+    const response = await request()
+
+    expect(await response.json()).toEqual({ done: true })
+    expect(callsTo('delete_project_transcripts').map(([, args]) => args.p_transcript_ids.length)).toEqual([4, 4, 2])
+    expect(callsTo('finish_project_delete')).toHaveLength(1)
+    expect(files.media.size).toBe(0)
+  })
+
+  test('a project with no transcripts goes straight to the finish', async () => {
+    fill(0)
+
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(calls).toEqual(['begin_project_delete', 'finish_project_delete'])
   })
 
   test('maps PJ001 to gone without touching storage or finish', async () => {
-    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'PJ001' } })
+    project = 'gone'
 
     const response = await request()
 
     expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({
-      error: 'Project not found',
-      stage: 'begin',
-      gone: true,
-    })
+    expect(await response.json()).toEqual({ error: 'Project not found', stage: 'begin', gone: true })
     expect(storageFromMock).not.toHaveBeenCalled()
     expect(rpcMock).toHaveBeenCalledTimes(1)
   })
 
   test('maps an unexpected begin failure to 500 without touching storage or finish', async () => {
-    rpcMock.mockResolvedValueOnce({ data: null, error: { code: 'XX000' } })
+    before = () => refused('XX000')
 
     const response = await request()
 
@@ -148,10 +212,11 @@ describe('project delete route', () => {
     })
     expect(storageFromMock).not.toHaveBeenCalled()
     expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(project).toBe('here')
+    expect(files.media.size).toBe(1)
   })
 
   test('fails safely when trusted storage verification is unavailable', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     createAdminClientMock.mockImplementationOnce(() => {
       throw new Error('Missing service role configuration')
     })
@@ -159,211 +224,264 @@ describe('project delete route', () => {
     const response = await request()
 
     expect(response.status).toBe(502)
-    expect(await response.json()).toMatchObject({
-      stage: 'storage',
-      removed_media: 0,
-      removed_waveforms: 0,
-      remaining_transcripts: 1,
-    })
+    expect(await response.json()).toMatchObject({ stage: 'storage', remaining_transcripts: 1 })
     expect(storageFromMock).not.toHaveBeenCalled()
     expect(rpcMock).toHaveBeenCalledTimes(1)
     expect(consoleError).toHaveBeenCalledWith(
       '[projects] Trusted storage verification is unavailable:',
       expect.any(Error)
     )
-    consoleError.mockRestore()
   })
 
-  test('reports accurate partial storage counts and never finishes', async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: [inventory({
-        transcript_ids: ['t-1', 't-2', 't-3'],
-        media_keys: ['user-1/media-1', 'user-1/media-2'],
-        waveform_keys: ['user-1/wave-1'],
-      })],
-      error: null,
+  test('a failure in the second batch says how many remain, and a retry finishes', async () => {
+    fill(6)
+    let broken = true
+    storageFromMock.mockImplementation((bucket: string) => {
+      const real = remover('storage')(bucket)
+      return {
+        ...real,
+        remove: async (keys: string[]) =>
+          broken && keys.includes(file(5))
+            ? { data: null, error: { message: 'bucket unavailable' } }
+            : real.remove(keys),
+      }
     })
-    storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
-        if (bucket === 'media') {
-          return { data: [keys[0]].map((name) => ({ name })), error: null }
-        }
-        return { data: null, error: { message: 'bucket unavailable' } }
-      }),
-    }))
 
     const response = await request()
+    const body = await response.json()
 
     expect(response.status).toBe(502)
-    expect(await response.json()).toMatchObject({
-      stage: 'storage',
-      removed_media: 1,
-      removed_waveforms: 0,
-      remaining_transcripts: 3,
-    })
-    expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(body).toMatchObject({ stage: 'storage', remaining_transcripts: 2 })
+    expect(body.error).not.toMatch(/nothing was deleted/i)
+    expect(transcripts.size).toBe(2)
+    expect(callsTo('finish_project_delete')).toHaveLength(0)
+
+    broken = false
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(project).toBe('gone')
   })
 
-  test('does not finish when trusted verification finds an object hidden from the user client', async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: [inventory({ media_keys: ['user-1/hidden'], waveform_keys: [], result_keys: [] })],
-      error: null,
-    })
-    const authenticatedInfo = jest.fn().mockResolvedValue({
-      data: null,
-      error: { code: 'NoSuchKey' },
-    })
+  test('deletes no row while trusted verification finds an object hidden from the user client', async () => {
+    const authenticatedInfo = jest.fn()
     storageFromMock.mockImplementation(() => ({
       remove: jest.fn(async () => ({ data: [], error: null })),
       info: authenticatedInfo,
     }))
-    const trustedInfo = jest.fn().mockResolvedValue({
-      data: { name: 'user-1/hidden' },
-      error: null,
-    })
-    trustedStorageFromMock.mockImplementation(() => ({ info: trustedInfo }))
 
     const response = await request()
 
     expect(response.status).toBe(502)
-    expect(await response.json()).toMatchObject({
-      stage: 'storage',
-      removed_media: 0,
-      remaining_transcripts: 1,
-    })
+    expect(await response.json()).toMatchObject({ stage: 'storage', remaining_transcripts: 1 })
     expect(authenticatedInfo).not.toHaveBeenCalled()
-    expect(trustedInfo).toHaveBeenCalledWith('user-1/hidden')
-    expect(rpcMock).toHaveBeenCalledTimes(1)
+    expect(callsTo('delete_project_transcripts')).toHaveLength(0)
   })
 
-  test('tolerates missing objects, filters null keys, and batches at 100', async () => {
-    const mediaKeys = [
-      null,
-      ...Array.from({ length: 205 }, (_, index) => `user-1/media-${index}`),
-    ]
-    rpcMock.mockResolvedValueOnce({
-      data: [inventory({ media_keys: mediaKeys, waveform_keys: [] })],
-      error: null,
-    })
-    const removeMock = jest.fn()
-      .mockResolvedValueOnce({ data: null, error: { code: 'NoSuchKey' } })
-      .mockImplementation(async (keys: string[]) => ({
-        data: keys.map((name) => ({ name })),
-        error: null,
-      }))
-    storageFromMock.mockImplementation((bucket: string) => ({
-      remove: bucket === 'media' ? removeMock : jest.fn(async () => ({ data: [], error: null })),
-      info: jest.fn(async () => ({ data: null, error: { code: 'NoSuchKey' } })),
-    }))
+  test('starts no batch once its time is up, and the next request continues', async () => {
+    fill(10)
+    after = (name, _args, result) => {
+      if (name === 'delete_project_transcripts') now += 100_000
+      return result
+    }
 
     const response = await request()
 
     expect(response.status).toBe(200)
-    expect(removeMock.mock.calls.map(([keys]) => keys.length)).toEqual([100, 100, 5])
-    expect(removeMock.mock.calls.flatMap(([keys]) => keys)).not.toContain(null)
-    expect(rpcMock).toHaveBeenCalledWith('finish_project_delete', {
-      p_id: PROJECT_ID,
-      p_transcript_ids: ['22222222-2222-4222-8222-222222222222'],
-    })
+    expect(await response.json()).toEqual({ done: false, remaining_transcripts: 2 })
+    expect(callsTo('finish_project_delete')).toHaveLength(0)
+
+    expect(await (await request()).json()).toEqual({ done: true })
   })
 
-  test('maps PJ004 to a retryable finish conflict', async () => {
-    rpcMock
-      .mockResolvedValueOnce({ data: [inventory()], error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: 'PJ004' } })
+  test('starts no second try at a batch once its time is up', async () => {
+    before = (name) => {
+      if (name !== 'delete_project_transcripts') return
+      files.media.add(file(0, 'late.webm'))
+      now += 180_000
+    }
+
+    expect(await (await request()).json()).toEqual({ done: false, remaining_transcripts: 1 })
+    expect(callsTo('delete_project_transcripts')).toHaveLength(1)
+
+    before = () => undefined
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(files.media.size).toBe(0)
+  })
+
+  test('finishes in the request that removed the last batch, however late', async () => {
+    after = (name, _args, result) => {
+      if (name === 'delete_project_transcripts') now += 240_000
+      return result
+    }
+
+    expect(await (await request()).json()).toEqual({ done: true })
+  })
+
+  test('sweeps a batch again when a file lands before its delete', async () => {
+    let landed = false
+    before = (name) => {
+      if (name !== 'delete_project_transcripts' || landed) return
+      landed = true
+      files.media.add(file(0, 'late.webm'))
+    }
+
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(callsTo('delete_project_transcripts')).toHaveLength(2)
+    expect(files.media.size).toBe(0)
+  })
+
+  test('gives up on a batch after three refusals, keeping its transcripts', async () => {
+    before = (name) => {
+      if (name === 'delete_project_transcripts') files.media.add(file(0, 'late.webm'))
+    }
 
     const response = await request()
 
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({ stage: 'finish', remaining_transcripts: 1 })
+    expect(callsTo('delete_project_transcripts')).toHaveLength(3)
+    expect(transcripts.size).toBe(1)
   })
 
-  test('maps PJ005 (files appeared during the delete) to a retryable finish conflict', async () => {
-    rpcMock
-      .mockResolvedValueOnce({ data: [inventory()], error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: 'PJ005' } })
+  test('sweeps a file that landed after the delete checked the folders', async () => {
+    after = (name, _args, result) => {
+      if (name === 'delete_project_transcripts') files.waveforms.add(file(0, 'waveform.json'))
+      return result
+    }
+
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(files.waveforms.size).toBe(0)
+  })
+
+  test.each([
+    ['before it finishes', 0, { done: true }],
+    ['when it runs out of time', 100_000, { done: false, remaining_transcripts: 2 }],
+  ])('sweeps a file that landed in an earlier batch %s', async (_when, batchTakes, body) => {
+    fill(10)
+    after = (name, _args, result) => {
+      if (name !== 'delete_project_transcripts') return result
+      now += batchTakes
+      // During the second batch, into the folder of one the first deleted.
+      if (transcripts.size === 2) files.media.add(file(0, 'late.webm'))
+      return result
+    }
+
+    expect(await (await request()).json()).toEqual(body)
+    expect(files.media.has(file(0, 'late.webm'))).toBe(false)
+  })
+
+  test('a failed sweep after a batch is logged, and the delete carries on', async () => {
+    after = (name, _args, result) =>
+      name === 'transcript_delete_inventory' && transcripts.size === 0
+        ? { data: null, error: { message: 'inventory unavailable' } }
+        : result
 
     const response = await request()
 
-    expect(response.status).toBe(409)
-    expect(await response.json()).toMatchObject({ stage: 'finish', remaining_transcripts: 1 })
-    expect(rpcMock).not.toHaveBeenCalledWith('transcript_delete_inventory', expect.anything())
-  })
-
-  test('sweeps files that landed after finish checked the folders', async () => {
-    const lateKey = 'user-1/22222222-2222-4222-8222-222222222222/waveform.json'
-    rpcMock.mockImplementation(async (name: string) => {
-      if (name === 'begin_project_delete') return { data: [inventory()], error: null }
-      if (name === 'transcript_delete_inventory') {
-        return { data: [{ media_keys: [], waveform_keys: [lateKey] }], error: null }
-      }
-      return { data: [{ deleted_projects: 1, deleted_transcripts: 1 }], error: null }
-    })
-    const waveformRemoves: string[][] = []
-    storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
-        if (bucket === 'waveforms') waveformRemoves.push(keys)
-        return { data: keys.map((name) => ({ name })), error: null }
-      }),
-      info: jest.fn(),
-    }))
-
-    const response = await request()
-
-    expect(response.status).toBe(200)
-    expect(rpcMock).toHaveBeenCalledWith('transcript_delete_inventory', {
-      p_ids: ['22222222-2222-4222-8222-222222222222'],
-    })
-    expect(waveformRemoves).toContainEqual([lateKey])
-  })
-
-  test('a failed post-finish sweep is logged and still reports success', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
-    rpcMock.mockImplementation(async (name: string) => {
-      if (name === 'begin_project_delete') return { data: [inventory()], error: null }
-      if (name === 'transcript_delete_inventory') {
-        return { data: null, error: { message: 'inventory unavailable' } }
-      }
-      return { data: [{ deleted_projects: 1, deleted_transcripts: 1 }], error: null }
-    })
-
-    const response = await request()
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ deleted_projects: 1, deleted_transcripts: 1 })
+    expect(await response.json()).toEqual({ done: true })
     expect(consoleError).toHaveBeenCalledWith(
-      '[projects] Post-delete sweep failed:',
+      `[transcripts] Post-delete sweep failed for ${transcript(0)}:`,
       expect.objectContaining({ message: 'inventory unavailable' })
     )
-    consoleError.mockRestore()
   })
 
-  test('maps PJ001 from a concurrent finish to gone', async () => {
-    rpcMock
-      .mockResolvedValueOnce({ data: [inventory()], error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: 'PJ001' } })
+  test('two overlapping requests both end with the project gone', async () => {
+    fill(10)
 
-    const response = await request()
+    const responses = await Promise.all([request(), request()])
+    const bodies = await Promise.all(responses.map((response) => response.json()))
 
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual({
-      error: 'Project not found',
-      stage: 'finish',
-      gone: true,
-      remaining_transcripts: 0,
-    })
+    for (const body of bodies) expect(body.done === true || body.gone === true).toBe(true)
+    expect(bodies.some((body) => body.done === true)).toBe(true)
+    expect(transcripts.size).toBe(0)
+    expect(project).toBe('gone')
   })
 
-  test('never returns a success shape when finish fails', async () => {
-    rpcMock
-      .mockResolvedValueOnce({ data: [inventory()], error: null })
-      .mockResolvedValueOnce({ data: null, error: { code: 'XX000' } })
+  test.each(['delete_project_transcripts', 'finish_project_delete'])(
+    'a project gone by the time of %s is reported as gone',
+    async (step) => {
+      before = (name) => {
+        if (name === step) project = 'gone'
+      }
+
+      const response = await request()
+
+      expect(response.status).toBe(404)
+      expect(await response.json()).toEqual({
+        error: 'Project not found',
+        stage: 'finish',
+        gone: true,
+        remaining_transcripts: 0,
+      })
+    }
+  )
+
+  test('a batch whose answer is lost gives no count, and a retry finishes', async () => {
+    fill(6)
+    after = (name, _args, result) =>
+      name === 'delete_project_transcripts' ? { data: null, error: LOST } : result
 
     const response = await request()
     const body = await response.json()
 
     expect(response.status).toBe(500)
-    expect(body).toMatchObject({ stage: 'finish', remaining_transcripts: 1 })
-    expect(body).not.toHaveProperty('deleted_projects')
+    expect(body.stage).toBe('finish')
+    expect(body).not.toHaveProperty('remaining_transcripts')
+    expect(transcripts.size).toBe(2)
+
+    after = (_name, _args, result) => result
+    expect(await (await request()).json()).toEqual({ done: true })
+  })
+
+  test('a batch the database refuses says how many remain', async () => {
+    before = (name) => (name === 'delete_project_transcripts' ? refused('XX000') : undefined)
+
+    const response = await request()
+
+    expect(response.status).toBe(500)
+    expect(await response.json()).toMatchObject({ stage: 'finish', remaining_transcripts: 1 })
+    expect(callsTo('finish_project_delete')).toHaveLength(0)
+    expect(transcripts.size).toBe(1)
+  })
+
+  test('a finish whose answer is lost is found gone by the retry', async () => {
+    after = (name, _args, result) =>
+      name === 'finish_project_delete' ? { data: null, error: LOST } : result
+
+    const response = await request()
+    expect(response.status).toBe(500)
+    expect(await response.json()).toMatchObject({ stage: 'finish', remaining_transcripts: 0 })
+
+    const retry = await request()
+    expect(retry.status).toBe(404)
+    expect(await retry.json()).toMatchObject({ gone: true })
+  })
+
+  test('maps PJ004 to a retryable finish conflict', async () => {
+    before = (name) => (name === 'finish_project_delete' ? refused('PJ004') : undefined)
+
+    const response = await request()
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ stage: 'finish' })
+    expect(project).toBe('marked')
+  })
+
+  test.each([
+    ['a batch', 6, 2],
+    ['the last batch', 4, 0],
+  ])('a request cut off right after %s commits is finished by the next', async (_batch, count, left) => {
+    fill(count)
+    after = (name, _args, result) => {
+      if (name === 'delete_project_transcripts') throw new Error('the server stopped')
+      return result
+    }
+
+    await expect(request()).rejects.toThrow('the server stopped')
+    expect(transcripts.size).toBe(left)
+    expect(project).toBe('marked')
+
+    after = (_name, _args, result) => result
+    expect(await (await request()).json()).toEqual({ done: true })
+    expect(project).toBe('gone')
   })
 })

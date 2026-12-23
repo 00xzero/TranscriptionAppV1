@@ -193,8 +193,13 @@ describe('project schemas', () => {
 
   test('validates project deletion response shapes', () => {
     expect(
-      DeleteProjectResponseSchema.safeParse({ deleted_projects: 2, deleted_transcripts: 3 }).success
+      DeleteProjectResponseSchema.safeParse({ done: true }).success
+      && DeleteProjectResponseSchema.safeParse({ done: false, remaining_transcripts: 3 }).success
     ).toBe(true)
+    // A request with none left finishes, so "none remain, not done" is no answer.
+    expect(
+      DeleteProjectResponseSchema.safeParse({ done: false, remaining_transcripts: 0 }).success
+    ).toBe(false)
     expect(
       DeleteProjectErrorSchema.safeParse({
         error: 'project not found',
@@ -206,8 +211,6 @@ describe('project schemas', () => {
       DeleteProjectErrorSchema.safeParse({
         error: 'storage cleanup failed',
         stage: 'storage',
-        removed_media: 1,
-        removed_waveforms: 0,
         remaining_transcripts: 2,
       }).success
     ).toBe(true)
@@ -219,7 +222,7 @@ describe('project schemas', () => {
     ).toBe(true)
     expect(
       DeleteProjectErrorSchema.safeParse({
-        error: 'missing storage counts',
+        error: 'missing remaining count',
         stage: 'storage',
       }).success
     ).toBe(false)
@@ -227,8 +230,6 @@ describe('project schemas', () => {
       DeleteProjectErrorSchema.safeParse({
         error: 'bad stage',
         stage: 'unknown',
-        removed_media: 0,
-        removed_waveforms: 0,
         remaining_transcripts: 0,
       }).success
     ).toBe(false)

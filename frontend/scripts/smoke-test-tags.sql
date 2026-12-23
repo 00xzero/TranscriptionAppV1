@@ -28,7 +28,7 @@ SELECT pg_temp.assert_true(
      'public.add_transcript_tag(uuid,uuid)', 'public.remove_transcript_tag(uuid,uuid)',
      'public.create_transcript_tag(uuid,uuid,text,text)', 'public.undo_created_tag(uuid,uuid)',
      'public.rename_tag(uuid,text,text)', 'public.set_tag_color(uuid,text,text)',
-     'public.delete_tag(uuid)', 'public.merge_tags(uuid,uuid)'
+     'public.delete_tag(uuid)', 'public.merge_tags(uuid,uuid)', 'public.tags_snapshot()'
    ]) AS f)
   AND (SELECT bool_and(has_table_privilege('authenticated', t, 'SELECT')
       AND NOT has_table_privilege('authenticated', t, 'INSERT')
@@ -67,6 +67,7 @@ SET LOCAL request.jwt.claims = '{"role":"authenticated"}';
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_transcript_tag('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'Nope', '#4F638C')$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.add_transcript_tag('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001')$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.delete_tag('f1000000-0000-4000-8000-000000000001')$sql$, '42501');
+SELECT pg_temp.assert_true(public.tags_snapshot() = '[]'::jsonb, 'signed out, the snapshot is empty');
 
 SET LOCAL request.jwt.claims = '{"sub":"user_f000000000004000800000000000000a","role":"authenticated"}';
 
@@ -217,12 +218,33 @@ SELECT pg_temp.assert_true(
   'deleting a tag takes it off every transcript; a resend answers false'
 );
 
+-- -------------------------------------------------------------- snapshot ----
+-- interviews is on One, Two and Three; Alone is on nothing.
+SELECT public.create_transcript_tag('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000007', 'Alone', '#B45309');
+SELECT public.remove_transcript_tag('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000007');
+SELECT pg_temp.assert_true(
+  public.tags_snapshot() = (
+    SELECT jsonb_agg(jsonb_build_object('tag', to_jsonb(t), 'transcript_ids',
+      CASE t.name WHEN 'Alone' THEN '[]'::jsonb ELSE jsonb_build_array(
+        'f2000000-0000-4000-8000-000000000001', 'f2000000-0000-4000-8000-000000000002', 'f2000000-0000-4000-8000-000000000003') END)
+      ORDER BY t.created_at, t.id)
+    FROM public.tags AS t)
+  AND jsonb_array_length(public.tags_snapshot()) = 2,
+  'the snapshot holds every tag, used or not, with its transcripts in a fixed order'
+);
+
 -- ------------------------------------------------------------- account B ----
 SET LOCAL request.jwt.claims = '{"sub":"user_f000000000004000800000000000000b","role":"authenticated"}';
 SELECT public.create_transcript_tag('f2000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-00000000000b', 'interviews', '#4F638C');
 SELECT pg_temp.assert_true(
   (SELECT count(*) = 1 FROM public.tags) AND (SELECT count(*) = 1 FROM public.transcript_tags),
   'another account reads only its own tags, and can reuse a name another account has'
+);
+SELECT pg_temp.assert_true(
+  (SELECT jsonb_array_length(s) = 1 AND s->0->'tag'->>'id' = 'f1000000-0000-4000-8000-00000000000b'
+     AND s->0->'transcript_ids' = '["f2000000-0000-4000-8000-00000000000b"]'::jsonb
+   FROM public.tags_snapshot() AS s),
+  'the snapshot holds only one''s own tags'
 );
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_transcript_tag('f2000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001', 'Steal', '#4F638C')$sql$, 'SP003');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.add_transcript_tag('f2000000-0000-4000-8000-00000000000b', 'f1000000-0000-4000-8000-000000000001')$sql$, 'SP001');

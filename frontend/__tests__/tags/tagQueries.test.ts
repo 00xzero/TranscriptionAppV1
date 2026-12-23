@@ -5,12 +5,11 @@
 export {}
 
 const mockRpc = jest.fn()
-const mockFrom = jest.fn()
-jest.mock('@/infra/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc, from: mockFrom }) }))
+jest.mock('@/infra/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
 
 // jest.setup.ts globally mocks this module, so reach past it for the real code.
 const {
-  addTranscriptTag, createTranscriptTag, deleteTag, fetchTags, fetchTranscriptTags, mergeTags,
+  addTranscriptTag, createTranscriptTag, deleteTag, fetchTagsSnapshot, mergeTags,
   removeTranscriptTag, renameTag, setTagColor, undoCreatedTag,
 } = jest.requireActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
@@ -22,40 +21,21 @@ const userId = id('4')
 const stamp = '2026-11-01T00:00:00+00:00'
 const tag = { id: tagId, user_id: userId, name: 'Interview', color: '#4F638C', created_at: stamp, updated_at: stamp }
 
-beforeEach(() => {
-  mockRpc.mockReset()
-  mockFrom.mockReset()
-})
+beforeEach(() => mockRpc.mockReset())
 
-// A query builder whose pages come from `pages`, one per range() call.
-type PagedTable = { select: jest.Mock; order: jest.Mock; range: jest.Mock }
+test('reads every tag and link in one request, past 1,000 of them, and validates them', async () => {
+  const transcripts = Array.from({ length: 1500 }, (_, index) => `${index.toString().padStart(8, '0')}-0000-4000-8000-000000000000`)
+  const unused = { ...tag, id: otherId, name: 'Unused' }
+  mockRpc.mockResolvedValue({ data: [{ tag, transcript_ids: transcripts }, { tag: unused, transcript_ids: [] }], error: null })
 
-function pagedTable(pages: unknown[][]): PagedTable {
-  let page = 0
-  const builder: PagedTable = {
-    select: jest.fn((): PagedTable => builder),
-    order: jest.fn((): PagedTable => builder),
-    range: jest.fn(() => Promise.resolve({ data: pages[page++] ?? [], error: null })),
-  }
-  return builder
-}
+  const { tags, links } = await fetchTagsSnapshot()
+  expect(tags).toEqual([tag, unused])
+  expect(links).toHaveLength(1500)
+  expect(links[1499]).toEqual({ transcript_id: transcripts[1499], tag_id: tagId })
+  expect(mockRpc.mock.calls).toEqual([['tags_snapshot']])
 
-test('reads every tag and every link, paging past 1,000 rows and validating them', async () => {
-  // Each page asks for the table again.
-  mockFrom.mockReturnValue(pagedTable([[tag]]))
-  await expect(fetchTags()).resolves.toEqual([tag])
-  expect(mockFrom).toHaveBeenLastCalledWith('tags')
-
-  const page = Array.from({ length: 1000 }, (_, index) => ({
-    transcript_id: transcriptId, tag_id: `${index.toString().padStart(8, '0')}-0000-4000-8000-000000000000` }))
-  const table = pagedTable([page, [{ transcript_id: transcriptId, tag_id: tagId }]])
-  mockFrom.mockReturnValue(table)
-  await expect(fetchTranscriptTags()).resolves.toHaveLength(1001)
-  expect(mockFrom).toHaveBeenLastCalledWith('transcript_tags')
-  expect(table.range).toHaveBeenNthCalledWith(2, 1000, 1999)
-
-  mockFrom.mockReturnValue(pagedTable([[{ ...tag, color: 7 }]]))
-  await expect(fetchTags()).rejects.toThrow()
+  mockRpc.mockResolvedValue({ data: [{ tag: { ...tag, color: 7 }, transcript_ids: [] }], error: null })
+  await expect(fetchTagsSnapshot()).rejects.toThrow()
 })
 
 test('links and unlinks name the transcript and the tag', async () => {

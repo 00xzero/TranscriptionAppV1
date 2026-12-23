@@ -9,7 +9,7 @@ import type { PeopleDirectory, TranscriptSummary } from '@/contracts/db'
 import { PeopleDirectoryProvider } from '@/lib/people/PeopleDirectoryContext'
 import { ProjectsProvider, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import {
-  fetchPeopleDirectory, fetchProjects, fetchTags, fetchTranscriptSummaries, fetchTranscriptTags,
+  fetchPeopleDirectory, fetchProjects, fetchTagsSnapshot, fetchTranscriptSummaries,
 } from '@/lib/supabase/queries'
 import { withLink } from '@/lib/tags/snapshot'
 import { TagsProvider, useTags, type TagsStore } from '@/lib/tags/TagsProvider'
@@ -30,8 +30,7 @@ jest.mock('@/lib/supabase/realtime', () => ({
 jest.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: jest.fn(),
   fetchProjects: jest.fn(),
-  fetchTags: jest.fn(),
-  fetchTranscriptTags: jest.fn(),
+  fetchTagsSnapshot: jest.fn(),
   fetchPeopleDirectory: jest.fn(),
 }))
 
@@ -70,10 +69,10 @@ beforeEach(() => {
   // Every read is new objects, as from the database.
   jest.mocked(fetchTranscriptSummaries).mockImplementation(async () => rows.map((row) => ({ ...row })))
   jest.mocked(fetchProjects).mockResolvedValue([])
-  jest.mocked(fetchTags).mockImplementation(async () => [
-    { id: 'g1', user_id: 'u1', name: 'Interview', color: '#4F638C', created_at: STAMP, updated_at: STAMP },
-  ])
-  jest.mocked(fetchTranscriptTags).mockImplementation(async () => [{ transcript_id: 'one', tag_id: 'g1' }])
+  jest.mocked(fetchTagsSnapshot).mockImplementation(async () => ({
+    tags: [{ id: 'g1', user_id: 'u1', name: 'Interview', color: '#4F638C', created_at: STAMP, updated_at: STAMP }],
+    links: [{ transcript_id: 'one', tag_id: 'g1' }],
+  }))
 })
 
 describe.each([['/transcripts', TranscriptsPage], ['Unfiled', ProjectsPage]])('the rows of %s', (_name, Page) => {
