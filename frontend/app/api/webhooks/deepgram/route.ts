@@ -6,8 +6,8 @@
  * recommendation; its old dg-token header is not sent on every callback),
  * stores the result at its exact job attempt's
  * own key and passes it to Inngest (handle-deepgram-callback), which links and
- * hands it off with retries of its own. Nothing here holds a receipt, so a
- * request cut off at any point is simply redone by Deepgram's next retry.
+ * hands it off with retries of its own. A request cut off at any point is
+ * simply redone by Deepgram's next retry.
  *
  * LIMITATION: Vercel Node.js functions have a 4.5 MB request body limit.
  * This applies to all plans and cannot be increased. Deepgram payloads for
@@ -30,7 +30,7 @@ import { createAdminClient } from "@/infra/supabase/admin";
 import { DeepgramErrorCallbackSchema, DeepgramWebhookPayloadSchema } from "@/contracts/webhook";
 import { UuidSchema } from "@/contracts/primitives";
 import { engineFailureMessage, TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
-import { persistWebhookFailure, stageDeepgramResult } from "@/lib/transcription/webhook";
+import { failRequest, recordFailedEvent, stageDeepgramResult } from "@/lib/transcription/engine-results.server";
 import { DEEPGRAM_WEBHOOK_USER } from "@/infra/deepgram";
 
 // Tell Vercel the maximum execution time: a long recording's result is uploaded
@@ -52,6 +52,27 @@ function credentialsMatch(authorization: string | null, secret: string): boolean
   const actual = Buffer.from(encoded, "base64");
   const expected = Buffer.from(`${DEEPGRAM_WEBHOOK_USER}:${secret}`);
   return actual.byteLength === expected.byteLength && timingSafeEqual(actual as Uint8Array, expected as Uint8Array);
+}
+
+/**
+ * A callback we can't use. It fails the job that carries its request id, if
+ * any; without one it names no job for certain, so it is only recorded and the
+ * timeout job settles the transcript.
+ */
+async function giveUpOn(rawPayload: unknown, requestId: string | undefined, detail: string) {
+  const supabase = createAdminClient();
+  if (requestId) {
+    await failRequest({ supabase, requestId, message: TRANSCRIPTION_FAILED_MESSAGE, detail });
+    return;
+  }
+  const transcriptId = UuidSchema.safeParse(
+    (rawPayload as { metadata?: { extra?: { transcript_id?: unknown } } } | null)?.metadata?.extra?.transcript_id
+  ).data;
+  await recordFailedEvent(supabase, {
+    event_name: "deepgram/webhook_failure",
+    event_data: { transcriptId: transcriptId ?? null },
+    error_message: detail,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -93,18 +114,16 @@ export async function POST(request: NextRequest) {
     if (errorCallback.success) {
       const { request_id: requestId, err_code: errCode, err_msg: errMsg } = errorCallback.data;
       console.warn("[deepgram-webhook] Deepgram could not transcribe:", { requestId, errCode });
-      const supabase = createAdminClient();
-      const failed = await persistWebhookFailure({
-        supabase,
-        engine: "deepgram",
+      const outcome = await failRequest({
+        supabase: createAdminClient(),
         requestId,
         message: engineFailureMessage("deepgram", errMsg),
         detail: JSON.stringify(errorCallback.data),
       });
-      if (failed === 'nothing') {
-        // The callback can arrive before the job has stored its request_id, or
-        // the write can fail; either way Deepgram retries.
-        console.warn("[deepgram-webhook] Could not fail the job for request:", requestId);
+      if (outcome === "not_ready") {
+        // The callback can arrive before the job has stored its request_id:
+        // Deepgram retries.
+        console.warn("[deepgram-webhook] No job has this request yet:", requestId);
         return NextResponse.json(
           { error: "Job not failed yet" },
           { status: 503, headers: { "Retry-After": "30" } }
@@ -117,10 +136,8 @@ export async function POST(request: NextRequest) {
 
     if (!payloadParsed.success) {
       const partialRequestId = typeof rawPayload?.metadata?.request_id === 'string' ? rawPayload.metadata.request_id : undefined;
-      const partialTranscriptId = UuidSchema.safeParse(rawPayload?.metadata?.extra?.transcript_id).data;
       console.warn("[deepgram-webhook] Malformed payload:", payloadParsed.error.issues[0]?.message ?? "Invalid input");
-      const supabase = createAdminClient();
-      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId: partialTranscriptId, requestId: partialRequestId, message: TRANSCRIPTION_FAILED_MESSAGE, detail: 'Malformed Deepgram payload' });
+      await giveUpOn(rawPayload, partialRequestId, "Malformed Deepgram payload");
       return NextResponse.json({ error: 'Invalid payload structure' }, { status: 400 });
     }
 
@@ -137,14 +154,16 @@ export async function POST(request: NextRequest) {
       // Every request we start names all four (infra/deepgram): one without
       // them can only be from a job started before they were sent.
       console.warn("[deepgram-webhook] Missing transcript_id, job_id, user_id or request_id");
-      const supabase = createAdminClient();
-      await persistWebhookFailure({ supabase, engine: "deepgram", transcriptId, requestId, message: TRANSCRIPTION_FAILED_MESSAGE, detail: "Deepgram webhook missing its transcript, job or request id." });
+      await giveUpOn(rawPayload, requestId, "Deepgram webhook missing its transcript, job or request id.");
       return NextResponse.json({ error: "Missing transcript_id, job_id, user_id or request_id" }, { status: 400 });
     }
 
     // Step 3: Store it for its exact job attempt and pass it on
-    const supabase = createAdminClient();
-    const outcome = await stageDeepgramResult({ supabase, transcriptId, jobId, requestId, userId, rawBody });
+    const outcome = await stageDeepgramResult({
+      supabase: createAdminClient(),
+      callback: { transcriptId, jobId, requestId, userId },
+      rawBody,
+    });
 
     if (outcome === "not_ready") {
       // The job has not saved this request yet; by Deepgram's next try it has.

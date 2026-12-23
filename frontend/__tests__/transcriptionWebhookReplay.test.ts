@@ -2,10 +2,10 @@
 
 /**
  * Audit finding pipeline-3: a second transcription/webhook for a job that has
- * already completed must not replace the transcript's segments. The hand-off
- * carries the job's own event id, so Inngest drops a resend; and a duplicate
+ * already completed must not replace the transcript's segments. A duplicate
  * run that read the job before it completed is refused at the save (SP005,
  * scripts/smoke-test-segment-save-guard.sql) and skips without completing.
+ * That is what makes handing a result off twice harmless.
  */
 
 import { InngestTestEngine } from '@inngest/test'
@@ -40,7 +40,6 @@ jest.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => mockAdmin.db!.asClient(),
 }))
 
-import { recordEngineResult } from '@/lib/transcription/webhook'
 import { handleTranscriptionWebhook } from '@/lib/inngest/functions'
 
 const userId = '22222222-2222-4222-8222-222222222222'
@@ -90,42 +89,6 @@ beforeEach(() => {
 })
 
 describe('pipeline-3: a duplicate transcription/webhook', () => {
-  test('the hand-off carries the job\'s own event id, so a send retried after a lost answer is the same event', async () => {
-    const { db } = setup({ job: { status: 'processing' }, transcript: { status: 'processing' } })
-    const delivered: unknown[] = []
-    // Inngest accepts the first event, but its answer never arrives.
-    mockSend
-      .mockImplementationOnce(async (event: unknown) => {
-        delivered.push(event)
-        throw new Error('socket hang up')
-      })
-      .mockImplementationOnce(async (event: unknown) => {
-        delivered.push(event)
-        return { ids: ['evt'] }
-      })
-    const record = () => recordEngineResult({
-      supabase: db.asClient(),
-      engine: 'soniox',
-      transcriptId,
-      jobId,
-      requestId,
-      rawBody: '{"result":true}',
-    })
-
-    await expect(record()).rejects.toThrow('socket hang up')
-    // The step's retry: the job still processes, the receipt was released.
-    await expect(record()).resolves.toEqual(expect.objectContaining({ outcome: 'processed' }))
-
-    // Inngest deduplicates events by id, so the resend starts no second run.
-    expect(delivered).toHaveLength(2)
-    expect(delivered[1]).toEqual(delivered[0])
-    expect(delivered[0]).toEqual({
-      name: 'transcription/webhook',
-      id: `transcription-webhook:${jobId}`,
-      data: { requestId, transcriptId },
-    })
-  })
-
   test('a duplicate run that starts after completion is skipped: its job read sees completed', async () => {
     const { rpcCalls } = setup({
       job: { status: 'completed', result_object_key: resultKey },

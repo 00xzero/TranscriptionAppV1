@@ -7,6 +7,7 @@
 import { cron } from "inngest";
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
+import { failAttempt } from "@/lib/transcription/engine-results.server";
 import { transitionJob } from "@/lib/transcription/transition";
 import { TIMED_OUT_MESSAGE } from "@/core/transcription/errors";
 import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
@@ -100,6 +101,19 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
 
             for (const job of timedOut) {
                 try {
+                    // The decision is a moment old: a job with a request is
+                    // failed only if no result has been linked since.
+                    if (job.status === "processing" && job.inngest_event_id) {
+                        const outcome = await failAttempt({
+                            supabase,
+                            callback: { transcriptId: job.transcript_id, jobId: job.id, requestId: job.inngest_event_id },
+                            message: TIMED_OUT_MESSAGE,
+                            detail: "timeout",
+                        });
+                        if (outcome !== "recorded") console.log(`[inngest] Timeout: job ${job.id} moved on (${outcome}), skipping`);
+                        continue;
+                    }
+
                     // Transition via RPC (transcript status derived by trigger)
                     const { outcome, error: transitionError } = await transitionJob({
                         supabase,

@@ -10,20 +10,27 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import type { DbClient } from '@/infra/supabase/types'
 import { RESULTS_BUCKET } from '@/infra/supabase/storage'
 
-/** Store the result exactly as the engine sent it. Overwrites a redelivery. */
+/**
+ * Store the result exactly as the engine sent it, once: a file already at the
+ * job's key is a valid result of the same request, so it is kept, and no
+ * reader ever meets a file being replaced.
+ */
 export async function uploadTranscriptionResult(
     admin: DbClient,
     path: string,
     rawJson: string
-): Promise<{ bytes: number }> {
-    const body = gzipSync(Buffer.from(rawJson, 'utf8'))
+): Promise<void> {
     const { error } = await admin.storage
         .from(RESULTS_BUCKET)
-        .upload(path, body, { contentType: 'application/gzip', upsert: true })
-    if (error) {
+        .upload(path, gzipSync(Buffer.from(rawJson, 'utf8')), { contentType: 'application/gzip', upsert: false })
+    if (error && !isAlreadyStored(error)) {
         throw new Error(`Failed to store engine result: ${error.message}`)
     }
-    return { bytes: body.byteLength }
+}
+
+/** Storage answers HTTP 400 with its own code 409 when the key is taken. */
+function isAlreadyStored(error: object): boolean {
+    return 'statusCode' in error && String(error.statusCode) === '409'
 }
 
 /** Read a stored result back as the JSON text the engine sent. */

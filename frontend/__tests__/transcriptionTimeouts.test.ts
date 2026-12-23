@@ -20,6 +20,7 @@ jest.mock('@/infra/supabase/admin', () => {
 })
 
 import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
+import { FakeAdmin } from './helpers/fakeAdmin'
 
 const jobsSelectMock = jest.fn()
 
@@ -121,6 +122,27 @@ describe('Transcription timeouts', () => {
       })
     )
     expect(staleEqMock).toHaveBeenCalledWith('type', 'transcription')
+  })
+
+  test('a job whose result was linked after the decision is not failed', async () => {
+    const started = new Date(Date.now() - 50 * 60_000).toISOString()
+    const stale = {
+      id: 'job-1', transcript_id: 't-1', status: 'processing', created_at: started, started_at: started,
+      inngest_event_id: 'request-1', result_object_key: null, transcripts: { engine: 'deepgram' },
+    }
+    const db = new FakeAdmin()
+    db.tables.transcripts.push({ id: 't-1', user_id: 'owner' })
+    db.tables.jobs.push({ ...stale, result_object_key: 'owner/t-1/job-1.json.gz' }, { ...stale, id: 'job-2', inngest_event_id: 'request-2' })
+    fromMock.mockImplementation((table: string) => db.from(table))
+
+    await new InngestTestEngine({ function: handleTranscriptionTimeouts }).execute({
+      events: [scheduledEvent],
+      steps: [{ id: 'find-stale-jobs', handler: () => [stale, { ...stale, id: 'job-2', inngest_event_id: 'request-2' }] }],
+    })
+
+    expect(db.rows('jobs').map((job) => job.status)).toEqual(['processing', 'error'])
+    expect(db.rows('jobs')[1]).toEqual(expect.objectContaining({ error_message: expect.stringContaining('timed out'), error_detail: 'timeout' }))
+    expect(transitionJobMock).not.toHaveBeenCalled()
   })
 
   test('carries on a job whose result is stored instead of failing it', async () => {
