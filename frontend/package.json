@@ -17,7 +17,7 @@
     "test:db": "bash scripts/test-db.sh",
     "test:db:clean": "bash scripts/test-db-clean.sh",
     "db:types": "supabase gen types typescript --local --schema public --workdir ../infra > infra/supabase/database.types.ts.tmp && mv infra/supabase/database.types.ts.tmp infra/supabase/database.types.ts || (rm -f infra/supabase/database.types.ts.tmp; exit 1)",
-    "inngest": "npx --ignore-scripts=false inngest-cli@latest dev -u http://127.0.0.1:3000/api/inngest --no-discovery"
+    "inngest": "npx --ignore-scripts=false inngest-cli@1.59.0 dev -u http://127.0.0.1:3000/api/inngest --no-discovery"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",

@@ -9,7 +9,8 @@
 
 services:
   inngest:
-    image: inngest/inngest:v1.19.2
+    # Same version as the `inngest` script in frontend/package.json.
+    image: inngest/inngest:v1.59.0
     command: 'inngest dev -u http://host.docker.internal:3000/api/inngest --no-discovery'
     ports:
       - '8288:8288'

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Development tools tidy-up
+
+- `./dev.sh stop` and `restart` no longer force-kill Docker or a browser with the app open. If the Docker stack is running they leave it alone, and `start` and `restart` say to stop it first.
+- `./dev.sh` and the Docker stack run the same Inngest version, 1.59.0.
+- The webhook health check reports a Deepgram key only when transcription can use it (`DG_API_KEY` is gone).
+- Removed the Soniox proof of concept; `Olivetti.html` moved to `.docs/archive/`.
+
 ## [2026-12-23] - Faster first visits
 
 - Local development: the first visit to each page takes 0.2–1 second instead of 1–9. The dev server uses Turbopack and compiles the app's pages in the background when it starts, in about 7 seconds.

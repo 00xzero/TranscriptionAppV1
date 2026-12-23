@@ -35,7 +35,7 @@ cd infra && ./start-local.sh   # Supabase CLI + Docker Compose (Inngest, fronten
 cd infra && ./stop-local.sh    # Stop local services
 ```
 
-`start-local.sh` starts Supabase via the Supabase CLI, then brings up `infra/docker-compose.dev.yml` (Inngest `v1.19.2` + the frontend container). See `infra/Docker-setup.md`.
+`start-local.sh` starts Supabase via the Supabase CLI, then brings up `infra/docker-compose.dev.yml` (Inngest + the frontend container). See `infra/Docker-setup.md`.
 
 **Dev server speed.** `next dev` compiles a route on its first visit, which production never does, so don't judge the app's speed by it: measure a production build. To keep first visits quick, `instrumentation.ts` compiles the app's pages in the background each time the dev server starts (`lib/dev/warm-routes.ts`, through Next's own `/_next/mcp` tool; the log says "Warmed 8 of 8 pages" and names any that don't compile). API routes compile when used: warming them saved only 0.1–0.3 s each. Don't pin `--webpack` again: it made first visits 2–3 times slower even without the warm-up, and webpack drops pages left idle for a minute.
 

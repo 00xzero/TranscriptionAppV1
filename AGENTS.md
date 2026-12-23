@@ -16,7 +16,6 @@ This app is currently in development. We have no users yet and are building towa
   - `frontend/__tests__/`: Jest tests.
 - `infra/` contains the local development stack: Supabase CLI configuration, Docker Compose, and `start-local.sh` / `stop-local.sh`.
 - `.docs/` contains the few design documents that still apply (see Documentation below).
-- `soniox-poc/` is a separate proof-of-concept; avoid changing it unless the task explicitly targets it.
 - The old `backend/` and `worker/` stacks are not present in the active repository and should not be recreated unless explicitly requested.
 
 ## Build, Test, and Development Commands
