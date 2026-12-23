@@ -7,7 +7,7 @@
  */
 
 import type { Database, DbClient } from "@/infra/supabase/types";
-import type { JobStatus } from "@/core/transcription/machine";
+import type { JobStatus } from "@/contracts/db";
 import { TransitionJobInputSchema, type ExtraJobFields } from "@/contracts/state-machine";
 
 export interface TransitionJobResult {
