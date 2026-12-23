@@ -1,0 +1,52 @@
+/**
+ * Where one job attempt stands for a callback that names it: the only place
+ * that decides it. Pure: lib/transcription/attempt.server.ts reads the rows.
+ * It says what to do next, never that a write is safe: the rows can change
+ * after they were read, so every write repeats its checks in its own WHERE.
+ */
+
+/** What a callback names: a job attempt, and the engine's request for it. */
+export interface EngineCallback {
+    transcriptId: string
+    jobId: string
+    requestId: string
+    /** The transcript's owner, when the callback names one (Deepgram's does): it must be right. */
+    userId?: string
+}
+
+export interface AttemptRows {
+    transcript: { user_id: string } | null
+    job: {
+        transcript_id: string
+        status: string
+        inngest_event_id: string | null
+        result_object_key: string | null
+    } | null
+}
+
+export type Attempt =
+    /** The transcript was deleted: nothing is left to keep a result for. */
+    | { state: 'gone' }
+    /** No such job, another transcript's, or an owner who isn't the transcript's: touch nothing. */
+    | { state: 'stale' }
+    /** The job runs another request of the engine's: this start was an orphan nothing will read. */
+    | { state: 'replaced' }
+    | { state: 'done' }
+    | { state: 'failed' }
+    /** The start has not saved its request id yet: it could still be another start's. */
+    | { state: 'not_ready' }
+    /** Ours and running. `resultObjectKey` is set once a result is stored and linked. */
+    | { state: 'active'; ownerId: string; resultObjectKey: string | null }
+
+export function classifyAttempt({ transcript, job }: AttemptRows, callback: EngineCallback): Attempt {
+    if (!transcript) return { state: 'gone' }
+    if (!job || job.transcript_id !== callback.transcriptId) return { state: 'stale' }
+    if (callback.userId !== undefined && callback.userId !== transcript.user_id) return { state: 'stale' }
+    // Before the status: an orphaned start is one even when the job has since failed.
+    if (job.inngest_event_id && job.inngest_event_id !== callback.requestId) return { state: 'replaced' }
+    if (job.status === 'completed') return { state: 'done' }
+    if (job.status === 'error') return { state: 'failed' }
+    // A job starts processing and gets its request id in one write.
+    if (job.status !== 'processing' || !job.inngest_event_id) return { state: 'not_ready' }
+    return { state: 'active', ownerId: transcript.user_id, resultObjectKey: job.result_object_key }
+}

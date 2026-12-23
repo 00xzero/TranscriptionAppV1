@@ -15,6 +15,8 @@ import {
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
 import { forceJobError } from '@/lib/transcription/transition'
+import type { EngineCallback } from '@/core/transcription/attempt'
+import { readAttempt } from '@/lib/transcription/attempt.server'
 import type { TranscriptionEngine } from '@/contracts/transcription-options'
 import { randomUUID } from 'crypto'
 
@@ -38,51 +40,6 @@ export type WebhookHandleResult =
     // Only with a jobId: the attempt is no longer the one the callback is for
     // (failed, deleted, or another request), so nothing was written.
     | { outcome: 'stale' }
-
-/** Names one job attempt exactly: its job, its transcript, the engine's request. */
-type ExactJob = { jobId: string; transcriptId: string; requestId: string }
-
-type ExactJobState = 'proceed' | 'retrying' | 'duplicate' | 'stale'
-
-// Request ids go into a PostgREST filter, so only plain ids are accepted.
-const PLAIN_REQUEST_ID = /^[A-Za-z0-9_-]+$/
-
-/**
- * What a callback may do to the exact attempt it names. Every write that
- * follows repeats these checks in its own conditions (`exactJobFilter`), since
- * the job can change in between.
- */
-async function readExactJob(
-    supabase: DbClient,
-    { jobId, transcriptId, requestId }: ExactJob
-): Promise<ExactJobState | { error: string }> {
-    if (!PLAIN_REQUEST_ID.test(requestId)) return 'stale'
-    const { data, error } = await supabase
-        .from('jobs')
-        .select('transcript_id, status, inngest_event_id')
-        .eq('id', jobId)
-        .maybeSingle()
-    if (error) return { error: error.message }
-    if (!data || data.transcript_id !== transcriptId) return 'stale'
-    if (data.inngest_event_id && data.inngest_event_id !== requestId) return 'stale'
-    switch (data.status) {
-        // The start has not saved the request id yet: try again shortly.
-        case 'queued': return 'retrying'
-        case 'processing': return 'proceed'
-        case 'completed': return 'duplicate'
-        default: return 'stale'
-    }
-}
-
-/** The PostgREST `or` filter: the job carries this request id, or none yet. */
-function sameRequest(requestId: string): string {
-    return `inngest_event_id.is.null,inngest_event_id.eq.${requestId}`
-}
-
-// PostgREST (v14) applies an update's `or` filter to the returned columns too,
-// so a write filtered on inngest_event_id must return it, or it fails with
-// "column jobs.inngest_event_id does not exist".
-const EXACT_JOB_RETURNING = 'id, inngest_event_id'
 
 /**
  * Fail the job a webhook names: by request id (the job's inngest_event_id),
@@ -189,13 +146,13 @@ export async function persistWebhookFailure(params: {
 
 async function failExactJob(
     supabase: DbClient,
-    exact: ExactJob,
+    exact: EngineCallback,
     message: string,
     detail?: string
 ): Promise<'job' | 'nothing' | 'stale'> {
-    const state = await readExactJob(supabase, exact)
-    if (typeof state === 'object' || state === 'retrying') return 'nothing'
-    if (state !== 'proceed') return 'stale'
+    const { state } = await readAttempt(supabase, exact)
+    if (state === 'not_ready') return 'nothing'
+    if (state !== 'active') return 'stale'
 
     const now = new Date().toISOString()
     const { data, error } = await supabase
@@ -211,45 +168,13 @@ async function failExactJob(
         .eq('id', exact.jobId)
         .eq('transcript_id', exact.transcriptId)
         .eq('status', 'processing')
-        .or(sameRequest(exact.requestId))
-        .select(EXACT_JOB_RETURNING)
+        .eq('inngest_event_id', exact.requestId)
+        .select('id')
     if (error) {
         console.error('[webhook] Failed to fail the exact job:', error)
         return 'nothing'
     }
     return data && data.length > 0 ? 'job' : 'stale'
-}
-
-/** Where a result that came with its callback may be stored, read before and after the upload. */
-type StagingTarget =
-    /** The transcript is gone: nothing may stay in its folder. */
-    | 'gone'
-    /** Another transcript's job, another request's, or a failed attempt: write nothing. */
-    | 'stale'
-    /** The job finished already: nothing left to do. */
-    | 'done'
-    /** The job has not saved this request yet: it could still be another start's. */
-    | 'not_ready'
-    | 'ours'
-
-async function readStagingTarget(
-    supabase: DbClient,
-    { transcriptId, jobId, requestId, userId }: ExactJob & { userId: string }
-): Promise<StagingTarget> {
-    const [{ data: transcript, error: transcriptError }, { data: job, error: jobError }] = await Promise.all([
-        supabase.from('transcripts').select('user_id').eq('id', transcriptId).maybeSingle(),
-        supabase.from('jobs').select('transcript_id, status, inngest_event_id').eq('id', jobId).maybeSingle(),
-    ])
-    if (transcriptError || jobError) {
-        throw new Error(`Failed to read job ${jobId}: ${(transcriptError ?? jobError)?.message}`)
-    }
-    if (!transcript) return 'gone'
-    if (!job || job.transcript_id !== transcriptId || transcript.user_id !== userId) return 'stale'
-    if (job.inngest_event_id && job.inngest_event_id !== requestId) return 'stale'
-    if (job.status === 'completed') return 'done'
-    if (job.status === 'error') return 'stale'
-    if (job.status === 'queued' || !job.inngest_event_id) return 'not_ready'
-    return 'ours'
 }
 
 /**
@@ -282,7 +207,7 @@ export async function stageDeepgramResult(opts: {
     const target = { transcriptId, jobId, requestId, userId }
     const resultKey = getTranscriptionResultPath(userId, transcriptId, jobId)
 
-    const before = await readStagingTarget(supabase, target)
+    const { state: before } = await readAttempt(supabase, target)
     if (before === 'not_ready') return 'not_ready'
     if (before === 'gone') {
         // An earlier delivery may have uploaded before the delete and failed
@@ -290,18 +215,18 @@ export async function stageDeepgramResult(opts: {
         await removeTranscriptionResult(supabase, resultKey, 'stageDeepgramResult')
         return 'ignored'
     }
-    if (before !== 'ours') return 'ignored'
+    if (before !== 'active') return 'ignored'
 
     await uploadTranscriptionResult(supabase, resultKey, rawBody)
 
-    const after = await readStagingTarget(supabase, target)
+    const { state: after } = await readAttempt(supabase, target)
     if (after === 'gone') {
         await removeTranscriptionResult(supabase, resultKey, 'stageDeepgramResult')
         return 'ignored'
     }
     // Changed during the upload (failed, finished by another delivery): the
     // file stays in the transcript's own folder, and nothing is passed on.
-    if (after !== 'ours') return 'ignored'
+    if (after !== 'active') return 'ignored'
 
     await sendInngestEvent({
         name: 'deepgram/callback',
@@ -326,18 +251,12 @@ export async function recordEngineResult(opts: {
     | { rawBody?: undefined; storedObjectKey: string }
 )): Promise<WebhookHandleResult & { attemptId?: string }> {
     const { supabase, engine, requestId, transcriptId } = opts
-    const exact: ExactJob = { jobId: opts.jobId, transcriptId, requestId }
+    const exact: EngineCallback = { jobId: opts.jobId, transcriptId, requestId }
 
-    {
-        const state = await readExactJob(supabase, exact)
-        if (typeof state === 'object') {
-            console.error('[webhook] Failed to read the exact job:', state.error)
-            return { outcome: 'retrying', retryAfter: 30 }
-        }
-        if (state === 'retrying') return { outcome: 'retrying', retryAfter: 30 }
-        if (state === 'duplicate') return { outcome: 'duplicate' }
-        if (state === 'stale') return { outcome: 'stale' }
-    }
+    const { state: before } = await readAttempt(supabase, exact)
+    if (before === 'not_ready') return { outcome: 'retrying', retryAfter: 30 }
+    if (before === 'done') return { outcome: 'duplicate' }
+    if (before !== 'active') return { outcome: 'stale' }
 
     // Claim idempotency receipt
     const myAttemptId = randomUUID()
@@ -466,15 +385,12 @@ export async function recordEngineResult(opts: {
     // The exact attempt's checks, again, in the write itself.
     const { data: linkedJob, error: updateError } = await supabase
         .from('jobs')
-        .update({
-            result_object_key: resultKey,
-            inngest_event_id: requestId,
-        })
+        .update({ result_object_key: resultKey })
         .eq('id', exact.jobId)
         .eq('transcript_id', transcriptId)
         .eq('status', 'processing')
-        .or(sameRequest(requestId))
-        .select(EXACT_JOB_RETURNING)
+        .eq('inngest_event_id', requestId)
+        .select('id')
         .maybeSingle()
 
     if (updateError) {
@@ -490,12 +406,18 @@ export async function recordEngineResult(opts: {
         // job may have linked the very same file. Only a deleted transcript
         // loses it, since its delete may have swept the folder before this
         // upload landed.
-        const state = await readExactJob(supabase, exact)
-        if (state === 'duplicate') {
+        let state: Awaited<ReturnType<typeof readAttempt>>['state'] | undefined
+        let reason = 'Link refused; retrying'
+        try {
+            state = (await readAttempt(supabase, exact)).state
+        } catch (readError) {
+            reason = `Job unreadable after a refused link: ${readError instanceof Error ? readError.message : String(readError)}`
+        }
+        if (state === 'done') {
             await finalizeReceipt(supabase, engine, requestId, activeAttemptId)
             return { outcome: 'duplicate' }
         }
-        if (state === 'stale') {
+        if (state && state !== 'active' && state !== 'not_ready') {
             await markReceiptFailed(supabase, engine, requestId, activeAttemptId, 'Job changed during upload')
             await removeIfTranscriptGone(supabase, transcriptId, resultKey)
             return { outcome: 'stale' }
@@ -503,7 +425,6 @@ export async function recordEngineResult(opts: {
         // The job could not be read, or reads as still ours: nothing says to
         // give up. The receipt is released first, so the retry takes it over
         // at once instead of waiting out this attempt's lease.
-        const reason = typeof state === 'object' ? `Job unreadable after a refused link: ${state.error}` : 'Link refused; retrying'
         await markReceiptFailed(supabase, engine, requestId, activeAttemptId, reason)
         return { outcome: 'retrying', retryAfter: 30 }
     }

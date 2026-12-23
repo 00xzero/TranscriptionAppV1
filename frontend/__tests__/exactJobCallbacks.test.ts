@@ -84,11 +84,11 @@ describe('recordEngineResult with an exact job', () => {
     expect(db.rows('webhook_receipts')).toEqual([expect.objectContaining({ provider: 'soniox', request_id: requestA, status: 'completed' })])
   })
 
-  test('saves the request id on an attempt that has none yet', async () => {
+  test('an attempt that has not saved its request id yet is retried: it could still be another start\'s', async () => {
     const db = setup([{ id: jobA }])
 
-    await expect(record(db)).resolves.toEqual(expect.objectContaining({ outcome: 'processed' }))
-    expect(job(db, jobA).inngest_event_id).toBe(requestA)
+    await expect(record(db)).resolves.toEqual({ outcome: 'retrying', retryAfter: 30 })
+    expect(mockUpload).not.toHaveBeenCalled()
   })
 
   test('asks to retry while the attempt is still queued, writing nothing', async () => {
