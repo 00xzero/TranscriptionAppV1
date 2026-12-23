@@ -276,10 +276,14 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     }
   }, [releaseWaiters])
 
-  const untilAuthKnown = useCallback(
-    () => new Promise<void>((release) => authKnownWaitersRef.current.add(release)),
-    []
-  )
+  /** Rejects when it takes too long, and leaves no waiter behind. */
+  const untilAuthKnown = useCallback(() => {
+    const waiters = authKnownWaitersRef.current
+    let release!: () => void
+    const known = new Promise<void>((resolve) => { release = resolve })
+    waiters.add(release)
+    return withinSignInWait(known).finally(() => waiters.delete(release))
+  }, [])
 
   /**
    * Stops this page for good: nothing more is sent for its account, and
@@ -329,7 +333,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       if (decision === 'wait-for-auth') {
         // Rejects when it takes too long: deciding again then would let the
         // request go without a token.
-        await withinSignInWait(untilAuthKnown())
+        await untilAuthKnown()
         if (hasStopped()) throw new AccountChangedError()
         decision = decideTokenRequest(snapshotRef.current, expectedUserId, { phase: 'after-auth-wait' })
       }
