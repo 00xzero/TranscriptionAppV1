@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { CreateTranscriptBodySchema } from '@/contracts/api'
-import { createTranscript } from '@/core/transcripts/create'
+import { createTranscript } from '@/lib/transcripts/create'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
 export async function POST(request: NextRequest) {

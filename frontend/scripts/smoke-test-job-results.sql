@@ -117,6 +117,41 @@ SELECT pg_temp.assert_true(
   'a job recovered from error to completed carries no error and keeps its result'
 );
 
+-- Every pair of statuses, on a transcript with this one job. `error` to
+-- `completed` must stay: it rescues a job timed out just after its save.
+DO $$
+DECLARE
+  job constant uuid := 'e4000000-0000-4000-8000-000000000001';
+  statuses constant text[] := ARRAY['queued', 'processing', 'completed', 'error'];
+  allowed constant text[] := ARRAY['queued>processing', 'queued>completed', 'queued>error',
+    'processing>completed', 'processing>error', 'error>completed'];
+  before_status text;
+  after_status text;
+  expected text;
+  outcome text;
+BEGIN
+  FOREACH before_status IN ARRAY statuses LOOP
+    FOREACH after_status IN ARRAY statuses LOOP
+      UPDATE public.jobs SET status = before_status WHERE id = job;
+      expected := CASE
+        WHEN before_status = after_status THEN 'noop'
+        WHEN before_status || '>' || after_status = ANY (allowed) THEN 'applied'
+        ELSE 'invalid'
+      END;
+      outcome := public.transition_job_status(job, after_status) ->> 'outcome';
+      PERFORM pg_temp.assert_true(outcome = expected,
+        format('%s to %s is %s, not %s', before_status, after_status, expected, outcome));
+      PERFORM pg_temp.assert_true(
+        (SELECT j.status = CASE WHEN expected = 'applied' THEN after_status ELSE before_status END
+                AND t.status = j.status
+         FROM public.jobs AS j JOIN public.transcripts AS t ON t.id = j.transcript_id WHERE j.id = job),
+        format('after %s to %s the job and its transcript agree', before_status, after_status));
+    END LOOP;
+  END LOOP;
+  UPDATE public.jobs SET status = 'completed' WHERE id = job;
+END;
+$$;
+
 -- ------------------------------------------------------------- browser ----
 
 SET LOCAL request.jwt.claims = '{"sub":"user_e1000000000040008000000000000001","role":"authenticated"}';

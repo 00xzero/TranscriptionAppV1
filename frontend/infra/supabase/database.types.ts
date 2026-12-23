@@ -585,53 +585,6 @@ export type Database = {
           },
         ]
       }
-      webhook_receipts: {
-        Row: {
-          attempt_id: string
-          claimed_at: string
-          id: string
-          last_error: string | null
-          processed_at: string | null
-          provider: string
-          received_at: string
-          request_id: string
-          status: string
-          transcript_id: string | null
-        }
-        Insert: {
-          attempt_id?: string
-          claimed_at?: string
-          id?: string
-          last_error?: string | null
-          processed_at?: string | null
-          provider?: string
-          received_at?: string
-          request_id: string
-          status?: string
-          transcript_id?: string | null
-        }
-        Update: {
-          attempt_id?: string
-          claimed_at?: string
-          id?: string
-          last_error?: string | null
-          processed_at?: string | null
-          provider?: string
-          received_at?: string
-          request_id?: string
-          status?: string
-          transcript_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "webhook_receipts_transcript_id_fkey"
-            columns: ["transcript_id"]
-            isOneToOne: false
-            referencedRelation: "transcripts"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       words: {
         Row: {
           end_ms: number

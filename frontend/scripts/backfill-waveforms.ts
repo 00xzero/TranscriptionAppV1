@@ -106,6 +106,9 @@ async function main() {
         const rows = await selectBatch(offset, batchSize)
         if (rows.length === 0) break
 
+        // Rows this page leaves 'skipped' (a dry run, a failed dispatch) are
+        // passed over next time; the others drop out of the filter by themselves.
+        let leftSkipped = 0
         for (const row of rows) {
             if (processed >= limit) break
             processed++
@@ -118,22 +121,22 @@ async function main() {
                     raced++
                 } else if ('error' in result) {
                     errored++
+                    leftSkipped++
                     console.error(`[backfill-waveforms] error for ${row.id}: ${result.error}`)
                 } else if ('dryRun' in result) {
+                    leftSkipped++
                     console.log(`[backfill-waveforms] would dispatch ${row.id} (user=${row.user_id})`)
                 }
             } catch (err) {
                 errored++
+                leftSkipped++
                 console.error(`[backfill-waveforms] threw for ${row.id}:`, err)
             }
             // Throttle even on dry-run to keep the report readable
             await sleep(intervalMs)
         }
 
-        // Because the filter selects waveform_status='skipped', dispatched rows
-        // drop out of the result set on the next page — keep offset at 0 and
-        // we'll always read the head of the remaining queue.
-        offset = 0
+        offset += leftSkipped
     }
 
     console.log(

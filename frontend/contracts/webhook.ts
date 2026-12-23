@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { UuidSchema } from './primitives'
-import { TranscriptionEngineSchema } from './transcription-options'
 
 export const DeepgramWordSchema = z.object({
   word: z.string(),
@@ -79,20 +78,6 @@ export const DeepgramErrorCallbackSchema = z.object({
   request_id: z.string().min(1),
   err_code: z.string().optional(),
   err_msg: z.string().min(1),
-})
-
-// Full receipt schema, matching the webhook_receipts table.
-export const WebhookReceiptInsertSchema = z.object({
-  // The engine whose callback this is.
-  provider: TranscriptionEngineSchema,
-  request_id: z.string().min(1),
-  transcript_id: UuidSchema.nullable().optional(),
-  status: z.enum(['processing', 'completed', 'failed']).optional(),
-  attempt_id: UuidSchema,
-  claimed_at: z.string(),
-  processed_at: z.string().nullable().optional(),
-  last_error: z.string().nullable().optional(),
-  received_at: z.string().optional(),
 })
 
 // Re-export inferred types

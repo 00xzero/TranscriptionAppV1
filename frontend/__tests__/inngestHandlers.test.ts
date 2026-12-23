@@ -2,7 +2,7 @@
 
 import { InngestTestEngine, mockCtx } from '@inngest/test'
 
-jest.mock('@/core/transcription/transition', () => ({
+jest.mock('@/lib/transcription/transition', () => ({
   transitionJob: jest.fn(async () => ({ outcome: 'applied', previousStatus: 'processing' })),
   forceJobError: jest.fn(async () => undefined),
 }))
@@ -123,15 +123,12 @@ jest.mock('@/infra/supabase/admin', () => {
 
 import {
   handleTranscriptionCompleted,
-  handleTranscriptionFailed,
   handleTranscriptionWebhook,
 } from '@/lib/inngest/functions'
-import { forceJobError, transitionJob } from '@/core/transcription/transition'
-import { writeTranscriptionFailureFallback } from '@/lib/inngest/functions/_shared'
+import { transitionJob } from '@/lib/transcription/transition'
 import { downloadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
 
 const mockTransitionJob = transitionJob as jest.MockedFunction<typeof transitionJob>
-const mockForceJobError = forceJobError as jest.MockedFunction<typeof forceJobError>
 const mockDownload = downloadTranscriptionResult as jest.MockedFunction<typeof downloadTranscriptionResult>
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
@@ -155,18 +152,9 @@ const completedEvent = {
   data: { transcriptId, jobId, duration: 120 },
 } as const
 
-const failedEvent = {
-  name: 'transcription/failed',
-  data: {
-    transcriptId,
-    error: 'Deepgram request failed',
-    errorType: 'transcription_error' as const,
-  },
-} as const
-
 const webhookEvent = {
   name: 'transcription/webhook',
-  data: { transcriptId, requestId },
+  data: { transcriptId, jobId, requestId },
 } as const
 
 function resetMockDb() {
@@ -390,25 +378,17 @@ describe('Inngest handlers', () => {
 
     const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
     expect(allWords).toHaveLength(6)
-    expect(allWords[0]).toEqual(expect.objectContaining({
-      speaker: 0,
-      speaker_confidence: 0.91,
+    // Exactly the fields the RPC stores: anything more is dead weight in a
+    // request that is tens of MB for a long transcript.
+    expect(allWords[0]).toEqual({
+      start_ms: 0,
+      end_ms: 200,
+      text: 'Hello',
       punctuated_text: 'Hello',
-      paragraph_index: 0,
-      sentence_end: false,
-    }))
-    expect(allWords[1]).toEqual(expect.objectContaining({
-      speaker: 0,
-      punctuated_text: 'there.',
-      paragraph_index: 0,
-      sentence_end: true,
-    }))
-    expect(allWords[3]).toEqual(expect.objectContaining({
-      speaker: 1,
-      punctuated_text: 'voice.',
-      paragraph_index: 1,
-      sentence_end: true,
-    }))
+      order_index: 0,
+    })
+    expect(allWords[1]).toEqual(expect.objectContaining({ punctuated_text: 'there.' }))
+    expect(allWords[3]).toEqual(expect.objectContaining({ punctuated_text: 'voice.' }))
 
     // Speakers are deduped and sorted. They carry only Deepgram's number: the
     // RPC keys transcript speakers on it and joins segments on speaker_num.
@@ -516,9 +496,6 @@ describe('Inngest handlers', () => {
 
     const payload = getSavePayload()
     expect(payload.segments).toHaveLength(2)
-    const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
-    expect(allWords.map((w) => w.paragraph_index)).toEqual([null, null, null, null])
-    expect(allWords.map((w) => w.sentence_end)).toEqual([false, true, false, true])
   })
 
   test('handleTranscriptionWebhook stores a transcript made without speaker detection', async () => {
@@ -560,8 +537,6 @@ describe('Inngest handlers', () => {
     const payload = getSavePayload()
     expect(payload.speakers).toEqual([])
     expect(payload.segments.every((segment) => segment.speaker_num === null)).toBe(true)
-    const allWords = payload.segments.flatMap((s) => (s.words as Record<string, unknown>[]))
-    expect(allWords.map((w) => w.paragraph_index)).toEqual([0, 0, 1, 1])
   })
 
   test('handleTranscriptionWebhook does not send completed event when the RPC fails (atomicity guard)', async () => {
@@ -765,31 +740,5 @@ describe('Inngest handlers', () => {
     })
 
     expect(transcriptUpdateMock).not.toHaveBeenCalled()
-  })
-
-  test('handleTranscriptionFailed marks transcript error when no active job can be found', async () => {
-    const engine = new InngestTestEngine({ function: handleTranscriptionFailed })
-
-    await engine.execute({ events: [failedEvent] })
-
-    expect(mockTransitionJob).not.toHaveBeenCalled()
-    expect(transcriptUpdateMock).toHaveBeenCalledWith({ status: 'error' })
-    expect(transcriptUpdateEqMock).toHaveBeenCalledWith('id', transcriptId)
-  })
-
-  test('failure fallback marks transcript error when no job can be resolved', async () => {
-    await writeTranscriptionFailureFallback({
-      transcriptId,
-      error: {
-        error_message: 'Transcription failed: send failed',
-        error_type: 'transcription_error',
-        error_detail: 'send failed',
-      },
-      context: 'onFailure',
-    })
-
-    expect(mockForceJobError).not.toHaveBeenCalled()
-    expect(transcriptUpdateMock).toHaveBeenCalledWith({ status: 'error' })
-    expect(transcriptUpdateEqMock).toHaveBeenCalledWith('id', transcriptId)
   })
 })

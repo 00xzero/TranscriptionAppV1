@@ -244,6 +244,7 @@ describe('handleMediaPrepare', () => {
             jobId,
             error: "The transcript's media changed while it was being prepared",
             errorType: 'transcription_error',
+            message: 'Failed to start transcription. Please try again.',
         },
     }
 
@@ -379,7 +380,7 @@ describe('handleMediaPrepare', () => {
             stepId: 'fail-invalid_source',
             name: 'transcription/failed',
             id: `media-prepare-invalid_source:${jobId}`,
-            data: { transcriptId, jobId, error: "The transcript's media does not belong to this request", errorType: 'transcription_error' },
+            data: { transcriptId, jobId, error: "The transcript's media does not belong to this request", errorType: 'transcription_error', message: 'Failed to start transcription. Please try again.' },
         }])
     })
 
@@ -444,6 +445,7 @@ describe('handleMediaPrepare', () => {
                     jobId,
                     error: 'Soniox v5 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI Universal-3.5 Pro.',
                     errorType: 'transcription_error',
+                    message: 'Soniox v5 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI Universal-3.5 Pro.',
                 },
             }])
         })

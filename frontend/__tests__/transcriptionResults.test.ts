@@ -9,6 +9,9 @@ import {
   uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
 
+// What Storage answers for a key that is taken (checked on the local stack).
+const ALREADY_STORED = { name: 'StorageApiError', status: 400, statusCode: '409', message: 'The resource already exists' }
+
 function fakeBucket() {
   const files = new Map<string, Buffer>()
   const calls: Array<{ bucket: string; method: string; options?: unknown }> = []
@@ -17,6 +20,7 @@ function fakeBucket() {
       from: (bucket: string) => ({
         upload: jest.fn(async (path: string, body: Buffer, options: unknown) => {
           calls.push({ bucket, method: 'upload', options })
+          if (files.has(path)) return { data: null, error: ALREADY_STORED }
           files.set(path, body)
           return { data: { path }, error: null }
         }),
@@ -50,31 +54,38 @@ describe('transcription results storage', () => {
     // Formatting and unknown fields must survive untouched.
     const raw = JSON.stringify({ metadata: { request_id: 'r' }, model_info: { é: 'ü' } }, null, 2)
 
-    const { bytes } = await uploadTranscriptionResult(client, path, raw)
+    await uploadTranscriptionResult(client, path, raw)
 
     const stored = files.get(path)!
     expect(gunzipSync(stored).toString('utf8')).toBe(raw)
-    expect(bytes).toBe(stored.byteLength)
     expect(calls[0]).toEqual({
       bucket: RESULTS_BUCKET,
       method: 'upload',
-      options: { contentType: 'application/gzip', upsert: true },
+      options: { contentType: 'application/gzip', upsert: false },
     })
 
     await expect(downloadTranscriptionResult(client, path)).resolves.toBe(raw)
   })
 
-  test('compresses a typical response well', async () => {
+  test('a file already at the key is kept, and counts as stored', async () => {
     const { client } = fakeBucket()
+    await uploadTranscriptionResult(client, path, '{"first":true}')
+
+    await expect(uploadTranscriptionResult(client, path, '{"second":true}')).resolves.toBeUndefined()
+    await expect(downloadTranscriptionResult(client, path)).resolves.toBe('{"first":true}')
+  })
+
+  test('compresses a typical response well', async () => {
+    const { client, files } = fakeBucket()
     const words = Array.from({ length: 5000 }, (_, i) => ({
       word: 'hello', start: i * 0.3, end: i * 0.3 + 0.25, confidence: 0.98, speaker: i % 2,
       punctuated_word: 'Hello,', speaker_confidence: 0.9,
     }))
     const raw = JSON.stringify({ results: { channels: [{ alternatives: [{ words }] }] } })
 
-    const { bytes } = await uploadTranscriptionResult(client, path, raw)
+    await uploadTranscriptionResult(client, path, raw)
 
-    expect(bytes).toBeLessThan(Buffer.byteLength(raw) / 5)
+    expect(files.get(path)!.byteLength).toBeLessThan(Buffer.byteLength(raw) / 5)
   })
 
   test('throws when the upload or download fails', async () => {

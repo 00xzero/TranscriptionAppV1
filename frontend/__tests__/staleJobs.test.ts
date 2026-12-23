@@ -1,0 +1,168 @@
+/** @jest-environment node */
+
+const mockSonioxStatus = jest.fn()
+const mockAssemblyAITranscript = jest.fn()
+
+jest.mock('@/infra/soniox', () => ({
+  fetchSonioxTranscription: (...a: unknown[]) => mockSonioxStatus(...a),
+  startSonioxTranscription: jest.fn(),
+}))
+jest.mock('@/infra/assemblyai', () => ({
+  fetchAssemblyAITranscript: (...a: unknown[]) => mockAssemblyAITranscript(...a),
+  startAssemblyAITranscription: jest.fn(),
+}))
+
+import { decideStaleJob, decideStaleJobs, recoveryEvent, type StaleJob } from '@/lib/inngest/stale-jobs'
+
+const NOW = Date.parse('2026-12-23T12:00:00Z')
+const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+
+const stale = (over: Partial<StaleJob> = {}): StaleJob => ({
+  id: '33333333-3333-4333-8333-333333333333',
+  transcript_id: '11111111-1111-4111-8111-111111111111',
+  status: 'processing',
+  created_at: minutesAgo(60),
+  started_at: minutesAgo(50),
+  inngest_event_id: 'request-1',
+  result_object_key: null,
+  transcripts: { engine: 'soniox' },
+  ...over,
+})
+
+beforeEach(() => {
+  jest.clearAllMocks()
+  jest.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+describe('decideStaleJob', () => {
+  test.each(['queued', 'processing'])('waits while Soniox says %s', async (status) => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status } })
+    await expect(decideStaleJob(stale(), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('makes up for a callback that never came', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'completed' } })
+    const job = stale()
+    const decision = await decideStaleJob(job, NOW)
+
+    expect(recoveryEvent(job, decision)).toEqual({
+      name: 'soniox/callback',
+      id: 'soniox-callback:request-1:completed:recovered:1',
+      data: { transcriptId: job.transcript_id, jobId: job.id, requestId: 'request-1', status: 'completed' },
+    })
+  })
+
+  test("passes on an engine's own failure, so its reason is read", async () => {
+    mockAssemblyAITranscript.mockResolvedValue({ transcript: { status: 'error' } })
+    await expect(decideStaleJob(stale({ transcripts: { engine: 'assemblyai' } }), NOW)).resolves.toEqual({
+      action: 'make-up-callback', engine: 'assemblyai', requestId: 'request-1', status: 'error', period: 1,
+    })
+  })
+
+  test('waits when the engine cannot be asked: an outage must not throw a paid result away', async () => {
+    mockSonioxStatus.mockRejectedValue(new Error('timed out'))
+    await expect(decideStaleJob(stale(), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test.each(['deepgram', 'soniox'])('processes a stored %s result again without asking', async (engine) => {
+    const job = stale({ result_object_key: 'u/t/j.json.gz', transcripts: { engine } })
+    const decision = await decideStaleJob(job, NOW)
+
+    expect(recoveryEvent(job, decision)).toEqual({
+      name: 'transcription/webhook',
+      id: `transcription-webhook:${job.id}:recovered:1`,
+      data: { transcriptId: job.transcript_id, jobId: job.id, requestId: 'request-1' },
+    })
+    expect(mockSonioxStatus).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['Deepgram, which cannot be asked', { transcripts: { engine: 'deepgram' } }],
+    ['a job never started', { status: 'queued', started_at: null, inngest_event_id: null }],
+  ])('fails %s', async (_case, over) => {
+    const decision = await decideStaleJob(stale(over), NOW)
+    expect(decision).toEqual({ action: 'fail' })
+    expect(recoveryEvent(stale(over), decision)).toBeNull()
+    expect(mockSonioxStatus).not.toHaveBeenCalled()
+  })
+})
+
+describe('past the limit for waiting (3 hours)', () => {
+  const late = (over: Partial<StaleJob> = {}) => stale({ started_at: minutesAgo(181), ...over })
+
+  test('a stored result is still processed', async () => {
+    await expect(decideStaleJob(late({ result_object_key: 'u/t/j.json.gz' }), NOW))
+      .resolves.toEqual({ action: 'process-stored', requestId: 'request-1', period: 4 })
+    expect(mockSonioxStatus).not.toHaveBeenCalled()
+  })
+
+  test('a job finished at the engine still gets its callback', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'completed' } })
+    await expect(decideStaleJob(late(), NOW)).resolves.toEqual({
+      action: 'make-up-callback', engine: 'soniox', requestId: 'request-1', status: 'completed', period: 4,
+    })
+  })
+
+  test('an engine still working is no longer waited for', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'processing' } })
+    await expect(decideStaleJob(late(), NOW)).resolves.toEqual({ action: 'fail' })
+  })
+
+  test('nor is one that cannot be asked', async () => {
+    mockSonioxStatus.mockRejectedValue(new Error('timed out'))
+    await expect(decideStaleJob(late(), NOW)).resolves.toEqual({ action: 'fail' })
+  })
+})
+
+test('a recovery keeps its id within a timeout period, and gets a new one in the next', async () => {
+  const idAt = async (minutes: number) => {
+    const job = stale({ started_at: minutesAgo(minutes), result_object_key: 'u/t/j.json.gz' })
+    return recoveryEvent(job, await decideStaleJob(job, NOW))?.id
+  }
+
+  expect(await idAt(50)).toBe(await idAt(80))
+  expect(await idAt(50)).not.toBe(await idAt(95))
+})
+
+test('decides every job, a few at a time', async () => {
+  let asking = 0
+  let most = 0
+  mockSonioxStatus.mockImplementation(async () => {
+    most = Math.max(most, ++asking)
+    await new Promise((resolve) => setTimeout(resolve, 1))
+    asking--
+    return { transcription: { status: 'processing' } }
+  })
+  const recent = new Date().toISOString()
+  const jobs = Array.from({ length: 12 }, (_, i) => stale({ id: `job-${i}`, started_at: recent }))
+
+  const decided = await decideStaleJobs(jobs)
+
+  expect(decided.map(({ id }) => id)).toEqual(jobs.map(({ id }) => id))
+  expect(most).toBe(5)
+})
+
+test('out of time to ask engines, it still settles every job it needn\'t ask about', async () => {
+  const start = Date.now()
+  const recent = new Date(start - 50 * 60_000).toISOString()
+  // The first five answers take the whole budget.
+  mockSonioxStatus.mockImplementation(async () => {
+    clock.mockReturnValue(start + 201_000)
+    return { transcription: { status: 'processing' } }
+  })
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+  const asked = Array.from({ length: 5 }, (_, i) => stale({ id: `asked-${i}`, started_at: recent }))
+  const rest = [
+    stale({ id: 'soniox', started_at: recent }),
+    stale({ id: 'stored', started_at: recent, result_object_key: 'u/t/j.json.gz' }),
+    stale({ id: 'deepgram', started_at: recent, transcripts: { engine: 'deepgram' } }),
+    stale({ id: 'queued', started_at: null, status: 'queued', inngest_event_id: null }),
+  ]
+
+  const decided = await decideStaleJobs([...asked, ...rest])
+  clock.mockRestore()
+
+  expect(mockSonioxStatus).toHaveBeenCalledTimes(5)
+  expect(decided.slice(5).map(({ id, decision }) => `${id}: ${decision.action}`))
+    .toEqual(['soniox: wait', 'stored: process-stored', 'deepgram: fail', 'queued: fail'])
+})

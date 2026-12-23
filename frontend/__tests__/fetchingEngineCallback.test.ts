@@ -1,0 +1,340 @@
+/** @jest-environment node */
+
+/**
+ * The callback handler Soniox and AssemblyAI share, against an in-memory
+ * database: our records are read before anything is fetched, the engine's copy
+ * is deleted only once ours is linked and handed off, and running out of
+ * retries never deletes it.
+ */
+
+import { InngestTestEngine } from '@inngest/test'
+import { FakeAdmin, type Row } from './helpers/fakeAdmin'
+
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
+const mockUpload = jest.fn()
+const mockSoniox = { transcription: jest.fn(), transcript: jest.fn(), forget: jest.fn() }
+const mockAssembly = { transcript: jest.fn(), forget: jest.fn() }
+
+jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+jest.mock('@/infra/supabase/transcription-results.server', () => ({
+  uploadTranscriptionResult: (...a: unknown[]) => mockUpload(...a),
+  removeTranscriptionResult: jest.fn(async () => undefined),
+}))
+jest.mock('@/infra/soniox', () => ({
+  fetchSonioxTranscription: (...a: unknown[]) => mockSoniox.transcription(...a),
+  fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
+  deleteSonioxTranscription: (...a: unknown[]) => mockSoniox.forget(...a),
+}))
+jest.mock('@/infra/assemblyai', () => ({
+  fetchAssemblyAITranscript: (...a: unknown[]) => mockAssembly.transcript(...a),
+  deleteAssemblyAITranscript: (...a: unknown[]) => mockAssembly.forget(...a),
+}))
+
+import { handleAssemblyAICallback, onAssemblyAICallbackFailure } from '@/lib/inngest/functions/handle-assemblyai-callback'
+import { handleSonioxCallback, onSonioxCallbackFailure } from '@/lib/inngest/functions/handle-soniox-callback'
+
+const userId = '22222222-2222-4222-8222-222222222222'
+const transcriptId = '11111111-1111-4111-8111-111111111111'
+const jobId = '33333333-3333-4333-8333-333333333333'
+const requestId = 'engine-job-1'
+const key = `${userId}/${transcriptId}/${jobId}.json.gz`
+const callback = { transcriptId, jobId, requestId }
+const handOff = { name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, jobId, requestId } }
+
+const sonioxJob = { id: requestId, status: 'completed', model: 'stt-async-v5' }
+const sonioxText = { id: requestId, text: 'Hello.', tokens: [] }
+const assemblyText = { id: requestId, status: 'completed', text: 'Hello.', words: [] }
+const unreadable = (brand: string) =>
+  `${brand} couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.`
+
+const ENGINES = {
+  soniox: {
+    fn: handleSonioxCallback,
+    onFailure: onSonioxCallbackFailure,
+    forget: mockSoniox.forget,
+    fetches: [mockSoniox.transcription, mockSoniox.transcript],
+    stored: JSON.stringify({ transcription: sonioxJob, transcript: sonioxText }),
+    failed: () => mockSoniox.transcription.mockResolvedValue({
+      raw: {},
+      transcription: { ...sonioxJob, status: 'error', error_type: 'audio_error', error_message: 'Audio could not be decoded' },
+    }),
+    message: unreadable('Soniox'),
+    detail: JSON.stringify({ error_type: 'audio_error', error_message: 'Audio could not be decoded' }),
+  },
+  assemblyai: {
+    fn: handleAssemblyAICallback,
+    onFailure: onAssemblyAICallbackFailure,
+    forget: mockAssembly.forget,
+    fetches: [mockAssembly.transcript],
+    stored: JSON.stringify(assemblyText),
+    failed: () => {
+      const transcript = { id: requestId, status: 'error', error: 'Transcoding failed. File type may be unsupported.' }
+      mockAssembly.transcript.mockResolvedValue({ raw: transcript, transcript })
+    },
+    message: unreadable('AssemblyAI'),
+    detail: JSON.stringify({ status: 'error', error: 'Transcoding failed. File type may be unsupported.' }),
+  },
+}
+
+function setup(job: Partial<Row> | null = {}) {
+  const db = new FakeAdmin()
+  if (job) {
+    db.tables.transcripts.push({ id: transcriptId, user_id: userId })
+    db.tables.jobs.push({
+      id: jobId, transcript_id: transcriptId, status: 'processing', inngest_event_id: requestId, result_object_key: null, ...job,
+    })
+  }
+  mockAdmin.db = db
+  return db
+}
+const job = () => mockAdmin.db.rows('jobs')[0]
+
+beforeEach(() => {
+  jest.resetAllMocks()
+  setup()
+  mockUpload.mockResolvedValue(undefined)
+  mockSoniox.transcription.mockResolvedValue({ raw: sonioxJob, transcription: sonioxJob })
+  mockSoniox.transcript.mockResolvedValue({ raw: sonioxText, transcript: sonioxText })
+  mockAssembly.transcript.mockResolvedValue({ raw: assemblyText, transcript: assemblyText })
+  jest.spyOn(console, 'error').mockImplementation(() => undefined)
+})
+
+describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
+  const engine = ENGINES[name]
+  const send = jest.fn()
+
+  async function run(status: 'completed' | 'error' = 'completed', savedCheck?: string) {
+    const out = await new InngestTestEngine({ function: engine.fn }).execute({
+      events: [{ name: `${name}/callback`, data: { ...callback, status } }],
+      steps: [
+        { id: 'hand-off', handler: () => send() },
+        ...(savedCheck ? [{ id: 'check', handler: () => ({ state: savedCheck }) }] : []),
+      ],
+    })
+    return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as jest.Mock }
+  }
+  const fetched = () => engine.fetches.some((fetch) => fetch.mock.calls.length > 0)
+
+  test('a completed job: stored as the engine sent it, linked, handed off, and only then deleted there', async () => {
+    const order: string[] = []
+    mockUpload.mockImplementation(async () => { order.push('store') })
+    send.mockImplementation(() => { order.push(`hand-off, linked=${job().result_object_key === key}`) })
+    engine.forget.mockImplementation(async () => { order.push('forget') })
+
+    const { result, sendEvent } = await run()
+
+    expect(mockUpload).toHaveBeenCalledWith(expect.anything(), key, engine.stored)
+    expect(sendEvent).toHaveBeenCalledWith('hand-off', handOff)
+    expect(order).toEqual(['store', 'hand-off, linked=true', 'forget'])
+    expect(engine.forget).toHaveBeenCalledWith(requestId)
+    expect(result).toEqual({ status: 'completed', transcriptId, jobId })
+  })
+
+  test('a failed job: its reason goes on the exact attempt, nothing is handed off, and it is deleted there', async () => {
+    engine.failed()
+
+    const { result } = await run('error')
+
+    expect(job()).toEqual(expect.objectContaining({ status: 'error', error_message: engine.message, error_detail: engine.detail }))
+    expect(send).not.toHaveBeenCalled()
+    expect(mockUpload).not.toHaveBeenCalled()
+    expect(engine.forget).toHaveBeenCalledWith(requestId)
+    expect(result).toEqual({ status: 'error', transcriptId, jobId })
+  })
+
+  // Whatever the callback says, a job that is not running is only cleaned up after, or left alone.
+  describe.each(['completed', 'error'] as const)('when the callback says %s', (status) => {
+    test.each([
+      ['a finished job', { status: 'completed' }, status],
+      ['an orphaned start', { inngest_event_id: 'another-request' }, 'stale'],
+      ['an orphaned start whose job failed', { inngest_event_id: 'another-request', status: 'error' }, 'stale'],
+      ['a start whose answer was lost, on a job that then failed', { inngest_event_id: null, status: 'error' }, 'stale'],
+      ['a deleted transcript', null, 'forgotten'],
+    ])('%s: fetches and writes nothing, and deletes the engine\'s copy', async (_label, state, reported) => {
+      const db = setup(state)
+      const before = JSON.stringify(db.tables)
+
+      const { result } = await run(status)
+
+      expect(fetched()).toBe(false)
+      expect(JSON.stringify(db.tables)).toBe(before)
+      expect(send).not.toHaveBeenCalled()
+      expect(engine.forget).toHaveBeenCalledWith(requestId)
+      expect(result).toEqual({ status: reported, transcriptId, jobId })
+    })
+
+    test.each([
+      ['a failed job', { status: 'error' }],
+      ['another transcript\'s job', { transcript_id: 'another' }],
+    ])('%s: touches nothing, and keeps the engine\'s copy', async (_label, state) => {
+      setup(state)
+
+      const { result } = await run(status)
+
+      expect(fetched()).toBe(false)
+      expect(send).not.toHaveBeenCalled()
+      expect(engine.forget).not.toHaveBeenCalled()
+      expect(result).toEqual({ status: 'stale', transcriptId, jobId })
+    })
+
+    test('before the request id is saved it throws, so Inngest retries', async () => {
+      setup({ status: 'queued', inngest_event_id: null })
+
+      const { error } = await run(status)
+
+      expect(String((error as Error)?.message ?? error)).toContain('has not saved request')
+      expect(engine.forget).not.toHaveBeenCalled()
+    })
+  })
+
+  test('a hand-off that fails keeps the engine\'s copy; the retry fetches nothing and sends the same event', async () => {
+    // The test engine swallows an error from a mocked step; Inngest throws it, as here.
+    const first = await new InngestTestEngine({
+      function: engine.fn,
+      transformCtx: (ctx) => {
+        ctx.step.sendEvent = jest.fn(async () => { throw new Error('answer lost') })
+        return ctx
+      },
+    }).execute({ events: [{ name: `${name}/callback`, data: { ...callback, status: 'completed' } }] })
+
+    expect(first.error).toEqual(expect.objectContaining({ message: 'answer lost' }))
+    expect(engine.forget).not.toHaveBeenCalled()
+    expect(job().result_object_key).toBe(key)
+
+    engine.fetches.forEach((fetch) => fetch.mockClear())
+    mockUpload.mockClear()
+    const second = await run('completed', 'active')
+
+    expect(fetched()).toBe(false)
+    expect(mockUpload).not.toHaveBeenCalled()
+    expect(second.sendEvent).toHaveBeenCalledWith('hand-off', handOff)
+    expect(engine.forget).toHaveBeenCalledWith(requestId)
+  })
+
+  test('a store that fails hands off and deletes nothing', async () => {
+    mockUpload.mockRejectedValue(new Error('storage down'))
+
+    const { error } = await run()
+
+    expect(error).toBeTruthy()
+    expect(send).not.toHaveBeenCalled()
+    expect(engine.forget).not.toHaveBeenCalled()
+  })
+
+  test('a job that failed after the check: nothing is handed off, and the engine\'s copy is kept', async () => {
+    mockUpload.mockImplementation(async () => { job().status = 'error' })
+
+    const { result } = await run()
+
+    expect(send).not.toHaveBeenCalled()
+    expect(engine.forget).not.toHaveBeenCalled()
+    expect(result).toEqual(expect.objectContaining({ status: 'stale' }))
+  })
+
+  test('an error callback for a job whose result is linked fails nothing and keeps the engine\'s copy', async () => {
+    setup({ result_object_key: key })
+    engine.failed()
+
+    await run('error')
+
+    expect(job().status).toBe('processing')
+    expect(engine.forget).not.toHaveBeenCalled()
+  })
+
+  test('a failure that cannot be recorded is retried, deleting nothing', async () => {
+    engine.failed()
+    mockAdmin.db.failingUpdates.add('jobs')
+
+    const { error } = await run('error')
+
+    expect(error).toBeTruthy()
+    expect(engine.forget).not.toHaveBeenCalled()
+  })
+
+  test('a delete the engine refuses is retried, without storing or handing off again', async () => {
+    engine.forget.mockRejectedValue(new Error('503'))
+
+    const { error } = await run()
+
+    expect(error).toBeTruthy()
+    expect(mockUpload).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  describe('out of retries', () => {
+    const giveUp = () => engine.onFailure({
+      event: { data: { event: { data: { ...callback, status: 'completed' } } } },
+      error: new Error('engine down'),
+    })
+
+    test('with nothing linked it fails the exact job, and never deletes at the engine', async () => {
+      await giveUp()
+
+      expect(job()).toEqual(expect.objectContaining({
+        status: 'error',
+        error_message: 'Something went wrong while transcribing. Please try again.',
+        error_detail: 'engine down',
+      }))
+      expect(mockAdmin.db.rows('failed_events')).toEqual([])
+      expect(engine.forget).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      ['a linked result', { result_object_key: key }],
+      ['a finished job', { status: 'completed' }],
+      ['a job that has not started', { status: 'queued', inngest_event_id: null }],
+      ['another request\'s job', { inngest_event_id: 'another-request' }],
+    ])('%s is left alone, and the trouble recorded', async (_label, state) => {
+      setup(state)
+      const before = { ...job() }
+
+      await giveUp()
+
+      expect(job()).toEqual(before)
+      expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({
+        event_name: `${name}/callback_unfinished`, transcript_id: transcriptId, job_id: jobId, error_message: 'engine down',
+      })])
+      expect(engine.forget).not.toHaveBeenCalled()
+    })
+
+    test('for a deleted transcript the record points at no rows', async () => {
+      setup(null)
+      await giveUp()
+      expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({ transcript_id: null, job_id: null })])
+    })
+
+    test('records it cannot read make it throw, so it is retried rather than guess', async () => {
+      setup({ result_object_key: key })
+      mockAdmin.db.failingReads.add('jobs')
+      await expect(giveUp()).rejects.toThrow('read failed')
+    })
+  })
+})
+
+test('Soniox: a failed job\'s transcript is never asked for, since only completed jobs have one', async () => {
+  ENGINES.soniox.failed()
+  await new InngestTestEngine({ function: handleSonioxCallback }).execute({
+    events: [{ name: 'soniox/callback', data: { ...callback, status: 'error' } }],
+  })
+  expect(mockSoniox.transcript).not.toHaveBeenCalled()
+})
+
+test('AssemblyAI: a "completed" callback for a transcript that is not completed stores and deletes nothing', async () => {
+  const processing = { ...assemblyText, status: 'processing' }
+  mockAssembly.transcript.mockResolvedValue({ raw: processing, transcript: processing })
+  const { error } = await new InngestTestEngine({ function: handleAssemblyAICallback }).execute({
+    events: [{ name: 'assemblyai/callback', data: { ...callback, status: 'completed' } }],
+  })
+  expect(error).toBeTruthy()
+  expect(mockUpload).not.toHaveBeenCalled()
+  expect(mockAssembly.forget).not.toHaveBeenCalled()
+})
+
+test('AssemblyAI: a failure without a reason says it could not transcribe the file', async () => {
+  const failed = { id: requestId, status: 'error', error: null }
+  mockAssembly.transcript.mockResolvedValue({ raw: failed, transcript: failed })
+  await new InngestTestEngine({ function: handleAssemblyAICallback }).execute({
+    events: [{ name: 'assemblyai/callback', data: { ...callback, status: 'error' } }],
+  })
+  expect(job().error_message).toBe("AssemblyAI couldn't transcribe this file. Try again, or upload it again and choose another engine.")
+})

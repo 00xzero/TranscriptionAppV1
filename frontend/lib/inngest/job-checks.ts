@@ -9,8 +9,14 @@
 import type { DbClient } from '@/infra/supabase/types'
 import { readPositiveIntEnv } from '@/lib/env'
 
-/** The timeout reaper fails a job still queued or processing this long after it was created. */
+/**
+ * The timeout reaper looks at a job still queued this long after it was
+ * created, or processing this long after it started (lib/inngest/stale-jobs.ts).
+ */
 export const TRANSCRIPTION_TIMEOUT_MS = readPositiveIntEnv('TRANSCRIPTION_TIMEOUT_MINUTES', 45) * 60_000
+
+/** An engine that has not finished a job this long after it started is no longer waited for. */
+export const TRANSCRIPTION_GIVE_UP_MS = TRANSCRIPTION_TIMEOUT_MS * 4
 
 export type JobIds = { transcriptId: string; jobId: string }
 

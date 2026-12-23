@@ -1,5 +1,5 @@
 /**
- * Core: Create Transcript
+ * Create a transcript
  *
  * Business logic for creating a new transcript.
  * Receives an authenticated Supabase client and validated input — no NextRequest.
@@ -9,7 +9,7 @@ import type { DbClient } from '@/infra/supabase/types'
 import type { CreateTranscriptBody, CreateTranscriptWarning } from '@/contracts/api'
 import { getMediaPath } from '@/infra/supabase/storage'
 import { isProjectGoneError } from '@/core/db-errors'
-import { fitTranscriptTitle } from './title'
+import { fitTranscriptTitle } from '@/core/transcripts/title'
 import {
     resolveTranscriptionOptions,
     type SavedTranscriptionOptions,

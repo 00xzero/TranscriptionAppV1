@@ -8,7 +8,8 @@
 # A concurrency test killed hard (kill -9) can leave its account behind;
 # remove those with:
 #   DELETE FROM public.app_users WHERE id IN ('11000000-0000-0000-0000-000000000001',
-#     'd9000000-0000-4000-8000-0000000000c1', 'c0000000-0000-4000-8000-00000000000a');
+#     'd9000000-0000-4000-8000-0000000000c1', 'd9000000-0000-4000-8000-0000000000e1',
+#     'c0000000-0000-4000-8000-00000000000a');
 #
 #   npm run test:db            # the running local stack (infra/start-local.sh)
 #   npm run test:db:clean      # a throwaway stack built from the migrations
@@ -100,6 +101,17 @@ for file in "$SCRIPTS"/smoke-test-*.sql; do
 done
 run smoke-test-projects-concurrency.ts \
   bash -c "cd '$FRONTEND' && npx --no-install tsx scripts/smoke-test-projects-concurrency.ts"
+# This one needs the stack's API and Storage too, not only its database.
+api_env="$(supabase status -o env --workdir "$SUPABASE_WORKDIR" 2>/dev/null || true)"
+api_url="$(echo "$api_env" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+service_key="$(echo "$api_env" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
+if [ -n "$api_url" ] && [ -n "$service_key" ] && curl -sf -o /dev/null "$api_url/storage/v1/status"; then
+  run concurrency-test-engine-results.ts \
+    env SUPABASE_URL="$api_url" SUPABASE_SERVICE_ROLE_KEY="$service_key" \
+    bash -c "cd '$FRONTEND' && npx --no-install tsx scripts/concurrency-test-engine-results.ts"
+else
+  printf '%-48s%s\n' concurrency-test-engine-results.ts "SKIPPED (Storage is not running)"
+fi
 for file in "$SCRIPTS"/concurrency-test-*.sh; do
   run "$(basename "$file")" bash "$file"
 done

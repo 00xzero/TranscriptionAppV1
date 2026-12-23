@@ -3,46 +3,23 @@
  */
 
 import { createAdminClient } from "@/infra/supabase/admin";
-import { forceJobError } from "@/core/transcription/transition";
+import { forceJobError } from "@/lib/transcription/transition";
 import type { JobErrorFields } from "@/contracts/state-machine";
 
-export async function writeTranscriptionFailureFallback({
-    transcriptId,
-    jobId,
-    error,
-    context,
-}: {
-    transcriptId: string;
-    jobId?: string;
+/** When the failure event itself can't be sent: fail its job directly. */
+export async function writeTranscriptionFailureFallback({ jobId, error, context }: {
+    jobId: string;
     error: JobErrorFields;
     context: string;
 }) {
     try {
-        const supabase = createAdminClient();
-
-        if (jobId) {
-            await forceJobError({
-                supabase,
-                jobId,
-                extraJobFields: {
-                    finished_at: new Date().toISOString(),
-                    ...error,
-                },
-                context: `${context}/fallback`,
-            });
-            // Transcript status derived by trigger
-        } else {
-            console.error(`[inngest] ${context} fallback: no jobId, marking transcript ${transcriptId} as error directly`);
-
-            const { error: transcriptError } = await supabase
-                .from("transcripts")
-                .update({ status: "error" })
-                .eq("id", transcriptId);
-
-            if (transcriptError) {
-                console.error(`[inngest] Failed to update transcript in ${context} fallback:`, transcriptError);
-            }
-        }
+        // Transcript status derived by trigger
+        await forceJobError({
+            supabase: createAdminClient(),
+            jobId,
+            extraJobFields: { finished_at: new Date().toISOString(), ...error },
+            context: `${context}/fallback`,
+        });
     } catch (dbError) {
         console.error(`[inngest] ${context} fallback failed:`, dbError);
     }

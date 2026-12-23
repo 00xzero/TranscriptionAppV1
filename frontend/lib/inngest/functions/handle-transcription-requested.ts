@@ -9,8 +9,8 @@
 
 import { inngest, sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { transitionJob } from "@/core/transcription/transition";
-import { classifyError } from "@/core/transcription/errors";
+import { transitionJob } from "@/lib/transcription/transition";
+import { classifyStartError } from "@/core/transcription/errors";
 import { getMediaUrlForEngine } from "@/infra/supabase/storage";
 import { transcriptionRequestedTrigger } from "@/lib/inngest/events";
 import { jobQueued } from "@/lib/inngest/job-checks";
@@ -46,7 +46,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
             console.error(`[inngest] Transcription request failed for transcript ${transcriptId}:`, errorMessage);
 
             // Classify error to detect keyterm issues
-            const classified = classifyError(errorMessage);
+            const classified = classifyStartError(errorMessage);
 
             // Emit transcription/failed to update job/transcript status
             try {
@@ -57,13 +57,13 @@ export const handleTranscriptionRequested = inngest.createFunction(
                         jobId,
                         error: errorMessage,
                         errorType: classified.type,
+                        message: classified.message,
                     },
                 });
             } catch (sendError) {
                 console.error("[inngest] Failed to emit transcription/failed:", sendError);
                 // Fallback: write error directly so the UI can surface it
                 await writeTranscriptionFailureFallback({
-                    transcriptId,
                     jobId,
                     error: {
                         error_message: classified.message,

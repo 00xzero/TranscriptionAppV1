@@ -2,18 +2,17 @@
 
 /**
  * The Deepgram webhook route: it stores the result for its exact job attempt
- * and passes it to Inngest, holding no receipt, so a request cut off anywhere
- * is simply redone by Deepgram's retry. The handoff itself is tested in
+ * and passes it to Inngest, so a request cut off anywhere is simply redone by
+ * Deepgram's retry. The handoff itself is tested in
  * deepgramCallbackHandler.test.ts.
  */
 
-jest.mock('@/core/transcription/transition', () => ({
-  transitionJob: jest.fn(),
-  forceJobError: jest.fn(async () => true),
-}))
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
+
+jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
 jest.mock('@/infra/supabase/transcription-results.server', () => ({
-  uploadTranscriptionResult: jest.fn(async () => ({ bytes: 42 })),
+  uploadTranscriptionResult: jest.fn(async () => undefined),
   removeTranscriptionResult: jest.fn(async () => undefined),
   downloadTranscriptionResult: jest.fn(),
 }))
@@ -24,54 +23,13 @@ jest.mock('@/infra/inngest/client', () => {
 })
 
 import { POST } from '../app/api/webhooks/deepgram/route'
-import { forceJobError } from '@/core/transcription/transition'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import {
   removeTranscriptionResult,
   uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
+import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
-type Row = Record<string, unknown> | null
-type Read = { data: Row; error: { message: string } | null }
-
-// jobs: the staging reads (by id) and, for a failure, the lookup by request id.
-const jobMaybeSingle = jest.fn<Promise<Read>, []>()
-const jobSelectChain: any = {
-  eq: jest.fn(() => jobSelectChain),
-  in: jest.fn(() => jobSelectChain),
-  order: jest.fn(() => jobSelectChain),
-  limit: jest.fn(() => jobSelectChain),
-  maybeSingle: jobMaybeSingle,
-}
-const jobUpdateMock = jest.fn()
-
-// transcripts: the staging reads, and the error fallback for a known transcript.
-const transcriptMaybeSingle = jest.fn<Promise<Read>, []>()
-const transcriptSelectChain: any = {
-  eq: jest.fn(() => transcriptSelectChain),
-  maybeSingle: transcriptMaybeSingle,
-}
-const transcriptUpdateEq = jest.fn(async (_column: string, _value: string) => ({ error: null }))
-const transcriptUpdateMock = jest.fn((_values: Record<string, unknown>) => ({ eq: transcriptUpdateEq }))
-
-const failedEventsInsert = jest.fn(async () => ({ error: null }))
-const receiptsTouched = jest.fn()
-
-jest.mock('@/infra/supabase/admin', () => ({
-  createAdminClient: () => ({
-    from: (table: string) => {
-      if (table === 'webhook_receipts') {
-        receiptsTouched()
-        return {}
-      }
-      if (table === 'failed_events') return { insert: failedEventsInsert }
-      if (table === 'transcripts') return { select: () => transcriptSelectChain, update: transcriptUpdateMock }
-      return { select: () => jobSelectChain, update: jobUpdateMock }
-    },
-  }),
-}))
-
-const mockForceJobError = forceJobError as jest.MockedFunction<typeof forceJobError>
 const mockUpload = uploadTranscriptionResult as jest.MockedFunction<typeof uploadTranscriptionResult>
 const mockRemove = removeTranscriptionResult as jest.MockedFunction<typeof removeTranscriptionResult>
 const mockSend = sendInngestEvent as unknown as jest.Mock
@@ -105,29 +63,26 @@ function makeBody(extra: Record<string, unknown> = {}) {
   }
 }
 
-const transcriptRow = { data: { user_id: USER_ID }, error: null }
-const noRow = { data: null, error: null }
-const jobRow = (job: Record<string, unknown> = {}) => ({
-  data: { transcript_id: TRANSCRIPT_ID, status: 'processing', inngest_event_id: REQUEST_ID, ...job },
-  error: null,
-})
-
-/** The staging reads: once before the upload, once after. */
-function reads(before: [Read, Read], after?: [Read, Read]) {
-  transcriptMaybeSingle.mockResolvedValueOnce(before[0])
-  jobMaybeSingle.mockResolvedValueOnce(before[1])
-  if (after) {
-    transcriptMaybeSingle.mockResolvedValueOnce(after[0])
-    jobMaybeSingle.mockResolvedValueOnce(after[1])
+/** One transcript with one job, running this request unless `job` says otherwise; null for a deleted transcript. */
+function setup(job: Partial<Row> | null = {}) {
+  const db = new FakeAdmin()
+  if (job) {
+    db.tables.transcripts.push({ id: TRANSCRIPT_ID, user_id: USER_ID, status: 'processing' })
+    db.tables.jobs.push({
+      id: JOB_ID, transcript_id: TRANSCRIPT_ID, status: 'processing', inngest_event_id: REQUEST_ID, result_object_key: null, ...job,
+    })
   }
+  mockAdmin.db = db
 }
+const job = () => mockAdmin.db.rows('jobs')[0]
+const everyRow = () => JSON.stringify(mockAdmin.db.tables)
+const duringUpload = (change: () => void) => mockUpload.mockImplementationOnce(async () => change())
 
 beforeEach(() => {
   jest.clearAllMocks()
-  jobMaybeSingle.mockReset()
-  transcriptMaybeSingle.mockReset()
+  setup()
   mockUpload.mockReset()
-  mockUpload.mockResolvedValue({ bytes: 42 })
+  mockUpload.mockResolvedValue(undefined)
   mockRemove.mockReset()
   mockRemove.mockResolvedValue(undefined)
   mockSend.mockReset()
@@ -136,8 +91,8 @@ beforeEach(() => {
 })
 
 describe('Deepgram webhook route: storing and passing on', () => {
-  test('stores the body exactly as sent at the job\'s own key, then passes it on, holding no receipt', async () => {
-    reads([transcriptRow, jobRow()], [transcriptRow, jobRow()])
+  test('stores the body exactly as sent at the job\'s own key, then passes it on; linking is the Inngest function\'s', async () => {
+    const before = everyRow()
     // Fields our schema does not list must survive into the stored file.
     const text = JSON.stringify({ ...makeBody(), model_info: { arch: 'nova-3' } }, null, 2)
 
@@ -152,16 +107,14 @@ describe('Deepgram webhook route: storing and passing on', () => {
       data: { transcriptId: TRANSCRIPT_ID, jobId: JOB_ID, requestId: REQUEST_ID, userId: USER_ID },
     })
     expect(mockUpload.mock.invocationCallOrder[0]).toBeLessThan(mockSend.mock.invocationCallOrder[0])
-    // Linking and the receipt are the Inngest function's.
-    expect(jobUpdateMock).not.toHaveBeenCalled()
-    expect(receiptsTouched).not.toHaveBeenCalled()
+    expect(everyRow()).toBe(before)
   })
 
   test.each([
     ['still queued', { status: 'queued', inngest_event_id: null }],
     ['processing without the request id saved yet', { inngest_event_id: null }],
-  ])('a job %s: 503 to retry, and nothing is written (another start\'s result must not land on it)', async (_label, job) => {
-    reads([transcriptRow, jobRow(job)])
+  ])('a job %s: 503 to retry, and nothing is written (another start\'s result must not land on it)', async (_label, state) => {
+    setup(state)
 
     const res = await POST(requestWithBody(makeBody()))
 
@@ -176,8 +129,8 @@ describe('Deepgram webhook route: storing and passing on', () => {
     ['belongs to another transcript', { transcript_id: '00000000-0000-4000-8000-000000000999' }],
     ['has failed', { status: 'error' }],
     ['has completed', { status: 'completed' }],
-  ])('a job that %s: 200 and nothing is written', async (_label, job) => {
-    reads([transcriptRow, jobRow(job)])
+  ])('a job that %s: 200 and nothing is written', async (_label, state) => {
+    setup(state)
 
     const res = await POST(requestWithBody(makeBody()))
 
@@ -187,17 +140,17 @@ describe('Deepgram webhook route: storing and passing on', () => {
     expect(mockSend).not.toHaveBeenCalled()
   })
 
-  test('a callback whose user id is not the transcript\'s owner writes nothing', async () => {
-    reads([{ data: { user_id: '00000000-0000-4000-8000-000000000111' }, error: null }, jobRow()])
-
-    const res = await POST(requestWithBody(makeBody()))
+  test('a callback whose user id is not the transcript\'s owner stores and removes nothing', async () => {
+    const res = await POST(requestWithBody(makeBody({ user_id: '00000000-0000-4000-8000-000000000111' })))
 
     expect(res.status).toBe(200)
     expect(mockUpload).not.toHaveBeenCalled()
+    expect(mockRemove).not.toHaveBeenCalled()
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
   test('a deleted transcript: 200, and any file an earlier delivery left at the job\'s key is removed', async () => {
-    reads([noRow, noRow])
+    setup(null)
 
     const res = await POST(requestWithBody(makeBody()))
 
@@ -208,28 +161,28 @@ describe('Deepgram webhook route: storing and passing on', () => {
   })
 
   test('a removal that fails is a 500, so Deepgram retries it', async () => {
-    reads([noRow, noRow])
+    setup(null)
     mockRemove.mockRejectedValueOnce(new Error('storage down'))
 
-    const res = await POST(requestWithBody(makeBody()))
-
-    expect(res.status).toBe(500)
+    expect((await POST(requestWithBody(makeBody()))).status).toBe(500)
   })
 
   test('a transcript deleted during the upload: the file is removed and nothing is passed on', async () => {
-    reads([transcriptRow, jobRow()], [noRow, noRow])
+    duringUpload(() => {
+      mockAdmin.db.tables.transcripts.length = 0
+      mockAdmin.db.tables.jobs.length = 0
+    })
 
     const res = await POST(requestWithBody(makeBody()))
 
     expect(res.status).toBe(200)
-    expect(mockUpload).toHaveBeenCalledTimes(1)
     expect(mockRemove).toHaveBeenCalledWith(expect.anything(), RESULT_KEY, expect.any(String))
     expect(mockUpload.mock.invocationCallOrder[0]).toBeLessThan(mockRemove.mock.invocationCallOrder[0])
     expect(mockSend).not.toHaveBeenCalled()
   })
 
   test('a job that failed during the upload keeps the file in its own folder and passes nothing on', async () => {
-    reads([transcriptRow, jobRow()], [transcriptRow, jobRow({ status: 'error' })])
+    duringUpload(() => { job().status = 'error' })
 
     const res = await POST(requestWithBody(makeBody()))
 
@@ -239,7 +192,6 @@ describe('Deepgram webhook route: storing and passing on', () => {
   })
 
   test('an upload that fails is a 500 and passes nothing on', async () => {
-    reads([transcriptRow, jobRow()])
     mockUpload.mockRejectedValueOnce(new Error('storage down'))
 
     const res = await POST(requestWithBody(makeBody()))
@@ -248,39 +200,22 @@ describe('Deepgram webhook route: storing and passing on', () => {
     expect(mockSend).not.toHaveBeenCalled()
   })
 
-  test('a send that fails is a 500; the retry overwrites the same file and sends the same event', async () => {
-    reads([transcriptRow, jobRow()], [transcriptRow, jobRow()])
+  test('a send that fails is a 500; the retry sends the same event', async () => {
     mockSend.mockRejectedValueOnce(new Error('Inngest down'))
 
     expect((await POST(requestWithBody(makeBody()))).status).toBe(500)
-
-    reads([transcriptRow, jobRow()], [transcriptRow, jobRow()])
     expect((await POST(requestWithBody(makeBody()))).status).toBe(200)
 
-    expect(mockUpload).toHaveBeenCalledTimes(2)
-    expect(mockUpload.mock.calls[0][1]).toBe(RESULT_KEY)
-    expect(mockUpload.mock.calls[1][1]).toBe(RESULT_KEY)
+    expect(mockUpload.mock.calls.map((call) => call[1])).toEqual([RESULT_KEY, RESULT_KEY])
     expect(mockSend.mock.calls[0][0].id).toBe(mockSend.mock.calls[1][0].id)
   })
 
   test('a job that cannot be read is a 500, writing nothing', async () => {
-    transcriptMaybeSingle.mockResolvedValueOnce(transcriptRow)
-    jobMaybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'db down' } })
+    mockAdmin.db.failingReads.add('jobs')
 
     const res = await POST(requestWithBody(makeBody()))
 
     expect(res.status).toBe(500)
-    expect(mockUpload).not.toHaveBeenCalled()
-  })
-
-  test('a callback without a job id (a job started before it was sent) is refused, failing the transcript\'s active job', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: { id: 'job-1' }, error: null })
-
-    const res = await POST(requestWithBody(makeBody({ job_id: undefined })))
-
-    expect(res.status).toBe(400)
-    expect(jobSelectChain.eq).toHaveBeenCalledWith('transcript_id', TRANSCRIPT_ID)
-    expect(mockForceJobError).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1', context: 'persistWebhookFailure' }))
     expect(mockUpload).not.toHaveBeenCalled()
   })
 })
@@ -297,20 +232,17 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
     ['base64 with a character Node would skip', new Headers({ authorization: `Basic *${Buffer.from(`deepgram:${SECRET}`).toString('base64')}` })],
     ['only the old dg-token header', new Headers({ 'dg-token': 'test-token' })],
   ])('refuses %s, storing, sending and failing nothing', async (_label, headers) => {
-    jobMaybeSingle.mockResolvedValue({ data: { id: 'job-1', transcript_id: TRANSCRIPT_ID }, error: null })
+    const before = everyRow()
 
     const res = await POST(requestWithBody(makeBody(), headers))
 
     expect(res.status).toBe(401)
     expect(mockSend).not.toHaveBeenCalled()
     expect(mockUpload).not.toHaveBeenCalled()
-    expect(mockForceJobError).not.toHaveBeenCalled()
-    expect(jobMaybeSingle).not.toHaveBeenCalled()
+    expect(everyRow()).toBe(before)
   })
 
   test('takes the Basic scheme in any case, with no dg-token', async () => {
-    reads([transcriptRow, jobRow()], [transcriptRow, jobRow()])
-
     const res = await POST(requestWithText(JSON.stringify(makeBody()), new Headers({ authorization: basic(`deepgram:${SECRET}`, 'basic') })))
 
     expect(res.status).toBe(200)
@@ -326,40 +258,47 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
     expect(mockUpload).not.toHaveBeenCalled()
   })
 
-  test('calls forceJobError when transcript_id missing but job found via requestId', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: { id: 'job-1', transcript_id: TRANSCRIPT_ID }, error: null })
+  // --- Callbacks we can't use: they fail only the job that carries their request ---
 
-    const res = await POST(requestWithBody({ metadata: { request_id: REQUEST_ID, extra: {} }, results: { channels: [] } }))
+  test.each([
+    ['naming no transcript or job', { metadata: { request_id: REQUEST_ID, extra: {} }, results: { channels: [] } }],
+    ['naming no job', makeBody({ job_id: undefined })],
+    ['with a transcript id that is no id', { metadata: { request_id: REQUEST_ID, extra: { transcript_id: 'not-a-uuid' } } }],
+  ])('one %s is refused, and fails the job that carries its request', async (_label, body) => {
+    const res = await POST(requestWithBody(body))
+
     expect(res.status).toBe(400)
-
-    expect(mockForceJobError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jobId: 'job-1',
-        context: 'persistWebhookFailure',
-        extraJobFields: expect.objectContaining({
-          error_message: 'Deepgram webhook missing its transcript, job or request id.',
-          error_type: 'transcription_error',
-        }),
-      })
-    )
+    expect(job()).toEqual(expect.objectContaining({
+      status: 'error',
+      error_message: 'Something went wrong while transcribing. Please try again.',
+      error_type: 'transcription_error',
+    }))
+    expect(job().error_detail).toMatch(/Deepgram/)
     expect(mockUpload).not.toHaveBeenCalled()
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
-  test('marks transcript as error and logs failed_event when transcript is known but no job is found', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
+  test('a stale one, for a request no job carries, leaves the job that is running alone', async () => {
+    setup({ inngest_event_id: 'req-newer' })
+    const before = everyRow()
 
-    const res = await POST(requestWithBody({ metadata: { extra: { transcript_id: TRANSCRIPT_ID } }, results: { channels: [] } }))
+    const res = await POST(requestWithBody(makeBody({ job_id: undefined })))
+
     expect(res.status).toBe(400)
+    expect(everyRow()).toBe(before)
+  })
 
-    expect(failedEventsInsert).toHaveBeenCalledWith({
+  test('one without a request id fails nothing, and is recorded', async () => {
+    const res = await POST(requestWithBody({ metadata: { extra: { transcript_id: TRANSCRIPT_ID } }, results: { channels: [] } }))
+
+    expect(res.status).toBe(400)
+    expect(job().status).toBe('processing')
+    expect(mockAdmin.db.rows('transcripts')[0].status).toBe('processing')
+    expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({
       event_name: 'deepgram/webhook_failure',
-      event_data: { transcriptId: TRANSCRIPT_ID, requestId: undefined },
+      event_data: { transcriptId: TRANSCRIPT_ID },
       error_message: 'Deepgram webhook missing its transcript, job or request id.',
-      transcript_id: TRANSCRIPT_ID,
-    })
-    expect(transcriptUpdateMock).toHaveBeenCalledWith({ status: 'error' })
-    expect(transcriptUpdateEq).toHaveBeenCalledWith('id', TRANSCRIPT_ID)
-    expect(mockForceJobError).not.toHaveBeenCalled()
+    })])
   })
 
   // --- Deepgram error callback ---
@@ -367,65 +306,64 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
   const ERROR_CALLBACK = {
     err_code: 'Bad Request',
     err_msg: 'Bad Request: failed to process audio: corrupt or unsupported data',
-    request_id: 'req-failed',
+    request_id: REQUEST_ID,
   }
 
-  test('fails the job named by the error callback request id with Deepgram\'s message', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: { id: 'job-1', transcript_id: TRANSCRIPT_ID }, error: null })
-
+  test('an error callback fails the job that carries its request, with our sentence and Deepgram\'s cause', async () => {
     const res = await POST(requestWithBody(ERROR_CALLBACK))
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ received: true })
-    expect(jobSelectChain.eq).toHaveBeenCalledWith('inngest_event_id', 'req-failed')
-    expect(mockForceJobError).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jobId: 'job-1',
-        context: 'persistWebhookFailure',
-        extraJobFields: expect.objectContaining({
-          error_message: 'Transcription failed: Bad Request: failed to process audio: corrupt or unsupported data',
-          error_type: 'transcription_error',
-        }),
-      })
-    )
-    const detail = mockForceJobError.mock.calls[0][0].extraJobFields?.error_detail
-    expect(JSON.parse(detail ?? '')).toEqual(ERROR_CALLBACK)
-    expect(receiptsTouched).not.toHaveBeenCalled()
+    expect(job()).toEqual(expect.objectContaining({
+      status: 'error',
+      error_message: "Deepgram couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.",
+      error_type: 'transcription_error',
+    }))
+    expect(JSON.parse(String(job().error_detail))).toEqual(ERROR_CALLBACK)
     expect(mockUpload).not.toHaveBeenCalled()
     expect(mockSend).not.toHaveBeenCalled()
   })
 
-  test('asks Deepgram to retry an error callback that arrives before its job has the request id', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: null, error: null })
+  test('one that arrives before its job has the request id is retried, and then fails it', async () => {
+    setup({ status: 'queued', inngest_event_id: null })
+    const before = everyRow()
 
-    const res = await POST(requestWithBody(ERROR_CALLBACK))
+    const early = await POST(requestWithBody(ERROR_CALLBACK))
 
-    expect(res.status).toBe(503)
-    expect(res.headers.get('Retry-After')).toBe('30')
-    expect(mockForceJobError).not.toHaveBeenCalled()
-    expect(failedEventsInsert).not.toHaveBeenCalled()
-    expect(transcriptUpdateMock).not.toHaveBeenCalled()
+    expect(early.status).toBe(503)
+    expect(early.headers.get('Retry-After')).toBe('30')
+    expect(everyRow()).toBe(before)
+
+    Object.assign(job(), { status: 'processing', inngest_event_id: REQUEST_ID })
+    expect((await POST(requestWithBody(ERROR_CALLBACK))).status).toBe(200)
+    expect(job().status).toBe('error')
   })
 
-  test('asks Deepgram to retry when failing the job does not go through', async () => {
-    jobMaybeSingle.mockResolvedValueOnce({ data: { id: 'job-1', transcript_id: TRANSCRIPT_ID }, error: null })
-    mockForceJobError.mockResolvedValueOnce(false)
+  test.each([
+    ['a completed job', { status: 'completed' }],
+    ['a job that failed already', { status: 'error', error_message: 'first' }],
+    ['a job whose result is linked', { result_object_key: RESULT_KEY }],
+  ])('one for %s is accepted and changes nothing', async (_label, state) => {
+    setup(state)
+    const before = everyRow()
 
-    const res = await POST(requestWithBody(ERROR_CALLBACK))
-
-    expect(res.status).toBe(503)
-    expect(res.headers.get('Retry-After')).toBe('30')
-    expect(mockForceJobError).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1' }))
+    expect((await POST(requestWithBody(ERROR_CALLBACK))).status).toBe(200)
+    expect(everyRow()).toBe(before)
   })
 
-  test('an error callback without a request id names no job and is refused', async () => {
+  test('one whose write does not go through is a 500, so Deepgram retries', async () => {
+    mockAdmin.db.failingUpdates.add('jobs')
+
+    expect((await POST(requestWithBody(ERROR_CALLBACK))).status).toBe(500)
+  })
+
+  test('one without a request id names no job and is refused', async () => {
     const { request_id: _requestId, ...withoutRequestId } = ERROR_CALLBACK
 
     const res = await POST(requestWithBody(withoutRequestId))
 
     expect(res.status).toBe(400)
-    expect(jobMaybeSingle).not.toHaveBeenCalled()
-    expect(mockForceJobError).not.toHaveBeenCalled()
+    expect(job().status).toBe('processing')
   })
 
   test('returns 400 for structurally invalid payload (non-object)', async () => {
@@ -453,16 +391,5 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
     const res = await POST(request)
     expect(res.status).toBe(500)
     expect(mockUpload).not.toHaveBeenCalled()
-  })
-
-  test('returns 400 and uses extracted identifiers to fail job when schema fails but metadata is recoverable', async () => {
-    // Payload has a valid request_id but a transcript_id that is not a UUID: it
-    // fails the schema, but persistWebhookFailure still gets the request id.
-    jobMaybeSingle.mockResolvedValueOnce({ data: { id: 'job-1', transcript_id: TRANSCRIPT_ID }, error: null })
-
-    const res = await POST(requestWithBody({ metadata: { request_id: 'req-recoverable', extra: { transcript_id: 'not-a-uuid' } } }))
-    expect(res.status).toBe(400)
-    expect(mockForceJobError).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'job-1', context: 'persistWebhookFailure' }))
-    expect(mockSend).not.toHaveBeenCalled()
   })
 })

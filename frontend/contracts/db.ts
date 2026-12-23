@@ -333,17 +333,14 @@ export const MergePreviewSchema = z.object({
 // hands it to a single Postgres function that atomically replaces all segments + words
 // + speaker upserts for the transcript.
 
+// Only what the function stores: parsing drops the other fields buildRpcPayload
+// carries, which would nearly double a long transcript's request.
 const SaveTranscriptSegmentsWordSchema = z.object({
   start_ms: z.number().int().nonnegative(),
   end_ms: z.number().int().nonnegative(),
   text: z.string(),
-  confidence: z.number(),
   order_index: z.number().int().nonnegative(),
-  speaker: z.number().int().nullable(),
-  speaker_confidence: z.number().nullable(),
   punctuated_text: z.string(),
-  paragraph_index: z.number().int().nullable(),
-  sentence_end: z.boolean(),
 })
 
 const SaveTranscriptSegmentsSegmentSchema = z.object({

@@ -73,8 +73,8 @@ SELECT pg_temp.assert_true(
   'the running attempt saves, and saves again while it still processes'
 );
 
--- Words are stored under the transcript's owner. The payload's other word
--- fields (the pipeline still sends them) are accepted and not stored.
+-- Words are stored under the transcript's owner. Any other word field in the
+-- payload is accepted and not stored.
 SELECT public.save_transcript_segments('d9100000-0000-4000-8000-000000000001',
   'd9200000-0000-4000-8000-000000000001', jsonb_set(pg_temp.payload('Helo wrold.'), '{segments,0,words}', '[
     {"start_ms": 0, "end_ms": 400, "text": "helo", "punctuated_text": "Helo", "order_index": 0, "confidence": 0.9,

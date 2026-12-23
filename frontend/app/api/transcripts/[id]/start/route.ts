@@ -8,7 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/infra/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user.server";
-import { startTranscription } from "@/core/transcription/start";
+import { startTranscription } from "@/lib/transcription/start";
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
 export async function POST(

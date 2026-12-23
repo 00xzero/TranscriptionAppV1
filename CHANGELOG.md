@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Transcription pipeline clean-up
+
+- A failed transcript always says why in our own words. The cause is kept for us, and `scripts/list-failures.ts` lists it.
+- A job is no longer failed at 45 minutes if its result can still be had: a stored result is processed, a missed Soniox or AssemblyAI callback is made up for, and an engine still working is waited for, up to 3 hours.
+- A failure only ever touches the job it belongs to. Once a job has its result, only failing to process that result can fail it, and the file is kept.
+- Calls to the engines have time limits, and a long transcript is saved with a request about half the size.
+- Engine results are taken in without receipts; checks in each write do their job. `core/` holds no database or network code, and lint keeps it so.
+- Migration `20261223000001_drop_webhook_receipts.sql` drops `webhook_receipts`. Code from before this needs the table, so deploy this code first.
+- Limits: Deepgram still fails on recordings of about 2.5 hours or more (#176). Nothing limits one person's use yet (#177).
+
 ## [2026-12-22] - Library, projects, people and tags clean-up
 
 - Long lists stay quick: a reload draws only the rows that changed. Ages such as "5m ago" and the greeting follow the clock.

@@ -10,10 +10,16 @@ import { TranscriptionEngineSchema } from '@/contracts/transcription-options'
 import { assemblyaiResultToWords } from '@/core/transcription/engines/assemblyai-words'
 import { deepgramResultToWords } from '@/core/transcription/engines/deepgram-words'
 import { sonioxResultToWords } from '@/core/transcription/engines/soniox-words'
-import type { TranscriptionEngine } from '@/core/transcription/engines/types'
-import { startAssemblyAITranscription } from '@/infra/assemblyai'
+import type { EngineJobStatus, TranscriptionEngine } from '@/core/transcription/engines/types'
+import { fetchAssemblyAITranscript, startAssemblyAITranscription } from '@/infra/assemblyai'
 import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
-import { startSonioxTranscription } from '@/infra/soniox'
+import { ENGINE_STATUS_TIMEOUT_MS } from '@/infra/engine-timeouts'
+import { fetchSonioxTranscription, startSonioxTranscription } from '@/infra/soniox'
+
+/** Soniox and AssemblyAI name the same four states. */
+function jobStatus(status: 'queued' | 'processing' | 'completed' | 'error'): EngineJobStatus {
+    return status === 'completed' || status === 'error' ? status : 'running'
+}
 
 const deepgram: TranscriptionEngine = {
     id: 'deepgram',
@@ -33,12 +39,16 @@ const deepgram: TranscriptionEngine = {
 const soniox: TranscriptionEngine = {
     id: 'soniox',
     start: startSonioxTranscription,
+    status: async (requestId) =>
+        jobStatus((await fetchSonioxTranscription(requestId, ENGINE_STATUS_TIMEOUT_MS)).transcription.status),
     resultToWords: sonioxResultToWords,
 }
 
 const assemblyai: TranscriptionEngine = {
     id: 'assemblyai',
     start: startAssemblyAITranscription,
+    status: async (requestId) =>
+        jobStatus((await fetchAssemblyAITranscript(requestId, ENGINE_STATUS_TIMEOUT_MS)).transcript.status),
     resultToWords: assemblyaiResultToWords,
 }
 

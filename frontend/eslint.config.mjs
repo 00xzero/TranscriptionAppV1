@@ -14,6 +14,29 @@ const config = [
     },
   },
   {
+    // core/ is pure domain logic: what needs a network, a framework or React
+    // belongs in lib/ or infra/, and passes core/ plain values.
+    files: ["core/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [
+          {
+            group: [
+              "@/infra/*", "@/lib/*", "@/app/*", "@/components/*",
+              "next", "next/*", "react", "react/*", "react-dom", "react-dom/*",
+              "inngest", "inngest/*", "@supabase/*",
+            ],
+            message: "core/ is pure: move this to lib/, or pass in what it needs.",
+          },
+          {
+            regex: "^(\\.\\./)+(infra|lib|app|components)(/|$)",
+            message: "core/ is pure: move this to lib/, or pass in what it needs.",
+          },
+        ],
+      }],
+    },
+  },
+  {
     // lib/hairline/kernel.js is vendored from @lucasmarkes/hairline, unchanged.
     ignores: ["node_modules/", ".next/", "lib/hairline/kernel.js"],
   },

@@ -7,8 +7,18 @@
  * GET /api/webhooks/deepgram/health
  */
 
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { getPublicBaseUrl } from "@/infra/public-url";
 import { createAdminClient } from "@/infra/supabase/admin";
+
+/** The token comes in a header only: an address ends up in logs. */
+function tokenMatches(received: string | null, secret: string): boolean {
+    if (!received) return false;
+    const actual = Buffer.from(received);
+    const expected = Buffer.from(secret);
+    return actual.length === expected.length && timingSafeEqual(actual as Uint8Array, expected as Uint8Array);
+}
 
 interface HealthStatus {
     status: "healthy" | "degraded" | "unhealthy";
@@ -32,10 +42,7 @@ export async function GET(request: NextRequest) {
     const isProd = process.env.NODE_ENV === "production";
 
     if (healthSecret) {
-        const provided =
-            request.headers.get("x-health-token") ||
-            request.nextUrl.searchParams.get("token");
-        if (!provided || provided !== healthSecret) {
+        if (!tokenMatches(request.headers.get("x-health-token"), healthSecret)) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
     } else if (isProd) {
@@ -70,7 +77,7 @@ export async function GET(request: NextRequest) {
     const inngestConfigured = !!(
         process.env.INNGEST_EVENT_KEY || process.env.INNGEST_SIGNING_KEY
     );
-    const callbackUrlConfigured = !!process.env.DEEPGRAM_CALLBACK_URL;
+    const callbackUrlConfigured = getPublicBaseUrl() !== null;
 
     // Determine overall status
     let status: HealthStatus["status"] = "healthy";

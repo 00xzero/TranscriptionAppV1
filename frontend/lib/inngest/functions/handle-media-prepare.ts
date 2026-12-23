@@ -30,6 +30,7 @@ import {
     settleUnlinked,
 } from "@/lib/media/prepare-steps";
 import { resolveTranscriptionOptions } from "@/contracts/transcription-options";
+import { START_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { ENGINE_CAPABILITIES, engineLengthRefusal } from "@/core/transcription/engines/capabilities";
 import { writeTranscriptionFailureFallback } from "./_shared";
 
@@ -54,15 +55,14 @@ export const handleMediaPrepare = inngest.createFunction(
             try {
                 await sendInngestEvent({
                     name: "transcription/failed",
-                    data: { transcriptId, jobId, error: errorMessage, errorType: "transcription_error" },
+                    data: { transcriptId, jobId, error: errorMessage, errorType: "transcription_error", message: START_FAILED_MESSAGE },
                 });
             } catch (sendError) {
                 console.error("[inngest] Failed to emit transcription/failed:", sendError);
                 await writeTranscriptionFailureFallback({
-                    transcriptId,
                     jobId,
                     error: {
-                        error_message: "Failed to start transcription. Please try again.",
+                        error_message: START_FAILED_MESSAGE,
                         error_type: "transcription_error",
                         error_detail: errorMessage.slice(0, 500),
                     },
@@ -76,12 +76,12 @@ export const handleMediaPrepare = inngest.createFunction(
         const ids = { transcriptId, jobId };
 
         // Fail the job now through the usual error path rather than leave it
-        // queued for the timeout reaper.
-        const failJob = async (reason: "superseded" | "invalid_source" | "too_long", error: string) => {
+        // queued for the timeout reaper. The person is told `message`.
+        const failJob = async (reason: "superseded" | "invalid_source" | "too_long", error: string, message = START_FAILED_MESSAGE) => {
             await step.sendEvent(`fail-${reason}`, {
                 name: "transcription/failed",
                 id: `media-prepare-${reason}:${jobId}`,
-                data: { transcriptId, jobId, error, errorType: "transcription_error" },
+                data: { transcriptId, jobId, error, errorType: "transcription_error", message },
             });
             return { status: "stopped", reason } as const;
         };
@@ -140,7 +140,7 @@ export const handleMediaPrepare = inngest.createFunction(
         const lengthRefusal = probedSeconds === null ? null : engineLengthRefusal(engine, probedSeconds);
         if (lengthRefusal) {
             console.log(`[inngest] ${transcriptId} is too long for ${engine} (${probedSeconds}s)`);
-            return await failJob("too_long", lengthRefusal);
+            return await failJob("too_long", lengthRefusal, lengthRefusal);
         }
 
         let preparedOutcome: "kept" | "prepared" | "fell_back" = "kept";

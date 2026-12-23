@@ -15,6 +15,7 @@ import {
     type SonioxTranscription,
 } from "@/contracts/soniox";
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
 
 const SONIOX_API_URL = "https://api.soniox.com/v1";
@@ -79,12 +80,17 @@ function apiKey(): string | null {
     return process.env.SONIOX_API_KEY || null;
 }
 
-async function sonioxFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function sonioxFetch(
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = ENGINE_REQUEST_TIMEOUT_MS
+): Promise<Response> {
     const key = apiKey();
     if (!key) throw new Error("SONIOX_API_KEY is not configured");
     return fetch(`${SONIOX_API_URL}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${key}`, ...init.headers },
+        signal: AbortSignal.timeout(timeoutMs),
     });
 }
 
@@ -145,8 +151,11 @@ export async function startSonioxTranscription(input: {
  * The job itself: its status, and its error when it failed. Returned as Soniox
  * sent it too, for storing.
  */
-export async function fetchSonioxTranscription(id: string): Promise<{ raw: unknown; transcription: SonioxTranscription }> {
-    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`);
+export async function fetchSonioxTranscription(
+    id: string,
+    timeoutMs = ENGINE_REQUEST_TIMEOUT_MS
+): Promise<{ raw: unknown; transcription: SonioxTranscription }> {
+    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`, {}, timeoutMs);
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcription: SonioxTranscriptionSchema.parse(raw) };
@@ -157,7 +166,7 @@ export async function fetchSonioxTranscription(id: string): Promise<{ raw: unkno
  * Soniox sent, checked against the schema, so it can be stored as it came.
  */
 export async function fetchSonioxTranscript(id: string): Promise<{ raw: unknown; transcript: SonioxTranscript }> {
-    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}/transcript`);
+    const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}/transcript`, {}, ENGINE_RESULT_TIMEOUT_MS);
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcript: SonioxTranscriptSchema.parse(raw) };

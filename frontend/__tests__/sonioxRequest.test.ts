@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
+import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
 import {
   buildSonioxRequest,
   deleteSonioxTranscription,
@@ -112,6 +113,15 @@ describe('startSonioxTranscription', () => {
     expect(JSON.parse(init.body)).toEqual(expect.objectContaining({
       webhook_url: expect.stringContaining(`job_id=${jobId}`),
     }))
+  })
+
+  test('a call that never answers is given up on, so the start retries', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new Error('timed out')))
+    fetchMock.mockImplementation(async (_url, init: RequestInit) => init.signal?.throwIfAborted())
+
+    await expect(start()).resolves.toEqual({ requestId: null, error: 'Soniox request failed: timed out' })
+    expect(timeout).toHaveBeenCalledWith(ENGINE_REQUEST_TIMEOUT_MS)
+    timeout.mockRestore()
   })
 
   test('returns an API refusal as an error', async () => {
