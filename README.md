@@ -207,5 +207,6 @@ supabase db reset
 
 - Product requirements: `PRD.md`
 - Change history: `CHANGELOG.md`
-- How the app works now: `CLAUDE.md`
+- Working on the code: `AGENTS.md` (`CLAUDE.md` imports it)
+- How each area works now: `.docs/how-it-works/`
 - Design documents that still apply: `.docs/`

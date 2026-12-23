@@ -1,0 +1,17 @@
+# Live updates, lists and navigation
+
+How open tabs follow changes, and how long lists stay quick. The rules to follow are in `AGENTS.md`.
+
+Other tabs follow transcripts and projects by signal and reload. Statement triggers on both tables call `broadcast_list_change()`, which sends each owner touched one private broadcast, `changed` with `{ table }` and no row data, on `projects-v1:<user id>`. It goes out with the write's own transaction, so never for a change rolled back. The only policy on `realtime.messages` lets a person receive their own topic and nobody send (`authenticated` holds the INSERT grant there, so adding a send policy would open it; `test:db` checks). `supabase_realtime` publishes no table: don't subscribe to row changes.
+
+`lib/supabase/realtime/` keeps one channel per page (`useListSignals`), which reads both lists on connecting and on returning to the tab, and polls every 5 s while there is no connection. A list stays due until a read that started later succeeds (`requestReload`); failed reads are retried, one that never answers is given up after 30 s, and one overlapping the tab's own unsaved change is discarded. Known limits: while a tab's own delete, move or rename waits for an answer that never comes, it stops following other changes; two windows side by side can miss a lost signal until the next change or reconnect; tags don't cross tabs.
+
+## Prefetching
+
+Navigation uses links (`GuardedLink`), not buttons with a router push, so Next has the page before the click. A route with an `[id]` is not prefetched usefully unless the link says `prefetch`; `PersonRow` does once the pointer or keyboard focus reaches it, not for every row on screen, since its page is all client code. Editor links don't: that would read the database ahead of the click and could open with an old title.
+
+## Long lists
+
+Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
+
+Text that depends on the time (row ages, the Library greeting) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering. `/transcripts` reads why a transcript failed once per `updated_at` (`useTranscriptErrors`): a new failure is read again, and so is one that was only moved; a read that failed waits for Retry.
