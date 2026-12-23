@@ -346,6 +346,21 @@ describe('the account cookie lives as long as the session', () => {
     expect(accountCookie(response)).not.toMatch(/HttpOnly/i)
   })
 
+  test.each([
+    ['a page', '/editor/abc', {}],
+    ['an API call', '/api/transcripts', {}],
+    ['a Server Action', '/editor/abc', { method: 'POST', headers: { 'next-action': 'refresh' } }],
+  ])('and never in place of the renewed session cookie, for %s', async (_name, path, init) => {
+    answer(RENEWED_SESSION)
+
+    const response = await proxy(withCookies(path, 'app-user-a', init))
+
+    expect(response.headers.getSetCookie()).toEqual([
+      RENEWED_SESSION,
+      expect.stringMatching(/^olivetti-account=app-user-a;/),
+    ])
+  })
+
   test('a non-renewing Server Action cannot replay an old account marker', async () => {
     answer()
 

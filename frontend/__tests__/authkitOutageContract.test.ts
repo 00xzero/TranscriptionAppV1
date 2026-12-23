@@ -7,15 +7,18 @@ import path from 'node:path'
 // the session cookie. This runs the installed AuthKit itself (Jest can't load
 // its ESM-only build) against a local stand-in for WorkOS, so an AuthKit
 // upgrade that changes that answer fails here.
-describe('AuthKit, as proxy.ts relies on it', () => {
-  const root = path.resolve(__dirname, '..')
-  const results = JSON.parse(
+function runProbe(name: string) {
+  return JSON.parse(
     execFileSync(
       process.execPath,
-      ['--import', './scripts/authkit-contract/register.mjs', 'scripts/authkit-contract/outage-probe.mjs'],
-      { cwd: root, encoding: 'utf8', timeout: 30_000 }
+      ['--no-warnings', '--import', './scripts/authkit-contract/register.mjs', `scripts/authkit-contract/${name}.mjs`],
+      { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', timeout: 30_000 }
     )
-  ) as Record<string, { user: string | null; cookieDeleted: boolean }>
+  )
+}
+
+describe('AuthKit, as proxy.ts relies on it', () => {
+  const results = runProbe('outage-probe') as Record<string, { user: string | null; cookieDeleted: boolean }>
 
   test('existing attempt seals and rollback remain compatible with AuthKit\'s sealing dependency', () => {
     expect(results['mixed iron-session compatibility']).toEqual({ existingAttempt: true, rollback: true })
@@ -51,4 +54,14 @@ describe('AuthKit, as proxy.ts relies on it', () => {
       })
     }
   )
+})
+
+describe('proxy.ts on the installed AuthKit', () => {
+  const results = runProbe('proxy-probe')
+
+  test('coming back after a break, the renewed session reaches the browser and outlives the next refresh', () => {
+    const signedIn = { status: 200, redirect: null, account: 'app-user-a', session: true }
+    expect(results.load).toEqual(signedIn)
+    expect(results.laterRefresh).toEqual(signedIn)
+  })
 })

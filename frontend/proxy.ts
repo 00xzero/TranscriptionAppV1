@@ -16,7 +16,7 @@ import {
   partitionAuthkitHeaders,
 } from '@workos-inc/authkit-nextjs'
 import { NextResponse, type NextRequest } from 'next/server'
-import { renewAccountMarkOn } from '@/lib/auth/account-marker.server'
+import { renewedAccountMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
 
 // Routes that require authentication
@@ -102,6 +102,7 @@ export async function proxy(request: NextRequest) {
   const { session, headers } = await authkit(request)
 
   const path = request.nextUrl.pathname
+  mirrorSession(request, headers, path)
 
   const isProtectedRoute =
     path === '/' ||
@@ -150,11 +151,24 @@ export async function proxy(request: NextRequest) {
     return handleAuthkitHeaders(request, headers, { redirect: '/' })
   }
 
-  const response = handleAuthkitHeaders(request, headers)
-  // The account cookie lives as long as the session (account-marker.server.ts).
-  // Sign-in pages write it themselves.
-  if (!isAuthRoute && renewedSession(headers)) renewAccountMarkOn(request, response)
-  return response
+  return handleAuthkitHeaders(request, headers)
+}
+
+/**
+ * The account cookie lives as long as the session (account-marker.server.ts),
+ * so a renewed session renews it in the same response. Sign-in pages write it
+ * themselves.
+ *
+ * It joins AuthKit's own headers, before any response is built from them.
+ * `response.cookies.set()` would rebuild `Set-Cookie` without the session
+ * cookie AuthKit put there: the browser then keeps a refresh token already
+ * used, and is signed out when that is refused.
+ */
+function mirrorSession(request: NextRequest, authkitHeaders: Headers, path: string): void {
+  if (path === '/auth' || path.startsWith('/auth/')) return
+  if (!renewedSession(authkitHeaders)) return
+  const mark = renewedAccountMark(request)
+  if (mark) authkitHeaders.append('Set-Cookie', mark)
 }
 
 /**
