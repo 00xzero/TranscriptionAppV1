@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import {
   useRecordingActions,
   useRecordingSession,
+  useRecoveryChecked,
 } from '@/lib/recording/RecordingSessionContext'
 import {
   isRemoteRecordingBlocking,
@@ -86,8 +87,10 @@ export default function RecordingNewPage() {
   // below flips state to idle, which would otherwise trip the missing-session
   // redirect and bounce them into the "recording session not found" capture flow.
   const intentionalReturnRef = useRef(false)
+  const hadRecordingRef = useRef(false)
   const snapshot = useRecordingSession()
   const remote = useRemotePresenceStatus()
+  const recoveryChecked = useRecoveryChecked()
   const actions = useRecordingActions()
   const [retryingUpload, setRetryingUpload] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -138,21 +141,25 @@ export default function RecordingNewPage() {
     }
   }, [completionRedirectTarget])
 
-  // Idle here means there's no active session to expand. Recovery is handled by
-  // the global modal (RecordingSessionProvider), not this route, so production
-  // just sends the user back to the library.
+  // Idle here means there's no active session to expand, once this device has
+  // been checked for one to recover. Recovery is handled by the global modal
+  // (RecordingSessionProvider), not this route; leaving before that check ended
+  // opened the capture window on top of it. A recording this page did have was
+  // discarded, not missing.
   useEffect(() => {
+    if (snapshot.state !== 'idle') hadRecordingRef.current = true
     if (intentionalReturnRef.current || isRecordingPageStopped()) return
     if (
       shouldRedirectMissingRecordingSession({
         state: snapshot.state,
         remoteKind: remote.kind,
+        recoveryChecked,
         devControlsEnabled: RECORDING_DEV_CONTROLS_ENABLED,
       })
     ) {
-      router.replace('/transcripts?capture=recording_session_not_found')
+      router.replace(hadRecordingRef.current ? '/transcripts' : '/transcripts?capture=recording_session_not_found')
     }
-  }, [router, snapshot.state, remote.kind])
+  }, [router, snapshot.state, remote.kind, recoveryChecked])
 
   const title =
     snapshot.title ?? snapshot.generatedTitle ?? 'Untitled recording'
@@ -283,7 +290,7 @@ export default function RecordingNewPage() {
             Recording session
           </h1>
           <p className="mt-2 text-sm text-ink/60 dark:text-paper/60">
-            No active recording.
+            {recoveryChecked ? 'No active recording.' : 'Checking for a saved recording…'}
           </p>
         </header>
 

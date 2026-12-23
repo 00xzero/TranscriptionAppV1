@@ -149,7 +149,7 @@ The largest subsystem — ~40 files under `lib/recording/` implementing durable 
 - **Limits and health** — engine-specific duration warning five minutes before the automatic stop point, stop one minute before the engine cap, and byte stop at 97% of the upload budget. Time asleep is not recording time: `excludeSleep` leaves out any gap of over two minutes between timer ticks, chunks and transitions, while a stalled microphone still counts. Sustained mute warns without submitting a live track; ended/inactive/error signals retain salvage rules. Stop relies on the final recorder drain without a separate requestData flush. Microphone levels update through a meter-only subscription.
 - Plus codec negotiation, mic constraints and Safari prewarming. iPhone support/verification is separate.
 
-Each swappable concern (lock, presence, persistence) ships a real implementation plus `fake`/`noop` variants used by tests. UI lives in `components/RecordingSession/`; the page is `app/(app)/recording/new/page.tsx`.
+Each swappable concern (lock, presence, persistence) ships a real implementation plus `fake`/`noop` variants used by tests. UI lives in `components/RecordingSession/`; the page is `app/(app)/recording/new/page.tsx`. It leaves for the capture window ("Recording session not found") only once this device has been checked for a recording to recover (`useRecoveryChecked`), which waits for the account.
 
 ### Editor
 

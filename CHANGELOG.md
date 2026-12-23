@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Every page needs a sign-in unless it is listed, so a new page can't be left open by mistake.
 - A sign-in attempt too big for a cookie shows the usual error at once, instead of failing later.
 - Only the delete routes renew the session while they work; the others no longer wait for WorkOS.
+- Signing in again from the recording page shows the recovered recording on its own, without the capture window saying "Recording session not found" over it.
 - Limits: during a WorkOS outage, moving to another page still loads the "trying again" page; the browser asks first if there is work to lose.
 
 ## [2026-12-23] - Transcription pipeline clean-up

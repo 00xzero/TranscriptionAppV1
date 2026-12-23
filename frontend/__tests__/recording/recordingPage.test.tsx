@@ -75,6 +75,7 @@ describe('Recording page', () => {
       shouldRedirectMissingRecordingSession({
         state: 'idle',
         remoteKind: 'checking',
+        recoveryChecked: true,
         devControlsEnabled: false,
       })
     ).toBe(false)
@@ -82,6 +83,7 @@ describe('Recording page', () => {
       shouldRedirectMissingRecordingSession({
         state: 'idle',
         remoteKind: 'active',
+        recoveryChecked: true,
         devControlsEnabled: false,
       })
     ).toBe(false)
@@ -89,9 +91,21 @@ describe('Recording page', () => {
       shouldRedirectMissingRecordingSession({
         state: 'idle',
         remoteKind: 'none',
+        recoveryChecked: true,
         devControlsEnabled: false,
       })
     ).toBe(true)
+  })
+
+  test('production idle redirect waits until saved recordings have been checked for', () => {
+    expect(
+      shouldRedirectMissingRecordingSession({
+        state: 'idle',
+        remoteKind: 'none',
+        recoveryChecked: false,
+        devControlsEnabled: false,
+      })
+    ).toBe(false)
   })
 
   test('recording state renders timer, label, waveform, and controls', () => {
