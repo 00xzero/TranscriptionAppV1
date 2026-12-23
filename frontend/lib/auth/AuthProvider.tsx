@@ -16,6 +16,7 @@ import {
   useAccessToken,
   useAuth as useAuthKit,
 } from '@workos-inc/authkit-nextjs/components'
+import { toast } from '@/components/ui/toaster'
 import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { createClient } from '@/infra/supabase/client'
 import {
@@ -94,8 +95,9 @@ function nextFailures(previous: Failures | null, workosUserId: string): Failures
   }
 }
 
-/** Timed retries of a failing step (1, 2, 4, 8, 16 s); after them, only on reconnect or focus. */
-const TIMED_RETRIES = 5
+/** Quick retries of a failing step (1, 2, 4, 8, 16 s), then a steady one. */
+const QUICK_RETRIES = 5
+const STEADY_RETRY_MS = 30_000
 
 /** How often a visible page reads the account cookie, besides on focus. */
 const ACCOUNT_CHECK_MS = 2_000
@@ -103,7 +105,8 @@ const ACCOUNT_CHECK_MS = 2_000
 /**
  * Retries a failing step so one network blip doesn't leave the app unresolved
  * until a reload: after each failed `attempt` (0 = not failing), a few times
- * with backoff, then whenever the connection or the tab comes back.
+ * with backoff and then every 30 s, and whenever the connection or the tab
+ * comes back.
  */
 function useRetryWhileFailing(attempt: number, retry: () => void) {
   useEffect(() => {
@@ -111,7 +114,7 @@ function useRetryWhileFailing(attempt: number, retry: () => void) {
     const onVisible = () => {
       if (document.visibilityState === 'visible') retry()
     }
-    const timer = attempt <= TIMED_RETRIES ? setTimeout(retry, 1000 * 2 ** (attempt - 1)) : undefined
+    const timer = setTimeout(retry, attempt <= QUICK_RETRIES ? 1000 * 2 ** (attempt - 1) : STEADY_RETRY_MS)
     window.addEventListener('online', retry)
     window.addEventListener('focus', retry)
     document.addEventListener('visibilitychange', onVisible)
@@ -130,6 +133,42 @@ function useRetryWhileFailing(attempt: number, retry: () => void) {
  */
 export const SIGN_IN_UNCONFIRMED_MESSAGE =
   'Could not confirm you are signed in. Check your connection and try again.'
+
+/**
+ * How long a request waits for AuthKit before failing, and a page for its
+ * account before saying so. A stalled AuthKit call can't be cancelled, and
+ * Next runs Server Actions one at a time, so asking again would only queue
+ * behind it: reloading is the way out, and only ever the person's choice.
+ */
+const SIGN_IN_WAIT_MS = 20_000
+
+/** `work`, or a rejection once it has taken too long. */
+function withinSignInWait<T>(work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(SIGN_IN_UNCONFIRMED_MESSAGE)), SIGN_IN_WAIT_MS)
+    void work.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+/** Says so while a page can't find out who is signed in: its lists only show that they are loading. */
+function useUnsettledNotice(unsettled: boolean) {
+  useEffect(() => {
+    if (!unsettled) return
+    let dismiss: (() => void) | undefined
+    const timer = setTimeout(() => {
+      dismiss = toast({
+        title: "We can't confirm you're signed in yet",
+        description: 'Check your connection, or reload the page.',
+        durationMs: Infinity,
+        action: { label: 'Reload', onClick: () => window.location.reload() },
+      })
+    }, SIGN_IN_WAIT_MS)
+    return () => {
+      clearTimeout(timer)
+      dismiss?.()
+    }
+  }, [unsettled])
+}
 
 /** The proxy's answer once the session is over, as AuthKit passes it on. */
 function isSessionOver(error: unknown): boolean {
@@ -285,14 +324,16 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       let decision = decideTokenRequest(snapshotRef.current, expectedUserId, { phase: 'entry' })
       // AuthKit hands out no token before it knows the user.
       if (decision === 'wait-for-auth') {
-        await untilAuthKnown()
+        // Rejects when it takes too long: deciding again then would let the
+        // request go without a token.
+        await withinSignInWait(untilAuthKnown())
         if (hasStopped()) throw new AccountChangedError()
         decision = decideTokenRequest(snapshotRef.current, expectedUserId, { phase: 'after-auth-wait' })
       }
       if (decision === 'account-changed') throw new AccountChangedError()
       if (decision === 'no-token') return undefined
       if (decision === 'sign-in-unconfirmed') throw new Error(SIGN_IN_UNCONFIRMED_MESSAGE)
-      const token = await getAccessToken().catch((error: unknown) => {
+      const token = await withinSignInWait(getAccessToken()).catch((error: unknown) => {
         if (isSessionOver(error)) sessionOver()
         if (changeRef.current) throw new AccountChangedError()
         throw error
@@ -347,7 +388,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     // Leaving: AuthKit finishing its read would otherwise start another.
     if (readingRef.current || leavingRef.current) return
     readingRef.current = true
-    const diagnose = readDiagnosticsRef.current ??= authDiagnostics('session-read', TIMED_RETRIES + 1)
+    const diagnose = readDiagnosticsRef.current ??= authDiagnostics('session-read', QUICK_RETRIES + 1)
     const failed = (error: unknown) => {
       diagnose('failed', error)
       setFailedReads((reads) => reads + 1)
@@ -380,7 +421,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     if (lookupDiagnosticsRef.current?.workosUserId !== workosUserId) {
       lookupDiagnosticsRef.current = {
         workosUserId,
-        report: authDiagnostics('identity', TIMED_RETRIES + 1),
+        report: authDiagnostics('identity', QUICK_RETRIES + 1),
       }
     }
     const diagnose = lookupDiagnosticsRef.current.report
@@ -423,6 +464,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     !settled && lookup?.status === 'failed' && lookup.workosUserId === workosUserId ? lookup.attempt : 0
   const rerunLookup = useCallback(() => setLookupRun((run) => run + 1), [])
   useRetryWhileFailing(failedLookups, rerunLookup)
+  useUnsettledNotice(!ready)
 
   const signOut = useCallback(() => {
     // A plain form POST: the browser follows the redirects itself, so there

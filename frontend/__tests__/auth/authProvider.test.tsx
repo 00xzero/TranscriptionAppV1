@@ -1,5 +1,6 @@
 import React, { StrictMode } from 'react'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { __resetToastsForTesting, Toaster } from '@/components/ui/toaster'
 import { AuthProvider, SIGN_IN_UNCONFIRMED_MESSAGE, useAuth } from '@/lib/auth/AuthProvider'
 import { getAccessToken, notifyAccountChanged } from '@/infra/workos/access-token'
 import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
@@ -512,6 +513,97 @@ describe('AuthProvider', () => {
       })
 
       expectChange('')
+    })
+  })
+
+  describe('when sign-in can’t be confirmed', () => {
+    const NOTICE = "We can't confirm you're signed in yet"
+    const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+
+    function renderWithToasts() {
+      return render(<><AuthProvider><Probe /></AuthProvider><Toaster /></>)
+    }
+
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => {
+      act(() => __resetToastsForTesting())
+      jest.useRealTimers()
+    })
+
+    test('a first AuthKit call that never answers: a notice after 20 s, nothing sent, the page left alone', async () => {
+      setAuthKitState({ loading: true })
+      renderWithToasts()
+      const held = expect(getAccessToken()).rejects.toThrow(SIGN_IN_UNCONFIRMED_MESSAGE)
+
+      await pass(19_000)
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+      await pass(1_000)
+      await held
+      expect(screen.getByText(NOTICE)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+
+      // It stays until the page knows.
+      await pass(60_000)
+      expect(screen.getByText(NOTICE)).toBeInTheDocument()
+      expect(mockGetAccessToken).not.toHaveBeenCalled()
+      expect(mockRpc).not.toHaveBeenCalled()
+      expect(goToSignIn).not.toHaveBeenCalled()
+    })
+
+    test('a session read that never answers does the same', async () => {
+      mockRefreshAuth.mockReturnValue(new Promise(() => {}))
+      renderWithToasts()
+
+      await pass(20_000)
+
+      expect(screen.getByText(NOTICE)).toBeInTheDocument()
+      expect(mockRefreshAuth).toHaveBeenCalledTimes(1)
+    })
+
+    test('a token fetch that never answers fails its request after 20 s, on a page that stays as it is', async () => {
+      setAuthKitState({ user: workosUser('user_A') })
+      mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
+      renderWithToasts()
+      await pass(0)
+      expectIdentity('app-user-a', true)
+
+      mockGetAccessToken.mockReturnValue(new Promise(() => {}))
+      const stuck = expect(getAccessToken()).rejects.toThrow(SIGN_IN_UNCONFIRMED_MESSAGE)
+      await pass(20_000)
+      await stuck
+
+      expectIdentity('app-user-a', true)
+      expectChange('')
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+    })
+
+    test('a tab left open keeps trying after the quick retries, recovers by itself, and the notice goes', async () => {
+      mockRefreshAuth.mockResolvedValue({ error: 'Failed to fetch' } as never)
+      mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
+      renderWithToasts()
+
+      for (const seconds of [0, 1, 2, 4, 8, 16]) await pass(seconds * 1000)
+      expect(mockRefreshAuth).toHaveBeenCalledTimes(6)
+      await pass(30_000)
+      expect(mockRefreshAuth).toHaveBeenCalledTimes(7)
+      expect(screen.getByText(NOTICE)).toBeInTheDocument()
+
+      mockRefreshAuth.mockImplementation(async () => setAuthKitState({ user: workosUser('user_A') }))
+      await pass(30_000)
+      await pass(1_000)
+
+      expectIdentity('app-user-a', true)
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+    })
+
+    test('a page that settles in time never mentions it', async () => {
+      setAuthKitState({ user: workosUser('user_A') })
+      mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
+      renderWithToasts()
+
+      await pass(60_000)
+
+      expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
     })
   })
 
