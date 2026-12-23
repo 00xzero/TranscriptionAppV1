@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-23] - Crash and export fixes
+
+- A page that crashes keeps the sidebar, the header and a recording's controls on screen. "Try again" on every error page now fetches the data again.
+- Export saves the editor's waiting edits first. If some can't be saved within 8 seconds, it says so and offers "Export anyway".
+- A title that couldn't be saved counts as unsaved work: export warns, and leaving the editor asks first.
+- VTT captions are no longer cut short by a blank line or `-->` in the text.
+- The Find & Replace button shows Ctrl+F outside Apple devices.
+- Limits: an edit dropped because the segment changed in another tab is reported by its own message, not by the export dialog.
+
 ## [2026-12-23] - Sign-in clean-up
 
 - Coming back after a break no longer signs you out a few minutes later: the proxy was dropping the renewed session cookie.
