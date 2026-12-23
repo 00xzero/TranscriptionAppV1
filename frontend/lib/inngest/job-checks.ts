@@ -15,7 +15,7 @@ import { readPositiveIntEnv } from '@/lib/env'
  */
 export const TRANSCRIPTION_TIMEOUT_MS = readPositiveIntEnv('TRANSCRIPTION_TIMEOUT_MINUTES', 45) * 60_000
 
-/** A job that is still worth waiting for is failed all the same this long after it started. */
+/** An engine that has not finished a job this long after it started is no longer waited for. */
 export const TRANSCRIPTION_GIVE_UP_MS = TRANSCRIPTION_TIMEOUT_MS * 4
 
 export type JobIds = { transcriptId: string; jobId: string }
