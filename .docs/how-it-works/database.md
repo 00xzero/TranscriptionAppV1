@@ -1,0 +1,45 @@
+# Database, storage and deletion
+
+Who may write what, how files belong to transcripts, and how deletes work. The rules to follow are in `AGENTS.md`.
+
+## Supabase clients
+
+Three separate Supabase client factories — use the correct one for the context:
+
+- `infra/supabase/client.ts` — browser-side (Client Components); one shared client signed with the WorkOS access token from `infra/workos/access-token.ts`, which `AuthProvider` fills from AuthKit
+- `infra/supabase/server.ts` — server-side (RSC, API routes, Server Actions); signed with the token from AuthKit's `withAuth()`. The proxy renews a token with under 30 s left, which is enough for short routes and for exports (10 hours of transcript took 5 s at most). Only the two delete routes pass `refreshSession: true` to renew it as they run, since they may wait 55 s for a save
+- `infra/supabase/admin.ts` — service-role client for Inngest functions (bypasses RLS)
+
+All three are typed from `database.types.ts`, so a renamed column or a wrong RPC argument fails `typecheck`. Browser queries live by area in `lib/supabase/queries/`; database functions are called through its one `callRpc(name, args, schema)`. What a failed call means is read from its code in `core/db-errors.ts`; the words a person sees stay with each area (`lib/people/errors.ts`, `lib/supabase/project-errors.ts`).
+
+Also in `infra/supabase/`: `storage.ts`. With `accessToken` set, `supabase.auth` is unavailable: never call it.
+
+## Browser vs. server writes
+
+The server client runs as the same `authenticated` role as the browser, so a route only guards what that role cannot do itself. The browser talks to Supabase directly for reads and for single-step writes the database fully guards (RLS, column grants, triggers, or `SECURITY DEFINER` RPCs). Anything that needs a secret, touches Storage and the database together, or starts background work goes through a route. Guarantees belong in the database functions, not the route, because those functions are callable from the browser too. Pipeline state (`jobs`, including `result_object_key` and the `error_*` columns, transcript `status`/`duration_seconds`, waveform fields) is written only by the admin client. Segment and word rows are written by the admin client, except that the editor splits a segment and undoes the split through the guarded `split_segment` / `rejoin_segments` RPCs: they create and remove segment rows and move words between segments, but never change a word's text or timing. The browser's only segment text write is `set_segment_texts_guarded`, guarded by `revision` and the text it replaces, and its only title write after the create is `update_transcript_title_guarded`. It has no UPDATE grant on segment text, titles or `source_object_key`; the only transcript column it updates directly is `project_id`.
+
+## Transcript files and deletion
+
+A transcript owns every object under `{user_id}/{transcript_id}/` in the `media`, `waveforms` and `transcription-results` buckets, linked or not; CHECK constraints keep its keys inside that folder, and the browser links `source_object_key` only through `link_transcript_source`, once the file is stored: a resend of its own link succeeds without writing, any other key is refused, and a recovered title replaces only the title read before the upload. The `media` upload policies let the browser upload only into a transcript of its own that has no media linked yet; Storage checks them when an upload starts, so one already under way can still finish. `delete_transcript`, `delete_project_transcripts` and `finish_project_delete` refuse while a folder still holds a file, so both delete routes go through `lib/transcripts/delete.server.ts`: sweep the folder inventory (`transcript_delete_inventory`), delete the rows, sweep once more, up to 3 tries when a file landed in between. `transcription-results` has no user policies at all, so the routes remove those files with the admin client, using the user's own inventory. The folder check is point-in-time: an upload that commits after it is removed by its writer's compensation, the post-delete sweep, or `scripts/cleanup-orphaned-media.mjs`, which is a manual backstop that needs Inngest stopped and no uploads running.
+
+## Deleting a project
+
+This takes as many requests as it needs. The route marks the branch (`begin_project_delete`; nothing can enter or leave a marked one, so what is left only shrinks), deletes its transcripts with their files 4 at a time (`delete_project_transcripts`, which refuses more: change `PROJECT_DELETE_BATCH` with it; a 10-hour transcript takes about 2 s uncached), then the emptied project (`finish_project_delete` with no transcripts). Before that, or before stopping for time, it sweeps the folders of every batch it deleted once more, since an upload may have finished during a later one. It starts no batch after 180 s, since one may wait 55 s for a save, and answers `{ done: false, remaining_transcripts }`; `deleteProjectRequest` calls again until done, and gives up only when that number hasn't fallen since its previous call. Every step can be repeated, so a request cut off anywhere is finished by the next, and two tabs may delete the same project. A delete that fails partway has already removed some transcripts or files: no message may say that nothing was deleted. The project stays marked, with Retry Delete. `deleteProject` in `ProjectsProvider` takes the rows out of both lists on success and reads both again either way.
+
+## Data model
+
+Every table is protected by RLS. Owner columns reference `app_users(id)`, not `auth.users`.
+
+**Migrations** (`infra/supabase/migrations/`) start from one baseline, `20261108000000_baseline.sql`, which replaced the first 47 files, itself keeping the last one's version. A machine whose local database still has those 47 keeps its data by repairing its history, never by a reset: from `infra/`, `supabase migration repair --local --status reverted` with the 46 other versions (`git ls-tree --name-only 85ced41 supabase/migrations/`), the same with `--status applied 20261108000000`, then `supabase migration up --local`. On hosted, `postgres` is not a member of `supabase_realtime_admin`, as it is locally: a migration may create and drop policies on `realtime.messages` there, but not rename one.
+
+## Owners on segments and words
+
+Both carry `user_id`, tied to their parent's by composite foreign keys, so their read policies compare it directly instead of joining to the transcript: words reads stay fast however many transcripts an account has. Whatever inserts them must set it. `words` keeps only what the app reads; the rest of what an engine returned is in `transcription-results`.
+
+`segments.revision` counts shape changes (split, rejoin). Every write to a segment names the revision it was made against, text saves and speaker changes alike, so text typed against an old shape is refused rather than written into the new one, where it would duplicate the moved text, and a speaker change chosen while a segment was whole is refused rather than applied to its first half only.
+
+## Tags
+
+`tags` (name unique per person ignoring case, colour from `speaker_palette()`) and `transcript_tags` link them to transcripts; both cascade with their owners. The browser reads them all in one call, `tags_snapshot`, whose fixed order lets an unchanged answer be recognised; every write is a `SECURITY DEFINER` function (`add_transcript_tag`, `remove_transcript_tag`, `create_transcript_tag`, `undo_created_tag`, `rename_tag`, `set_tag_color`, `delete_tag`, `merge_tags`) that recognises its own earlier success, so a resend after a lost answer is safe. The client picks a new tag's id; `create_transcript_tag` answers `own` (that id exists: a resend), `adopted` (another tag has the name, and is used instead) or `created`. Undoing a create deletes the tag unless another transcript uses it by then (`kept`). `lib/tags/TagsProvider.tsx` holds every tag and link for the app, with pending edits on top, and drops a reload that started before a write was answered; the editor's tag changes are steps of its history (`useTranscriptTags`), and rename, recolour, delete and merge are not. `scripts/smoke-test-tags.sql` and `scripts/concurrency-test-tags.sh` (local only) test the functions.
+
+Storage buckets: `media`, `waveforms` and `transcription-results` (server-only; each engine's result as it returned it). Job failures are recorded in `jobs.error_message`, `error_type` and `error_detail`; `transition_job_status` refuses fields it does not know.

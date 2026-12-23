@@ -1,84 +1,53 @@
 # Repository Guidelines
 
-## Product Status
+Shared by every coding agent: Codex reads this file directly, and `CLAUDE.md` imports it. Change it here.
 
-This app is currently in development. We have no users yet and are building toward the MVP. Treat local accounts, test credentials, and development services as non-production resources.
+## Project
 
-## Project Structure & Module Organization
+A privacy-focused audio and video transcription web app: upload or record, transcribe with Deepgram, Soniox or AssemblyAI, then edit and export. Built with Next.js (App Router), React, WorkOS AuthKit (sign-in), Supabase (database, storage, realtime) and Inngest (background jobs). Serverless, designed for Vercel. All active code is in `frontend/`.
 
-- `frontend/` is the active Next.js App Router application (Next.js 16.4.4, React 19, TypeScript, Tailwind CSS) with API routes and Inngest functions.
-  - `frontend/app/`: pages, layouts, and API routes.
-  - `frontend/components/`: shared React UI components.
-  - `frontend/contracts/`: Zod schemas and shared runtime-validated contracts.
-  - `frontend/core/`: domain logic and application services.
-  - `frontend/infra/`: external-service adapters, including Supabase, Deepgram, and Inngest integrations.
-  - `frontend/lib/`: cross-cutting utilities, recording logic, hooks, and shared helpers.
-  - `frontend/__tests__/`: Jest tests.
-- `infra/` contains the local development stack: Supabase CLI configuration, Docker Compose, and `start-local.sh` / `stop-local.sh`.
-- `.docs/` contains the few design documents that still apply (see Documentation below).
-- The old `backend/` and `worker/` stacks are not present in the active repository and should not be recreated unless explicitly requested.
+**Status: in active development, building toward the MVP. No users and no production traffic.** Prefer the clean fix over the backwards-compatible one: migrations can be destructive, schemas can change shape, and old paths should be deleted rather than shimmed. Treat local accounts, test credentials and development services as non-production.
 
-## Build, Test, and Development Commands
+The explanations behind the rules below are in `.docs/how-it-works/`. **Read the file for an area before changing it:**
 
-The frontend requires Node.js 24 or newer and npm. Run frontend commands from `frontend/`:
+| Area | Read |
+| --- | --- |
+| Sign-in, sessions, proxy, account switches | `sign-in.md` |
+| Upload, transcription engines, webhooks, Inngest, waveforms | `transcription-pipeline.md` |
+| Supabase clients, who may write what, files, deletes, migrations, tags | `database.md` |
+| Recording in the browser | `recording.md` |
+| Transcript editor and exports | `editor.md` |
+| Realtime, list performance, links | `live-updates-and-lists.md` |
+
+## Commands
+
+Run from `frontend/` (Node 24 or newer):
 
 ```bash
-npm install
-npm run dev          # Next.js development server at http://localhost:3000
+npm run dev           # http://localhost:3000 (Turbopack); compiles the app's pages once it starts
 npm run build
-npm run start
-npm run lint
 npm run typecheck
-npm test
-npm run test:ci      # Jest in-band
+npm run lint
+npm test              # all Jest tests; add a path to run some
+npm run test:ci       # the same, one at a time
+npm run test:db       # database tests against the running local stack (leaves its data alone)
+npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
+npm run db:types      # regenerate database.types.ts, after a migration
+npm run inngest       # Inngest dev server
 ```
 
-### Recommended Local Stack
-
-The primary local workflow uses Supabase CLI plus Docker Compose. Docker Desktop and the Supabase CLI are required; ngrok is needed for Deepgram webhook callbacks.
+The full local stack (Supabase, Inngest, the frontend in Docker, and ngrok for engine callbacks), from the repository root:
 
 ```bash
-cd infra
-./start-local.sh
+cd infra && ./start-local.sh
+cd infra && ./stop-local.sh
 ```
 
-`start-local.sh` starts Supabase, creates `infra/.env.docker` from its example when needed, injects local Supabase keys, starts the frontend and Inngest containers, and starts ngrok when available. Set `DEEPGRAM_API_KEY` in `infra/.env.docker`; the script generates `DEEPGRAM_WEBHOOK_SECRET` (the Basic Auth secret Deepgram's callbacks carry) when it is missing. When ngrok is available, the script updates `DEEPGRAM_CALLBACK_URL` automatically; otherwise configure it manually with `/api/webhooks/deepgram` appended to the public URL.
+It reads `infra/.env.docker`. `./dev.sh start|stop|restart` runs only the frontend, Inngest and ngrok on the host, with `frontend/.env.local`, which may point at the hosted Supabase project: check before writing data. See `infra/Docker-setup.md` and `dev-sh-readme.md`.
 
-```bash
-cd infra
-docker compose -f docker-compose.dev.yml logs -f
-./stop-local.sh
-```
-
-Useful local URLs:
-
-- Frontend: `http://localhost:3000`
-- Supabase API: `http://localhost:54321`
-- Supabase Studio: `http://localhost:54323`
-- Inngest: `http://localhost:8288`
-- ngrok Inspector: `http://localhost:4040`
-
-### Local Development Without Docker
-
-Run the frontend and Inngest directly in separate terminals:
-
-```bash
-cd frontend
-npm run dev
-```
-
-```bash
-cd frontend
-npm run inngest
-```
-
-Set `INNGEST_DEV=1` in `frontend/.env.local` for the non-Docker workflow. The optional root helper script can start or stop these services (and ngrok):
-
-```bash
-./dev.sh start
-./dev.sh stop
-./dev.sh restart
-```
+- **Never run `supabase db reset`** on a database someone uses: it wipes their local transcripts and test user. Apply new migrations with `supabase migration up --local` from `infra/`.
+- Before changing Docker, Supabase, storage or recording behaviour, check whether local databases, recordings, volumes or secrets may be affected.
+- `next dev` is slower than production on a page's first visit, so measure speed on a production build. `instrumentation.ts` warms the pages at start. Don't bring back `--webpack`: first visits take 2–3 times longer.
 
 ## App Test Authentication (login)
 
@@ -89,46 +58,118 @@ Use this development test account to log in to the app:
 
 Keep these credentials available for UI testing. Do not use them as production credentials or move them into committed environment files.
 
-## Testing Guidelines
+## Layers
 
-- Frontend tests use Jest 30 with `jest-environment-jsdom`; keep test files under `frontend/__tests__/` and run targeted tests when possible.
-- Use `npm run typecheck` in addition to lint for TypeScript validation.
-- `npm run lint` uses the current flat ESLint configuration in `frontend/eslint.config.mjs`.
-- The project currently uses TypeScript 6.0.3. The nested `typescript-eslint` 8.77.0 dependency supports TypeScript `>=4.8.4 <6.1.0`; the separate TypeScript 5.9.3 install belongs to `@inngest/ai`. Lint and typecheck are complementary; run both when updating dependencies.
+The layering is load-bearing. Respect it when adding code:
 
-## Coding Style & Naming Conventions
+| Layer | Contains | Rule |
+| --- | --- | --- |
+| `contracts/` | Zod schemas and the types derived from them | Source of truth for shapes. No logic. |
+| `core/` | Pure domain logic | No framework, network or React imports (lint enforces it). |
+| `infra/` | Adapters: Supabase clients, engines, Inngest client, storage | Talks to third parties. |
+| `lib/` | App glue: recording, capture, Inngest handlers, queries, hooks, auth | Wires `core` to `infra` and React. |
+| `app/` | Pages and API routes | Thin: delegate to `core` and `lib`. |
 
-- TypeScript/React: 2-space indentation, PascalCase components, and Tailwind CSS utilities for styling.
-- Keep style consistent with surrounding files; no repo-wide formatter is enforced.
-- For theme-aware UI responsibilities, use semantic role utilities such as `text-foreground`, `bg-surface`, and `border-border`. Reserve palette utilities such as `text-ink` and `bg-ember-red` for intentional brand, status, highlight, or inverse treatments. Declare reusable semantic roles through `@theme inline` rather than unlayered helper classes.
-- Legacy Python conventions are not applicable to the active stack. If legacy code is explicitly targeted, use 4-space indentation, snake_case names, and type hints.
+`contracts/db.ts` is the source of truth for database rows at runtime. `infra/supabase/database.types.ts` is generated: never edit it by hand.
 
-## Commit & Pull Request Guidelines
+## Rules by area
 
-- Commit messages follow Conventional Commits, such as `feat: ...`, `fix: ...`, and `fix(frontend): ...`.
-- Codex-authored commits should include a concise narrative plus concrete bullets covering important files, behavior, tests, and verification when the change is more than trivial.
-- PRs should include a short summary, test commands run, and screenshots for UI changes when applicable. Link related issues when available.
+### Database and storage
 
-## Security & Configuration Tips
+- **Use the right Supabase client:** `infra/supabase/client.ts` in the browser, `server.ts` in routes and server code, `admin.ts` (bypasses RLS) for Inngest and server-only work. Never call `supabase.auth`: it is unavailable.
+- **Guarantees belong in the database, not the route.** The browser has the same database role as a route, so it can call the same functions. It writes directly only in single steps the database fully guards. Use a route for anything that needs a secret, touches Storage and the database together, or starts background work.
+- **Pipeline state is written only by the admin client:** jobs, transcript status and duration, waveform fields, and segment and word rows. The editor's text saves, splits and title changes go through guarded functions, never table updates.
+- Browser queries live by area in `lib/supabase/queries/`, and database functions are called through its `callRpc`. Read what a failed call means from its code (`core/db-errors.ts`).
+- **Files:** a transcript owns everything under `{user_id}/{transcript_id}/` in the `media`, `waveforms` and `transcription-results` buckets. Delete transcripts only through `lib/transcripts/delete.server.ts`, so no file is left behind.
+- A delete that fails partway has already removed something: no message may say that nothing was deleted. Every delete step must be safe to repeat.
+- **Migrations:** one that creates a table in `public` also enables RLS and adds its policies and explicit least-privilege grants, including sequences and callable functions. Don't rely on Supabase's defaults. Then run `npm run db:types`, and add any new browser-callable function, trigger function or published table to `scripts/db-checks.sql`.
+- Policies and functions identify the person with `public.current_user_id()`, never `auth.uid()`, which is NULL here.
+- Whatever inserts segments or words must set `user_id`. Every write to a segment names the `revision` it was made against.
+- `save_transcript_segments` has a 45 s limit and the deletes that wait for it 55 s; both must stay under the 60 s an API request may take.
 
-- The browser talks to Supabase directly for reads and for single-step writes the database fully guards (RLS, column grants, triggers, or guarded RPCs). Use a server route for anything that needs a secret, touches Storage and the database together, or starts background work. A route cannot enforce guarantees that can be bypassed by calling its underlying RPCs directly from the browser; those guarantees must be enforced in the RPCs themselves.
-- Use `infra/.env.docker` and `frontend/.env.local` for local secrets; never commit API keys, tokens, or generated environment files.
-- `DEEPGRAM_API_KEY` is required for transcription. A public ngrok callback is required when running the webhook flow through local Docker.
-- Supabase local seed and test-account setup are intended for development only.
-- In every migration that creates a table in `public`, include explicit least-privilege Data API grants, enable RLS, and add the required policies together. Grant sequences and API-callable functions explicitly when the object type requires it; do not rely on Supabase default privileges.
-- Before changing Docker, Supabase, storage, or recording behavior, check whether local databases, recordings, volumes, or secrets may be affected.
+### Sign-in and accounts
+
+- Sign-in is our own `/auth` page. WorkOS's hosted page and its error messages are never shown.
+- **Rows, folders and events are owned by our own UUID** (`app_users`), never the WorkOS id. Get the person with `getCurrentUser(supabase)` in routes, `useAuth()` in components and `getCurrentUserId` in other browser code.
+- **A page belongs to one account for its whole life.** Features need no account resets of their own. Call routes that create, start or delete with `accountBoundFetch`, and the read-only ones with `pageAccountFetch`; those write routes must check `x-expected-user-id`.
+- **A WorkOS outage is not a sign-out.** Never send someone to sign in because a check failed.
+- `completeSignIn` is the only way in: the `app_users` row first, then the session cookie.
+- Never call `response.cookies.set()` on a response that already carries AuthKit's headers: it drops the renewed session. Don't read the session in the root layout or turn on AuthKit's `eagerAuth`.
+- Pass every return address through `safeReturnPath`.
+
+### Transcription
+
+- The pipeline knows an engine only through `core/transcription/engines/types.ts`. `lib/transcription/engines.server.ts` maps names to code, and `capabilities.ts` says what each can do.
+- **Every write, callback and failure names its exact job.** Nothing acts on "whichever job is running". `core/transcription/attempt.ts` alone decides where an attempt stands, and the write repeats the check in its `WHERE`.
+- Change a job's status only through `lib/transcription/transition.ts`. A database trigger derives the transcript's status.
+- People see only our own sentences (`core/transcription/errors.ts`). The real cause goes to `error_detail`.
+- Engine results are written once and kept. A result that can still be had is never given up on.
+- Media preparation never blocks a transcript. It may replace the upload, so nothing opens the media until the transcript is `completed`.
+- Inngest replays functions: keep checks and writes inside steps, and don't rename a step's id, or a run caught mid-deploy repeats it.
+- Never update the snapshot in `deepgramPipelineBaseline.test.ts` to make a change pass.
+- The key-term limits are in both `KeyTermSchema` and the database's `key_terms_valid`: change them together. Read saved options through `SavedTranscriptionOptionsSchema`.
+- ffmpeg and ffprobe are native binaries: keep them in `serverExternalPackages`.
+
+### Recording
+
+- Never lose or silently shorten someone's audio. Partial audio is never passed off as a complete recording, and recovered audio is checked before it is offered.
+- A recording's owner is fixed when it starts and never reassigned. One tab owns it.
+- Recording continues across in-app navigation, and closing the tab warns first.
+- Lock, presence and persistence each have a real version and test stand-ins: keep them in step.
+- iPhone support is separate, later work.
+
+### Editor
+
+- Stored `words` are the fixed record of what the engine heard. Editing never changes them.
+- Every write goes through the one ordered queue (`useEditorWriteQueue`), names what it expects to replace, and recognises its own earlier success, so it can be sent again.
+- Every in-app navigation goes through `lib/recording/guardedNavigation.tsx`, so unsaved work is never dropped without asking.
+- Undoable actions belong in the editor's single history (`useEditorHistory`).
+- An export reads the database, so save what is waiting first.
+
+### Live updates and lists
+
+- Tabs follow each other by signal and reload (`lib/supabase/realtime/`). Don't subscribe to row changes, publish a table or add a send policy.
+- Lists are drawn whole and rely on unchanged rows not being drawn again: give memoised rows stable props, with no inline callbacks or fresh arrays. `rowRenders.test.tsx` counts the draws.
+- Navigate with links (`GuardedLink`), not buttons that push a route. Don't prefetch editor links.
+- Never read the clock while rendering: use `useClockText`.
+
+## Design
+
+- **Tailwind v4, with no config file.** Tokens are in `app/globals.css`. Dark mode follows the `.dark` class.
+- Use semantic utilities (`text-foreground`, `bg-surface`, `border-border`) for anything that follows the theme. Use palette ones (`text-ink`, `bg-ember-red`) only where that exact colour is an intentional brand, status, highlight or inverse choice. Add reusable roles through `@theme inline`, not unlayered helper classes.
+- Secondary text is `text-muted`, never faded ink: it is the lightest grey that stays readable. Only decoration, disabled items and the words still to come in playback are fainter. No text is smaller than 11px, except avatar initials. The header search box, a placeholder, follows neither rule yet.
+- Reuse before building: Radix-based primitives in `components/ui/`, `lucide-react` icons, `components/NameDialog.tsx` for naming and renaming, `components/Projects/TranscriptSection.tsx` for a list of transcripts under a heading, and `components/EmptyState.tsx` for empty states.
+- An empty state has at most one action, and while a page is empty that action lives there, not in the header. Keep its drawing's answer to the pointer subtle. See `.docs/empty-state-illustrations/`.
+- `components/archive/` and `.docs/archive/` keep finished designs to use again. Leave them.
+
+## Testing
+
+- Jest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
+- Run `npm run test:db` after changing the database. `test:db:clean` pins hosted's Postgres build; keep the pin in step with hosted.
+- Don't run the full suite inside Docker beside a running stack: it runs out of memory.
+- Some React lint rules are only warnings, because of older code. Don't add new warnings.
+
+## Conventions
+
+- Strict TypeScript, with no `any` without a reason. `@/*` means `frontend/*`.
+- Derive types from the Zod schemas in `contracts/` with `z.infer`; don't write parallel interfaces.
+- Match the style of the surrounding file. There is no formatter.
+- Use `infra/.env.docker` and `frontend/.env.local` for secrets. Never commit keys, tokens or generated environment files.
+
+## Commits and pull requests
+
+- Conventional Commits: `feat: …`, `fix(editor): …`.
+- For anything more than trivial, the commit message has a short explanation and bullets covering the important files, behaviour and tests.
+- A PR has a short summary, what was tested, the results and what wasn't checked, with screenshots for UI changes. Link related issues.
 
 ## Documentation
 
-- Product requirements: `PRD.md`
-- Change history: `CHANGELOG.md`
-- How the app works now: `CLAUDE.md`
-
 Write down what someone needs to change the app safely, not how the work was done. Git history keeps the rest.
 
-- `CLAUDE.md`: how the app works now, and the reasons that aren't obvious from the code. Edit it in place; don't append history.
+- `AGENTS.md`: the rules, short. Add one only if breaking it would cause a real problem and the code doesn't make it obvious. No counts or version numbers, which go stale. Edit in place; don't append history.
+- `.docs/how-it-works/`: how each area works now and why. Update it in the same PR as the change.
+- `.docs/`: otherwise only designs and decisions that still hold, one file per feature. A plan may live there while the work is under way. Before the final PR into `main`, move anything still useful into `.docs/how-it-works/` or an issue and delete the plan.
 - `CHANGELOG.md`: one short entry per feature (aim for ten lines or fewer): what changed and any known limits.
-- PR description: what was tested, the results and what wasn't checked.
-- `.docs/`: only designs and decisions that still hold and are too long for `CLAUDE.md`, one file per feature. A plan may live there while the work is under way. Before the final PR into `main`, move anything still useful into `CLAUDE.md` or an issue and delete the plan.
+- `PRD.md`: product requirements.
 - Never commit test logs, result files, one-off test scripts, review reports or evidence screenshots. Keep them in a temp folder and report the result in the PR.
 - Before opening a PR into `main`, check `git diff --stat main...HEAD`. If documentation outweighs the code, cut it first.
