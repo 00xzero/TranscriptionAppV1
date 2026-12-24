@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Safer return after sign-in
+
+- The page someone returns to after signing in is checked again once its path is resolved, so it is always a page of this app.
+
 ## [2026-12-24] - Typing with the Speakers panel open
 
 - Typing no longer redraws the whole open Speakers panel on every key press, only the excerpt it shows.
