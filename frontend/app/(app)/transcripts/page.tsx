@@ -3,7 +3,7 @@ import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
 import { Suspense, useState, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
+import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
@@ -39,7 +39,7 @@ function TranscriptsPageContent() {
     transcriptConnectionStatus: connectionStatus,
     refetchTranscripts: refetch,
   } = useTranscriptsData()
-  const { retry: retryLoad } = useProjectsLoadState()
+  const retryLoad = useRetry(refetch)
   const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
   const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(refetch)
   const transcriptActions = useTranscriptActions()

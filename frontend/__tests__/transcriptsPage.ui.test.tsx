@@ -83,7 +83,6 @@ jest.mock('@/lib/ModalContext', () => ({
 }))
 
 jest.mock('@/lib/projects/ProjectsProvider', () => ({
-  useProjectsData: () => ({ projectsLoading: false, projectError: null, refetchProjects: jest.fn(async () => undefined) }),
   useTranscriptsData: () => mockUseProjectsData(),
 }))
 
