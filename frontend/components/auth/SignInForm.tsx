@@ -81,7 +81,8 @@ const CONNECTION_ERROR = "We couldn't reach the server. Check your connection an
 const NOTICES: Record<AuthNotice, string> = {
   account_created: 'Your account is ready. Sign in to continue.',
   password_updated: 'Password updated. Sign in with your new password.',
-  reset_sent: "If there's an account for that email, we've sent a link to reset the password.",
+  reset_sent:
+    "If there's an account for that email, a reset link may arrive shortly. If it doesn't, try again in a few minutes.",
   code_sent: "We've sent a new code.",
 }
 
