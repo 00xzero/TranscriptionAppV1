@@ -46,19 +46,16 @@ export function useEditorPlayback({
   const [playbackRate, setPlaybackRate] = useState(1.0)
   const [expandedPlayerScrubbing, setExpandedPlayerScrubbing] = useState(false)
   const readyRef = useRef(false)
-  // Asked for before the audio could answer, and done once it is ready.
   const pendingSeekRef = useRef<number | null>(null)
+  /** Play was pressed before there was a player to press it on. */
   const pendingPlayRef = useRef(false)
   const [playbackClock] = useState(createPlaybackClock)
   const holdingPosition = useRef(false)
   const setPositionHold = useCallback((hold: boolean) => {
     holdingPosition.current = hold
-    // Recovery takes over a seek or Play queued before the player became ready:
-    // it has already read both, through lastPosition and wasPlaying.
-    if (hold) {
-      pendingSeekRef.current = null
-      pendingPlayRef.current = false
-    }
+    // Recovery owns any seek that was queued before the player became ready:
+    // it has already read it, through lastPosition.
+    if (hold) pendingSeekRef.current = null
     if (!hold && playbackClock.getMs() !== null) playbackClock.refresh()
   }, [playbackClock])
   const lastPosition = useCallback(() => {
@@ -103,7 +100,7 @@ export function useEditorPlayback({
     onRecoveryError: reportRecoveryFailure,
     onPositionHold: setPositionHold,
     lastPosition,
-    wasPlaying: () => playing || pendingPlayRef.current,
+    wasPlaying: () => playing,
     onResumeRejected: () => setPlaying(false),
   })
 
@@ -131,10 +128,6 @@ export function useEditorPlayback({
       pendingSeekRef.current = null
       seekToMs(pendingSeekMs)
     }
-    const playNow = pendingPlayRef.current
-    pendingPlayRef.current = false
-    // The player's own toggle leaves the control paused if the browser refuses.
-    if (playNow && player && !player.isPlaying()) player.togglePlay()
   }, [seekToMs, audioElement])
 
   const handlePlayingChange = useCallback((isPlaying: boolean) => {
@@ -196,8 +189,6 @@ export function useEditorPlayback({
       retryAudio()
       return
     }
-    // From here the press answers for itself.
-    pendingPlayRef.current = false
     if (toggleWhileRecovering(playing)) {
       if (playing) setPlaying(false)
     } else {
@@ -205,9 +196,22 @@ export function useEditorPlayback({
     }
   }, [playing, toggleWhileRecovering, retryAudio])
 
+  // The press reaches the player as soon as there is one, not once it is ready:
+  // it may have loaded only its metadata, and wait for a Play to load the rest.
+  // The player's own toggle leaves the control paused if the browser refuses.
+  useEffect(() => {
+    if (!audioElement || !pendingPlayRef.current) return
+    pendingPlayRef.current = false
+    audioPlayerRef.current?.togglePlay()
+  }, [audioElement])
+
   const seekRelative = useCallback((sec: number) => {
     const player = audioPlayerRef.current
-    if (!player) return
+    if (!player || pendingSeekRef.current !== null) {
+      // Moves the seek still waiting for the audio.
+      pendingSeekRef.current = Math.max(0, (pendingSeekRef.current ?? 0) + sec * 1000)
+      return
+    }
     // While recovery holds a position, the element's own time is not it.
     if (seekWhileHeld((held) => held + sec)) return
     player.seekRelative(sec)

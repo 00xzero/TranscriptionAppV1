@@ -464,7 +464,8 @@ export async function runCaptureUpload(
         const canceled = !(error instanceof CaptureTimeoutError) &&
             (signal?.aborted || (error as { name?: string })?.name === 'AbortError')
         const ownMessage = accountChanged ? ACCOUNT_CHANGED_MESSAGE : canceled ? 'Upload canceled.' : messageForPerson(error)
-        if (ownMessage === null) console.error('[capture] Upload failed:', error)
+        const cause = error instanceof Error ? error.cause : undefined
+        if (ownMessage === null || cause) console.error('[capture] Upload failed:', cause ?? error)
         const message = ownMessage ?? (didLinkMediaToTranscript ? START_FAILED_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE)
         if (transcriptId && didLinkMediaToTranscript) {
             const outcome = didDispatchStartRequest && (!didReceiveStartResponse || error instanceof CaptureTimeoutError)

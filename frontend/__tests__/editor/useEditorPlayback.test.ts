@@ -582,48 +582,69 @@ describe('playback during audio recovery', () => {
   })
 
   /** Someone clicks a word and presses Play before there is any audio; then the player mounts. */
-  function askedBeforeTheAudio(play = jest.fn(async () => {})) {
+  function askedBeforeTheAudio(refused = false) {
     const hook = setup({ audioSrc: null })
     act(() => {
       hook.result.current.onWordClick('s2', 7_500)
       hook.result.current.togglePlay()
     })
     expect(hook.retryAudio).toHaveBeenCalledTimes(1)
-    const audio = Object.assign(new EventTarget(), { currentTime: 0, paused: true, error: null as MediaError | null, play })
+    const audio = Object.assign(new EventTarget(), {
+      currentTime: 0, paused: true, error: null as MediaError | null,
+      // Like an element, it counts as playing from the call, while it still loads.
+      play: jest.fn(async () => { if (refused) throw new Error('NotAllowedError'); audio.paused = false }),
+    })
     const player = createPlayer({
       getAudioElement: jest.fn(() => audio), getCurrentTime: jest.fn(() => audio.currentTime),
       isPlaying: jest.fn(() => !audio.paused),
-      togglePlay: jest.fn(() => { void audio.play() }),
+      togglePlay: jest.fn(() => { void audio.play().catch(() => hook.result.current.handlePlayingChange(false)) }),
       seekToMs: jest.fn((ms: number) => { audio.currentTime = ms / 1000 }),
     })
-    hook.rerender({ ...hook.props, audioSrc: 'first.mp3' })
-    act(() => hook.result.current.handleAudioPlayerRef(player as any))
-    return { ...hook, audio, player }
+    const mount = () => {
+      hook.rerender({ ...hook.props, audioSrc: 'first.mp3' })
+      act(() => hook.result.current.handleAudioPlayerRef(player as any))
+    }
+    return { ...hook, audio, player, mount }
   }
 
-  it('goes to a word clicked before the audio arrived, then plays, once', () => {
-    const { result, audio, player } = askedBeforeTheAudio(jest.fn(async () => { expect(audio.currentTime).toBe(7.5) }))
-    expect(player.togglePlay).not.toHaveBeenCalled()
+  it('plays without waiting for the audio to be ready, and goes to the word clicked once it is', () => {
+    const { result, audio, mount } = askedBeforeTheAudio()
+    mount()
+    expect(audio.play).toHaveBeenCalledTimes(1)
     act(() => result.current.handleAudioReady())
     expect(audio.currentTime).toBe(7.5)
     expect(audio.play).toHaveBeenCalledTimes(1)
-    act(() => result.current.handleAudioReady())
-    expect(audio.play).toHaveBeenCalledTimes(1)
   })
 
-  it.each([false, true])('keeps the clicked word and Play when the first source fails (play refused: %s)', async (refused) => {
+  it('moves a waiting seek with ±5 seconds, never below the start', () => {
+    const { result, audio, player, mount } = askedBeforeTheAudio()
+    act(() => { result.current.seekRelative(-5); result.current.seekRelative(-5) })
+    mount()
+    act(() => result.current.seekRelative(5))
+    expect(player.seekRelative).not.toHaveBeenCalled()
+    act(() => result.current.handleAudioReady())
+    expect(audio.currentTime).toBe(5)
+    act(() => result.current.seekRelative(5))
+    expect(player.seekRelative).toHaveBeenCalledWith(5)
+  })
+
+  it.each([false, true])('keeps the word clicked and Play when the first source fails (play refused: %s)', async (refused) => {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
-    const { result, audio } = askedBeforeTheAudio(jest.fn(async () => { if (refused) throw new Error('NotAllowedError') }))
+    const { result, audio, mount } = askedBeforeTheAudio(refused)
+    await act(async () => mount())
     audio.error = mediaError
     await act(async () => { audio.dispatchEvent(new Event('error')) })
     await act(async () => {
       audio.error = null
+      audio.paused = true
       audio.dispatchEvent(new Event('loadstart'))
       audio.dispatchEvent(new Event('loadedmetadata'))
       result.current.handleAudioReady()
     })
     expect(audio.currentTime).toBe(7.5)
-    expect(audio.play).toHaveBeenCalledTimes(1)
-    expect(result.current.playing).toBe(false) // The element says when it plays; a refusal leaves it paused.
+    // A refusal isn't tried again by itself: the control is left paused.
+    expect(audio.play).toHaveBeenCalledTimes(refused ? 1 : 2)
+    expect(audio.paused).toBe(refused)
+    expect(result.current.playing).toBe(false)
   })
 })

@@ -6,9 +6,9 @@ The editor opens only completed transcripts (the page redirects others to `/tran
 
 ## Loading
 
-`useEditorData` reads the segments, speakers, words and audio link side by side. The text shows once the segments are in and the speakers read has settled, and never waits for the audio or the words; if the speakers failed, segments show Unknown speaker until Retry. Text and audio fail separately, each with its own message and Retry. A text Retry is a whole new attempt, and answers from an earlier one are ignored. The audio link is given up on after 15 seconds.
+`useEditorData` reads the segments, speakers, words and audio link side by side. The text shows once the segments are in and the speakers read has settled, waiting at most 10 seconds more for it, and never waits for the audio or the words; if the speakers failed, segments show Unknown speaker until Retry. Text and audio fail separately, each with its own message and Retry. A text Retry is a whole new attempt, and answers from an earlier one are ignored. The audio link is given up on after 15 seconds.
 
-A seek or Play asked for before the audio is ready is kept and done once it is, in that order. If the first file fails, `useAudioSessionRecovery` takes both over with the refreshed link. The player's place is as tall as the waveform from the start when one is coming, so the text doesn't move.
+A seek asked for before the audio is ready is kept and done once it is; Play goes to the player as soon as there is one. If the first file fails, `useAudioSessionRecovery` takes both over with the refreshed link. The player's place is as tall as the waveform from the start when one is coming, so the text doesn't move.
 
 A transcript that doesn't exist, or isn't this account's, shows "Transcript not found". A row that couldn't be read for any other reason is left to the messages above.
 

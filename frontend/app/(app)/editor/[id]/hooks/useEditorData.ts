@@ -33,6 +33,8 @@ const WaveformArtifactSchema = z.object({
 const WAVEFORM_POLL_INTERVAL_MS = 3000
 const WAVEFORM_POLL_TIMEOUT_MS = 2 * 60 * 1000
 const WAVEFORM_POLLABLE_STATUSES = new Set<WaveformStatus>(['pending', 'processing'])
+/** How long text that is ready waits for its speakers before showing without them. */
+const SPEAKERS_WAIT_MS = 10_000
 const NO_WORDS: WordsBySegment = new Map()
 
 /** Word timings could not be loaded; Retry reloads segments and words. */
@@ -330,7 +332,14 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
         }
 
         // Segments and their speakers render in the same pass.
-        const speakersResult = await speakersPromise
+        let speakersDeadline!: ReturnType<typeof setTimeout>
+        const speakersResult = await Promise.race([
+          speakersPromise,
+          new Promise<{ data: null; error: unknown }>((resolve) => {
+            speakersDeadline = setTimeout(() => resolve({ data: null, error: new Error('Speakers timed out') }), SPEAKERS_WAIT_MS)
+          }),
+        ])
+        clearTimeout(speakersDeadline)
         if (superseded()) return
         setSegments(items)
         setTextState('shown')
@@ -351,8 +360,8 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       }
     }
 
-    retryAudioRef.current = () => { if (audioLinkFailed) void loadAudio() }
-    retryTextRef.current = () => { if (textFailed) void loadText() }
+    retryAudioRef.current = () => { if (!cancelled && audioLinkFailed) void loadAudio() }
+    retryTextRef.current = () => { if (!cancelled && textFailed) void loadText() }
 
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) void loadTranscriptMetadata()

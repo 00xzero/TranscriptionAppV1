@@ -316,6 +316,13 @@ describe("only our own sentences reach the person", () => {
       message: "Couldn't start transcription. Your audio was saved. Transcription status is unknown; check Transcripts before retrying." })
   })
 
+  test('a storage failure keeps its cause for the console', async () => {
+    const cause = { message: 'new row violates row-level security policy', status: 403 }
+    upload.mockResolvedValueOnce({ error: cause })
+    expect(await run()).toEqual({ kind: 'failure', message: CAPTURE_TRANSFER_FAILED_MESSAGE })
+    expect(logged).toHaveBeenCalledWith(expect.any(String), cause)
+  })
+
   test('an unconfirmed sign-in is explained', async () => {
     jest.mocked(getAccessToken).mockRejectedValueOnce(new Error(SIGN_IN_UNCONFIRMED_MESSAGE))
     expect(await run()).toEqual({ kind: 'failure', message: SIGN_IN_UNCONFIRMED_MESSAGE })
