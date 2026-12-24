@@ -14,7 +14,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { lookup } from 'node:dns/promises'
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
 import ffprobeInstaller from '@ffprobe-installer/ffprobe'
-import { TARGET_KBPS, type SourceProbe } from '@/core/media/prepare-policy'
+import { pickAudioTracks, TARGET_KBPS, type SourceProbe } from '@/core/media/prepare-policy'
 import { readPositiveIntEnv } from '@/lib/env'
 
 export const FFMPEG_PATH = ffmpegInstaller.path
@@ -180,7 +180,8 @@ export type ProbeResult = {
 async function probeDurationFromPackets(
     resolvedUrl: string,
     timeoutMs = readPositiveIntEnv('FFPROBE_TIMEOUT_MS', DEFAULT_FFPROBE_TIMEOUT_MS),
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    streams = 'a:0'
 ): Promise<number> {
     let buffered = ''
     let lastDurationEnd = 0
@@ -201,7 +202,7 @@ async function probeDurationFromPackets(
         FFPROBE_PATH,
         [
             '-v', 'error',
-            '-select_streams', 'a:0',
+            '-select_streams', streams,
             '-show_packets',
             '-show_entries', 'packet=pts_time,duration_time',
             '-of', 'csv=p=0',
@@ -325,7 +326,8 @@ async function probePictureBytes(resolved: string, count: number, timeoutMs: num
 }
 
 /**
- * One ffprobe of every stream in the upload, for the preparation policy.
+ * One ffprobe of every stream in the upload, for the preparation policy. The
+ * sound's facts are those of the track or tracks the policy picks.
  * Accepts a URL or a local path. It reads headers only: the sound's duration
  * is its track's own (or its Matroska tag), and only a sound-only file falls
  * back to the container's, since a video's may be its picture's. Without one
@@ -344,12 +346,29 @@ export async function probeSourceMedia(input: string): Promise<SourceProbe> {
         !!s.disposition && (s.disposition as Record<string, unknown>).attached_pic === 1
     const hasVideo = streams.some((s) => s.codec_type === 'video' && !isAttachedPicture(s))
     const pictureCount = streams.filter((s) => s.codec_type === 'video' && isAttachedPicture(s)).length
-    const first = audio[0]
+    const { tracks, trackRule } = pickAudioTracks(audio.map((s) => {
+        const language = (s.tags as Record<string, unknown> | undefined)?.language
+        return {
+            codec: typeof s.codec_name === 'string' ? s.codec_name : null,
+            language: typeof language === 'string' ? language.toLowerCase() : null,
+            isDefault: (s.disposition as Record<string, unknown> | undefined)?.default === 1,
+        }
+    }))
+    const first = audio[tracks[0] ?? 0]
     const audioBitRate = first ? firstPositiveNumber(first.bit_rate) : null
+    // Mixed tracks may start apart, so the mix lasts until the last one ends.
+    const containerStart = Number(parsed.format?.start_time) || 0
+    const ends = tracks.map((index) => {
+        const { duration, start_time, tags } = audio[index]
+        const own = firstPositiveNumber(duration)
+        if (own === null) return tagDurationSeconds(tags)
+        return tracks.length === 1 ? own : own + Math.max(0, (Number(start_time) || 0) - containerStart)
+    })
+    // The container's length may be that of a track left out.
+    const containerIsSound = !hasVideo && (tracks.length === audio.length || tracks.length === 0)
     const audioDurationSeconds = first
-        ? firstPositiveNumber(first.duration) ??
-          tagDurationSeconds(first.tags) ??
-          (hasVideo ? null : firstPositiveNumber(parsed.format?.duration))
+        ? (ends.length > 0 && ends.every((end) => end !== null) ? Math.max(...ends as number[]) : null) ??
+          (containerIsSound ? firstPositiveNumber(parsed.format?.duration) : null)
         : null
     // Cover art only matters to a sound-only file without a track bitrate,
     // whose bitrate is then its average less the pictures.
@@ -359,6 +378,8 @@ export async function probeSourceMedia(input: string): Promise<SourceProbe> {
     }
     return {
         audioStreamCount: audio.length,
+        tracks,
+        trackRule,
         hasVideo,
         attachedPictureBytes,
         audioCodec: typeof first?.codec_name === 'string' ? first.codec_name : null,
@@ -371,15 +392,18 @@ export async function probeSourceMedia(input: string): Promise<SourceProbe> {
 }
 
 /**
- * The first sound track's length, from the end of its last packet. Reads the
+ * The length of the sound in `tracks`, from the end of its last packet. Reads the
  * whole input, so it runs only when the header has no duration (MediaRecorder
  * WebM), and alongside the conversion that reads it anyway.
  */
 export async function scanAudioDuration(
     input: string,
-    opts: { timeoutMs: number; signal?: AbortSignal }
+    opts: { tracks: number[]; timeoutMs: number; signal?: AbortSignal }
 ): Promise<number> {
-    return probeDurationFromPackets(await resolveUrlHost(input), opts.timeoutMs, opts.signal)
+    // ffprobe reads one track or all of them. A longer track that is not in the
+    // mix makes the lengths differ, and the upload is then kept.
+    const streams = opts.tracks.length > 1 ? 'a' : `a:${opts.tracks[0] ?? 0}`
+    return probeDurationFromPackets(await resolveUrlHost(input), opts.timeoutMs, opts.signal, streams)
 }
 
 export type PrepareMode =
@@ -387,8 +411,25 @@ export type PrepareMode =
     | { kind: 'transcode'; sampleRate: number }
 
 /**
- * Write the upload's first sound track to `outPath` as .m4a: copied untouched,
- * or repacked to mono AAC at TARGET_KBPS. `-fs` stops ffmpeg near `maxBytes`
+ * Mix sound tracks into one mono track, each at its own place in time.
+ * amix divides by the number of tracks, which would leave each voice quiet:
+ * the volume brings most of that back and the limiter catches the peaks. The
+ * long transition stops amix from turning the rest up when one track ends.
+ */
+function mixFilter(tracks: number[], sampleRate: number): string {
+    const inputs = tracks.map((track, i) =>
+        `[0:a:${track}]aresample=${sampleRate}:async=1:first_pts=0,aformat=channel_layouts=mono[t${i}]`)
+    const labels = tracks.map((_, i) => `[t${i}]`).join('')
+    return [
+        ...inputs,
+        `${labels}amix=inputs=${tracks.length}:duration=longest:dropout_transition=1000000,` +
+            `volume=${Math.sqrt(tracks.length).toFixed(3)},alimiter=limit=0.95:level=0[mix]`,
+    ].join(';')
+}
+
+/**
+ * Write the sound in `tracks` to `outPath` as .m4a: one track copied untouched,
+ * or one or several (mixed) repacked to mono AAC at TARGET_KBPS. `-fs` stops ffmpeg near `maxBytes`
  * (it may overshoot slightly; the caller checks the real size). Killed after
  * `timeoutMs`, rejecting with ProcessTimeoutError.
  */
@@ -396,18 +437,21 @@ export async function prepareAudioFile(
     input: string,
     outPath: string,
     mode: PrepareMode,
-    opts: { timeoutMs: number; maxBytes: number }
+    opts: { tracks: number[]; timeoutMs: number; maxBytes: number }
 ): Promise<void> {
     const resolved = await resolveUrlHost(input)
     const codecArgs = mode.kind === 'copy-audio'
         ? ['-c:a', 'copy']
         : ['-ac', '1', '-ar', String(mode.sampleRate), '-c:a', 'aac', '-b:a', `${TARGET_KBPS}k`]
+    const source = mode.kind === 'transcode' && opts.tracks.length > 1
+        ? ['-filter_complex', mixFilter(opts.tracks, mode.sampleRate), '-map', '[mix]']
+        : ['-map', `0:a:${opts.tracks[0] ?? 0}`]
     const args = [
         '-v', 'error',
         '-nostdin',
         '-y',
         '-i', resolved,
-        '-map', '0:a:0',
+        ...source,
         '-vn', '-sn', '-dn',
         ...codecArgs,
         '-fs', String(opts.maxBytes),

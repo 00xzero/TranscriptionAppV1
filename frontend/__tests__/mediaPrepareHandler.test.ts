@@ -40,7 +40,7 @@ const event = {
     data: { transcriptId, jobId, userId, keyTerms: ['Dechra'] },
 } as const
 
-const probe = { audioStreamCount: 1, hasVideo: false, attachedPictureBytes: 0, audioCodec: 'aac', audioBitRate: 130_000, channels: 2, sampleRate: 48_000, sizeBytes: 60_000_000, audioDurationSeconds: 3600 }
+const probe = { audioStreamCount: 1, tracks: [0], hasVideo: false, attachedPictureBytes: 0, audioCodec: 'aac', audioBitRate: 130_000, channels: 2, sampleRate: 48_000, sizeBytes: 60_000_000, audioDurationSeconds: 3600 }
 const transcode = { decision: { action: 'transcode', predictedBytes: 28_800_000, sampleRate: 48_000 }, probe }
 const keep = { decision: { action: 'keep', reason: 'already_small' }, probe }
 
@@ -356,7 +356,7 @@ describe('handleMediaPrepare', () => {
         expect(sentEvents(ctx)).toEqual([])
     })
 
-    test.each(['waveform_busy', 'waited_too_long'])('a %s source keeps the original and still transcribes', async (skip) => {
+    test.each(['already_used', 'waited_too_long'])('a %s source keeps the original and still transcribes', async (skip) => {
         steps.loadSource.mockResolvedValue({ proceed: true, sourceKey, skip })
 
         const { result, ctx } = await execute()
@@ -460,7 +460,7 @@ describe('handleMediaPrepare', () => {
         })
 
         test('an upload kept as it is, short enough for Soniox, goes on unconverted', async () => {
-            steps.loadSource.mockResolvedValue({ proceed: true, sourceKey, skip: 'waveform_busy' })
+            steps.loadSource.mockResolvedValue({ proceed: true, sourceKey, skip: 'already_used' })
             steps.decide.mockResolvedValue({ ...transcode, probe: { ...probe, audioDurationSeconds: 3600 } })
 
             const { ctx } = await execute([], {}, withSoniox)

@@ -103,8 +103,8 @@ export const handleMediaPrepare = inngest.createFunction(
         }
         let sourceKey: string | null = null;
         if (source.skip) {
-            // waveform_busy: an earlier job's waveform may still be reading
-            // the original. waited_too_long: the job waited in line long
+            // already_used: an earlier job went on with this file, so its
+            // waveform and result are of it. waited_too_long: the job waited in line long
             // enough already; it goes on to the engine as it is.
             console.log(`[inngest] Keeping ${transcriptId}'s upload as it is: ${source.skip}`);
         } else {
@@ -126,8 +126,11 @@ export const handleMediaPrepare = inngest.createFunction(
             const key = probeKey;
             try {
                 decided = await step.run("decide", () => decide(createAdminClient(), key));
-                const { decision } = decided;
+                const { decision, probe } = decided;
                 console.log(`[inngest] Media decision for ${transcriptId}: ${decision.action}${decision.action === "keep" ? ` (${decision.reason})` : ""}`);
+                if (probe && probe.audioStreamCount > 1) {
+                    console.log(`[inngest] ${transcriptId} has ${probe.audioStreamCount} sound tracks: ${probe.trackRule}, using ${probe.tracks.length}`);
+                }
             } catch (err) {
                 console.warn(`[inngest] Could not decide on ${transcriptId}'s media; keeping it:`, err instanceof Error ? err.message : err);
             }
