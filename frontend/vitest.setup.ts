@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, type Mock, vi } from 'vitest'
+
+// How long `findBy…` and `waitFor` keep looking. The usual second is too short on
+// a busy machine; a test that finds its element never waits this long.
+configure({ asyncUtilTimeout: 5_000 })
 
 // Testing Library cleans up by itself only where test functions are global.
 afterEach(() => cleanup())

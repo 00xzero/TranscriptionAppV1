@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - More editor journeys
+
+- Each night, browser tests split, replace, undo and redo, type while offline, edit from a tab left behind, and search and play a half-hour transcript.
+- Copying unsaved text, Match Case and the Space shortcut now have tests, and three more planted breaks prove theirs.
+- The test that counts how often the editor redraws no longer fails when the computer is busy.
+
 ## [2026-12-24] - More recording journeys
 
 - Each night, browser tests pause a recording and move between pages, unplug the microphone, and check that one person's saved recording is never offered to the next person to sign in on the same computer.

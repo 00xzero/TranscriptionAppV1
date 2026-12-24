@@ -30,6 +30,9 @@ vi.mock('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts', async () => 
     },
   }
 })
+// The real half second: with the tests' 10 ms, a save can land in the middle of
+// the typing being counted.
+vi.mock('@/app/(app)/editor/[id]/utils', () => vi.importActual('@/app/(app)/editor/[id]/utils'))
 // The Speakers panel hands its accordion fresh children on every render.
 vi.mock('@/components/ui/accordion', async () => {
   const actual = await vi.importActual<typeof import('@/components/ui/accordion')>('@/components/ui/accordion')
@@ -140,9 +143,14 @@ async function renderLongEditor() {
     </VirtuosoMockContext.Provider>
   )
   await screen.findAllByTestId('segment-card')
-  // Words arrive after the segments; wait for the active card's highlight path.
+  // Everything the editor reads arrives before anything is counted.
   await waitFor(() => expect(supabaseQueries.fetchSegmentWordSets).toHaveBeenCalled())
-  await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+  await act(async () => {
+    for (const query of Object.values(supabaseQueries)) {
+      if (vi.isMockFunction(query)) await Promise.allSettled(query.mock.results.map((result) => result.value))
+    }
+    await new Promise((r) => setTimeout(r, 50))
+  })
 }
 
 /** Card renders and React render time for what `run` does. */

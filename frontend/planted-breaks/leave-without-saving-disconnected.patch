@@ -1,6 +1,6 @@
 What a person sees: they are stuck in the editor when a save keeps failing.
 test: playwright test tests/editor/saving --trace off
-fails: leaving while a save fails offers to stay or leave
+fails: leaving while a save fails offers to stay, copy the text or leave
 at: expect(page).toHaveURL('/')
 
 diff --git a/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx b/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx

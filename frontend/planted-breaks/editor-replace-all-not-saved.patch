@@ -1,0 +1,16 @@
+What a person sees: Replace all changes the page, and the old words are back after a reload.
+test: playwright test tests/editor/editing --grep split --trace off
+fails: split, replace all, undo and redo are all stored
+at: .toEqual(replaced)
+
+diff --git a/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts b/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts
+--- a/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts
++++ b/app/(app)/editor/[id]/hooks/useTranscriptSearch.ts
+@@ -238,7 +238,6 @@
+     }
+     if (!edits.length) return
+     recordReplace?.(edits, undefined, true)
+-    scheduleSaves(edits)
+   }, [totalMatches, canReplace, matchRangesFor, segments, replaceTerm, scheduleSaves, recordReplace])
+ 
+   // Debounce findInput into findTerm

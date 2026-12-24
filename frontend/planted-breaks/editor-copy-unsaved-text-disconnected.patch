@@ -1,0 +1,17 @@
+What a person sees: their changes can't be saved, and Copy text copies nothing.
+test: playwright test tests/editor/saving --grep offers --trace off
+fails: offers to stay, copy the text or leave
+at: .toBe('Not saved yet.')
+
+diff --git a/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx b/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
+--- a/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
++++ b/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
+@@ -41,7 +41,7 @@
+         </div>
+         <div className="flex items-center justify-end gap-3 border-t border-border bg-subtle px-6 py-4">
+           {phase !== 'saving' && hasUnsaved && (
+-            <Button type="button" variant="ghost" className="mr-auto" onClick={onCopy}>Copy text</Button>
++            <Button type="button" variant="ghost" className="mr-auto">Copy text</Button>
+           )}
+           <AlertDialogCancel>Stay</AlertDialogCancel>
+           {phase !== 'saving' && (

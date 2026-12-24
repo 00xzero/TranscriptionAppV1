@@ -64,6 +64,12 @@ export async function storedFirstParagraph(id: string): Promise<string | undefin
   return data?.[0]?.text
 }
 
+/** Everything said, one string for each paragraph, as stored. */
+export async function storedText(id: string): Promise<string[]> {
+  const { data } = await db.from('segments').select('text').eq('transcript_id', id).order('start_ms')
+  return (data ?? []).map((row) => row.text)
+}
+
 /** Every file kept for this account, in all three buckets. */
 export async function storedFiles(account: Account): Promise<string[]> {
   const owner = await account.id()
