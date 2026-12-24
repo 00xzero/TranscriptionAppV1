@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyApp, FRONTEND } from '../../scripts/app-copy.mjs'
 import {
-  APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, STATE, SUPABASE_URL, WORKOS_ISSUER,
+  APP_FROM_INNGEST, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, STATE, SUPABASE_URL, WORKOS_ISSUER,
   appEnv, assertLocal,
 } from './config.mjs'
 
@@ -163,7 +163,7 @@ async function inngest() {
   run('docker', [
     'run', '-d', '--name', INNGEST_CONTAINER, '-p', `127.0.0.1:${PORTS.inngest}:8288`,
     '--add-host', 'host.docker.internal:host-gateway', INNGEST_IMAGE,
-    'inngest', 'dev', '-u', `http://host.docker.internal:${PORTS.app}/api/inngest`, '--no-discovery',
+    'inngest', 'dev', '-u', `${APP_FROM_INNGEST}/api/inngest`, '--no-discovery',
   ])
   await waitFor('Inngest', () => answers(`${INNGEST_URL}/dev`), 60)
 }
@@ -188,8 +188,23 @@ async function app(keys) {
   } else if (await answers(`${APP_URL}/auth`)) return
   log('Starting the app')
   await start('app', ['node_modules/next/dist/bin/next', 'start', '-p', String(PORTS.app), '-H', '0.0.0.0'], { cwd: APP, env, url: `${APP_URL}/auth` })
-  // Tells Inngest which functions this build has.
+}
+
+/**
+ * Tells Inngest which functions this build has, and where the app is. Checked
+ * on every start: with a wrong address, every transcript just stays queued.
+ */
+async function register() {
   run('curl', ['-sf', '-X', 'PUT', `${APP_URL}/api/inngest`])
+  await waitFor('The link from Inngest to the app', async () => {
+    const response = await fetch(`${INNGEST_URL}/v0/gql`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ apps { url connected } }' }),
+    })
+    const { data } = await response.json()
+    return data.apps.length === 1 && data.apps[0].connected && data.apps[0].url.startsWith(`${APP_FROM_INNGEST}/`)
+  }, 20)
 }
 
 export async function up() {
@@ -199,6 +214,7 @@ export async function up() {
   // Supabase reads the stand-in's signing keys as it starts, so it comes after.
   const [keys] = await Promise.all([database(), inngest()])
   await app(keys)
+  await register()
   return keys
 }
 

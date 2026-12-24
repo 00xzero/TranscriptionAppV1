@@ -9,6 +9,7 @@ Playwright drives a production build of the app in Chromium, against real Supaba
 - It has ports of its own (the app 3100, the stand-ins 3101, Inngest 8388, Supabase 564xx) and a Supabase project of its own, built from the migrations, so it never touches your local data and can run beside your usual stack.
 - The app is built from a copy that leaves out every `.env` file, with settings from `e2e/stack/config.mjs` only. It refuses to start if any address is not on this machine and one of these ports.
 - It rebuilds the app only when its code or settings changed, and Supabase only when the migrations or `config.toml` did.
+- Every start checks that Inngest can reach the app (`host.docker.internal`, not `127.0.0.1`, from its container). Without that link every transcript stays queued.
 - Its key, build, logs and process ids are in `~/.cache/transcription-app-e2e`.
 
 Supabase reads the WorkOS stand-in's signing keys while it starts, from the machine rather than from a container, so the stand-ins start first and the key is kept between runs.

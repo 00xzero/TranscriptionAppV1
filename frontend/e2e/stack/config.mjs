@@ -6,6 +6,8 @@ import path from 'node:path'
 
 export const PORTS = { app: 3100, fakes: 3101, inngest: 8388, supabase: 564 }
 export const APP_URL = `http://127.0.0.1:${PORTS.app}`
+/** The same app as Inngest's container reaches it: 127.0.0.1 there is the container itself. */
+export const APP_FROM_INNGEST = `http://host.docker.internal:${PORTS.app}`
 export const FAKES_URL = `http://127.0.0.1:${PORTS.fakes}`
 export const INNGEST_URL = `http://127.0.0.1:${PORTS.inngest}`
 export const SUPABASE_URL = `http://127.0.0.1:${PORTS.supabase}21`
@@ -38,6 +40,7 @@ export function appEnv({ anonKey, serviceKey }) {
     NEXT_PUBLIC_WORKOS_REDIRECT_URI: `${APP_URL}/auth/callback`,
     INNGEST_DEV: '1',
     INNGEST_BASE_URL: INNGEST_URL,
+    INNGEST_SERVE_ORIGIN: APP_FROM_INNGEST,
     DEEPGRAM_API_URL: `${FAKES_URL}/deepgram/v1`,
     DEEPGRAM_API_KEY: 'e2e',
     DEEPGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
@@ -54,7 +57,7 @@ export function appEnv({ anonKey, serviceKey }) {
 /** Nothing here may ever reach a real service. */
 export function assertLocal(env) {
   for (const [name, value] of Object.entries(env)) {
-    if (!/^https?:/.test(value)) continue
+    if (!/^https?:/.test(value) || value === APP_FROM_INNGEST) continue
     const { hostname, port } = new URL(value)
     const ours = Object.values(PORTS).map(String).includes(port) || port.startsWith(String(PORTS.supabase))
     if (hostname !== '127.0.0.1' || !ours) throw new Error(`${name}=${value} is not part of the browser-test stack`)

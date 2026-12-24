@@ -12,7 +12,7 @@ Why the dev server is set up as it is. How to start it is in `AGENTS.md` and `in
 
 ## Planted breaks
 
-`npm run test:breaks` proves the tests catch breakages. Each patch in `planted-breaks/` breaks one feature and names the test that must fail; `scripts/planted-breaks.mjs` applies them one at a time to a throwaway copy. A patch that no longer applies fails the run: rewrite it against the new code rather than deleting it.
+`npm run test:breaks` proves the tests catch breakages. Each patch in `planted-breaks/` breaks one feature and names the test that must fail (and, for a browser test, the line it must fail on, so a stack that is down never counts as a catch); `scripts/planted-breaks.mjs` applies them one at a time to a throwaway copy. A patch that no longer applies fails the run: rewrite it against the new code rather than deleting it.
 
 ## Left as they are
 

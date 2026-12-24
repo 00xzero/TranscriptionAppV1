@@ -10,6 +10,8 @@
 // A patch starts with a sentence on what a person would see, then:
 //   test: <runner> <arguments>   the command that should catch it (run with npx)
 //   fails: <text>                the name of the test that has to fail
+//   at: <code>                   browser tests only: the line it has to fail on, so
+//                                a stack that is down doesn't pass for a catch
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,6 +39,12 @@ function reportsFailure(output, name) {
   return output.split('\n').some((line) => /^\s*(●|✕|✘|×|FAIL)/.test(line) && line.includes(name))
 }
 
+/** Whether Playwright's report on this test points at this line of code. */
+function failedAt(output, name, code) {
+  const report = output.split(/^(?=\s+\d+\) \[)/m).find((part) => /^\s+\d+\) \[/.test(part) && part.split('\n')[0].includes(name))
+  return report?.split('\n').some((line) => /^\s*>\s*\d+ \|/.test(line) && line.includes(code)) ?? false
+}
+
 const quick = process.argv.includes('--quick')
 const filter = process.argv.slice(2).find((argument) => !argument.startsWith('--')) ?? ''
 const needsBrowser = (name) => header(readFileSync(path.join(PATCHES, name), 'utf8'), 'test').startsWith('playwright')
@@ -58,6 +66,7 @@ try {
     const text = readFileSync(patch, 'utf8')
     const [runner, ...args] = header(text, 'test').split(' ')
     const expected = header(text, 'fails')
+    const line = runner === 'playwright' ? header(text, 'at') : null
 
     const applied = run('git', ['apply', patch], copy)
     let problem = null
@@ -66,8 +75,8 @@ try {
     } else {
       const { ok, output } = run('npx', ['--no-install', runner, ...args], copy)
       if (ok) problem = 'NOT CAUGHT: every test still passed'
-      else if (!reportsFailure(output, expected)) {
-        problem = `failed for another reason than "${expected}"\n${output.split('\n').slice(-40).join('\n')}`
+      else if (!reportsFailure(output, expected) || (line && !failedAt(output, expected, line))) {
+        problem = `failed for another reason than "${expected}"${line ? ` at "${line}"` : ''}\n${output.split('\n').slice(-80).join('\n')}`
       }
       const undone = run('git', ['apply', '-R', patch], copy)
       if (!undone.ok) throw new Error(`could not undo ${name}: ${undone.output}`)

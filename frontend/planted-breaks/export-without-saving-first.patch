@@ -1,6 +1,7 @@
 What a person sees: the exported file is missing their latest changes.
 test: playwright test tests/export --trace off
 fails: an export has the words typed a moment ago
+at: expect(text).toContain('Typed just before exporting.')
 
 diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
 --- a/components/ExportModal.tsx

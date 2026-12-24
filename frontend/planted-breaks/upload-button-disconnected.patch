@@ -1,6 +1,7 @@
 What a person sees: they press Begin Transcription and nothing happens.
 test: playwright test tests/upload --trace off
 fails: an uploaded file becomes a transcript to read
+at: expect(dialog).toBeHidden()
 
 diff --git a/components/CaptureModal/CaptureModal.tsx b/components/CaptureModal/CaptureModal.tsx
 --- a/components/CaptureModal/CaptureModal.tsx
