@@ -62,7 +62,7 @@ function setup(state: { job: Row; transcript: Row }) {
   db.tables.jobs.push({
     id: jobId,
     transcript_id: transcriptId,
-    inngest_event_id: requestId,
+    engine_request_id: requestId,
     result_object_key: null,
     created_at: '2026-11-02T00:00:00Z',
     ...state.job,

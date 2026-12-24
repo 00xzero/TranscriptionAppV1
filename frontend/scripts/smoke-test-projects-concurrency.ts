@@ -312,7 +312,7 @@ async function scenarioBatchBehindSave(admin: Client) {
   await withConnections(admin, async (writer, deleter) => {
     await markBranch(deleter)
     const { rows } = await admin.query<{ id: string }>(
-      "INSERT INTO public.jobs (transcript_id, type, status) VALUES ($1, 'transcription', 'processing') RETURNING id",
+      "INSERT INTO public.jobs (transcript_id, status) VALUES ($1, 'processing') RETURNING id",
       [TRANSCRIPT_B]
     )
     const key = folderKey(TRANSCRIPT_B, `${rows[0].id}.json.gz`)

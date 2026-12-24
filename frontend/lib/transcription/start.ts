@@ -146,7 +146,6 @@ export async function startTranscription(opts: {
         .insert({
             transcript_id: transcriptId,
             status: 'queued',
-            type: 'transcription',
             ...(idempotencyKey && { idempotency_key: idempotencyKey }),
         })
         .select()

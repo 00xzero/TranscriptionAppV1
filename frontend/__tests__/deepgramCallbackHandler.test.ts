@@ -34,7 +34,7 @@ function setup(job: Partial<Row> | null = {}) {
   if (job) {
     db.tables.transcripts.push({ id: transcriptId, user_id: userId })
     db.tables.jobs.push({
-      id: jobId, transcript_id: transcriptId, status: 'processing', inngest_event_id: requestId, result_object_key: null, ...job,
+      id: jobId, transcript_id: transcriptId, status: 'processing', engine_request_id: requestId, result_object_key: null, ...job,
     })
   }
   mockAdmin.db = db
@@ -77,7 +77,7 @@ describe('handleDeepgramCallback', () => {
   test.each([
     ['a completed job', { status: 'completed' }, 'completed'],
     ['a failed job', { status: 'error' }, 'stale'],
-    ['an orphaned start', { inngest_event_id: 'another' }, 'stale'],
+    ['an orphaned start', { engine_request_id: 'another' }, 'stale'],
   ])('%s: nothing is written, handed off or removed', async (_label, state, status) => {
     setup(state)
     const before = JSON.stringify(mockAdmin.db.tables)
@@ -100,7 +100,7 @@ describe('handleDeepgramCallback', () => {
   })
 
   test('before its request id is saved, or when the link fails, it throws so Inngest retries', async () => {
-    setup({ status: 'queued', inngest_event_id: null })
+    setup({ status: 'queued', engine_request_id: null })
     expect((await run()).error).toBeTruthy()
 
     setup()

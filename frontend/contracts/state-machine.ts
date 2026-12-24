@@ -14,7 +14,7 @@ export const ExtraJobFieldsSchema = JobErrorFieldsSchema.partial().extend({
   finished_at: z.string().optional(),
   started_at: z.string().optional(),
   // null keeps the stored value (COALESCE in transition_job_status).
-  inngest_event_id: z.string().nullable().optional(),
+  engine_request_id: z.string().nullable().optional(),
 }).strict()
 
 export const TransitionJobInputSchema = z.object({

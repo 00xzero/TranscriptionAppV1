@@ -101,7 +101,7 @@ export async function storeEngineResult({ supabase, callback, fetchBody }: {
         .update({ result_object_key: resultKey })
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('inngest_event_id', requestId)
+        .eq('engine_request_id', requestId)
         .eq('status', 'processing')
         .select('id')
     if (error) throw new Error(`Failed to link the result of job ${jobId}: ${error.message}`)
@@ -203,7 +203,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
         .update(failure(message, detail))
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('inngest_event_id', requestId)
+        .eq('engine_request_id', requestId)
         .eq('status', 'processing')
         .is('result_object_key', null)
         .select('id')
@@ -227,7 +227,7 @@ export async function failRequest({ supabase, requestId, message, detail }: {
     const { data: job, error } = await supabase
         .from('jobs')
         .select('id, transcript_id')
-        .eq('inngest_event_id', requestId)
+        .eq('engine_request_id', requestId)
         .maybeSingle()
     if (error) throw new Error(`Failed to find the job of request ${requestId}: ${error.message}`)
     if (!job) return 'not_ready'

@@ -81,7 +81,7 @@ function setup(job: Partial<Row> | null = {}) {
   if (job) {
     db.tables.transcripts.push({ id: transcriptId, user_id: userId })
     db.tables.jobs.push({
-      id: jobId, transcript_id: transcriptId, status: 'processing', inngest_event_id: requestId, result_object_key: null, ...job,
+      id: jobId, transcript_id: transcriptId, status: 'processing', engine_request_id: requestId, result_object_key: null, ...job,
     })
   }
   mockAdmin.db = db
@@ -146,9 +146,9 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
   describe.each(['completed', 'error'] as const)('when the callback says %s', (status) => {
     test.each([
       ['a finished job', { status: 'completed' }, status],
-      ['an orphaned start', { inngest_event_id: 'another-request' }, 'stale'],
-      ['an orphaned start whose job failed', { inngest_event_id: 'another-request', status: 'error' }, 'stale'],
-      ['a start whose answer was lost, on a job that then failed', { inngest_event_id: null, status: 'error' }, 'stale'],
+      ['an orphaned start', { engine_request_id: 'another-request' }, 'stale'],
+      ['an orphaned start whose job failed', { engine_request_id: 'another-request', status: 'error' }, 'stale'],
+      ['a start whose answer was lost, on a job that then failed', { engine_request_id: null, status: 'error' }, 'stale'],
       ['a deleted transcript', null, 'forgotten'],
     ])('%s: fetches and writes nothing, and deletes the engine\'s copy', async (_label, state, reported) => {
       const db = setup(state)
@@ -178,7 +178,7 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     })
 
     test('before the request id is saved it throws, so Inngest retries', async () => {
-      setup({ status: 'queued', inngest_event_id: null })
+      setup({ status: 'queued', engine_request_id: null })
 
       const { error } = await run(status)
 
@@ -282,8 +282,8 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     test.each([
       ['a linked result', { result_object_key: key }],
       ['a finished job', { status: 'completed' }],
-      ['a job that has not started', { status: 'queued', inngest_event_id: null }],
-      ['another request\'s job', { inngest_event_id: 'another-request' }],
+      ['a job that has not started', { status: 'queued', engine_request_id: null }],
+      ['another request\'s job', { engine_request_id: 'another-request' }],
     ])('%s is left alone, and the trouble recorded', async (_label, state) => {
       setup(state)
       const before = { ...job() }

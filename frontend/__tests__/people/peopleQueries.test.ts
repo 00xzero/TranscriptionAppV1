@@ -95,8 +95,8 @@ test.each([
 
 test('each write is one guarded RPC with the values it expects to replace', async () => {
   mockRpc.mockResolvedValue({ data: person, error: null })
-  await createPerson('Alex')
-  expect(mockRpc).toHaveBeenLastCalledWith('create_person', { p_name: 'Alex' })
+  await createPerson('Alex', personId)
+  expect(mockRpc).toHaveBeenLastCalledWith('create_person', { p_name: 'Alex', p_person_id: personId })
   await setPersonColor(personId, '#4F638C', '#C73E1D')
   expect(mockRpc).toHaveBeenLastCalledWith('set_person_color', {
     p_person_id: personId, p_expected_color: '#4F638C', p_color: '#C73E1D' })
