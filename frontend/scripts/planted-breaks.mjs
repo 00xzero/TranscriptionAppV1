@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Proves the tests catch breakages. Each file in planted-breaks/ breaks one
 // feature on purpose and names the test that must fail. Every patch is applied
-// on its own to a throwaway copy, so your checkout is never changed.
+// on its own to a throwaway copy, so your checkout is never changed. The test
+// has to pass there first, without the break.
 //
 //   npm run test:breaks               # every break
 //   npm run test:breaks -- recording  # those whose file name contains "recording"
@@ -64,8 +65,25 @@ if (names.length === 0) {
 
 const copy = mkdtempSync(path.join(tmpdir(), 'planted-breaks-'))
 let missed = 0
+/** What each command says of the unbroken app: a test already failing there proves nothing. */
+const unbroken = new Map()
+function outputUnbroken(runner, args) {
+  const command = [runner, ...args].join(' ')
+  if (!unbroken.has(command)) unbroken.set(command, run('npx', ['--no-install', runner, ...args], copy))
+  return unbroken.get(command)
+}
+
 try {
   copyApp(copy)
+
+  // Every patch, chosen or not, so one that a change left behind shows on the pull request.
+  for (const name of readdirSync(PATCHES).filter((file) => file.endsWith('.patch'))) {
+    const applies = run('git', ['apply', '--check', path.join(PATCHES, name)], copy)
+    if (!applies.ok) {
+      missed += 1
+      console.log(`✗ ${name}: the patch no longer applies: update it\n${applies.output}`)
+    }
+  }
 
   for (const name of names) {
     const patch = path.join(PATCHES, name)
@@ -73,6 +91,13 @@ try {
     const [runner, ...args] = header(text, 'test').split(' ')
     const expected = header(text, 'fails')
     const line = runner === 'playwright' ? header(text, 'at') : null
+
+    const before = outputUnbroken(runner, args)
+    if (!before.ok) {
+      missed += 1
+      console.log(`✗ ${name.replace(/\.patch$/, '')}: its test already fails without the break\n${before.output.split('\n').slice(-80).join('\n')}`)
+      continue
+    }
 
     const applied = run('git', ['apply', patch], copy)
     let problem = null
@@ -93,5 +118,5 @@ try {
 } finally {
   rmSync(copy, { recursive: true, force: true })
 }
-console.log(`\n${names.length - missed} of ${names.length} planted breaks caught.`)
+console.log(`\n${Math.max(0, names.length - missed)} of ${names.length} planted breaks caught.`)
 process.exit(missed ? 1 : 0)

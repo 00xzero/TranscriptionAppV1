@@ -12,6 +12,7 @@
 //   refuse    turn the job down when it is asked for
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { ENGINE_KEYS } from './config.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../__tests__/fixtures/${name}`, import.meta.url), 'utf8'))
 const RESULTS = {
@@ -43,8 +44,8 @@ function long({ metadata, results }) {
   }
 }
 const LONG = long(RESULTS.deepgram)
-/** The real ones keep trying a callback that isn't accepted; quicker here. */
-const CALLBACK_TRIES = 20
+/** For how long Deepgram went on trying a callback we refused, in a case we traced (about 22 s); more often here. */
+const CALLBACK_TRIES = 44
 const CALLBACK_WAIT_MS = 500
 
 const withIds = (result, ids) => ({ ...result, metadata: { ...result.metadata, ...ids } })
@@ -99,7 +100,7 @@ export function fakeEngines() {
   }
 
   async function deepgram(method, url, headers, body) {
-    if (!headers.authorization?.startsWith('Token ')) return [401, { err_code: 'INVALID_AUTH', err_msg: 'Invalid credentials.' }]
+    if (headers.authorization !== `Token ${ENGINE_KEYS.deepgram}`) return [401, { err_code: 'INVALID_AUTH', err_msg: 'Invalid credentials.' }]
     const extra = Object.fromEntries(url.searchParams.getAll('extra').map((pair) => pair.split(/:(.*)/s)))
     const job = await start('deepgram', body.url, (made) => ({
       url: url.searchParams.get('callback'),
@@ -118,6 +119,7 @@ export function fakeEngines() {
   }
 
   async function soniox(method, url, headers, body) {
+    if (headers.authorization !== `Bearer ${ENGINE_KEYS.soniox}`) return [401, { error_type: 'unauthenticated', message: 'Incorrect API key provided.' }]
     const [, id, transcript] = url.pathname.match(/\/transcriptions\/([^/]+)(\/transcript)?$/) ?? []
     if (!id) {
       const job = await start('soniox', body.audio_url, (made) => ({
@@ -138,6 +140,7 @@ export function fakeEngines() {
   }
 
   async function assemblyai(method, url, headers, body) {
+    if (headers.authorization !== ENGINE_KEYS.assemblyai) return [401, { error: 'Authentication error, API token missing/invalid' }]
     const id = url.pathname.match(/\/transcript\/([^/]+)$/)?.[1]
     if (!id) {
       const job = await start('assemblyai', body.audio_url, (made) => ({

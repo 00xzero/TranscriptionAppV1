@@ -101,7 +101,7 @@ for file in "$SCRIPTS"/smoke-test-*.sql; do
 done
 run smoke-test-projects-concurrency.ts \
   bash -c "cd '$FRONTEND' && npx --no-install tsx scripts/smoke-test-projects-concurrency.ts"
-# This one needs the stack's API and Storage too, not only its database.
+# These need the stack's API and Storage too, not only its database.
 api_env="$(supabase status -o env --workdir "$SUPABASE_WORKDIR" 2>/dev/null || true)"
 api_url="$(echo "$api_env" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
 service_key="$(echo "$api_env" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
@@ -109,8 +109,13 @@ if [ -n "$api_url" ] && [ -n "$service_key" ] && curl -sf -o /dev/null "$api_url
   run concurrency-test-engine-results.ts \
     env SUPABASE_URL="$api_url" SUPABASE_SERVICE_ROLE_KEY="$service_key" \
     bash -c "cd '$FRONTEND' && npx --no-install tsx --conditions=react-server scripts/concurrency-test-engine-results.ts"
+  run concurrency-test-first-sign-in.ts \
+    env SUPABASE_URL="$api_url" SUPABASE_SERVICE_ROLE_KEY="$service_key" \
+    bash -c "cd '$FRONTEND' && npx --no-install tsx --conditions=react-server scripts/concurrency-test-first-sign-in.ts"
 else
-  printf '%-48s%s\n' concurrency-test-engine-results.ts "SKIPPED (Storage is not running)"
+  printf '%-48s%s\n' "engine-results and first-sign-in" "SKIPPED (the API and Storage are not running)"
+  # On your own machine a part of the stack may be off; in CI it means they were not tested.
+  if [ -n "${CI:-}" ]; then failures+=("tests that need the API and Storage"); fi
 fi
 for file in "$SCRIPTS"/concurrency-test-*.sh; do
   run "$(basename "$file")" bash "$file"

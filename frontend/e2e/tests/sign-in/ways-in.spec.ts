@@ -2,15 +2,19 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { Account, db, expect, fillSignIn, inbox, prepare, test } from '../../fixtures'
-import { FIRST_LINE, openNewTranscript, storedFirstParagraph, typeInFirstParagraph } from '../../steps'
+import { FIRST_LINE, openNewTranscript, storedFirstParagraph, typeInFirstParagraph, upload } from '../../steps'
 
 const accountMenu = (page: Page) => page.getByRole('button', { name: 'Account menu' })
-/** Typed into six boxes; the last one sends it. */
+/** Typed into six boxes, at a quick typist's speed; the last one sends it. */
 const enterCode = async (page: Page, code: string) => {
   await page.getByLabel('Character 1 of 6').click()
-  await page.keyboard.press('ControlOrMeta+a')
-  await page.keyboard.type(code)
+  await page.keyboard.type(code, { delay: 60 })
 }
+/** A busy computer: whatever the page puts off until the next frame happens this much later. */
+const lateFrames = (page: Page) => page.evaluate(() => {
+  const real = window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame = (callback) => real(() => setTimeout(() => callback(performance.now()), 150))
+})
 const anotherCode = (code: string) => String((Number(code) - 100000 + 1) % 900000 + 100000)
 
 async function newVisitor(browser: Browser) {
@@ -34,6 +38,8 @@ async function signUp(page: Page) {
 test('a new account is confirmed by the emailed code, and only the newest one', { tag: '@nightly' }, async ({ signedOut: page }) => {
   const email = await signUp(page)
   const first = (await inbox(email)).code!
+  await lateFrames(page)
+  await expect(page.getByLabel('Character 1 of 6')).toBeFocused()
   await enterCode(page, anotherCode(first))
   await expect(page.getByText("That code isn't right. Check the email and try again.")).toBeVisible()
 
@@ -66,6 +72,22 @@ for (const provider of ['Google', 'Microsoft']) {
     await expect(accountMenu(page)).toContainText(`${provider.toLowerCase()}`)
   })
 }
+
+test('coming back with Google opens the same account', async ({ signedOut: page }) => {
+  const withGoogle = async () => {
+    await page.goto('/auth')
+    await page.getByRole('button', { name: 'Continue with Google' }).click()
+  }
+  await withGoogle()
+  await expect(accountMenu(page)).toContainText('google')
+  await upload(page, 'Left here last time')
+  await accountMenu(page).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL('/auth')
+
+  await withGoogle()
+  await expect(page.getByRole('link', { name: /Left here last time/ }).first()).toBeVisible()
+})
 
 test('a forgotten password is replaced through the emailed link, once', async ({ signedOut: page, account, browser }) => {
   await page.goto('/auth')

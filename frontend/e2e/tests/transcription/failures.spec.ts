@@ -17,6 +17,23 @@ test('a failed transcription says so in our words, and starting it again works',
   expect(await account.engineJobs()).toHaveLength(2)
 })
 
+test('an engine that turns the job down is asked again, then we say so', { tag: '@nightly' }, async ({ page, account }) => {
+  test.setTimeout(300_000)
+  await account.engine('refuse')
+  await upload(page, 'Turned down')
+  // Three tries, with a longer wait before each.
+  await transcriptId(account, 'Turned down', 'error', 240_000)
+  expect(await account.engineJobs()).toHaveLength(3)
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Turned down' })
+  await expect(row.getByText('Failed to start transcription. Please try again.')).toBeVisible()
+
+  await account.engine('complete')
+  await row.getByRole('button', { name: 'Transcribe' }).click()
+  await transcriptId(account, 'Turned down')
+})
+
 test('starting again uses a result that came late instead of paying twice', async ({ page, account }) => {
   await account.engine('hold')
   await upload(page, 'Paid once')

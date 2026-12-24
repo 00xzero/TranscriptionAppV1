@@ -1,16 +1,25 @@
 import type { Page } from '@playwright/test'
 import { expect, signIn, test } from '../../fixtures'
-import { openCapture, openTranscript, startRecording, transcriptId } from '../../steps'
+import { openCapture, openTranscript, startRecording, storedSound, transcriptId } from '../../steps'
 
 /** More than a fragment: the shortest recording these tests make is a few seconds. */
 const SECONDS_OF_AUDIO = 5_000
 
 test('a recording becomes a transcript to read', async ({ page, account }) => {
   await startRecording(page, 'Standup')
+  // Long enough to reach us in several pieces.
+  await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(5)
+  const clock = await seconds(page)
   await page.getByRole('button', { name: 'Stop & transcribe' }).click()
 
-  await openTranscript(page, await transcriptId(account, 'Standup'))
-  expect((await account.engineJobs())[0].audioBytes).toBeGreaterThan(SECONDS_OF_AUDIO)
+  const id = await transcriptId(account, 'Standup')
+  const sound = await storedSound(account, id)
+  expect(sound.inOrder, 'the pieces are in the order they were recorded').toBe(true)
+  expect(sound.seconds).toBeGreaterThan(clock - 1)
+  expect(sound.seconds).toBeLessThan(clock + 4)
+  await openTranscript(page, id)
+  // Drawn from the sound itself, so it could be read.
+  await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()
 })
 
 async function crash(page: Page) {
@@ -134,7 +143,7 @@ test('unplugging the microphone keeps what was recorded', { tag: '@nightly' }, a
   expect((await account.engineJobs())[0].audioBytes).toBeGreaterThan(SECONDS_OF_AUDIO)
 })
 
-test("a saved recording is never offered to another account", { tag: '@nightly' }, async ({ page, account, other, context }) => {
+test('a saved recording is never offered to another account', async ({ page, account, other, context }) => {
   await startRecording(page, 'Private meeting')
   await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(3)
   await crash(page)

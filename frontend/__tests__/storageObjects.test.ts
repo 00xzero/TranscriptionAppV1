@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, type Mock, test, vi } from 'vitest'
 
-import { removeStorageObjectsBatched } from '@/infra/supabase/storage'
+import { getMediaUrlForEngine, removeStorageObjectsBatched } from '@/infra/supabase/storage'
 import { isMissingStorageObjectError } from '@/infra/supabase/storage-files'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -22,6 +22,15 @@ describe('storage object helpers', () => {
     expect(isMissingStorageObjectError({ message: 'Object not found' })).toBe(false)
     expect(isMissingStorageObjectError({ statusCode: '403', message: 'Object not found' })).toBe(false)
     expect(isMissingStorageObjectError({ message: 'permission denied' })).toBe(false)
+  })
+
+  // An engine may fetch the file well after it takes the job.
+  test('the link an engine gets lasts an hour', async () => {
+    const createSignedUrl = vi.fn(async () => ({ data: { signedUrl: 'https://storage.example/signed' }, error: null }))
+    const client = { storage: { from: vi.fn(() => ({ createSignedUrl })) } } as unknown as SupabaseClient
+
+    await expect(getMediaUrlForEngine(client, 'user-1/a')).resolves.toMatchObject({ error: null })
+    expect(createSignedUrl).toHaveBeenCalledWith('user-1/a', 3600)
   })
 
   test('removes unique keys in bounded batches', async () => {

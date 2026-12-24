@@ -1,7 +1,7 @@
 What a person sees: they press Retry upload and nothing happens.
 test: playwright test tests/recording --grep fails --trace off
 fails: an upload that fails after stopping can be sent again
-at: .toBe(status)
+at: Error: "Bad connection" becomes completed
 
 diff --git a/app/(app)/recording/new/page.tsx b/app/(app)/recording/new/page.tsx
 --- a/app/(app)/recording/new/page.tsx

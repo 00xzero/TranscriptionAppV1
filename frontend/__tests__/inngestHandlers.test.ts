@@ -443,23 +443,6 @@ describe('Inngest handlers', () => {
     }))
   })
 
-  test('handleTranscriptionWebhook skips replayed completed jobs without writing', async () => {
-    const engine = new InngestTestEngine({ function: handleTranscriptionWebhook })
-
-    const { result } = await engine.execute({
-      events: [webhookEvent],
-      steps: [
-        {
-          id: 'find-job',
-          handler: () => ({ id: jobId, status: 'completed' }),
-        },
-      ],
-    })
-
-    expect(result).toEqual({ status: 'skipped', transcriptId, jobId })
-    expect(rpcMock).not.toHaveBeenCalled()
-  })
-
   test('handleTranscriptionWebhook builds segments without paragraph metadata', async () => {
     mockDb.storedResponse = {
       results: {

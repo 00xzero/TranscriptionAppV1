@@ -1,7 +1,6 @@
 // A stand-in for WorkOS: accounts with a password, emailed codes, sessions
 // that renew, and the same error shapes the real API answers with.
-import { randomUUID } from 'node:crypto'
-import { createPublicKey } from 'node:crypto'
+import { createHash, createPublicKey, randomUUID } from 'node:crypto'
 import { SignJWT, importJWK } from 'jose'
 import { WORKOS_CLIENT_ID, WORKOS_ISSUER, FAKES_URL } from './config.mjs'
 
@@ -88,18 +87,20 @@ export function fakeWorkos(privateJwk) {
         return session(account)
       }
       case 'authorization_code': {
-        const account = oauthCodes.get(body.code)
+        const attempt = oauthCodes.get(body.code)
         oauthCodes.delete(body.code)
-        if (!account || !body.code_verifier) return [400, { error: 'invalid_grant', error_description: 'The code is invalid.' }]
-        return session(account, undefined, 'GoogleOAuth')
+        // Only whoever began the sign-in holds the text this was made from.
+        const challenge = createHash('sha256').update(body.code_verifier ?? '').digest('base64url')
+        if (!attempt || attempt.challenge !== challenge) return [400, { error: 'invalid_grant', error_description: 'The code is invalid.' }]
+        return session(attempt.account, undefined, 'GoogleOAuth')
       }
       default:
         return [400, { error: 'unsupported_grant_type', error_description: String(body.grant_type) }]
     }
   }
 
-  /** Answers `[status, body]`, `{ redirect }`, or null for an address WorkOS doesn't have. */
-  async function handle(method, url, body) {
+  /** Answers `[status, body]`, `{ redirect, cookie? }`, or null for an address WorkOS doesn't have. */
+  async function handle(method, url, headers, body) {
     const path = url.pathname
     if (path === `/sso/jwks/${WORKOS_CLIENT_ID}`) return [200, { keys: [publicJwk] }]
     if (path.endsWith('/.well-known/openid-configuration')) {
@@ -107,11 +108,20 @@ export function fakeWorkos(privateJwk) {
     }
     if (path === '/user_management/sessions/logout') return { redirect: url.searchParams.get('return_to') }
     if (path === '/user_management/authorize') {
-      // The provider's own page is skipped: whoever the test named is signed in there.
+      // The provider's own page is skipped: someone new is signed in there, and
+      // the browser remembers them, as it does at Google.
+      const provider = url.searchParams.get('provider').toLowerCase()
+      const known = headers.cookie?.match(new RegExp(`${provider}=([^;]+)`))?.[1]
+      const email = known ?? `${provider}-${randomUUID()}@example.test`
       const code = randomUUID()
-      const email = `${url.searchParams.get('provider')}-${randomUUID()}@example.test`.toLowerCase()
-      oauthCodes.set(code, create({ email, password: null }))
-      return { redirect: `${url.searchParams.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(url.searchParams.get('state'))}` }
+      oauthCodes.set(code, {
+        account: accounts.get(email) ?? create({ email, password: null }),
+        challenge: url.searchParams.get('code_challenge'),
+      })
+      return {
+        redirect: `${url.searchParams.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(url.searchParams.get('state'))}`,
+        cookie: `${provider}=${email}; Path=${path}; HttpOnly`,
+      }
     }
     if (path === '/user_management/authenticate') return authenticate(body)
     if (path === '/user_management/users' && method === 'POST') {

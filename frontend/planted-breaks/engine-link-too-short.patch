@@ -1,0 +1,16 @@
+What a person sees: an engine that fetches the file a little late cannot read it.
+test: vitest run __tests__/storageObjects.test.ts
+fails: the link an engine gets lasts an hour
+
+diff --git a/infra/supabase/storage.ts b/infra/supabase/storage.ts
+--- a/infra/supabase/storage.ts
++++ b/infra/supabase/storage.ts
+@@ -14,7 +14,7 @@
+ export async function getSignedMediaUrl(
+     supabase: DbClient,
+     path: string,
+-    expiresIn: number = 3600,
++    expiresIn: number = 5,
+     bucket: string = MEDIA_BUCKET
+ ): Promise<{ url: string; error: null } | { url: null; error: string }> {
+     const { data, error } = await supabase.storage
