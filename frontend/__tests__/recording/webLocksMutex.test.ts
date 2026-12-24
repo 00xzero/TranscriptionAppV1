@@ -96,6 +96,30 @@ describe('WebLocksMutex', () => {
     })
   })
 
+  // Two tabs over one browser: a lock is held until the promise its callback
+  // returned settles, which is what `release` has to make happen.
+  test('another tab can take the lock only once this one releases it', async () => {
+    requestImpl = async (name, _opts, cb) => {
+      if (heldNames.includes(name)) return cb(null)
+      heldNames.push(name)
+      try {
+        return await cb({ name })
+      } finally {
+        heldNames = heldNames.filter((held) => held !== name)
+      }
+    }
+    const thisTab = mutex()
+    const otherTab = mutex()
+    expect(await thisTab.acquire('a')).toBe(true)
+    expect(await otherTab.acquire('a')).toBe(false)
+
+    await thisTab.release()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(await otherTab.isHeld('a')).toBe(false)
+    expect(await otherTab.acquire('a')).toBe(true)
+  })
+
   describe('acquire failure paths', () => {
     test('resolves false (without blocking) on an ifAvailable miss', async () => {
       available = false

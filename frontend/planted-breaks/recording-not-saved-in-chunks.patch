@@ -1,0 +1,16 @@
+What a person sees: a crash loses the whole recording.
+test: jest __tests__/recording/session.test.ts
+fails: three seconds of audio is on the device before the recording stops
+
+diff --git a/lib/recording/recorderController.ts b/lib/recording/recorderController.ts
+--- a/lib/recording/recorderController.ts
++++ b/lib/recording/recorderController.ts
+@@ -171,7 +171,7 @@ export function createRecorderController(
+     start(timesliceMs: number): void {
+       if (state.disposed) return
+       if (state.recorder.state === 'inactive') {
+-        state.recorder.start(timesliceMs)
++        state.recorder.start()
+       }
+     },
+     pause(): void {

@@ -51,6 +51,24 @@ describe('RecordingSessionContext', () => {
     mockPathname = '/transcripts'
   })
 
+  // The browser asks before closing only if a listener cancels the event.
+  test.each([
+    ['idle', false],
+    ['recording', true],
+    ['paused', true],
+    ['finalizing', true],
+    ['uploading', true],
+    ['submitted', false],
+  ] as const)('closing the tab while %s: warns = %s', (state, warns) => {
+    render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
+    act(() => { mockRecordingSession({ state }) })
+
+    const closing = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(closing)
+
+    expect(closing.defaultPrevented).toBe(warns)
+  })
+
   test('SSR uses the idle snapshot without reading browser account markers', () => {
     const stopped = jest.fn(() => { throw new Error('browser-only account marker read') })
     const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')

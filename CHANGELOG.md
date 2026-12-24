@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Checks on every pull request
+
+- Types, lint, all tests and the database tests run on every pull request.
+- New tests cover releasing the recording lock, saving audio every second, and the warning before closing the tab. `npm run test:breaks` breaks each of those on purpose to prove its test notices.
+- Four test files that could not catch anything are gone.
+
 ## [2026-12-24] - Typing with the Speakers panel open
 
 - Typing no longer redraws the whole open Speakers panel on every key press, only the excerpt it shows.

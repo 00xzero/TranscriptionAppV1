@@ -1,0 +1,16 @@
+What a person sees: they can close the tab mid-recording without being warned.
+test: jest __tests__/recording/RecordingSessionContext.test.tsx
+fails: closing the tab while recording: warns = true
+
+diff --git a/lib/recording/RecordingSessionContext.tsx b/lib/recording/RecordingSessionContext.tsx
+--- a/lib/recording/RecordingSessionContext.tsx
++++ b/lib/recording/RecordingSessionContext.tsx
+@@ -103,7 +103,7 @@ export function RecordingSessionProvider({
+ 
+   // App-level unload guard: warns on refresh/close/quit while a recording is active
+   // (through upload completion), on every route — not just `/recording/new`.
+-  useBeforeUnloadGuard(active || uploadPhase !== null)
++  useBeforeUnloadGuard(uploadPhase !== null)
+ 
+   useEffect(() => {
+     if (pathname === '/recording/new' || identity.accountChange || startedAt === null) return
