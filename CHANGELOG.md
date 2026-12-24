@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - The Library and Transcripts pages say so when your lists can't be loaded, and offer Try again. They used to look empty.
 - Line breaks typed in a transcript are kept in the Word export.
-- The sidebar tells screen readers which page you are on, and shows the right row while the page loads.
+- The sidebar tells screen readers which page you are on, the Library has a main heading, and the sidebar shows the right row while the page loads.
 - Ticking a box in Add Transcripts redraws one row, not the whole list.
 - The browser is told never to run plugins or let another site frame the app (a first, small content security policy).
 - Limits: the full security policy, the header search box and the remaining colour clean-up have issues of their own.

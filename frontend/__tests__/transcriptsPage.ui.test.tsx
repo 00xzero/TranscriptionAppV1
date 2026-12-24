@@ -83,6 +83,7 @@ jest.mock('@/lib/ModalContext', () => ({
 }))
 
 jest.mock('@/lib/projects/ProjectsProvider', () => ({
+  useProjectsData: () => ({ projectsLoading: false, projectError: null, refetchProjects: jest.fn(async () => undefined) }),
   useTranscriptsData: () => mockUseProjectsData(),
 }))
 
@@ -369,6 +370,7 @@ describe('TranscriptsPage', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your transcripts")
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(mockRefetch).toHaveBeenCalledTimes(1)
     unmount()

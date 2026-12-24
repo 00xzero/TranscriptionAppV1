@@ -117,7 +117,7 @@ describe('LibraryView', () => {
       user: testUser({ name: 'Ada Lovelace' }),
     })
     const { rerender } = renderLibraryView()
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, Ada\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, Ada\.$/)
 
     setTestAuth({
       userId: 'user-b',
@@ -131,14 +131,14 @@ describe('LibraryView', () => {
         </TooltipProvider>
       </ModalProvider>
     )
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, grace\.$/)
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).not.toHaveTextContent('Ada')
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, grace\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).not.toHaveTextContent('Ada')
   })
 
   test('greets generically while a cached identity is unverified', () => {
     setTestAuth({ userId: 'user-a', ready: false, user: null })
     renderLibraryView()
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, there\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, there\.$/)
   })
 
   test('renders row-shaped placeholders while recent transcripts load', async () => {
@@ -182,10 +182,19 @@ describe('LibraryView', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your library")
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
     expect(screen.queryByText('Room for a project')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(lists.projects.refetchProjects).toHaveBeenCalledTimes(1)
     expect(lists.transcripts.refetchTranscripts).toHaveBeenCalledTimes(1)
+  })
+
+  test('shows the empty states once both lists have loaded with nothing in them', () => {
+    mockProjectsData([], [])
+    renderLibraryView()
+    expect(screen.getByText('A page waiting for a voice')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Capture' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   test('keeps an open dialog when the projects then fail to load', async () => {

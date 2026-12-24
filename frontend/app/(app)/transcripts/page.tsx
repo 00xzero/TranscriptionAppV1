@@ -3,7 +3,7 @@ import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
 import { Suspense, useState, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { runBackgroundRealtimeRefetch } from '@/lib/supabase/realtime'
+import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
@@ -39,6 +39,7 @@ function TranscriptsPageContent() {
     transcriptConnectionStatus: connectionStatus,
     refetchTranscripts: refetch,
   } = useTranscriptsData()
+  const { retry: retryLoad } = useProjectsLoadState()
   const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
   const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(refetch)
   const transcriptActions = useTranscriptActions()
@@ -147,7 +148,7 @@ function TranscriptsPageContent() {
         <ErrorFallback
           title="We couldn't load your transcripts"
           description="The transcript list is temporarily unavailable. Try loading it again."
-          primary={{ kind: 'button', label: 'Try again', onClick: () => runBackgroundRealtimeRefetch(refetch, 'transcripts retry') }}
+          primary={{ kind: 'button', label: 'Try again', onClick: retryLoad }}
           secondary={{ kind: 'link', label: 'Go home', href: '/' }}
         />
       )}

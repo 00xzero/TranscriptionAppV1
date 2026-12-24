@@ -110,9 +110,9 @@ export default function LibraryView() {
         />
       ) : (
       <div className="pt-[80px] px-6 pb-6 md:pt-[80px] md:px-10 md:pb-10 space-y-10 scroll-smooth">
-      <h2 className="font-serif text-3xl text-foreground mb-6">
+      <h1 className="font-serif text-3xl text-foreground mb-6">
         <Greeting name={getUserFirstName()} />
-      </h2>
+      </h1>
 
       <RecentProjectsCarousel
         cards={recentProjectCardsWithSpeakers}
@@ -130,7 +130,7 @@ export default function LibraryView() {
       {/* Recent Transcripts Section - Using Real Data */}
       <section className="mt-8">
         <div className="flex items-center justify-between mb-4 border-b border-(--border) pb-2">
-          <h3 className="font-serif text-xl text-foreground">Recent Transcripts</h3>
+          <h2 className="font-serif text-xl text-foreground">Recent Transcripts</h2>
           <Link href="/transcripts" title="View all transcripts" className="text-xs font-mono text-trust-blue hover:underline uppercase tracking-wide">
             View All
           </Link>
@@ -152,7 +152,7 @@ export default function LibraryView() {
             title="A page waiting for a voice"
             description="Record a conversation or upload a file, and its transcript lands here."
             action={{ label: 'Capture', onClick: () => openCaptureModal() }}
-            titleAs="h4"
+            titleAs="h3"
           />
         ) : (
           <ProjectList>

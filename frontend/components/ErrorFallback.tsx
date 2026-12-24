@@ -68,7 +68,7 @@ export function ErrorFallback({
           </p>
         )}
         <h1
-          className={`${eyebrow ? 'mt-5' : ''} font-serif text-5xl md:text-6xl text-foreground leading-[1.05] tracking-tight`}
+          className={`${eyebrow ? 'mt-5' : ''} font-serif text-5xl md:text-6xl text-ink dark:text-paper leading-[1.05] tracking-tight`}
         >
           {title}
         </h1>

@@ -38,7 +38,7 @@ export function EmptyState({
   description: string
   action?: EmptyStateAction
   size?: 'full' | 'compact'
-  titleAs?: 'h2' | 'h3' | 'h4'
+  titleAs?: 'h2' | 'h3'
 }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const controlsRef = useRef<FigureControls | null>(null)

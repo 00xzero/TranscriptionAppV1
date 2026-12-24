@@ -62,7 +62,7 @@ export function RecentProjectCard({
         overhang somewhere to land and the negative margin cancels it, so the
         title stays aligned with the icon and the counts below it.
       */}
-      <h4 className="-ml-1 truncate pl-1 font-serif text-xl italic text-foreground transition-colors group-hover:text-trust-blue">
+      <h3 className="-ml-1 truncate pl-1 font-serif text-xl italic text-foreground transition-colors group-hover:text-trust-blue">
         <Link
           href={`/projects/${project.id}`}
           title={`Open ${project.name}`}
@@ -70,7 +70,7 @@ export function RecentProjectCard({
         >
           {project.name}
         </Link>
-      </h4>
+      </h3>
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-muted">
         <span>{countLabel(transcriptCount, 'transcript total', 'transcripts total')}</span>
         <span>{countLabel(nestedProjectCount, 'nested project', 'nested projects')}</span>

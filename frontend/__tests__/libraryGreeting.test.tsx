@@ -44,13 +44,13 @@ test('a page built in the morning greets an evening reader without a hydration e
   jest.setSystemTime(new Date(2026, 11, 1, 16, 59))
   const container = document.body.appendChild(document.createElement('div'))
   container.innerHTML = html
-  const heading = container.querySelector('h2')
+  const heading = container.querySelector('h1')
   // The line is held, so nothing below moves when the words arrive.
   expect(heading?.textContent).toBe('\u00a0')
 
   const onRecoverableError = jest.fn()
   const root = await act(async () => hydrateRoot(container, page, { onRecoverableError }))
-  expect(screen.getByRole('heading', { level: 2, name: 'Good afternoon, Ada.' })).toBe(heading)
+  expect(screen.getByRole('heading', { level: 1, name: 'Good afternoon, Ada.' })).toBe(heading)
   expect(onRecoverableError).not.toHaveBeenCalled()
 
   await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })

@@ -57,10 +57,10 @@ export default function ContextualHeader() {
           // Olivetti Logo - shown when not authenticated
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5">
-              <div className="h-6 w-1 bg-foreground rounded-full" />
+              <div className="h-6 w-1 bg-ink dark:bg-paper rounded-full" />
               <div className="h-2 w-2 bg-ember-red rounded-xs" />
             </div>
-            <span className="font-serif text-2xl italic text-foreground tracking-tight">
+            <span className="font-serif text-2xl italic text-ink dark:text-paper tracking-tight">
               olivetti
             </span>
           </div>
@@ -80,10 +80,10 @@ export default function ContextualHeader() {
               Library
             </Link>
             <span aria-hidden="true" className="not-italic text-muted">/</span>
-            <span aria-current="page" className="truncate text-foreground">Transcripts</span>
+            <span aria-current="page" className="truncate text-ink dark:text-paper">Transcripts</span>
           </nav>
         ) : (
-          <span className="font-serif text-xl italic text-foreground">
+          <span className="font-serif text-xl italic text-ink dark:text-paper">
             Library
           </span>
         )}
@@ -186,12 +186,12 @@ export default function ContextualHeader() {
                       cx="5.5"
                       cy="5.5"
                       r="4.5"
-                      className="stroke-foreground"
+                      className="stroke-ink dark:stroke-paper"
                       strokeWidth="1.2"
                     />
                     <path
                       d="M9 9L12.5 12.5"
-                      className="stroke-foreground"
+                      className="stroke-ink dark:stroke-paper"
                       strokeWidth="1.2"
                       strokeLinecap="round"
                     />
@@ -218,14 +218,14 @@ export default function ContextualHeader() {
           <RecordingPill />
           {/* Global Search - Desktop Only */}
           <div className="group relative hidden items-center gap-3 rounded-lg border border-border bg-field/50 px-3 py-1.5 transition-all focus-within:border-trust-blue/50 focus-within:bg-field md:flex dark:bg-subtle dark:focus-within:bg-surface">
-            <span className="font-mono text-[10px] text-foreground/40 group-focus-within:text-trust-blue transition-colors">
+            <span className="font-mono text-[10px] text-ink/40 dark:text-paper/40 group-focus-within:text-trust-blue transition-colors">
               ?
             </span>
             <input
               type="text"
               placeholder="Recall a decision..."
               aria-label="Recall a decision..."
-              className="bg-transparent border-none w-56 text-sm font-serif italic focus:outline-hidden focus:ring-0 placeholder:text-ink/30 dark:placeholder:text-paper/20 text-foreground"
+              className="bg-transparent border-none w-56 text-sm font-serif italic focus:outline-hidden focus:ring-0 placeholder:text-ink/30 dark:placeholder:text-paper/20 text-ink dark:text-paper"
             />
           </div>
 

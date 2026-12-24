@@ -137,12 +137,12 @@ export function RecentProjectsCarousel({
   return (
     <section aria-labelledby="recent-projects-heading">
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-(--border) pb-2">
-        <h3
+        <h2
           id="recent-projects-heading"
           className="font-serif text-xl text-foreground"
         >
           Recent Projects
-        </h3>
+        </h2>
         <div className="flex items-center gap-2">
           {showControls && (
             <>
@@ -195,7 +195,7 @@ export function RecentProjectsCarousel({
             title="Room for a project"
             description="Group related conversations, and give each project sub-projects as it grows."
             action={{ label: 'New project', onClick: onCreate, creates: true }}
-            titleAs="h4"
+            titleAs="h3"
           />
         </div>
       ) : (
