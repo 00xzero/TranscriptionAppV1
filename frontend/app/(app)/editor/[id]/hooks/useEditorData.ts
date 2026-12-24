@@ -135,6 +135,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     let waveformReadAt = 0
     let waveformProblemShown: WaveformProblem | null = null
     let waveformReading = false
+    let waveformLoaded = false
     let waveformVersion = 0
     let lastWaveformStatus = metadataSeed?.waveform_status
     let metadataReading = false
@@ -168,6 +169,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       const artifact = WaveformArtifactSchema.safeParse(json)
       if (cancelled) return false
       if (artifact.success) {
+        waveformLoaded = true
         setPeaks(artifact.data.peaks)
         setWaveformDurationSecs(artifact.data.duration_seconds)
         return true
@@ -275,12 +277,15 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       }
     }
 
-    /** The status the row had when it was read: unless it is ready, it is asked for again, once per visit. */
+    // For the status the row had when it was read. Unless a waveform loads, it
+    // is asked for again, once per visit. For a ready one the server makes it
+    // again only if the file is gone, not when it was just slow to load.
     let askedOnOpen = false
-    const openWaveform = (status: WaveformStatus) => {
-      if (askedOnOpen || status === 'ready') return showWaveform(status)
+    const openWaveform = async (status: WaveformStatus) => {
+      if (askedOnOpen || status === 'ready') await showWaveform(status)
+      if (askedOnOpen || waveformLoaded || cancelled) return
       askedOnOpen = true
-      return askForWaveform(status)
+      await askForWaveform(status)
     }
 
     const loadTranscriptMetadata = async () => {

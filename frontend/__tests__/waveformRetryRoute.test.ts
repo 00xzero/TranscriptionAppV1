@@ -71,7 +71,6 @@ test.each([
   ['one never asked for', { waveform_status: 'skipped' }, 'pending', 1],
   ['one stuck for over an hour', { waveform_status: 'processing', updated_at: hoursAgo(1.1) }, 'pending', 1],
   ['one being made', { waveform_status: 'processing' }, 'processing', 0],
-  ['one that came meanwhile', { waveform_status: 'ready' }, 'ready', 0],
 ])('%s', async (_case, over, status, sent) => {
   given(over)
   expect(await post()).toEqual({ status: 200, body: { status } })
@@ -85,6 +84,42 @@ test('one on its way is sent again under the id it had, on opening too, costing 
   const sent = expect.objectContaining({ id: 'waveform:t:u/t/a.m4a:retry:3' })
   expect(mockSend.mock.calls).toEqual([[sent], [sent]])
   expect(row().waveform_retries).toBe(3)
+})
+
+describe('one that is ready', () => {
+  const ready = (over: Partial<Row> = {}) => given({ waveform_status: 'ready', ...over })
+
+  test.each(['', '?on=open'])('is made again when its file is gone, once however often asked (%s)', async (query) => {
+    ready()
+    const answers = await Promise.all([post('u', query), post('u', query), post('u', query)])
+    expect(answers.map(({ body }) => body.status)).toEqual(['pending', 'pending', 'pending'])
+    expect(new Set(mockSend.mock.calls.map(([event]) => event.id))).toEqual(new Set(['waveform:t:u/t/a.m4a:retry:1']))
+    expect(row()).toEqual(expect.objectContaining({ waveform_status: 'pending', waveform_retries: 1 }))
+  })
+
+  test('is left alone while its file is there', async () => {
+    ready()
+    mockAdmin.db.files = ['u/t/waveform.json']
+    expect(await post()).toEqual({ status: 200, body: { status: 'ready' } })
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(row().waveform_retries).toBe(0)
+  })
+
+  test('is left alone when Storage cannot say whether the file is there', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    ready()
+    mockAdmin.db.infoError = { message: 'fetch failed' }
+    expect((await post()).status).toBe(500)
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(row()).toEqual(expect.objectContaining({ waveform_status: 'ready', waveform_retries: 0 }))
+  })
+
+  test('is not made again on opening once the automatic retries ran out, but is when pressed', async () => {
+    ready({ waveform_retries: 3 })
+    expect((await post('u', '?on=open')).body).toEqual({ status: 'ready' })
+    expect(mockSend).not.toHaveBeenCalled()
+    expect((await post()).body).toEqual({ status: 'pending' })
+  })
 })
 
 test('one lost on its way gets a new id when pressed, but not on opening', async () => {

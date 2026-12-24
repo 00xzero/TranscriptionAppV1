@@ -18,11 +18,18 @@ export class FakeAdmin {
     /** Reads of these tables fail. */
     failingReads = new Set<string>()
 
-    /** Files in Storage, by their whole key; `listError` makes listing them fail. */
+    /** Files in Storage, by their whole key; `listError` makes listing them fail, `infoError` looking at one. */
     files: string[] = []
     listError: { message: string } | null = null
+    infoError: { message: string } | null = null
     storage = {
         from: () => ({
+            info: async (key: string) => {
+                if (this.infoError) return { data: null, error: this.infoError }
+                return this.files.includes(key)
+                    ? { data: { name: key }, error: null }
+                    : { data: null, error: { message: 'Object not found', code: 'NoSuchKey', statusCode: '404' } }
+            },
             list: async (folder: string) => this.listError
                 ? { data: null, error: this.listError }
                 : {

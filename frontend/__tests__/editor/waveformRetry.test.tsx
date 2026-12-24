@@ -151,6 +151,20 @@ it('a waveform that is ready is not asked for on opening', async () => {
   expect(screen.getByText('waveform shown')).toBeInTheDocument()
 })
 
+it('opening asks for a ready waveform that does not load, and shows the one made again', async () => {
+  const made = artifact
+  artifact = { version: 0 }
+  mockRetry.mockResolvedValue(answer({ status: 'pending' }))
+  await open('ready')
+  expect(mockRetry.mock.calls.map(([path]) => path)).toEqual(['/api/transcripts/t1/waveform-retry?on=open'])
+  expect(icon()!.querySelector('svg')).toHaveClass('animate-spin')
+
+  artifact = made
+  readStatus.mockResolvedValue('ready')
+  await wait(3000)
+  expect(screen.getByText('waveform shown')).toBeInTheDocument()
+})
+
 it('goes on waiting for one being made when asking on opening fails', async () => {
   mockRetry.mockRejectedValueOnce(new Error('offline'))
   await open('processing')
@@ -199,6 +213,7 @@ it('a waveform that is there but will not load can be loaded again', async () =>
   const good = artifact
   artifact = { version: 0 }
   readStatus.mockResolvedValue('ready')
+  mockRetry.mockResolvedValueOnce(answer({ status: 'ready' }))
   await open('ready')
   await wait(2 * 60_000 + 3000)
   expect(await said()).toBe("Couldn't load the waveform")

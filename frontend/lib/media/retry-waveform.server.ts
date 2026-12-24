@@ -1,7 +1,7 @@
 /**
- * Ask again for a waveform that failed or never came: when a person presses
- * Retry, or, `onOpen`, when they open the transcript. It
- * reads only the file we hold: no engine is called and no transcription runs.
+ * Ask again for a waveform that failed, never came or whose file is gone: when
+ * a person presses Retry, or, `onOpen`, when they open the transcript. It reads
+ * only the file we hold: no engine is called and no transcription runs.
  *
  * The write that claims it is what keeps clicks from piling up: only one can
  * move the row to `pending`, and the others are told where it stands. It counts
@@ -13,13 +13,18 @@
  * One already `pending` is sent again under the id it had, which costs no
  * retry: Inngest drops it if the first was accepted. So a send whose answer was
  * lost leaves the row `pending`, for the next press or retry-waveforms.
+ *
+ * One that is `ready` is made again only when Storage says its file isn't there.
+ * Any other trouble reaching it is no reason to.
  */
 
 import 'server-only'
 
 import type { WaveformStatus } from '@/contracts/db'
 import { sendInngestEvent } from '@/infra/inngest/client'
+import { isMissingStorageObjectError, WAVEFORM_BUCKET } from '@/infra/supabase/storage-files'
 import type { DbClient } from '@/infra/supabase/types'
+import { buildWaveformObjectKey } from '@/lib/audio/compute-peaks'
 import { WAVEFORM_RETRY_AFTER_MS, waveformRequestedEvent } from '@/lib/inngest/waveform-event'
 import { ownedSourceKey } from '@/lib/media/source-row'
 
@@ -35,6 +40,13 @@ export type WaveformRetry =
     | { outcome: 'not_found' }
     /** Not finished, so preparation may still replace the file, or it has no file. */
     | { outcome: 'not_possible' }
+
+async function isFileGone(admin: DbClient, objectKey: string): Promise<boolean> {
+    const { error } = await admin.storage.from(WAVEFORM_BUCKET).info(objectKey)
+    if (!error) return false
+    if (isMissingStorageObjectError(error)) return true
+    throw new Error(`Failed to look for the waveform file ${objectKey}: ${error.message}`)
+}
 
 export async function retryWaveform(admin: DbClient, ids: { transcriptId: string; userId: string }, onOpen = false): Promise<WaveformRetry> {
     const { transcriptId, userId } = ids
@@ -54,7 +66,7 @@ export async function retryWaveform(admin: DbClient, ids: { transcriptId: string
     const { waveform_status: status, waveform_retries: retries } = row
     const stuck = (status === 'processing' || (status === 'pending' && !onOpen))
         && Date.parse(row.updated_at) < Date.now() - WAVEFORM_STUCK_MS
-    if (status === 'ready' || (status === 'processing' && !stuck)) return { outcome: 'status', status }
+    if (status === 'processing' && !stuck) return { outcome: 'status', status }
     if (onOpen && status !== 'pending' && retries >= WAVEFORM_RETRY_AFTER_MS.length) return { outcome: 'status', status }
 
     const sourceObjectKey = ownedSourceKey(row, ids)
@@ -62,6 +74,10 @@ export async function retryWaveform(admin: DbClient, ids: { transcriptId: string
 
     if (status === 'pending' && !stuck) {
         await sendInngestEvent(waveformRequestedEvent({ transcriptId, userId, sourceObjectKey, retry: retries }))
+        return { outcome: 'status', status }
+    }
+
+    if (status === 'ready' && !(await isFileGone(admin, buildWaveformObjectKey(userId, transcriptId)))) {
         return { outcome: 'status', status }
     }
 
