@@ -49,7 +49,7 @@ describe('sweepExpiredSessions', () => {
     await store.putSession(fresh)
     await store.putChunk('old', 0, new Blob([new Uint8Array(10)]))
 
-    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', NOW)
 
     expect(deleted).toBe(1)
     expect(await store.getSession('old')).toBeNull()
@@ -62,14 +62,24 @@ describe('sweepExpiredSessions', () => {
     await store.putSession({ ...makeSession('old', NOW - SESSION_MAX_AGE_MS), userId,
       transcriptionOptions: { engine: 'retired' },
     } as unknown as PersistedSession)
-    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', NOW)
     expect(await store.getSession('old')).toBeNull()
+  })
+
+  test("keeps the signed-in person's own row however old it is", async () => {
+    const store = new InMemorySessionPersistence()
+    await store.putSession({ ...makeSession('mine', NOW - 10 * SESSION_MAX_AGE_MS), userId: 'me' })
+    await store.putChunk('mine', 0, new Blob([new Uint8Array(10)]))
+    const { deleted, survivors } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'me', NOW)
+    expect(deleted).toBe(0)
+    expect(survivors.map((row) => row.sessionId)).toEqual(['mine'])
+    expect(await store.listChunkSeqs('mine')).toEqual([0])
   })
 
   test.each([undefined, null, 'invalid', NaN, Infinity, NOW + 1])('retains unknown or future age %p', async (createdAt) => {
     const store = new InMemorySessionPersistence()
     await store.putSession({ ...makeSession('unknown', NOW), createdAt } as unknown as PersistedSession)
-    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', NOW)
     expect(await store.getSession('unknown')).not.toBeNull()
   })
 
@@ -79,7 +89,7 @@ describe('sweepExpiredSessions', () => {
     const rows = await store.listSessions()
     if (field === 'userId') await store.patchSession('changed', { userId: 'known-owner' })
     else await store.putSession(makeSession('changed', NOW - SESSION_MAX_AGE_MS - 1))
-    await sweepExpiredSessions(store, new FakeSessionLock(), rows, NOW)
+    await sweepExpiredSessions(store, new FakeSessionLock(), rows, 'someone-else', NOW)
     expect(await store.getSession('changed')).not.toBeNull()
   })
 
@@ -94,7 +104,7 @@ describe('sweepExpiredSessions', () => {
     Object.assign(store, { deletionReady: () => first.promise })
     const lock = new FakeSessionLock()
     let done = false
-    const sweep = sweepExpiredSessions(store, lock, await store.listSessions(), NOW).then((result) => {
+    const sweep = sweepExpiredSessions(store, lock, await store.listSessions(), 'someone-else', NOW).then((result) => {
       done = true
       return result
     })
@@ -117,7 +127,7 @@ describe('sweepExpiredSessions', () => {
     const store = new InMemorySessionPersistence()
     await store.putSession(makeSession('edge', NOW - SESSION_MAX_AGE_MS + 1))
 
-    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', NOW)
 
     expect(deleted).toBe(0)
     expect(await store.getSession('edge')).not.toBeNull()
@@ -127,7 +137,7 @@ describe('sweepExpiredSessions', () => {
     const store = new InMemorySessionPersistence()
     await store.putSession(makeSession('edge', NOW - SESSION_MAX_AGE_MS))
 
-    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), NOW)
+    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', NOW)
 
     expect(deleted).toBe(1)
   })
@@ -138,7 +148,7 @@ describe('sweepExpiredSessions', () => {
     await store.putSession(old)
     const lock = new FakeSessionLock()
     const claim = await lock.acquire('active')
-    const result = await sweepExpiredSessions(store, lock, [old], NOW)
+    const result = await sweepExpiredSessions(store, lock, [old], 'someone-else', NOW)
     expect(result.deleted).toBe(0)
     expect(await store.getSession('old')).not.toBeNull()
     expect(await lock.isHeld('active')).toBe(true)
