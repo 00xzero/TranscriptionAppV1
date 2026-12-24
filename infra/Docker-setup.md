@@ -56,7 +56,9 @@
 
 ## Importing Production Data
 
-To pull data from your production Supabase project to local:
+To copy the app's database rows from your production Supabase project to local. Media, waveforms and engine results are files in Storage and are not copied, so imported transcripts have no audio.
+
+Run these from `infra/`:
 
 1. **Login to Supabase CLI**
    ```bash
@@ -68,12 +70,25 @@ To pull data from your production Supabase project to local:
    supabase link --project-ref <your-project-ref>
    ```
 
-3. **Dump and Restore**
-   ```bash
-   # Dump data only (schema is handled by migrations)
-   supabase db dump --data-only --linked > prod_data.sql
+3. **Dump the data**
 
-   # Import to local
+   The dump holds real transcripts and this repository is public, so it goes in `.dump/`, which Git ignores.
+   ```bash
+   # Data only: the migrations create the tables. Only `public`: they also
+   # create the storage buckets, which would clash.
+   mkdir -p .dump
+   supabase db dump --data-only --linked --schema public -f .dump/prod_data.sql
+   ```
+
+4. **Import it**, only once the dump has succeeded
+
+   The local database must be empty and have the same migrations. An error undoes the whole import.
+   ```bash
    # Password is 'postgres'
-   psql -h localhost -p 54322 -U postgres -d postgres -f prod_data.sql
+   psql -v ON_ERROR_STOP=1 --single-transaction -h localhost -p 54322 -U postgres -d postgres -f .dump/prod_data.sql
+   ```
+
+5. **Delete the dump**, whether or not the dump or import worked
+   ```bash
+   rm .dump/prod_data.sql
    ```
