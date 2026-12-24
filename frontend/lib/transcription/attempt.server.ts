@@ -9,7 +9,7 @@ export async function readAttempt(supabase: DbClient, callback: EngineCallback):
         supabase.from('transcripts').select('user_id').eq('id', callback.transcriptId).maybeSingle(),
         supabase
             .from('jobs')
-            .select('transcript_id, status, inngest_event_id, result_object_key')
+            .select('transcript_id, status, engine_request_id, result_object_key')
             .eq('id', callback.jobId)
             .maybeSingle(),
     ])

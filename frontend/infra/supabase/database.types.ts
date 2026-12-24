@@ -122,50 +122,47 @@ export type Database = {
       jobs: {
         Row: {
           created_at: string
+          engine_request_id: string | null
           error_detail: string | null
           error_message: string | null
           error_type: string | null
           finished_at: string | null
           id: string
           idempotency_key: string | null
-          inngest_event_id: string | null
           result_object_key: string | null
           started_at: string | null
           status: string
           transcript_id: string
-          type: string
           updated_at: string
         }
         Insert: {
           created_at?: string
+          engine_request_id?: string | null
           error_detail?: string | null
           error_message?: string | null
           error_type?: string | null
           finished_at?: string | null
           id?: string
           idempotency_key?: string | null
-          inngest_event_id?: string | null
           result_object_key?: string | null
           started_at?: string | null
           status?: string
           transcript_id: string
-          type?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
+          engine_request_id?: string | null
           error_detail?: string | null
           error_message?: string | null
           error_type?: string | null
           finished_at?: string | null
           id?: string
           idempotency_key?: string | null
-          inngest_event_id?: string | null
           result_object_key?: string | null
           started_at?: string | null
           status?: string
           transcript_id?: string
-          type?: string
           updated_at?: string
         }
         Relationships: [
@@ -702,7 +699,7 @@ export type Database = {
         Returns: Json
       }
       create_person: {
-        Args: { p_name: string }
+        Args: { p_name: string; p_person_id: string }
         Returns: {
           created_at: string
           hidden: boolean

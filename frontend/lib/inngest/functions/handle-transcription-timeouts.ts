@@ -13,7 +13,7 @@ import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";
 
 const STALE_JOB_COLUMNS =
-    "id, transcript_id, status, created_at, started_at, inngest_event_id, result_object_key, transcripts(engine)";
+    "id, transcript_id, status, created_at, started_at, engine_request_id, result_object_key, transcripts(engine)";
 
 export const handleTranscriptionTimeouts = inngest.createFunction(
     {
@@ -35,7 +35,6 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: processingJobs, error: processingError } = await supabase
                 .from("jobs")
                 .select(STALE_JOB_COLUMNS)
-                .eq("type", "transcription")
                 .eq("status", "processing")
                 .lt("started_at", cutoffIso);
 
@@ -46,7 +45,6 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: processingNoStartJobs, error: processingNoStartError } = await supabase
                 .from("jobs")
                 .select(STALE_JOB_COLUMNS)
-                .eq("type", "transcription")
                 .eq("status", "processing")
                 .is("started_at", null)
                 .lt("created_at", cutoffIso);
@@ -58,7 +56,6 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
             const { data: queuedJobs, error: queuedError } = await supabase
                 .from("jobs")
                 .select(STALE_JOB_COLUMNS)
-                .eq("type", "transcription")
                 .eq("status", "queued")
                 .lt("created_at", cutoffIso);
 
@@ -103,10 +100,10 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                     // The decision is a moment old: each write fails the job
                     // only if it has not started, or got its result, since.
                     const told = { supabase, message: TIMED_OUT_MESSAGE, detail: "timeout" };
-                    const failed = job.status === "processing" && job.inngest_event_id
+                    const failed = job.status === "processing" && job.engine_request_id
                         ? await failAttempt({
                             ...told,
-                            callback: { transcriptId: job.transcript_id, jobId: job.id, requestId: job.inngest_event_id },
+                            callback: { transcriptId: job.transcript_id, jobId: job.id, requestId: job.engine_request_id },
                         }) === "recorded"
                         : await failUnstartedJob({ ...told, jobId: job.id, status: job.status });
                     if (failed) written++;

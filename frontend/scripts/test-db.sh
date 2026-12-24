@@ -9,7 +9,7 @@
 # remove those with:
 #   DELETE FROM public.app_users WHERE id IN ('11000000-0000-0000-0000-000000000001',
 #     'd9000000-0000-4000-8000-0000000000c1', 'd9000000-0000-4000-8000-0000000000e1',
-#     'c0000000-0000-4000-8000-00000000000a');
+#     'c0000000-0000-4000-8000-00000000000a', 'c0000000-0000-4000-8000-0000000000b1');
 #
 #   npm run test:db            # the running local stack (infra/start-local.sh)
 #   npm run test:db:clean      # a throwaway stack built from the migrations

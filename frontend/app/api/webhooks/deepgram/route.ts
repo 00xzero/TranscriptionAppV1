@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
 
     // Deepgram reports a transcription it could not do (corrupt or unsupported
     // audio) with only err_code, err_msg and request_id: no metadata, so no
-    // transcript_id. The request_id is the job's inngest_event_id.
+    // transcript_id. The request_id is the job's engine_request_id.
     const errorCallback = DeepgramErrorCallbackSchema.safeParse(rawPayload);
     if (errorCallback.success) {
       const { request_id: requestId, err_code: errCode, err_msg: errMsg } = errorCallback.data;

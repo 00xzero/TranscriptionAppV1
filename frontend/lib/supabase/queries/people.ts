@@ -166,10 +166,12 @@ export async function fetchMergePreview(survivorId: string, personIds: string[])
 }
 
 /**
- * Create a person from the directory. Duplicate names are allowed.
+ * Create a person from the directory. Duplicate names are allowed, so the
+ * caller picks the id: sending the same one again after a lost answer returns
+ * the person already made.
  */
-export async function createPerson(name: string): Promise<Person> {
-    return callRpc('create_person', { p_name: name }, PersonSchema)
+export async function createPerson(name: string, id: string): Promise<Person> {
+    return callRpc('create_person', { p_name: name, p_person_id: id }, PersonSchema)
 }
 
 /**

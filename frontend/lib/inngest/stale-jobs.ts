@@ -17,7 +17,7 @@ export interface StaleJob {
     status: string;
     created_at: string;
     started_at: string | null;
-    inngest_event_id: string | null;
+    engine_request_id: string | null;
     result_object_key: string | null;
     transcripts: { engine: string } | null;
 }
@@ -33,7 +33,7 @@ export type StaleJobAction =
 
 /** `mayAsk` false: there is no time left to ask an engine, so only a job that needs asking about waits. */
 export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true): Promise<StaleJobAction> {
-    const requestId = job.inngest_event_id;
+    const requestId = job.engine_request_id;
     if (job.status !== "processing" || !requestId || !job.transcripts) return { action: "fail" };
     const age = now - Date.parse(job.started_at ?? job.created_at);
     const period = Math.floor(age / TRANSCRIPTION_TIMEOUT_MS);

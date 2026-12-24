@@ -35,9 +35,9 @@ INSERT INTO public.transcripts (id, user_id, project_id, title) VALUES
   ('e3000000-0000-4000-8000-000000000002', 'e1000000-0000-4000-8000-000000000001',
    'e2000000-0000-4000-8000-000000000001', 'T2');
 
-INSERT INTO public.jobs (id, transcript_id, type, status) VALUES
-  ('e4000000-0000-4000-8000-000000000001', 'e3000000-0000-4000-8000-000000000001', 'transcription', 'processing'),
-  ('e4000000-0000-4000-8000-000000000002', 'e3000000-0000-4000-8000-000000000002', 'transcription', 'completed');
+INSERT INTO public.jobs (id, transcript_id, status) VALUES
+  ('e4000000-0000-4000-8000-000000000001', 'e3000000-0000-4000-8000-000000000001', 'processing'),
+  ('e4000000-0000-4000-8000-000000000002', 'e3000000-0000-4000-8000-000000000002', 'completed');
 
 INSERT INTO storage.objects (bucket_id, name) VALUES
   ('transcription-results', 'e1000000-0000-4000-8000-000000000001/e3000000-0000-4000-8000-000000000001/e4000000-0000-4000-8000-000000000001.json.gz'),
@@ -92,6 +92,13 @@ SELECT pg_temp.assert_true(
   AND (SELECT status = 'processing' FROM public.jobs WHERE id = 'e4000000-0000-4000-8000-000000000001'),
   'a field the function does not know is refused, not ignored'
 );
+-- One engine request belongs to one job; jobs not started yet have none.
+UPDATE public.jobs SET engine_request_id = 'request-1' WHERE id = 'e4000000-0000-4000-8000-000000000001';
+SELECT pg_temp.assert_sqlstate($sql$UPDATE public.jobs SET engine_request_id = 'request-1'
+  WHERE id = 'e4000000-0000-4000-8000-000000000002'$sql$, '23505');
+INSERT INTO public.jobs (transcript_id, status) VALUES
+  ('e3000000-0000-4000-8000-000000000002', 'error'), ('e3000000-0000-4000-8000-000000000002', 'error');
+
 -- Each call is its own statement: a statement reads the rows as they were
 -- when it began, so it would not see the function's own update.
 SELECT pg_temp.assert_true(
