@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - More recording journeys
+
+- Each night, browser tests pause a recording and move between pages, unplug the microphone, and check that one person's saved recording is never offered to the next person to sign in on the same computer.
+- Three more planted breaks: the Pause button, the clock while paused, and Retry upload.
+
 ## [2026-12-24] - Vitest replaces Jest
 
 - All 3,688 tests moved to Vitest in one go, and Jest is gone. With the same faults planted under both, the same tests failed.

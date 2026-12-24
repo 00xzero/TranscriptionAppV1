@@ -1,0 +1,17 @@
+What a person sees: they press Pause and the recording carries on.
+test: playwright test tests/recording --grep paused --trace off
+fails: a paused recording stands still, and carries on across pages
+at: toContainText('Paused')
+
+diff --git a/components/RecordingSession/RecordingControls.tsx b/components/RecordingSession/RecordingControls.tsx
+--- a/components/RecordingSession/RecordingControls.tsx
++++ b/components/RecordingSession/RecordingControls.tsx
+@@ -71,7 +71,7 @@
+             <Button
+               type="button"
+               variant="secondary"
+-              onClick={actions.pause}
++              onClick={() => {}}
+               disabled={!isRecording}
+               aria-label="Pause"
+               title="Pause"

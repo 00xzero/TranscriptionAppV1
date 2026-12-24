@@ -1,0 +1,16 @@
+What a person sees: the recording's clock keeps counting while it is paused.
+test: vitest run __tests__/recording/headerPill.test.tsx
+fails: renders Paused label when state is paused
+
+diff --git a/lib/recording/sessionCore.ts b/lib/recording/sessionCore.ts
+--- a/lib/recording/sessionCore.ts
++++ b/lib/recording/sessionCore.ts
+@@ -50,7 +50,7 @@
+   snap: SessionSnapshot,
+   now: number = Date.now()
+ ): number {
+-  return Math.max(0, snap.pausedAccumulatedMs + getActiveSegmentMs(snap, now))
++  return Math.max(0, now - (snap.startedAt ?? now))
+ }
+ 
+ export function getActiveSegmentMs(
