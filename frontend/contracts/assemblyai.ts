@@ -28,6 +28,8 @@ export const AssemblyAITranscriptSchema = z.object({
   speech_model_used: z.string().nullable().optional(),
   language_code: z.string().nullable().optional(),
   audio_duration: z.number().nullable().optional(),
+  // What our callback route last answered; only looked up, so never a reason to refuse the transcript.
+  webhook_status_code: z.number().nullable().optional().catch(null),
 })
 
 // POST /v2/transcript answers with the new transcript.

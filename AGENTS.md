@@ -35,6 +35,9 @@ npm run test:db       # database tests against the running local stack (leaves i
 npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
 npm run db:types      # regenerate database.types.ts, after a migration
 npm run inngest       # Inngest dev server
+
+# why a transcription never came back (reads only); ../infra/.env.docker for the local stack
+npx tsx --env-file=.env.local scripts/why-transcription.ts <transcript id>
 ```
 
 The full local stack (Supabase, Inngest, the frontend in Docker, and ngrok for engine callbacks), from the repository root:

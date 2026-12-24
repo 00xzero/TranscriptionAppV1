@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Finding out why a transcription never came back
+
+- `scripts/why-transcription.ts` puts a job beside what Deepgram, Soniox or AssemblyAI says of it, including whether its callback reached us, and gives the reason in one line. It works on the local and the hosted database, and only reads.
+- When a callback fails in our own code, the reason is saved with the other failures instead of only being in the server's log.
+- Limits: Deepgram's side needs a key with `usage:read`. AssemblyAI often doesn't say what we answered. When the database is what failed, only the server's log has the reason.
+
 ## [2026-12-24] - Typing with the Speakers panel open
 
 - Typing no longer redraws the whole open Speakers panel on every key press, only the excerpt it shows.
