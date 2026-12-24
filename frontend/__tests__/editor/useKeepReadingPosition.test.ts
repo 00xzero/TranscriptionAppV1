@@ -52,6 +52,37 @@ function setup() {
 afterEach(() => jest.restoreAllMocks())
 
 describe('useKeepReadingPosition', () => {
+  test('keeps to the segment playing now, through callbacks that never change', () => {
+    const container = document.createElement('div')
+    const offsets: Record<string, number> = { s1: 1100, s2: 1300, s3: 1500 }
+    for (const id of Object.keys(offsets)) {
+      const card = document.createElement('div')
+      card.dataset.segmentId = id
+      card.getBoundingClientRect = () => rect(offsets[id] - container.scrollTop, 60)
+      container.appendChild(card)
+    }
+    document.body.appendChild(container)
+    container.getBoundingClientRect = () => rect(0, 800)
+    container.scrollTop = 1000
+    jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+
+    const scrollRef = { current: container }
+    const virtuosoRef = { current: null }
+    const markProgrammaticScroll = () => {}
+    const { result, rerender } = renderHook(({ activeSegId }) => useKeepReadingPosition({
+      scrollRef, virtuosoRef,
+      segments: [], activeSegId, markProgrammaticScroll,
+    }), { initialProps: { activeSegId: 's2' } })
+    const first = result.current.keepReadingPosition
+    rerender({ activeSegId: 's3' })
+    expect(result.current.keepReadingPosition).toBe(first)
+
+    // Only s3 moves as the change lands, so only a hold on s3 scrolls.
+    act(() => { result.current.keepReadingPosition(() => { offsets.s3 = 1580; rerender({ activeSegId: 's3' }) }) })
+    expect(container.scrollTop).toBe(1080)
+    container.remove()
+  })
+
   test('holds the reading line while the rewrapped layout settles', () => {
     const { container, layout, runFrames, toggleKeepingPlace, cleanup } = setup()
     toggleKeepingPlace()
