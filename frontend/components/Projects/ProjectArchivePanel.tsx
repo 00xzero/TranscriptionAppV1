@@ -178,7 +178,7 @@ export function ProjectArchivePanel() {
     return (
       <aside
         aria-hidden="true"
-        className="sticky top-[80px] mr-[var(--project-archive-initial-margin,0rem)] hidden w-[var(--project-archive-initial-width,18rem)] shrink-0 overflow-hidden lg:block"
+        className="sticky top-(--page-top) mr-[var(--project-archive-initial-margin,0rem)] hidden w-[var(--project-archive-initial-width,18rem)] shrink-0 overflow-hidden lg:block"
       >
         <div className="w-72 rounded-sm border border-border bg-panel text-muted">
           <div className="space-y-1 border-b border-border p-2">
@@ -224,13 +224,13 @@ export function ProjectArchivePanel() {
   return (
     <aside
       data-state={isCollapsed ? 'collapsed' : 'expanded'}
-      className={`sticky top-[80px] hidden shrink-0 overflow-hidden lg:block ${widthTransitionClass} ${
+      className={`sticky top-(--page-top) hidden shrink-0 overflow-hidden lg:block ${widthTransitionClass} ${
         isCollapsed ? '-mr-2 w-[3.125rem]' : 'w-72'
       }`}
     >
       <nav
         aria-label="Project archive"
-        className={`flex max-h-[calc(100vh-80px-2.5rem)] flex-col rounded-sm border border-border bg-panel ${
+        className={`flex max-h-[calc(100vh-var(--page-top)-2.5rem)] flex-col rounded-sm border border-border bg-panel ${
           isCollapsed ? 'w-[3.125rem]' : 'w-72'
         }`}
       >

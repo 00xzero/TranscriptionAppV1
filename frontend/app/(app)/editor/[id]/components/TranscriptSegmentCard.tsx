@@ -161,8 +161,8 @@ function SegmentHeaderRow({
 }
 
 // Typography shared by the read and edit states so toggling the editor never
-// reflows the text.
-const SEGMENT_TEXT_TYPE = 'font-sans text-lg leading-relaxed text-ink/90 dark:text-paper/80'
+// reflows the text. Line breaks and runs of spaces show as the field shows them.
+const SEGMENT_TEXT_TYPE = 'whitespace-pre-wrap font-sans text-lg leading-relaxed text-ink/90 dark:text-paper/80'
 
 // The card itself becomes the input surface while editing, so the field's padding is
 // the card's own padding and nothing has to be inset or bled to line up. It reads as a

@@ -90,7 +90,6 @@ export default function ProjectsPage() {
           transcripts={unfiled}
           actions={transcriptActions}
           empty={<ProjectsEmptyState variant="empty-unfiled" />}
-          className="scroll-mt-[var(--header-height)]"
         />
       )}
       <ProjectActionDialogs actions={projectActions} />

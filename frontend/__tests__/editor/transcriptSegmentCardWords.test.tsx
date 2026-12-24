@@ -142,3 +142,25 @@ it('still lines search highlights up with the text', () => {
   const highlighted = document.querySelector('.bg-warm-highlight')
   expect(highlighted?.textContent).toBe('there')
 })
+
+describe('text with a line break', () => {
+  const broken = { ...segment, text: 'Hello\nthere, friend.' }
+
+  it('shows the break, and still follows playback and aims clicks by word', () => {
+    const { moveTo, onWordClick } = setup({ segment: broken })
+    const text = word('Hello').parentElement!
+    expect(text.textContent).toBe('Hello\nthere, friend.')
+    expect(text).toHaveClass('whitespace-pre-wrap')
+
+    moveTo(1600)
+    expect([state('Hello'), state('there,'), state('friend.')]).toEqual(['plain', 'current', 'upcoming'])
+    fireEvent.click(word('there,'))
+    expect(onWordClick).toHaveBeenCalledWith('s1', 1500)
+  })
+
+  it('marks a found word right after the break', () => {
+    setup({ segment: broken, matchesForSeg: [{ index: 6, length: 5, matchIdx: 0 }], matchIndex: 0 })
+    expect(screen.getByText('there')).toHaveClass('bg-warm-highlight')
+    expect(word('Hello').parentElement!.textContent).toBe('Hello\nthere, friend.')
+  })
+})
