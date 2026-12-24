@@ -70,9 +70,8 @@ export const ProjectSchema = z.object({
 export const JobSchema = z.object({
   id: UuidSchema,
   transcript_id: UuidSchema,
-  inngest_event_id: z.string().nullable(),
+  engine_request_id: z.string().nullable(),
   idempotency_key: z.string().nullable(),
-  type: z.string(),
   status: JobStatusSchema,
   // The engine's result file in the transcription-results bucket.
   result_object_key: z.string().nullable(),
@@ -163,7 +162,7 @@ export const WordSchema = z.object({
   start_ms: z.number().int(),
   end_ms: z.number().int(),
   text: z.string(),
-  punctuated_text: z.string().nullable().optional(),
+  punctuated_text: z.string().nullable(),
   order_index: z.number().int(),
 })
 

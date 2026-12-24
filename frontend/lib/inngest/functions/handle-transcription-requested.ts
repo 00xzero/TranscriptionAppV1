@@ -132,7 +132,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
                 jobId,
                 to: "processing",
                 extraJobFields: {
-                    inngest_event_id: result.requestId,
+                    engine_request_id: result.requestId,
                     started_at: new Date().toISOString(),
                 },
                 context: "handleTranscriptionRequested",

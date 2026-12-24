@@ -36,7 +36,7 @@ INSERT INTO browser_rpcs VALUES
   ('begin_project_delete(uuid)'),
   ('correct_segments_to_person(uuid,jsonb,uuid,text,uuid)'),
   ('create_local_speaker(uuid,text,jsonb,uuid)'),
-  ('create_person(text)'),
+  ('create_person(text,uuid)'),
   ('create_transcript_tag(uuid,uuid,text,text)'),
   ('current_user_id()'),
   ('delete_organisation(uuid)'),
@@ -191,6 +191,21 @@ WHERE NOT EXISTS (
 UNION ALL
 SELECT 'row security is off', 'realtime.messages'
 WHERE NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'realtime.messages'::regclass);
+
+-- 10. Every table has row security on, and anon reaches no table, view or
+--     single column. A table that forgot either would be readable by others
+--     as soon as a migration grants on it.
+INSERT INTO broken
+SELECT 'row security is off', c.oid::regclass::text
+FROM pg_class c
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
+UNION ALL
+SELECT 'anon has a privilege', c.oid::regclass::text
+FROM pg_class c
+WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  AND (EXISTS (SELECT 1 FROM aclexplode(c.relacl) AS g
+      WHERE g.grantee = 0 OR pg_has_role('anon', g.grantee, 'USAGE'))  -- 0 is PUBLIC
+    OR has_any_column_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
 
 DO $$
 DECLARE

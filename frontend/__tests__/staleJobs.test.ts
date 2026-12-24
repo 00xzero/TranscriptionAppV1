@@ -23,7 +23,7 @@ const stale = (over: Partial<StaleJob> = {}): StaleJob => ({
   status: 'processing',
   created_at: minutesAgo(60),
   started_at: minutesAgo(50),
-  inngest_event_id: 'request-1',
+  engine_request_id: 'request-1',
   result_object_key: null,
   transcripts: { engine: 'soniox' },
   ...over,
@@ -78,7 +78,7 @@ describe('decideStaleJob', () => {
 
   test.each([
     ['Deepgram, which cannot be asked', { transcripts: { engine: 'deepgram' } }],
-    ['a job never started', { status: 'queued', started_at: null, inngest_event_id: null }],
+    ['a job never started', { status: 'queued', started_at: null, engine_request_id: null }],
   ])('fails %s', async (_case, over) => {
     const decision = await decideStaleJob(stale(over), NOW)
     expect(decision).toEqual({ action: 'fail' })
@@ -156,7 +156,7 @@ test('out of time to ask engines, it still settles every job it needn\'t ask abo
     stale({ id: 'soniox', started_at: recent }),
     stale({ id: 'stored', started_at: recent, result_object_key: 'u/t/j.json.gz' }),
     stale({ id: 'deepgram', started_at: recent, transcripts: { engine: 'deepgram' } }),
-    stale({ id: 'queued', started_at: null, status: 'queued', inngest_event_id: null }),
+    stale({ id: 'queued', started_at: null, status: 'queued', engine_request_id: null }),
   ]
 
   const decided = await decideStaleJobs([...asked, ...rest])

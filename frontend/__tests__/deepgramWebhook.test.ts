@@ -69,7 +69,7 @@ function setup(job: Partial<Row> | null = {}) {
   if (job) {
     db.tables.transcripts.push({ id: TRANSCRIPT_ID, user_id: USER_ID, status: 'processing' })
     db.tables.jobs.push({
-      id: JOB_ID, transcript_id: TRANSCRIPT_ID, status: 'processing', inngest_event_id: REQUEST_ID, result_object_key: null, ...job,
+      id: JOB_ID, transcript_id: TRANSCRIPT_ID, status: 'processing', engine_request_id: REQUEST_ID, result_object_key: null, ...job,
     })
   }
   mockAdmin.db = db
@@ -111,8 +111,8 @@ describe('Deepgram webhook route: storing and passing on', () => {
   })
 
   test.each([
-    ['still queued', { status: 'queued', inngest_event_id: null }],
-    ['processing without the request id saved yet', { inngest_event_id: null }],
+    ['still queued', { status: 'queued', engine_request_id: null }],
+    ['processing without the request id saved yet', { engine_request_id: null }],
   ])('a job %s: 503 to retry, and nothing is written (another start\'s result must not land on it)', async (_label, state) => {
     setup(state)
 
@@ -125,7 +125,7 @@ describe('Deepgram webhook route: storing and passing on', () => {
   })
 
   test.each([
-    ['carries another request', { inngest_event_id: 'req-other' }],
+    ['carries another request', { engine_request_id: 'req-other' }],
     ['belongs to another transcript', { transcript_id: '00000000-0000-4000-8000-000000000999' }],
     ['has failed', { status: 'error' }],
     ['has completed', { status: 'completed' }],
@@ -279,7 +279,7 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
   })
 
   test('a stale one, for a request no job carries, leaves the job that is running alone', async () => {
-    setup({ inngest_event_id: 'req-newer' })
+    setup({ engine_request_id: 'req-newer' })
     const before = everyRow()
 
     const res = await POST(requestWithBody(makeBody({ job_id: undefined })))
@@ -325,7 +325,7 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
   })
 
   test('one that arrives before its job has the request id is retried, and then fails it', async () => {
-    setup({ status: 'queued', inngest_event_id: null })
+    setup({ status: 'queued', engine_request_id: null })
     const before = everyRow()
 
     const early = await POST(requestWithBody(ERROR_CALLBACK))
@@ -334,7 +334,7 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
     expect(early.headers.get('Retry-After')).toBe('30')
     expect(everyRow()).toBe(before)
 
-    Object.assign(job(), { status: 'processing', inngest_event_id: REQUEST_ID })
+    Object.assign(job(), { status: 'processing', engine_request_id: REQUEST_ID })
     expect((await POST(requestWithBody(ERROR_CALLBACK))).status).toBe(200)
     expect(job().status).toBe('error')
   })

@@ -3,7 +3,7 @@ import { classifyAttempt, type AttemptRows } from '@/core/transcription/attempt'
 const callback = { transcriptId: 't1', jobId: 'j1', requestId: 'r1' }
 const rows = (job: Partial<NonNullable<AttemptRows['job']>> = {}): AttemptRows => ({
   transcript: { user_id: 'owner' },
-  job: { transcript_id: 't1', status: 'processing', inngest_event_id: 'r1', result_object_key: null, ...job },
+  job: { transcript_id: 't1', status: 'processing', engine_request_id: 'r1', result_object_key: null, ...job },
 })
 
 describe('classifyAttempt', () => {
@@ -17,14 +17,14 @@ describe('classifyAttempt', () => {
     ['the transcript was deleted', { transcript: null, job: null }, 'gone'],
     ['the job is missing', { ...rows(), job: null }, 'stale'],
     ['the job is another transcript\'s', rows({ transcript_id: 't2' }), 'stale'],
-    ['the job runs another request', rows({ inngest_event_id: 'r2' }), 'orphaned'],
-    ['another request\'s job has failed', rows({ inngest_event_id: 'r2', status: 'error' }), 'orphaned'],
-    ['another request\'s job is completed', rows({ inngest_event_id: 'r2', status: 'completed' }), 'orphaned'],
+    ['the job runs another request', rows({ engine_request_id: 'r2' }), 'orphaned'],
+    ['another request\'s job has failed', rows({ engine_request_id: 'r2', status: 'error' }), 'orphaned'],
+    ['another request\'s job is completed', rows({ engine_request_id: 'r2', status: 'completed' }), 'orphaned'],
     ['the job is completed', rows({ status: 'completed' }), 'done'],
     ['the job failed', rows({ status: 'error' }), 'failed'],
-    ['the job failed before it saved a request', rows({ status: 'error', inngest_event_id: null }), 'orphaned'],
-    ['the job is queued', rows({ status: 'queued', inngest_event_id: null }), 'not_ready'],
-    ['the request id is not saved yet', rows({ inngest_event_id: null }), 'not_ready'],
+    ['the job failed before it saved a request', rows({ status: 'error', engine_request_id: null }), 'orphaned'],
+    ['the job is queued', rows({ status: 'queued', engine_request_id: null }), 'not_ready'],
+    ['the request id is not saved yet', rows({ engine_request_id: null }), 'not_ready'],
   ])('%s', (_label, state, expected) => {
     expect(classifyAttempt(state, callback)).toEqual({ state: expected })
   })

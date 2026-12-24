@@ -31,8 +31,8 @@ async function startedJob() {
   const callback = { transcriptId: randomUUID(), jobId: randomUUID(), requestId: `race-${randomUUID()}` }
   await pg.query("INSERT INTO transcripts (id, user_id, title, engine) VALUES ($1, $2, 'Race', 'deepgram')", [callback.transcriptId, USER_ID])
   await pg.query(
-    `INSERT INTO jobs (id, transcript_id, type, status, started_at, inngest_event_id)
-     VALUES ($1, $2, 'transcription', 'processing', now(), $3)`,
+    `INSERT INTO jobs (id, transcript_id, status, started_at, engine_request_id)
+     VALUES ($1, $2, 'processing', now(), $3)`,
     [callback.jobId, callback.transcriptId, callback.requestId]
   )
   return { callback, path: getTranscriptionResultPath(USER_ID, callback.transcriptId, callback.jobId) }
@@ -97,11 +97,11 @@ async function linkAgainstFailure() {
 async function startAgainstTimeout() {
   const queued = async () => {
     const { callback: { jobId } } = await startedJob()
-    await pg.query("UPDATE jobs SET status = 'queued', inngest_event_id = NULL, started_at = NULL WHERE id = $1", [jobId])
+    await pg.query("UPDATE jobs SET status = 'queued', engine_request_id = NULL, started_at = NULL WHERE id = $1", [jobId])
     return jobId
   }
   const start = async (on: Pick<PoolClient, 'query'>, jobId: string) => (await on.query(
-    "SELECT transition_job_status($1, 'processing', jsonb_build_object('inngest_event_id', $2::text), '{}', 'race') ->> 'outcome' AS outcome",
+    "SELECT transition_job_status($1, 'processing', jsonb_build_object('engine_request_id', $2::text), '{}', 'race') ->> 'outcome' AS outcome",
     [jobId, `race-${randomUUID()}`]
   )).rows[0].outcome
   const timeOut = (jobId: string) => failUnstartedJob({ supabase, jobId, status: 'queued', message: 'Failed', detail: 'race' })

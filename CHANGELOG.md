@@ -9,6 +9,15 @@ All notable changes to this project will be documented in this file.
 - A password reset email that WorkOS refuses to send is logged (unless the address has no account), and the message no longer claims it was sent.
 - Limits: signing in, codes and password resets still use WorkOS's own, longer time limits.
 
+## [2026-12-24] - Database follow-ups
+
+- Saving a transcript no longer takes the account-wide speaker lock, so a long save doesn't itself hold up speaker changes, splits and merges in your other transcripts. A speaker change on the transcript being saved still can, for up to 8 seconds; the editor offers none until it is completed.
+- Trying again after the connection drops no longer adds a person twice. Repeating a colour or organisation change that had already worked counts as success, not a conflict.
+- Records of pipeline trouble are deleted after 30 days. Until now they stayed for good, even after their transcript was deleted.
+- `jobs.inngest_event_id` is now `engine_request_id`, and unique; `jobs.type` is gone. The app needs these migrations: finish running jobs and stop the app and Inngest before applying them.
+- The database tests fail if a table has no row security or can be reached without signing in.
+- Limit: nothing caps how much one account can store yet (issue #177).
+
 ## [2026-12-24] - Editor and recording fixes
 
 - An unsaved recording kept on the device is offered however old it is. It used to be deleted after 7 days without a word.

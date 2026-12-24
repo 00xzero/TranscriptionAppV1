@@ -17,11 +17,11 @@ import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 const processing = (id: string, over: Partial<Row> = {}): Row => ({
-  id, transcript_id: 't-1', type: 'transcription', status: 'processing', created_at: minutesAgo(50), started_at: minutesAgo(50),
-  inngest_event_id: `request-${id}`, result_object_key: null, transcripts: { engine: 'deepgram' }, ...over,
+  id, transcript_id: 't-1', status: 'processing', created_at: minutesAgo(50), started_at: minutesAgo(50),
+  engine_request_id: `request-${id}`, result_object_key: null, transcripts: { engine: 'deepgram' }, ...over,
 })
 const queued = (id: string, over: Partial<Row> = {}) =>
-  processing(id, { status: 'queued', started_at: null, inngest_event_id: null, ...over })
+  processing(id, { status: 'queued', started_at: null, engine_request_id: null, ...over })
 
 function setup(jobs: Row[]) {
   mockAdmin.db = new FakeAdmin()
@@ -53,7 +53,7 @@ test('fails jobs past the timeout, queued or running, and leaves the rest', asyn
   setup([
     processing('running'), queued('waiting'), processing('no-start', { started_at: null }),
     processing('recent', { started_at: minutesAgo(5) }), queued('just-queued', { created_at: minutesAgo(5) }),
-    processing('other-work', { type: 'something-else' }), processing('done', { status: 'completed' }),
+    processing('done', { status: 'completed' }),
   ])
 
   const { result } = await run()
@@ -61,7 +61,7 @@ test('fails jobs past the timeout, queued or running, and leaves the rest', asyn
   expect(result).toEqual({ timedOutJobs: 3, recoveredJobs: 0, timeoutMinutes: 45 })
   expect(statuses()).toEqual({
     'running': 'error', 'waiting': 'error', 'no-start': 'error',
-    'recent': 'processing', 'just-queued': 'queued', 'other-work': 'processing', 'done': 'completed',
+    'recent': 'processing', 'just-queued': 'queued', 'done': 'completed',
   })
   for (const id of ['running', 'waiting']) {
     expect(mockAdmin.db.rows('jobs').find((job) => job.id === id)).toEqual(expect.objectContaining({
@@ -89,7 +89,7 @@ test('a job that moved on after it was read is left alone', async () => {
 
   const { result, error } = await run(() => {
     jobs[0].result_object_key = 'owner/t-1/linked.json.gz'
-    Object.assign(jobs[1], { status: 'processing', inngest_event_id: 'request-new', started_at: minutesAgo(0) })
+    Object.assign(jobs[1], { status: 'processing', engine_request_id: 'request-new', started_at: minutesAgo(0) })
     jobs[2].status = 'completed'
   })
 

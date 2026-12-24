@@ -66,8 +66,8 @@ FROM public.transcripts t WHERE t.user_id = '5eed0000-0000-4000-8000-00000000000
 INSERT INTO public.transcripts (id, user_id, title, status)
 SELECT '5eed0000-0000-4000-8000-0000000000c1', id, 'Saving', 'processing'
 FROM public.app_users WHERE id = '5eed0000-0000-4000-8000-00000000000a';
-INSERT INTO public.jobs (id, transcript_id, type, status) VALUES
-  ('5eed0000-0000-4000-8000-0000000000c2', '5eed0000-0000-4000-8000-0000000000c1', 'transcription', 'processing');
+INSERT INTO public.jobs (id, transcript_id, status) VALUES
+  ('5eed0000-0000-4000-8000-0000000000c2', '5eed0000-0000-4000-8000-0000000000c1', 'processing');
 CREATE TEMP TABLE save_payload AS
 SELECT jsonb_build_object(
   'speakers', '[{"num": 0}, {"num": 1}, {"num": 2}, {"num": 3}]'::jsonb,

@@ -267,7 +267,6 @@ describe('Start route idempotency', () => {
     expect(insertPayload).toMatchObject({
       transcript_id: 'proj-1',
       status: 'queued',
-      type: 'transcription',
       idempotency_key: 'idem-new',
     })
   })
@@ -369,7 +368,6 @@ describe('Start route idempotency', () => {
     expect(insertPayload).toMatchObject({
       transcript_id: 'proj-3',
       status: 'queued',
-      type: 'transcription',
     })
     expect(insertPayload).not.toHaveProperty('idempotency_key')
   })

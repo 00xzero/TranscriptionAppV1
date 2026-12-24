@@ -45,8 +45,8 @@ INSERT INTO public.transcripts (id, user_id, project_id, title, source_object_ke
    'f1000000-0000-4000-8000-000000000002/f3000000-0000-4000-8000-00000000000b/audio.webm'),
   ('f3000000-0000-4000-8000-00000000000c', 'f1000000-0000-4000-8000-000000000002', NULL, 'TC', NULL);
 
-INSERT INTO public.jobs (transcript_id, type, status) VALUES
-  ('f3000000-0000-4000-8000-000000000001', 'transcription', 'completed');
+INSERT INTO public.jobs (transcript_id, status) VALUES
+  ('f3000000-0000-4000-8000-000000000001', 'completed');
 INSERT INTO public.segments (id, transcript_id, user_id, start_ms, end_ms, text) VALUES
   ('f6000000-0000-4000-8000-000000000001', 'f3000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 0, 1000, 'hello');
 
@@ -109,8 +109,8 @@ SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts SET duration_secon
   WHERE id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.transcripts (user_id, title, status)
   VALUES ('f1000000-0000-4000-8000-000000000001', 'Forged', 'completed')$sql$, '42501');
-SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.jobs (transcript_id, type, status)
-  VALUES ('f3000000-0000-4000-8000-000000000002', 'transcription', 'error')$sql$, '42501');
+SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.jobs (transcript_id, status)
+  VALUES ('f3000000-0000-4000-8000-000000000002', 'error')$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$UPDATE public.jobs SET status = 'processing'
   WHERE transcript_id = 'f3000000-0000-4000-8000-000000000001'$sql$, '42501');
 SELECT pg_temp.assert_sqlstate($sql$DELETE FROM public.jobs

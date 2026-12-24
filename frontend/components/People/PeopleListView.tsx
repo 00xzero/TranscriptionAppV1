@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Plus, Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
@@ -32,6 +32,7 @@ import { refreshAfterConflict } from '@/lib/people/refreshAfterConflict'
 import { usePeopleDirectoryContext } from '@/lib/people/PeopleDirectoryContext'
 import { fromTranscriptId, personHref, personIdFromPathname } from '@/lib/people/routes'
 import { createPerson, deleteOrganisation, renameOrganisation } from '@/lib/supabase/queries'
+import { randomUuid } from '@/lib/ids'
 import { cn } from '@/lib/utils'
 import { BackToTranscript } from './BackToTranscript'
 import { PersonRow, PersonRowSkeleton } from './PersonRow'
@@ -55,6 +56,9 @@ export function PeopleListView() {
   const [byName, setByName] = useState(false)
   const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
+  // The id each name was sent with while the New person dialog is open, so
+  // trying a name again after a lost answer can't add the person twice.
+  const newPersonIdsRef = useRef(new Map<string, string>())
   const rowOpened = useCallback(() => { openedFromListRef.current = true }, [openedFromListRef])
 
   if (directory.loading) return <PeopleListSkeleton from={from} />
@@ -84,7 +88,11 @@ export function PeopleListView() {
   const hiddenMatches = includeHidden ? 0
     : filterDirectory(people, { query, organisations: selected, showHidden: true }).length - shown.length
   const filtered = query.trim() !== '' || selected.length > 0
-  const closeDialog = (open: boolean) => { if (!open) setDialog(null) }
+  const closeDialog = (open: boolean) => {
+    if (open) return
+    newPersonIdsRef.current.clear()
+    setDialog(null)
+  }
 
   return (
     <div className="space-y-6">
@@ -187,7 +195,10 @@ export function PeopleListView() {
           submitLabel={(name) => namesakesOf(people, name).length > 0 ? `Create another “${name.trim()}”` : 'Create'}
           pendingLabel="Creating…"
           onSubmit={async (name) => {
-            const person = await createPerson(name)
+            const ids = newPersonIdsRef.current
+            const id = ids.get(name) ?? randomUuid()
+            ids.set(name, id)
+            const person = await createPerson(name, id)
             directory.update((data) => updateDirectoryPerson(data, person))
             await directory.reload()
             openedFromListRef.current = true

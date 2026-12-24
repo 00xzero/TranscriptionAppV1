@@ -32,7 +32,7 @@ function setup(jobs: Array<Partial<Row> & { id: string }>) {
     db.tables.jobs.push({
       transcript_id: transcriptId,
       status: 'processing',
-      inngest_event_id: requestA,
+      engine_request_id: requestA,
       result_object_key: null,
       ...job,
     })
@@ -84,8 +84,8 @@ describe('storeEngineResult', () => {
   })
 
   test.each([
-    ['queued', { status: 'queued', inngest_event_id: null }],
-    ['without its request id', { inngest_event_id: null }],
+    ['queued', { status: 'queued', engine_request_id: null }],
+    ['without its request id', { engine_request_id: null }],
   ])('a job still %s throws, to be tried again, writing nothing', async (_label, state) => {
     const db = setup([{ id: jobA, ...state }])
 
@@ -96,7 +96,7 @@ describe('storeEngineResult', () => {
   test.each([
     ['done', { status: 'completed' }],
     ['failed', { status: 'error' }],
-    ['orphaned', { inngest_event_id: requestB }],
+    ['orphaned', { engine_request_id: requestB }],
     ['stale', { transcript_id: 'another' }],
   ])('a job that is %s is left alone', async (outcome, state) => {
     const db = setup([{ id: jobA, ...state }])
@@ -107,7 +107,7 @@ describe('storeEngineResult', () => {
   })
 
   test('a result for attempt A never lands on a newer attempt B', async () => {
-    const db = setup([{ id: jobA, status: 'error' }, { id: jobB, inngest_event_id: requestB }])
+    const db = setup([{ id: jobA, status: 'error' }, { id: jobB, engine_request_id: requestB }])
 
     await expect(store(db)).resolves.toBe('failed')
     expect(job(db, jobB)).toEqual(expect.objectContaining({ status: 'processing', result_object_key: null }))
@@ -185,10 +185,10 @@ describe('failAttempt', () => {
   })
 
   test.each([
-    ['not_ready', { status: 'queued', inngest_event_id: null }],
+    ['not_ready', { status: 'queued', engine_request_id: null }],
     ['done', { status: 'completed' }],
     ['failed', { status: 'error', error_message: 'first' }],
-    ['orphaned', { inngest_event_id: requestB }],
+    ['orphaned', { engine_request_id: requestB }],
     ['stale', { transcript_id: 'another' }],
   ])('a job that is %s is left alone', async (outcome, state) => {
     const db = setup([{ id: jobA, ...state }])
@@ -199,7 +199,7 @@ describe('failAttempt', () => {
   })
 
   test('a late failure for attempt A leaves the newer attempt B alone', async () => {
-    const db = setup([{ id: jobA, status: 'error' }, { id: jobB, inngest_event_id: requestB }])
+    const db = setup([{ id: jobA, status: 'error' }, { id: jobB, engine_request_id: requestB }])
 
     await expect(fail(db)).resolves.toBe('failed')
     expect(job(db, jobB).status).toBe('processing')
@@ -243,7 +243,7 @@ describe('failUnstartedJob', () => {
     failUnstartedJob({ supabase: db.asClient(), jobId: jobA, status: 'queued', message: 'Told', detail: 'timeout' })
 
   test('fails a job still queued', async () => {
-    const db = setup([{ id: jobA, status: 'queued', inngest_event_id: null }])
+    const db = setup([{ id: jobA, status: 'queued', engine_request_id: null }])
 
     await expect(failQueued(db)).resolves.toBe(true)
     expect(job(db)).toEqual(expect.objectContaining({ status: 'error', error_message: 'Told', error_detail: 'timeout' }))
@@ -273,7 +273,7 @@ describe('failRequest', () => {
     failRequest({ supabase: db.asClient(), requestId, message: 'Told', detail: 'cause' })
 
   test('fails the job that carries the request, and no other', async () => {
-    const db = setup([{ id: jobA }, { id: jobB, inngest_event_id: requestB }])
+    const db = setup([{ id: jobA }, { id: jobB, engine_request_id: requestB }])
 
     await expect(failBy(db, requestB)).resolves.toBe('recorded')
     expect(job(db).status).toBe('processing')
