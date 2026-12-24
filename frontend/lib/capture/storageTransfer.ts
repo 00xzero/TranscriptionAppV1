@@ -193,7 +193,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         return
       }
       if (isAccountChangedError(error)) throw new AccountChangedError()
-      if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.')
+      if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.', undefined, error)
     }
     // TUS can report complete after onUploadFinish failed to commit Storage metadata.
     throw new TransferError('The completed upload has no saved object.', 404)

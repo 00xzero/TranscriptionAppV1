@@ -315,10 +315,21 @@ describe('loading the text and the audio separately', () => {
     await waitFor(() => expect(result.current.textState).toBe('shown'))
     unmount()
     await act(async () => {})
-    act(() => result.current.retryAudio())
-    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
     expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it('asks for nothing when a failure is retried after leaving', async () => {
+    const fetchMock = answerWith(url(''))
+    fetchTranscriptData.mockRejectedValueOnce(new Error('DB timeout'))
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result, unmount } = render()
+    await waitFor(() => expect(result.current.audioFailed && result.current.textState === 'failed').toBe(true))
+    const textReads = fetchTranscriptData.mock.calls.length
+    unmount()
+    act(() => { result.current.retryAudio(); result.current.retryText() })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchTranscriptData).toHaveBeenCalledTimes(textReads)
   })
 
   it('retries the text as a whole, and a late answer from the first attempt changes nothing', async () => {
