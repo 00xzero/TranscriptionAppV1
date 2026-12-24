@@ -18,6 +18,8 @@ A transcript that doesn't exist, or isn't this account's, shows "Transcript not 
 
 Stored `words` are the fixed record of what the engine heard; each card aligns its (possibly edited) segment text against them with `core/transcript/word-alignment.ts` for click-to-seek and the playing-word highlight. The highlight is exact or off: a segment without stored words gets no highlight, and clicks fall back to an even spread across it. Text written without spaces (Japanese) is matched character by character and rejoined per word; engines mark such words `joinsPrevious`, so segment text keeps no spaces between them. The highlighted card and the playing word both follow a frame-accurate `playbackClock`; the scroll machine (timeupdate-paced, offset, held after seeks) drives scrolling only.
 
+A line break (Shift+Enter) is part of the segment's text, and the reading view shows it as the field does.
+
 ## Splitting
 
 Enter (or the scissors button) splits the segment being edited at the caret: `core/transcript/segment-split.ts` picks the cut, and `useSegmentSplit` waits for the database before showing it.

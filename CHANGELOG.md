@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Line breaks and page tops
+
+- A line break added with Shift+Enter shows when reading the transcript, not only while editing and in exports.
+- A page opened after scrolling down another starts at its top, with its heading in view.
+
 ## [2026-12-24] - Retry for waveforms
 
 - Opening a transcript whose waveform failed, or whose waveform file is gone, tries it again. A retry arrow above the audio bar spins meanwhile and turns red if it fails; press it to try again. It used to show only a grey bar. Retrying never runs or pays for a new transcription.

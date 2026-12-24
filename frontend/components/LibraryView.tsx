@@ -111,7 +111,7 @@ export default function LibraryView() {
           primary={{ kind: 'button', label: 'Try again', onClick: retry }}
         />
       ) : (
-      <div className="pt-[80px] px-6 pb-6 md:pt-[80px] md:px-10 md:pb-10 space-y-10 scroll-smooth">
+      <div className="pt-(--page-top) px-6 pb-6 md:px-10 md:pb-10 space-y-10 scroll-smooth">
       <h1 className="font-serif text-3xl text-foreground mb-6">
         <Greeting name={getUserFirstName()} />
       </h1>

@@ -120,6 +120,8 @@ body {
   --scrollbar-thumb: #6B6760;
   --scrollbar-thumb-hover: #4A4742;
   --header-height: 3.5rem;
+  /* Where a page's content starts, clear of the header. */
+  --page-top: calc(var(--header-height) + 1.5rem);
   /* Editor stacking order, lowest to highest. The contextual header and the
      editor's waveform controls share `main`'s stacking context, so these only
      mean something relative to each other: the header backdrop covers the
@@ -249,6 +251,15 @@ html.dark .bg-noise::before,
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
   background-clip: padding-box;
+}
+
+/* Where a new page or a #place is scrolled to. The pages scroll in
+   .app-scroll-root, but Next decides whether to scroll by reading this from
+   <html>, so both need it: without it, a page opened from one that was scrolled
+   down starts with its heading under the header. */
+html,
+.app-scroll-root {
+  scroll-padding-top: var(--page-top);
 }
 
 .app-scroll-root:has(> .editor-scroll-shell) {

@@ -91,7 +91,7 @@ function TranscriptsPageContent() {
 
   return (
     <>
-      <div className="space-y-4 pt-[80px] px-6 md:px-10">
+      <div className="space-y-4 pt-(--page-top) px-6 md:px-10">
       {!loadFailed && (
         <div className="flex items-center justify-between border-b border-border pb-2">
           <h1 className="font-serif text-2xl text-foreground">Transcripts</h1>

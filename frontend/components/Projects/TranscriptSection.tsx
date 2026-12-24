@@ -10,7 +10,7 @@ import { ListSectionHeading, ProjectList } from './ProjectList'
 import { TranscriptRow } from './TranscriptRow'
 
 /** The transcripts of one place, a project or Unfiled: how many, their tag filter and their rows. */
-export function TranscriptSection({ id, title, transcripts, actions, empty, className }: {
+export function TranscriptSection({ id, title, transcripts, actions, empty }: {
   /** The section's own id, for links to it; its heading's is `<id>-heading`. */
   id: string
   title: string
@@ -18,12 +18,11 @@ export function TranscriptSection({ id, title, transcripts, actions, empty, clas
   actions: TranscriptActions
   /** Shown instead while there are none. */
   empty?: ReactNode
-  className?: string
 }) {
   const headingId = `${id}-heading`
   const tags = useTags()
   return (
-    <section id={id} aria-labelledby={headingId} className={className}>
+    <section id={id} aria-labelledby={headingId}>
       <ListSectionHeading
         id={headingId}
         title={title}

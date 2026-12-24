@@ -4,6 +4,10 @@ What surrounds every signed-in page: the sidebar, header, providers and response
 
 `app/(app)/layout.tsx` holds the providers, sidebar, header and capture window. `app/(app)/error.tsx` sits inside it, so a page that crashes keeps all of them, and a recording keeps its controls.
 
+## Where a page starts
+
+Pages scroll in `.app-scroll-root`, not the window, and start `--page-top` down, clear of the header. Next brings a new page to the top by itself, but it reads `scroll-padding-top` from `<html>` to decide whether it needs to, so `globals.css` sets it on both. `/people` draws nothing of its own (its list is in the layout), so `PeopleShell` does this for itself on arriving. Browser Back is different: Next leaves scrolling to the browser, which doesn't remember an inner area's place, so the page keeps the scroll of the one just left (People starts at its top).
+
 ## Sidebar
 
 `NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Transcripts is beneath Library).
