@@ -10,7 +10,6 @@ const steps = {
     removeOriginal: jest.fn(),
     settleUnlinked: jest.fn(),
     claimWaveform: jest.fn(),
-    releaseWaveformClaim: jest.fn(),
 }
 const jobQueuedMock = jest.fn()
 
@@ -23,7 +22,6 @@ jest.mock('@/lib/media/prepare-steps', () => ({
     removeOriginal: (...a: unknown[]) => steps.removeOriginal(...a),
     settleUnlinked: (...a: unknown[]) => steps.settleUnlinked(...a),
     claimWaveform: (...a: unknown[]) => steps.claimWaveform(...a),
-    releaseWaveformClaim: (...a: unknown[]) => steps.releaseWaveformClaim(...a),
 }))
 jest.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),

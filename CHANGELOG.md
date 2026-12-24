@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Transcription follow-ups
+
+- A result now survives an outage of about 40 minutes on our side. Trying a failed transcript again uses the result we, Soniox or AssemblyAI already have, instead of paying for a new one.
+- Deleting a transcript also deletes any copy Soniox or AssemblyAI still holds, tried again every hour until they confirm it. Before, a copy left by a failed attempt stayed there for up to 30 days.
+- The message about key terms appears only when the engine refused them, not for any error that mentions a limit.
+- A waveform that failed is tried again after 1, 6 and 24 hours, and long recordings get more time.
+- The app needs two migrations, applied before it starts. They queue nothing for transcripts deleted earlier.
+- Limits: a new attempt pays again if the engine is still working on the old one. Deepgram keeps no copy to fall back on.
+
 ## [2026-12-24] - Database follow-ups
 
 - Saving a transcript no longer takes the account-wide speaker lock, so a long save doesn't itself hold up speaker changes, splits and merges in your other transcripts. A speaker change on the transcript being saved still can, for up to 8 seconds; the editor offers none until it is completed.

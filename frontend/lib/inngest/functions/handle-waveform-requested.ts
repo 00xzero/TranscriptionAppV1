@@ -41,21 +41,20 @@ export const handleWaveformRequested = inngest.createFunction(
         },
         retries: 3,
         onFailure: async ({ event }) => {
-            const { transcriptId } = event.data.event.data
-            try {
-                const supabase = createAdminClient()
-                await supabase
-                    .from('transcripts')
-                    .update({ waveform_status: 'error' })
-                    .eq('id', transcriptId)
-                    .in('waveform_status', ['pending', 'processing'])
-            } catch (err) {
-                console.error(`[inngest] handle-waveform onFailure DB update failed for ${transcriptId}:`, err)
-            }
+            const { transcriptId, sourceObjectKey, retry = 0 } = event.data.event.data
+            // Only this request's own failure: a newer retry may be waiting.
+            const { error } = await createAdminClient()
+                .from('transcripts')
+                .update({ waveform_status: 'error' })
+                .eq('id', transcriptId)
+                .eq('source_object_key', sourceObjectKey)
+                .eq('waveform_retries', retry)
+                .in('waveform_status', ['pending', 'processing'])
+            if (error) throw new Error(`Failed to mark the waveform of ${transcriptId} as failed: ${error.message}`)
         },
     },
     async ({ event, step }) => {
-        const { transcriptId, userId, sourceObjectKey } = event.data
+        const { transcriptId, userId, sourceObjectKey, retry = 0 } = event.data
         console.log(`[inngest] Waveform requested for transcript: ${transcriptId}`)
 
         // Validate event payload against the row of record (don't trust the event
@@ -95,6 +94,8 @@ export const handleWaveformRequested = inngest.createFunction(
                 .from('transcripts')
                 .update({ waveform_status: 'processing' })
                 .eq('id', transcriptId)
+                .eq('source_object_key', sourceObjectKey)
+                .eq('waveform_retries', retry)
                 // Include processing so retries of this event can re-run the
                 // generation step after transient ffmpeg/storage failures.
                 .in('waveform_status', ['pending', 'processing', 'skipped'])
@@ -163,6 +164,18 @@ export const handleWaveformRequested = inngest.createFunction(
             const objectKey = buildWaveformObjectKey(userId, transcriptId)
             const body = JSON.stringify(artifact)
 
+            // Every waveform of a transcript has the same key: one made from a
+            // file replaced meanwhile must not overwrite the current one.
+            const { data: current, error: currentError } = await supabase
+                .from('transcripts')
+                .select('source_object_key')
+                .eq('id', transcriptId)
+                .maybeSingle()
+            if (currentError) throw new Error(`Failed to read transcript ${transcriptId}: ${currentError.message}`)
+            if (current?.source_object_key !== verifiedSourceObjectKey) {
+                throw new NonRetriableError(`The file of transcript ${transcriptId} was replaced or deleted`)
+            }
+
             const { error: uploadError } = await supabase.storage
                 .from(WAVEFORM_BUCKET)
                 .upload(objectKey, body, {
@@ -183,6 +196,8 @@ export const handleWaveformRequested = inngest.createFunction(
                     waveform_version: WAVEFORM_ARTIFACT_VERSION,
                 })
                 .eq('id', transcriptId)
+                // Whichever retry made it, but only for the file it was made from.
+                .eq('source_object_key', verifiedSourceObjectKey)
                 .select('id')
                 .single()
 

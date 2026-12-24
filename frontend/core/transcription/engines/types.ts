@@ -38,8 +38,8 @@ export interface EngineWords {
     model?: string | null;
 }
 
-/** How a job stands at its engine: still queued or running, or how it ended. */
-export type EngineJobStatus = "running" | "completed" | "error";
+/** How a job stands at its engine: still queued or running, how it ended, or `missing` when the engine has no such job. */
+export type EngineJobStatus = "running" | "completed" | "error" | "missing";
 
 export interface TranscriptionEngine {
     id: EngineId;
@@ -50,6 +50,17 @@ export interface TranscriptionEngine {
      * engine that can't be asked (Deepgram keeps no job to ask about).
      */
     status?(requestId: string): Promise<EngineJobStatus>;
+    /**
+     * A completed job's result, exactly as the engine sent it, for storing.
+     * This and `forget` are left out by an engine that keeps no copy (Deepgram).
+     */
+    fetchResult?(requestId: string): Promise<string>;
+    /** Delete the job at the engine; one already gone counts as deleted. */
+    forget?(requestId: string): Promise<void>;
     /** The stored result file, exactly as the engine sent it, as our words. */
     resultToWords(rawJson: string): EngineWords;
 }
+
+/** An engine that keeps each job, so it can be asked, fetched from and told to forget. */
+export type FetchingEngine = TranscriptionEngine & Required<Pick<TranscriptionEngine, "status" | "fetchResult" | "forget">>;
+export type FetchingEngineId = Exclude<EngineId, "deepgram">;

@@ -17,59 +17,38 @@ export const START_FAILED_MESSAGE = "Failed to start transcription. Please try a
 export const TIMED_OUT_MESSAGE = "Transcription timed out. Please try again.";
 
 /**
- * Why an engine refused to start a job. Key terms are sent to every engine, so
- * their errors are recognised here once; only a refused start can be about
- * them, so no other failure goes through this.
+ * Why a job could not be started. It is about the key terms only when some were
+ * sent and the engine itself refused the request over them: an outage's text
+ * can hold the same words ("context deadline exceeded"). Only a refused start
+ * can be about them, so no other failure goes through this.
  */
-export function classifyStartError(errorText: string): {
+export function classifyStartError(
+    errorText: string,
+    { engine, keyTermsSent }: { engine: TranscriptionEngine; keyTermsSent: boolean }
+): {
     type: ErrorType;
     message: string;
 } {
-    const errorLower = errorText.toLowerCase();
+    const general = { type: ERROR_TYPE_GENERAL, message: START_FAILED_MESSAGE };
+    const refusal = /^(\w+) API error: (?:400|413|422) - (.*)$/s.exec(errorText);
+    if (!keyTermsSent || refusal?.[1] !== TRANSCRIPTION_ENGINE_BRANDS[engine]) return general;
 
-    // Keyterm limit exceeded
-    if (errorLower.includes("keyterm") && errorLower.includes("limit")) {
-        return {
-            type: ERROR_TYPE_KEYTERM,
-            message:
-                "Too many key terms. Please reduce to fewer terms or shorter phrases.",
-        };
-    }
-
-    // Token limit (keyterms use tokens internally)
-    if (
-        errorLower.includes("token") &&
-        (errorLower.includes("limit") || errorLower.includes("exceed"))
-    ) {
-        return {
-            type: ERROR_TYPE_KEYTERM,
-            message:
-                "Key terms exceed the token limit. Try using fewer multi-word phrases.",
-        };
-    }
-
+    const answer = refusal[2].toLowerCase();
+    const tooMany = /limit|exceed|too (?:long|large|many)/.test(answer);
     // Soniox carries key terms in `context`, which has a size limit of its own.
-    if (
-        errorLower.includes("context") &&
-        ["limit", "exceed", "too long", "too large"].some((phrase) => errorLower.includes(phrase))
-    ) {
+    if (engine === "soniox" && tooMany && answer.includes("context")) {
         return {
             type: ERROR_TYPE_KEYTERM,
-            message:
-                "Too many key terms for Soniox. Please use fewer or shorter terms.",
+            message: "Too many key terms for Soniox. Please use fewer or shorter terms.",
         };
     }
-
-    // Generic keyterm error
-    if (errorLower.includes("keyterm") || errorLower.includes("keyword")) {
-        return {
-            type: ERROR_TYPE_KEYTERM,
-            message:
-                "There was an issue with your key terms. Please review and try again.",
-        };
-    }
-
-    return { type: ERROR_TYPE_GENERAL, message: START_FAILED_MESSAGE };
+    if (!/key[ _-]?(?:terms?|words?)/.test(answer)) return general;
+    return {
+        type: ERROR_TYPE_KEYTERM,
+        message: tooMany
+            ? "Too many key terms. Please reduce to fewer terms or shorter phrases."
+            : "There was an issue with your key terms. Please review and try again.",
+    };
 }
 
 /**

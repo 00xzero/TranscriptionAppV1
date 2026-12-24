@@ -41,6 +41,8 @@ export const TranscriptSchema = z.object({
   waveform_status: WaveformStatusSchema,
   waveform_points_per_second: z.number().nullable(),
   waveform_version: z.number().int().nullable(),
+  // How often a failed waveform was asked for again (retry-waveforms).
+  waveform_retries: z.number().int(),
   created_at: z.string(),
   updated_at: z.string(),
 })

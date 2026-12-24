@@ -15,6 +15,7 @@ import {
     SaveTranscriptSegmentsResultSchema,
 } from "@/contracts/db";
 import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
+import { RESULT_RETRIES } from "@/lib/inngest/engine-callback";
 import { transcriptionWebhookTrigger } from "@/lib/inngest/events";
 import { getEngine } from "@/lib/transcription/engines.server";
 import { buildRpcPayload } from "@/lib/transcription/segments-payload";
@@ -27,7 +28,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
     {
         id: "handle-transcription-webhook",
         triggers: [{ event: transcriptionWebhookTrigger }],
-        retries: 3,
+        retries: RESULT_RETRIES,
         // Limit to 1 concurrent execution per transcript so replayed or duplicate
         // webhook deliveries cannot interleave segment rewrites.
         concurrency: {

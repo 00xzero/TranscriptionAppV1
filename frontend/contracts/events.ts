@@ -66,6 +66,8 @@ export const WaveformRequestedDataSchema = z.object({
   transcriptId: UuidSchema,
   userId: UuidSchema,
   sourceObjectKey: z.string().min(1),
+  // Which retry this is (transcripts.waveform_retries); left out for the first request.
+  retry: z.number().int().optional(),
 })
 
 export type TranscriptionRequestedData = z.infer<typeof TranscriptionRequestedDataSchema>

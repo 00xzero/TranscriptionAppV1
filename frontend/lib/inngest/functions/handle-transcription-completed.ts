@@ -7,13 +7,14 @@
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/lib/transcription/transition";
+import { RESULT_RETRIES } from "@/lib/inngest/engine-callback";
 import { transcriptionCompletedTrigger } from "@/lib/inngest/events";
 
 export const handleTranscriptionCompleted = inngest.createFunction(
     {
         id: "handle-transcription-completed",
         triggers: [{ event: transcriptionCompletedTrigger }],
-        retries: 3,
+        retries: RESULT_RETRIES,
     },
     async ({ event, step }) => {
         const { transcriptId, jobId, duration } = event.data;

@@ -51,7 +51,9 @@ export async function stageDeepgramResult({ supabase, callback, rawBody }: {
         await removeTranscriptionResult(supabase, resultKey, 'stageDeepgramResult')
         return 'ignored'
     }
-    if (before !== 'active') return 'ignored'
+    // A result that comes after its job was given up on is kept, not passed on:
+    // starting the transcript again uses it (reuse-result.server.ts).
+    if (before !== 'active' && before !== 'failed') return 'ignored'
 
     await uploadTranscriptionResult(supabase, resultKey, rawBody)
 

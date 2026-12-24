@@ -50,6 +50,7 @@ const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
   waveform_status: 'skipped',
   waveform_points_per_second: null,
   waveform_version: null,
+  waveform_retries: 0,
   created_at: '2026-04-01T12:00:00Z',
   updated_at: '2026-04-01T13:00:00Z',
   ...overrides,

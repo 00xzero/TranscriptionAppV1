@@ -231,14 +231,14 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     expect(result).toEqual(expect.objectContaining({ status: 'stale' }))
   })
 
-  test('an error callback for a job whose result is linked fails nothing and keeps the engine\'s copy', async () => {
+  test('an error callback for a job whose result is linked fails nothing, and the engine\'s copy can go', async () => {
     setup({ result_object_key: key })
     engine.failed()
 
     await run('error')
 
     expect(job().status).toBe('processing')
-    expect(engine.forget).not.toHaveBeenCalled()
+    expect(engine.forget).toHaveBeenCalledWith(requestId)
   })
 
   test('a failure that cannot be recorded is retried, deleting nothing', async () => {
@@ -276,15 +276,17 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
         error_detail: 'engine down',
       }))
       expect(mockAdmin.db.rows('failed_events')).toEqual([])
+      expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([])
       expect(engine.forget).not.toHaveBeenCalled()
     })
 
+    const queued = [expect.objectContaining({ engine: name, request_id: requestId })]
     test.each([
-      ['a linked result', { result_object_key: key }],
-      ['a finished job', { status: 'completed' }],
-      ['a job that has not started', { status: 'queued', engine_request_id: null }],
-      ['another request\'s job', { engine_request_id: 'another-request' }],
-    ])('%s is left alone, and the trouble recorded', async (_label, state) => {
+      ['a linked result', { result_object_key: key }, queued],
+      ['a finished job', { status: 'completed' }, queued],
+      ['a job that has not started', { status: 'queued', engine_request_id: null }, []],
+      ['another request\'s job', { engine_request_id: 'another-request' }, queued],
+    ])('%s is left alone, the trouble recorded, and a copy nothing needs queued for deletion', async (_label, state, copies) => {
       setup(state)
       const before = { ...job() }
 
@@ -294,7 +296,14 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
       expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({
         event_name: `${name}/callback_unfinished`, transcript_id: transcriptId, job_id: jobId, error_message: 'engine down',
       })])
+      expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual(copies)
       expect(engine.forget).not.toHaveBeenCalled()
+    })
+
+    test('a copy that cannot be queued makes it throw, so it is retried', async () => {
+      setup({ status: 'completed' })
+      mockAdmin.db.failingUpdates.add('engine_copies_to_delete')
+      await expect(giveUp()).rejects.toThrow('write failed')
     })
 
     test('for a deleted transcript the record points at no rows', async () => {

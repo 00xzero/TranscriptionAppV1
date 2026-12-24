@@ -9,7 +9,7 @@
  * lets a run caught mid-deploy repeat it.
  */
 
-import { deleteAssemblyAITranscript, fetchAssemblyAITranscript } from "@/infra/assemblyai";
+import { fetchAssemblyAITranscript } from "@/infra/assemblyai";
 import { assemblyaiCallbackTrigger } from "@/lib/inngest/events";
 import { createFetchingEngineCallback, onFetchingEngineCallbackFailure } from "@/lib/inngest/fetching-engine-callback";
 
@@ -21,14 +21,6 @@ export const handleAssemblyAICallback = createFetchingEngineCallback({
     functionId: "handle-assemblyai-callback",
     trigger: assemblyaiCallbackTrigger,
     forgetStepId: "forget-at-assemblyai",
-    fetchResult: async (requestId) => {
-        const { raw, transcript } = await fetchAssemblyAITranscript(requestId);
-        // A transcript the callback called completed but is not would store nothing usable.
-        if (transcript.status !== "completed") {
-            throw new Error(`AssemblyAI transcript ${requestId} is ${transcript.status}, not completed`);
-        }
-        return JSON.stringify(raw);
-    },
     fetchFailure: async (requestId) => {
         const { transcript } = await fetchAssemblyAITranscript(requestId);
         return {
@@ -36,5 +28,4 @@ export const handleAssemblyAICallback = createFetchingEngineCallback({
             detail: JSON.stringify({ status: transcript.status, error: transcript.error ?? null }),
         };
     },
-    forget: deleteAssemblyAITranscript,
 });

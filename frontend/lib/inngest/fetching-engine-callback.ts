@@ -4,8 +4,8 @@
  * linked, handed off to transcription/webhook, and only then deleted at the
  * engine, which otherwise keeps it for 30 days. Our own records are read
  * first, so a replayed or late callback fetches nothing. A failed attempt's
- * copy is kept at the engine, since it may be wanted to recover the
- * transcript, and so is everything when retries run out.
+ * copy is kept at the engine: starting the transcript again uses it
+ * (lib/transcription/reuse-result.server.ts).
  */
 
 import { inngest } from "@/infra/inngest/client";
@@ -14,45 +14,44 @@ import type { Attempt } from "@/core/transcription/attempt";
 import { engineFailureMessage } from "@/core/transcription/errors";
 import { readAttempt } from "@/lib/transcription/attempt.server";
 import { failAttempt, notReady, storeEngineResult, type FailOutcome, type StoreOutcome } from "@/lib/transcription/engine-results.server";
-import { TRANSCRIPTION_ENGINE_BRANDS, type TranscriptionEngine } from "@/contracts/transcription-options";
+import { TRANSCRIPTION_ENGINE_BRANDS } from "@/contracts/transcription-options";
+import type { FetchingEngineId } from "@/core/transcription/engines/types";
+import { getFetchingEngine } from "@/lib/transcription/engines.server";
 import type { SonioxCallbackData } from "@/contracts/events";
 import { assemblyaiCallbackTrigger, sonioxCallbackTrigger } from "@/lib/inngest/events";
-import { handOffEvent, onEngineCallbackFailure } from "@/lib/inngest/engine-callback";
+import { handOffEvent, onEngineCallbackFailure, RESULT_RETRIES } from "@/lib/inngest/engine-callback";
 
 /** What a fetching engine's callback carries; the same for every such engine. */
 export type FetchingEngineCallbackData = SonioxCallbackData;
 
-/** What the shared handler needs from an engine whose result it fetches. */
-export interface FetchingEngine {
-    engine: TranscriptionEngine;
+/** What the shared handler needs beside the engine's own contract. */
+export interface FetchingEngineCallback {
+    engine: FetchingEngineId;
     /** The Inngest function's id; fixed once deployed, like its step ids. */
     functionId: string;
     trigger: typeof sonioxCallbackTrigger | typeof assemblyaiCallbackTrigger;
     /** The cleanup step's id, named for the engine. */
     forgetStepId: string;
-    /** The result to store: the engine's answer, exactly as it sent it. */
-    fetchResult(requestId: string): Promise<string>;
     /** Why the engine says the job failed, and its own record of the failure. */
     fetchFailure(requestId: string): Promise<{ reason: string | null; detail: string }>;
-    /** Delete the job at the engine; one already gone counts as deleted. */
-    forget(requestId: string): Promise<void>;
 }
 
 /**
  * When the engine's copy can go: ours is linked and handed off, the job is
- * finished or its failure recorded, the transcript is gone, or the start was
- * an orphan. In every other state it may be the only copy.
+ * finished or the failure the engine itself reported is recorded, the
+ * transcript is gone, or the start was an orphan. In every other state it may
+ * be the only copy.
  */
-const FORGET_WHEN: ReadonlySet<string> = new Set(["stored", "recorded", "done", "gone", "orphaned"]);
+const FORGET_WHEN: ReadonlySet<string> = new Set(["stored", "linked", "recorded", "done", "gone", "orphaned"]);
 
 /** What the run reports when it only cleaned up. */
 const FORGOTTEN_STATUS: Record<string, string> = { gone: "forgotten", orphaned: "stale" };
 
 /**
- * When retries run out. The engine's copy is never deleted here: before the
- * handoff it is the only copy, and after it only cleanup failed.
+ * When retries run out. The engine's copy is never deleted here: it may be the
+ * only one, for the next start to use. One we need no more is queued instead.
  */
-export function onFetchingEngineCallbackFailure(engine: TranscriptionEngine) {
+export function onFetchingEngineCallbackFailure(engine: FetchingEngineId) {
     return async ({
         event,
         error,
@@ -65,15 +64,16 @@ export function onFetchingEngineCallbackFailure(engine: TranscriptionEngine) {
     };
 }
 
-export function createFetchingEngineCallback(source: FetchingEngine) {
+export function createFetchingEngineCallback(source: FetchingEngineCallback) {
     const { engine } = source;
+    const { fetchResult, forget } = getFetchingEngine(engine);
     const brand = TRANSCRIPTION_ENGINE_BRANDS[engine];
 
     return inngest.createFunction(
         {
             id: source.functionId,
             triggers: [{ event: source.trigger }],
-            retries: 4,
+            retries: RESULT_RETRIES,
             // One callback per transcript at a time, like the result handler.
             concurrency: { limit: 1, key: "event.data.transcriptId" },
             onFailure: onFetchingEngineCallbackFailure(engine),
@@ -96,7 +96,7 @@ export function createFetchingEngineCallback(source: FetchingEngine) {
                     state: await storeEngineResult({
                         supabase: createAdminClient(),
                         callback,
-                        fetchBody: () => source.fetchResult(requestId),
+                        fetchBody: () => fetchResult(requestId),
                     }),
                 })));
                 // Inngest records the send, so no later retry repeats it.
@@ -120,7 +120,7 @@ export function createFetchingEngineCallback(source: FetchingEngine) {
                 return { status: "stale", transcriptId, jobId };
             }
 
-            await step.run(source.forgetStepId, () => source.forget(requestId));
+            await step.run(source.forgetStepId, () => forget(requestId));
 
             return { status: FORGOTTEN_STATUS[state] ?? status, transcriptId, jobId };
         }

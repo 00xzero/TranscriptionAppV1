@@ -31,7 +31,7 @@ jest.mock('node:child_process', () => ({ spawn: (...args: [string, string[]]) =>
 jest.mock('@ffmpeg-installer/ffmpeg', () => ({ path: 'ffmpeg' }))
 jest.mock('@ffprobe-installer/ffprobe', () => ({ path: 'ffprobe' }))
 
-import { probeSourceMedia, scanAudioDuration } from '@/lib/audio/ffmpeg'
+import { packetReadTimeoutMs, probeSourceMedia, scanAudioDuration } from '@/lib/audio/ffmpeg'
 
 // ffprobe prints most numbers as strings.
 const aacTrack = {
@@ -162,5 +162,29 @@ describe('probeSourceMedia', () => {
             sizeBytes: 0,
             audioDurationSeconds: null,
         })
+    })
+})
+
+describe('packetReadTimeoutMs', () => {
+    const MB = 1024 * 1024
+    const saved = process.env.FFPROBE_TIMEOUT_MS
+    afterEach(() => {
+        if (saved === undefined) delete process.env.FFPROBE_TIMEOUT_MS
+        else process.env.FFPROBE_TIMEOUT_MS = saved
+    })
+
+    test.each([
+        ['a size ffprobe does not give', undefined, 15_000],
+        ['a small file', String(4 * MB), 16_000],
+        ['a two-hour recording', String(100 * MB), 35_000],
+        ['a huge one, at most', String(5000 * MB), 120_000],
+    ])('%s', (_case, size, expected) => {
+        delete process.env.FFPROBE_TIMEOUT_MS
+        expect(packetReadTimeoutMs(size)).toBe(expected)
+    })
+
+    test('the environment setting wins', () => {
+        process.env.FFPROBE_TIMEOUT_MS = '7000'
+        expect(packetReadTimeoutMs(String(100 * MB))).toBe(7000)
     })
 })
