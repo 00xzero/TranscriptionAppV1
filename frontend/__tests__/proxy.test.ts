@@ -239,6 +239,17 @@ describe('proxy', () => {
     expect(response.headers.get('location')).toBeNull()
   })
 
+  // A second sign-in tab, left open while another one signed in.
+  test('a signed-in Server Action on the sign-in page runs, though loading the page goes to the Library', async () => {
+    sessionFor({ id: 'user_01' })
+    const action = await proxy(new NextRequest('http://localhost:3000/auth', { method: 'POST', headers: { 'next-action': 'abc123' } }))
+    const load = await proxy(request('/auth'))
+
+    expect(action.status).toBe(200)
+    expect(action.headers.get('location')).toBeNull()
+    expect(load.headers.get('location')).toBe('http://localhost:3000/')
+  })
+
   test('leaves public routes and API routes to answer for themselves', async () => {
     const page = await proxy(request('/auth'))
     const api = await proxy(request('/api/transcripts'))

@@ -203,7 +203,10 @@ export async function proxy(request: NextRequest) {
     return handleAuthkitHeaders(request, headers, { redirect: signInPath(`${path}${request.nextUrl.search}`) })
   }
 
-  if (isAuthRoute && session.user) {
+  // Not the sign-in form's own Server Actions: a second sign-in tab still open
+  // after another one signed in would get the Library's page as its answer, and
+  // report a lost connection. It signs in as usual instead.
+  if (isAuthRoute && session.user && !request.headers.has('next-action')) {
     return handleAuthkitHeaders(request, headers, { redirect: '/' })
   }
 
