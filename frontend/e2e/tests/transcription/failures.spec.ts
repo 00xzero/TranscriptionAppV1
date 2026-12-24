@@ -1,0 +1,41 @@
+import { db, expect, test } from '../../fixtures'
+import { openTranscript, transcriptId, upload } from '../../steps'
+
+test('a failed transcription says so in our words, and starting it again works', async ({ page, account }) => {
+  await account.engine('fail', 'complete')
+  await upload(page, 'Second try')
+  const id = await transcriptId(account, 'Second try', 'error')
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Second try' })
+  await expect(row.getByText(/couldn.t|could not/i)).toBeVisible()
+  await expect(row.getByText(/Bad Request/)).toHaveCount(0)
+
+  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  await transcriptId(account, 'Second try')
+  await openTranscript(page, id)
+  expect(await account.engineJobs()).toHaveLength(2)
+})
+
+test('starting again uses a result that came late instead of paying twice', async ({ page, account }) => {
+  await account.engine('hold')
+  await upload(page, 'Paid once')
+  const id = await transcriptId(account, 'Paid once', 'processing')
+  await expect.poll(async () => (await account.engineJobs()).length).toBe(1)
+
+  // We gave up on the job, and only then did the engine answer.
+  const { data: job } = await db.from('jobs').select('id').eq('transcript_id', id).single()
+  const { error } = await db.rpc('transition_job_status', {
+    p_job_id: job!.id, p_to_status: 'error', p_extra_fields: { error_message: 'Gave up waiting.' }, p_metadata: {}, p_context: 'browser test',
+  })
+  expect(error).toBeNull()
+  await account.releaseEngine()
+  await expect.poll(async () => (await account.engineJobs())[0].callbacks.at(-1)).toBe(200)
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Paid once' })
+  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  await transcriptId(account, 'Paid once')
+  await openTranscript(page, id)
+  expect(await account.engineJobs()).toHaveLength(1)
+})

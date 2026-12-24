@@ -1,0 +1,17 @@
+What a person sees: they are stuck in the editor when a save keeps failing.
+test: playwright test tests/editor/saving --trace off
+fails: leaving while a save fails offers to stay or leave
+at: expect(page).toHaveURL('/')
+
+diff --git a/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx b/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
+--- a/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
++++ b/app/(app)/editor/[id]/components/LeaveEditorDialog.tsx
+@@ -45,7 +45,7 @@ export default function LeaveEditorDialog({ phase, hasUnsaved, onStay, onLeave,
+           )}
+           <AlertDialogCancel>Stay</AlertDialogCancel>
+           {phase !== 'saving' && (
+-            <AlertDialogAction onClick={onLeave}>Leave without saving</AlertDialogAction>
++            <AlertDialogAction onClick={() => {}}>Leave without saving</AlertDialogAction>
+           )}
+         </div>
+       </AlertDialogContent>

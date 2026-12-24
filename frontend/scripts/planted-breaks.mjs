@@ -5,22 +5,25 @@
 //
 //   npm run test:breaks               # every break
 //   npm run test:breaks -- recording  # those whose file name contains "recording"
+//   npm run test:breaks -- --quick    # those a browser isn't needed for
 //
 // A patch starts with a sentence on what a person would see, then:
 //   test: <runner> <arguments>   the command that should catch it (run with npx)
 //   fails: <text>                the name of the test that has to fail
+//   at: <code>                   browser tests only: the line it has to fail on, so
+//                                a stack that is down doesn't pass for a catch
 import { spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { copyApp, FRONTEND } from './app-copy.mjs'
 
-const FRONTEND = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const PATCHES = path.join(FRONTEND, 'planted-breaks')
-const SKIP = new Set(['node_modules', '.next', 'test-results', 'playwright-report'])
 
 function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  // The browser-test stack needs the migrations, which are outside the copy.
+  const env = { ...process.env, E2E_INFRA: path.join(FRONTEND, '..', 'infra', 'supabase') }
+  const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error) throw result.error
   return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` }
 }
@@ -36,8 +39,18 @@ function reportsFailure(output, name) {
   return output.split('\n').some((line) => /^\s*(●|✕|✘|×|FAIL)/.test(line) && line.includes(name))
 }
 
-const filter = process.argv[2] ?? ''
-const names = readdirSync(PATCHES).filter((name) => name.endsWith('.patch') && name.includes(filter)).sort()
+/** Whether Playwright's report on this test points at this line of code. */
+function failedAt(output, name, code) {
+  const report = output.split(/^(?=\s+\d+\) \[)/m).find((part) => /^\s+\d+\) \[/.test(part) && part.split('\n')[0].includes(name))
+  return report?.split('\n').some((line) => /^\s*>\s*\d+ \|/.test(line) && line.includes(code)) ?? false
+}
+
+const quick = process.argv.includes('--quick')
+const filter = process.argv.slice(2).find((argument) => !argument.startsWith('--')) ?? ''
+const needsBrowser = (name) => header(readFileSync(path.join(PATCHES, name), 'utf8'), 'test').startsWith('playwright')
+const names = readdirSync(PATCHES)
+  .filter((name) => name.endsWith('.patch') && name.includes(filter) && !(quick && needsBrowser(name)))
+  .sort()
 if (names.length === 0) {
   console.error(`No planted break matches "${filter}".`)
   process.exit(1)
@@ -46,20 +59,14 @@ if (names.length === 0) {
 const copy = mkdtempSync(path.join(tmpdir(), 'planted-breaks-'))
 let missed = 0
 try {
-  cpSync(FRONTEND, copy, {
-    recursive: true,
-    filter: (source) => !SKIP.has(path.relative(FRONTEND, source)) && !path.basename(source).startsWith('.env'),
-  })
-  // Linked file by file where possible: Turbopack refuses a symlinked node_modules.
-  if (!run('cp', ['-al', path.join(FRONTEND, 'node_modules'), copy], FRONTEND).ok) {
-    cpSync(path.join(FRONTEND, 'node_modules'), path.join(copy, 'node_modules'), { recursive: true })
-  }
+  copyApp(copy)
 
   for (const name of names) {
     const patch = path.join(PATCHES, name)
     const text = readFileSync(patch, 'utf8')
     const [runner, ...args] = header(text, 'test').split(' ')
     const expected = header(text, 'fails')
+    const line = runner === 'playwright' ? header(text, 'at') : null
 
     const applied = run('git', ['apply', patch], copy)
     let problem = null
@@ -68,8 +75,8 @@ try {
     } else {
       const { ok, output } = run('npx', ['--no-install', runner, ...args], copy)
       if (ok) problem = 'NOT CAUGHT: every test still passed'
-      else if (!reportsFailure(output, expected)) {
-        problem = `failed for another reason than "${expected}"\n${output.split('\n').slice(-40).join('\n')}`
+      else if (!reportsFailure(output, expected) || (line && !failedAt(output, expected, line))) {
+        problem = `failed for another reason than "${expected}"${line ? ` at "${line}"` : ''}\n${output.split('\n').slice(-80).join('\n')}`
       }
       const undone = run('git', ['apply', '-R', patch], copy)
       if (!undone.ok) throw new Error(`could not undo ${name}: ${undone.output}`)

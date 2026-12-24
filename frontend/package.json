@@ -16,6 +16,9 @@
     "test:ci": "jest --runInBand",
     "test:db": "bash scripts/test-db.sh",
     "test:db:clean": "bash scripts/test-db-clean.sh",
+    "e2e": "playwright test",
+    "e2e:pr": "playwright test --grep-invert @nightly",
+    "e2e:down": "node e2e/stack/stack.mjs down",
     "test:breaks": "node scripts/planted-breaks.mjs",
     "db:types": "supabase gen types typescript --local --schema public --workdir ../infra > infra/supabase/database.types.ts.tmp && mv infra/supabase/database.types.ts.tmp infra/supabase/database.types.ts || (rm -f infra/supabase/database.types.ts.tmp; exit 1)",
     "inngest": "npx --ignore-scripts=false inngest-cli@1.59.0 dev -u http://127.0.0.1:3000/api/inngest --no-discovery"
@@ -64,6 +67,7 @@
   },
   "devDependencies": {
     "@inngest/test": "^1.0.0",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "7.0.1",

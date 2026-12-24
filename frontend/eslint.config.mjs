@@ -2,6 +2,8 @@ import nextConfig from "eslint-config-next";
 
 const config = [
   ...nextConfig,
+  // Types only, which the config above parses as plain JavaScript.
+  { ignores: ["**/*.d.mts"] },
   {
     // Downgrade new React 19 rules to warnings — pre-existing patterns,
     // not regressions from the Next.js 16 upgrade. Address in a follow-up.

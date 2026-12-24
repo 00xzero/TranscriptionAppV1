@@ -1,0 +1,16 @@
+What a person sees: sign-in works but they stay on the form.
+test: playwright test tests/sign-in/sign-in --trace off
+fails: a wrong password, then the right one, lands on the page first asked for
+at: expect(page).toHaveURL('/projects')
+
+diff --git a/components/auth/SignInForm.tsx b/components/auth/SignInForm.tsx
+--- a/components/auth/SignInForm.tsx
++++ b/components/auth/SignInForm.tsx
+@@ -190,7 +190,6 @@ function Steps({
+     switch (result.kind) {
+       case 'finish':
+         setLeaving(from)
+-        window.location.assign(result.url)
+         return
+       case 'code':
+         setCode({ attempt: result.attempt, challenge: result.challenge, email: result.email })

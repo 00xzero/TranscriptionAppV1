@@ -1,0 +1,40 @@
+name: Browser tests
+description: Installs what the browser tests need, runs a command from frontend/, and keeps the traces and logs of a failure.
+
+inputs:
+  command:
+    description: The command to run.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - uses: supabase/setup-cli@v3
+      with:
+        version: 2.114.0
+    - run: npm ci
+      shell: bash
+      working-directory: frontend
+    - run: npx playwright install --with-deps chromium
+      shell: bash
+      working-directory: frontend
+    - run: ${{ inputs.command }}
+      shell: bash
+      working-directory: frontend
+    - if: failure()
+      run: docker logs transcription-app-e2e-inngest > ~/.cache/transcription-app-e2e/logs/inngest.log 2>&1 || true
+      shell: bash
+    - if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: browser-tests
+        path: |
+          frontend/playwright-report
+          frontend/test-results
+          ~/.cache/transcription-app-e2e/logs
+        retention-days: 7

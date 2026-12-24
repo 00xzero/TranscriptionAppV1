@@ -19,6 +19,7 @@ The explanations behind the rules below are in `.docs/how-it-works/`. **Read the
 | Transcript editor and exports | `editor.md` |
 | Realtime, list performance, links | `live-updates-and-lists.md` |
 | Sidebar, header, crash page, security headers, colours | `app-shell.md` |
+| Browser journeys, their local stack and its stand-ins | `browser-tests.md` |
 
 ## Commands
 
@@ -33,6 +34,8 @@ npm test              # all Jest tests; add a path to run some
 npm run test:ci       # the same, one at a time
 npm run test:db       # database tests against the running local stack (leaves its data alone)
 npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
+npm run e2e           # browser journeys on their own local stack (Docker and the Supabase CLI; no accounts or keys); add -- tests/editor to run some
+npm run e2e:down      # stop that stack and delete its database
 npm run test:breaks   # breaks features on purpose; each break in planted-breaks/ must turn its test red
 npm run db:types      # regenerate database.types.ts, after a migration
 npm run inngest       # Inngest dev server
@@ -149,8 +152,9 @@ The layering is load-bearing. Respect it when adding code:
 
 ## Testing
 
+- Browser journeys are in `frontend/e2e/tests/`, by domain (`.docs/how-it-works/browser-tests.md`). Use one only for what needs screen, server and database together, or a real browser; otherwise use the cheapest test that would catch the problem.
 - Jest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
-- `.github/workflows/checks.yml` runs types, lint, tests, planted breaks and the database tests on every PR. Merge only when it is green.
+- `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `nightly.yml` adds the slower journeys (`@nightly`) and every planted break. Merge only when it is green.
 - A new or rewritten test counts once it has been seen to fail: break the feature and watch it go red. If the break matters (saving, recording, accounts, payment), keep it as a patch in `planted-breaks/`.
 - Check what a person would see or what was stored, not which internal function was called.
 - Run `npm run test:db` after changing the database. `test:db:clean` pins hosted's Postgres build; keep the pin in step with hosted.

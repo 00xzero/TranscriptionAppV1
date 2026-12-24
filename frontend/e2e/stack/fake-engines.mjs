@@ -1,0 +1,133 @@
+// Stand-ins for Deepgram, Soniox and AssemblyAI. Each checks what the real one
+// needs (a key, audio it can fetch, somewhere to call back), then calls back
+// with a result captured from the real engine (__tests__/fixtures).
+//
+// A test says what its account's next jobs do:
+//   complete  call back with the result (the default)
+//   hold      take the job and say nothing until released
+//   fail      call back saying the audio could not be transcribed
+//   refuse    turn the job down when it is asked for
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`../../__tests__/fixtures/${name}`, import.meta.url), 'utf8'))
+const RESULTS = {
+  deepgram: fixture('deepgram/speakers-with-paragraphs.json'),
+  soniox: fixture('soniox/two-speakers.json'),
+  assemblyai: fixture('assemblyai/two-speakers.json'),
+}
+/** The real ones keep trying a callback that isn't accepted; quicker here. */
+const CALLBACK_TRIES = 20
+const CALLBACK_WAIT_MS = 500
+
+export function fakeEngines() {
+  const jobs = new Map()
+  const plans = new Map()
+
+  /** Our media links name the owner's folder, the only thing every engine is told. */
+  const ownerOf = (mediaUrl) => new URL(mediaUrl).pathname.match(/\/media\/([^/]+)\//)?.[1] ?? 'unknown'
+
+  async function callBack(job) {
+    for (let tries = 0; tries < CALLBACK_TRIES; tries++) {
+      const url = new URL(job.callback.url)
+      const headers = { 'content-type': 'application/json', ...job.callback.headers }
+      if (url.username) {
+        headers.authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`
+        url.username = url.password = ''
+      }
+      const answer = await fetch(url, { method: 'POST', headers, body: JSON.stringify(job.callback.body()) }).catch(() => null)
+      job.callbacks.push(answer?.status ?? 0)
+      if (answer?.ok) return
+      await new Promise((resolve) => setTimeout(resolve, CALLBACK_WAIT_MS))
+    }
+  }
+
+  function settle(job, plan) {
+    job.status = plan === 'fail' ? 'error' : 'completed'
+    void callBack(job)
+  }
+
+  async function start(engine, mediaUrl, makeCallback) {
+    const owner = ownerOf(mediaUrl)
+    const queue = plans.get(owner) ?? []
+    const plan = queue.length > 1 ? queue.shift() : queue[0] ?? 'complete'
+    const job = { id: randomUUID(), engine, owner, plan, status: 'processing', callbacks: [], audioBytes: 0, startedAt: Date.now() }
+    jobs.set(job.id, job)
+    if (plan === 'refuse') return null
+    const audio = await fetch(mediaUrl)
+    job.audioBytes = (await audio.arrayBuffer()).byteLength
+    if (!audio.ok || job.audioBytes === 0) return null
+    job.callback = makeCallback(job)
+    if (plan !== 'hold') settle(job, plan)
+    return job
+  }
+
+  async function deepgram(method, url, headers, body) {
+    if (!headers.authorization?.startsWith('Token ')) return [401, { err_code: 'INVALID_AUTH', err_msg: 'Invalid credentials.' }]
+    const extra = Object.fromEntries(url.searchParams.getAll('extra').map((pair) => pair.split(/:(.*)/s)))
+    const job = await start('deepgram', body.url, (made) => ({
+      url: url.searchParams.get('callback'),
+      headers: {},
+      body: () => made.status === 'error'
+        ? { err_code: 'Bad Request', err_msg: 'Bad Request: failed to process audio: corrupt or unsupported data', request_id: made.id }
+        : { ...RESULTS.deepgram, metadata: { ...RESULTS.deepgram.metadata, request_id: made.id, extra } },
+    }))
+    return job ? [200, { request_id: job.id }] : [400, { err_code: 'Bad Request', err_msg: 'Bad Request', request_id: randomUUID() }]
+  }
+
+  /** Soniox and AssemblyAI keep a job until it is deleted, and call back with only its id. */
+  function kept(id) {
+    const job = jobs.get(id)
+    return job && !job.deleted ? job : null
+  }
+
+  async function soniox(method, url, headers, body) {
+    const [, id, transcript] = url.pathname.match(/\/transcriptions\/([^/]+)(\/transcript)?$/) ?? []
+    if (!id) {
+      const job = await start('soniox', body.audio_url, (made) => ({
+        url: body.webhook_url,
+        headers: { [body.webhook_auth_header_name]: body.webhook_auth_header_value },
+        body: () => ({ id: made.id, status: made.status }),
+      }))
+      return job ? [201, { id: job.id, status: 'queued' }] : [400, { error_type: 'invalid_request', message: 'Invalid audio.' }]
+    }
+    const job = kept(id)
+    if (!job) return [404, { error_type: 'transcription_not_found', message: 'Not found' }]
+    if (method === 'DELETE') { job.deleted = true; return [204, null] }
+    if (transcript) return [200, { ...RESULTS.soniox.transcript, id }]
+    return [200, {
+      ...RESULTS.soniox.transcription, id, status: job.status,
+      ...(job.status === 'error' ? { error_type: 'audio', error_message: 'Could not decode audio.' } : {}),
+    }]
+  }
+
+  async function assemblyai(method, url, headers, body) {
+    const id = url.pathname.match(/\/transcript\/([^/]+)$/)?.[1]
+    if (!id) {
+      const job = await start('assemblyai', body.audio_url, (made) => ({
+        url: body.webhook_url,
+        headers: { [body.webhook_auth_header_name]: body.webhook_auth_header_value },
+        body: () => ({ transcript_id: made.id, status: made.status }),
+      }))
+      return job ? [200, { id: job.id, status: 'queued' }] : [400, { error: 'Invalid audio.' }]
+    }
+    const job = kept(id)
+    if (!job) return [400, { error: 'Transcript lookup error, transcript id not found' }]
+    if (method === 'DELETE') { job.deleted = true; return [200, { id, status: 'completed' }] }
+    if (job.status !== 'completed') return [200, { id, status: job.status, error: job.status === 'error' ? 'Transcoding failed.' : null }]
+    return [200, { ...RESULTS.assemblyai, id }]
+  }
+
+  const ENGINES = { deepgram, soniox, assemblyai }
+  return {
+    handle: (method, url, headers, body) => ENGINES[url.pathname.split('/')[1]]?.(method, url, headers, body) ?? null,
+    plan: (owner, queue) => plans.set(owner, [...queue]),
+    release(owner, plan = 'complete') {
+      const held = [...jobs.values()].filter((job) => job.owner === owner && job.status === 'processing' && job.callback)
+      held.forEach((job) => settle(job, plan))
+      return held.length
+    },
+    jobs: (owner) => [...jobs.values()].filter((job) => job.owner === owner)
+      .map(({ callback, ...job }) => job),
+  }
+}
