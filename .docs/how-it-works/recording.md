@@ -14,3 +14,7 @@ Durable in-browser recording, in `lib/recording/`:
 - Plus codec negotiation, mic constraints and Safari prewarming. iPhone support/verification is separate.
 
 Each swappable concern (lock, presence, persistence) ships a real implementation plus `fake`/`noop` variants used by tests. UI lives in `components/RecordingSession/`; the page is `app/(app)/recording/new/page.tsx`. It leaves for the capture window ("Recording session not found") only once this device has been checked for a recording to recover (`useRecoveryChecked`), which waits for the account.
+
+A recording's audio is held both in the page and on the device on purpose: neither copy is reliable alone, since storage can fail and a page can crash. What that costs in memory over several hours has not been measured.
+
+When an upload fails, the person sees only our own sentences: an error that extends `CaptureError` (`lib/capture/captureError.ts`) shows its message, and anything else goes to the console behind a fixed one.

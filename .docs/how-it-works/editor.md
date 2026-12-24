@@ -4,6 +4,14 @@ How the editor plays, edits, saves and exports. The rules to follow are in `AGEN
 
 The editor opens only completed transcripts (the page redirects others to `/transcripts`, and `/media-url` refuses them), because media preparation may replace and delete the upload until then. `app/(app)/editor/[id]/` is decomposed: `EditorScreen.tsx` plus focused hooks (`useEditorData`, `useEditorPlayback`, `useTranscriptSync`, `useSpeakerAssignments`, `useTranscriptSearch`, `useTranscriptMutations`, …) and a `scrollSyncMachine` that keeps the transcript scroll position in sync with audio playback.
 
+## Loading
+
+`useEditorData` reads the segments, speakers, words and audio link side by side. The text shows once the segments are in and the speakers read has settled, and never waits for the audio or the words; if the speakers failed, segments show Unknown speaker until Retry. Text and audio fail separately, each with its own message and Retry. A text Retry is a whole new attempt, and answers from an earlier one are ignored. The audio link is given up on after 15 seconds.
+
+A seek or Play asked for before the audio is ready is kept and done once it is, in that order. If the first file fails, `useAudioSessionRecovery` takes both over with the refreshed link. The player's place is as tall as the waveform from the start when one is coming, so the text doesn't move.
+
+A transcript that doesn't exist, or isn't this account's, shows "Transcript not found". A row that couldn't be read for any other reason is left to the messages above.
+
 ## Words, highlight and scrolling
 
 Stored `words` are the fixed record of what the engine heard; each card aligns its (possibly edited) segment text against them with `core/transcript/word-alignment.ts` for click-to-seek and the playing-word highlight. The highlight is exact or off: a segment without stored words gets no highlight, and clicks fall back to an even spread across it. Text written without spaces (Japanese) is matched character by character and rejoined per word; engines mark such words `joinsPrevious`, so segment text keeps no spaces between them. The highlighted card and the playing word both follow a frame-accurate `playbackClock`; the scroll machine (timeupdate-paced, offset, held after seeks) drives scrolling only.
@@ -27,3 +35,12 @@ Each write names what it expects to replace and recognises its own earlier succe
 ## Exports
 
 Export shaping is in `core/exports/`. An export reads the database, so the editor's dialog first saves what is waiting (`saveAll` in `useLeaveEditor`) and offers to export without what couldn't be saved.
+
+## Chosen limits
+
+Considered and left as they are:
+
+- Browser Back during a save that then fails still closes the editor. The text is offered to copy (see Saving and leaving).
+- A very long transcript's segments are read page by page: reading them in parallel showed the first card later. Coming back to the tab reads the text again, which took about 0.13 s for 10 hours of speech on a slowed CPU. Neither has been measured on a slow connection to the hosted database.
+- `EditorScreen` stays one large component over focused hooks. Splitting it further, or tidying the segment card, waits for a change that needs it.
+- Small audio gaps: Safari paused for more than 50 minutes, a load cancelled in its first moments, and a scrubber dragged while the audio file is being replaced.
