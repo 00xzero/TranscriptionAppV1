@@ -556,7 +556,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('fresh', { createdAt: now - 5_000 }))
     await store.putChunk('old', 0, new Blob([new Uint8Array([1])]))
 
-    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), now)
+    const { deleted } = await sweepExpiredSessions(store, new FakeSessionLock(), await store.listSessions(), 'someone-else', now)
 
     expect(deleted).toBe(1)
     expect(await store.getSession('old')).toBeNull()

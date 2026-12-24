@@ -10,7 +10,6 @@ function renderHeader(props: Partial<React.ComponentProps<typeof EditorHeader>> 
         displayTitle="engine-check"
         transcriptCreatedAt="2026-10-19T17:19:00Z"
         transcriptDurationSecs={21}
-        status="Ready"
         editingTitle={false}
         titleInput=""
         setTitleInput={() => {}}
@@ -42,12 +41,5 @@ describe('EditorHeader', () => {
 
     expect(screen.queryByText('Soniox v5')).not.toBeInTheDocument()
     expect(screen.getByText('OCT 19, 2026').parentElement!.textContent).toMatch(/00:00:21$/)
-  })
-
-  test('while not ready, the row shows the status instead', () => {
-    renderHeader({ engineLabel: 'Deepgram Nova-3', status: 'Processing…' })
-
-    expect(screen.getByText('Processing…')).toBeInTheDocument()
-    expect(screen.queryByText('Deepgram Nova-3')).not.toBeInTheDocument()
   })
 })

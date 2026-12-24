@@ -289,19 +289,41 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     expect(result).toBeNull()
   })
 
-  test('sweeps an expired orphan before probing (single list pass)', async () => {
-    await seed(
-      persistence,
-      baseSession({ sessionId: 'stale', createdAt: 1 }),
-      [0, 1]
-    )
+  test("offers the person's own recording however old it is, with its audio intact", async () => {
+    await seed(persistence, baseSession({ sessionId: 'old', createdAt: 1 }), [0, 1])
+    const list = jest.spyOn(persistence, 'listSessions')
+
+    const result = await probeRecoverableSessions(persistence, lock, USER, 10 * SESSION_MAX_AGE_MS)
+
+    expect(result?.info.sessionId).toBe('old')
+    expect(await persistence.listChunkSeqs('old')).toEqual([0, 1])
+    // One listing serves both the sweep and the probe.
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  test("sweeps other people's and ownerless expired audio while keeping the person's own", async () => {
+    await seed(persistence, baseSession({ sessionId: 'mine', createdAt: 1 }), [0, 1])
+    await seed(persistence, baseSession({ sessionId: 'theirs', createdAt: 1, userId: 'someone-else' }), [0, 1])
+    await seed(persistence, baseSession({ sessionId: 'ownerless', createdAt: 1, userId: null }), [0, 1])
 
     const result = await probeRecoverableSessions(persistence, lock, USER, SESSION_MAX_AGE_MS + 1)
 
-    expect(result).toBeNull()
-    // GC sweep deleted the row and its chunks.
-    expect(await persistence.getSession('stale')).toBeNull()
-    expect(await persistence.listChunkSeqs('stale')).toEqual([])
+    expect(result?.info.sessionId).toBe('mine')
+    for (const id of ['theirs', 'ownerless']) {
+      expect(await persistence.getSession(id)).toBeNull()
+      expect(await persistence.listChunkSeqs(id)).toEqual([])
+    }
+  })
+
+  test.each([
+    ['already handed off', { cleanupOnly: 'started' as const }, 4096],
+    ['too small to use', { bytesSoFar: 0 }, 100],
+  ])('still cleans up an old recording that is %s', async (_case, overrides, chunkBytes) => {
+    await seed(persistence, baseSession({ sessionId: 'old', createdAt: 1, ...overrides }), [0, 1], chunkBytes)
+
+    expect(await probeRecoverableSessions(persistence, lock, USER, SESSION_MAX_AGE_MS + 1)).toBeNull()
+    expect(await persistence.getSession('old')).toBeNull()
+    expect(await persistence.listChunkSeqs('old')).toEqual([])
   })
 })
 

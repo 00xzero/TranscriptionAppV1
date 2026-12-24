@@ -39,8 +39,11 @@ type SpeakersSidebarProps = {
  * swapped for the saved one, and Undo moves the segments back; each changes
  * the identity key. The open row and each row's current turn are worked out
  * from wherever those segments are now, so all three leave you where you were.
+ *
+ * Memoised: the editor renders many times a second during playback, and nothing
+ * here follows the audio. Its props must stay the same between ticks.
  */
-export function SpeakersSidebar({ ref, id, open, overview, onJump, onClose }: SpeakersSidebarProps) {
+function SpeakersSidebarPanel({ ref, id, open, overview, onJump, onClose }: SpeakersSidebarProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const asideRef = useRef<HTMLElement>(null)
   /** The pending focus-and-scroll from `reveal`: one at a time, and none after unmount. */
@@ -210,6 +213,8 @@ export function SpeakersSidebar({ ref, id, open, overview, onJump, onClose }: Sp
     </aside>
   )
 }
+
+export const SpeakersSidebar = React.memo(SpeakersSidebarPanel)
 
 /** The row and turn holding `segmentId`, wherever the segment's speaker now is. */
 function locateTurn(rows: readonly SpeakerOverviewRow[], segmentId: string | null) {

@@ -13,7 +13,6 @@ export default function EditorHeader({
   transcriptDurationSecs,
   engineLabel,
   speakerSummary,
-  status,
   editingTitle,
   titleInput,
   setTitleInput,
@@ -33,7 +32,6 @@ export default function EditorHeader({
   engineLabel?: string | null
   /** The speaker summary button, after the date, duration and engine. */
   speakerSummary?: React.ReactNode
-  status: string
   editingTitle: boolean
   titleInput: string
   setTitleInput: (v: string) => void
@@ -50,8 +48,6 @@ export default function EditorHeader({
 }) {
   const titleCountId = useId()
   const titleEditHintId = useId()
-  const showStatusInMetaRow = status !== 'Ready'
-  const isStatusError = status.startsWith('Error:')
 
   return (
     <div className="px-6 md:px-20 pt-10 pb-6">
@@ -100,30 +96,22 @@ export default function EditorHeader({
         )}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0 flex-1 flex-wrap text-xs font-mono uppercase tracking-wider text-muted dark:text-paper/40">
-            {showStatusInMetaRow ? (
-              <span className={isStatusError ? 'text-ember-red/90 dark:text-ember-red/90' : ''}>
-                {status}
-              </span>
-            ) : (
+            {transcriptCreatedAt && (
               <>
-                {transcriptCreatedAt && (
-                  <>
-                    <span>{formatTranscriptDate(transcriptCreatedAt)}</span>
-                    {transcriptDurationSecs !== null && <span>&bull;</span>}
-                  </>
-                )}
-                {transcriptDurationSecs !== null && <span>{formatClockTime(transcriptDurationSecs, 'always')}</span>}
-                {engineLabel && (
-                  <>
-                    {(transcriptCreatedAt || transcriptDurationSecs !== null) && <span>&bull;</span>}
-                    <span>{engineLabel}</span>
-                  </>
-                )}
-                {/* No bullet before the faces: they set themselves apart, and on a
-                    narrow screen, where they wrap, a bullet would be left dangling. */}
-                {speakerSummary}
+                <span>{formatTranscriptDate(transcriptCreatedAt)}</span>
+                {transcriptDurationSecs !== null && <span>&bull;</span>}
               </>
             )}
+            {transcriptDurationSecs !== null && <span>{formatClockTime(transcriptDurationSecs, 'always')}</span>}
+            {engineLabel && (
+              <>
+                {(transcriptCreatedAt || transcriptDurationSecs !== null) && <span>&bull;</span>}
+                <span>{engineLabel}</span>
+              </>
+            )}
+            {/* No bullet before the faces: they set themselves apart, and on a
+                narrow screen, where they wrap, a bullet would be left dangling. */}
+            {speakerSummary}
           </div>
           <TranscriptActionsMenu
             title={displayTitle}

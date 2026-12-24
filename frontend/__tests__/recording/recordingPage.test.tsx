@@ -4,12 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import RecordingNewPage from '@/app/(app)/recording/new/page'
 import { shouldRedirectMissingRecordingSession } from '@/lib/recording/recordingRoute'
-import {
-  __resetForTesting,
-  __setSnapshotForTesting,
-  getSnapshot,
-  startMock,
-} from '@/lib/recording/session'
+import { __resetForTesting, __setSnapshotForTesting, getSnapshot } from '@/lib/recording/session'
+import { startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 import { store } from '@/lib/recording/sessionStore'

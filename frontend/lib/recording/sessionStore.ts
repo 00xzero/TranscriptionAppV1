@@ -16,7 +16,6 @@ function createStore(): Store {
     snapshot: { ...IDLE_SNAPSHOT },
     listeners: new Set(),
     intervalId: null,
-    mockLifecycleTimeoutIds: [],
     runtime: createRuntime(),
   }
 }
@@ -93,17 +92,6 @@ export function clearIntervalIfRunning(): void {
     window.clearInterval(store.intervalId)
     store.intervalId = null
   }
-}
-
-export function clearMockLifecycleTimeouts(): void {
-  if (typeof window === 'undefined') return
-  store.mockLifecycleTimeoutIds.forEach((id) => window.clearTimeout(id))
-  store.mockLifecycleTimeoutIds = []
-}
-
-export function clearSessionActivity(): void {
-  clearIntervalIfRunning()
-  clearMockLifecycleTimeouts()
 }
 
 // Defensive reconciliation: if the store survived HMR but lost its interval

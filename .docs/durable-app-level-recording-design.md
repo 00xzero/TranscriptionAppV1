@@ -677,7 +677,8 @@ On authenticated app load, `RecordingSessionProvider` becomes real and runs an
 app-wide recovery probe:
 
 1. open IndexedDB;
-2. run a 7-day GC sweep;
+2. run a 7-day GC sweep of audio that isn't this person's (their own never
+   expires);
 3. find matching current-user session records;
 4. process candidate sessions newest-first;
 5. check ownership/liveness via Web Locks, or the degraded chunk-freshness

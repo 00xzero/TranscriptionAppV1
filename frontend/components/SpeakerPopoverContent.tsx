@@ -55,7 +55,7 @@ type Option = {
 const NAME_LIMIT = TEXT_LIMITS.speakerName
 const SUGGESTION_LIMIT = 6
 const TOO_LONG = `Names must be ${NAME_LIMIT} characters or fewer.`
-const SPLIT_HINT = "Speaker changes partway through a segment? Splitting isn't available yet — assign the segment to whoever says most of it."
+const SPLIT_HINT = "Two speakers in one segment? Split it first: edit the text, put the cursor where the speaker changes and press Enter."
 const nameLength = (name: string) => Array.from(name.trim()).length
 const isValidName = (name: string) => nameLength(name) > 0 && nameLength(name) <= NAME_LIMIT
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase()

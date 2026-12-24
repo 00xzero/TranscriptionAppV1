@@ -5,7 +5,6 @@ export type {
   RecoverableInfo,
   Runtime,
   SessionSnapshot,
-  StartMockMetadata,
   Store,
 } from './sessionTypes'
 export {
@@ -65,7 +64,3 @@ export {
   updateSessionTitle,
 } from './sessionCore'
 export { heartbeatTick } from './sessionPresence'
-export {
-  forceState,
-  startMock,
-} from './sessionDev'
