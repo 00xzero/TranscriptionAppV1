@@ -220,7 +220,9 @@ export async function resendVerification(emailVerificationId: string): Promise<'
 
 /**
  * Asks WorkOS to email a reset link. Whether the address has an account is
- * never revealed: only a WorkOS outage is reported.
+ * never revealed: an error is shown only for an outage or for WorkOS refusing
+ * our key, which say nothing about the address. Any other refusal, a rate limit
+ * included, might, so it is only logged.
  */
 export async function requestPasswordReset(email: string): Promise<'sent' | Failure> {
   const diagnose = authDiagnostics('reset-request')
@@ -228,10 +230,9 @@ export async function requestPasswordReset(email: string): Promise<'sent' | Fail
     await userManagement().createPasswordReset({ email })
   } catch (error) {
     const status = (error as WorkOSError).status
-    if (status === undefined || status >= 500) {
-      diagnose('failed', error)
-      return failure('service')
-    }
+    if (status === 404) return 'sent'
+    diagnose('failed', error)
+    if (status === undefined || status === 401 || status >= 500) return failure('service')
   }
   return 'sent'
 }

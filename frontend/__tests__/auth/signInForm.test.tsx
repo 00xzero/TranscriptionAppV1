@@ -314,7 +314,7 @@ describe('SignInForm', () => {
       expect(animate).not.toHaveBeenCalled()
     })
 
-    test('"we\'ve sent a link" shows under the Send button', async () => {
+    test('what happens next shows under the Send button', async () => {
       const user = userEvent.setup()
       forgotMock.mockResolvedValue({ kind: 'notice', notice: 'reset_sent' })
       render(<SignInForm next="/" initialError="reset_link" />)
@@ -499,7 +499,7 @@ describe('SignInForm', () => {
       await user.type(screen.getByLabelText('Email'), 'ada@example.com')
       await user.click(screen.getByRole('button', { name: 'Send reset link' }))
 
-      expect(await screen.findByRole('status')).toHaveTextContent("we've sent a link to reset the password")
+      expect(await screen.findByRole('status')).toHaveTextContent("a reset link may arrive shortly")
       expect((forgotMock.mock.calls[0][1] as FormData).get('email')).toBe('ada@example.com')
     })
 

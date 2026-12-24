@@ -11,6 +11,13 @@ All notable changes to this project will be documented in this file.
 - The app needs two migrations, applied before it starts. They queue nothing for transcripts deleted earlier.
 - Limits: a new attempt pays again if the engine is still working on the old one. Deepgram keeps no copy to fall back on.
 
+## [2026-12-24] - Sign-in fixes
+
+- When the sign-in provider is slow to confirm an open session, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.
+- A second sign-in tab works after signing in on another one, where it used to say it couldn't reach the server.
+- A password reset email that WorkOS refuses to send is logged (unless the address has no account), and the message no longer claims it was sent.
+- Limits: signing in, codes and password resets still use WorkOS's own, longer time limits.
+
 ## [2026-12-24] - Database follow-ups
 
 - Saving a transcript no longer takes the account-wide speaker lock, so a long save doesn't itself hold up speaker changes, splits and merges in your other transcripts. A speaker change on the transcript being saved still can, for up to 8 seconds; the editor offers none until it is completed.

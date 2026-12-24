@@ -387,10 +387,24 @@ describe('password reset', () => {
     await expect(requestPasswordReset(IDLE, form({ email: 'nobody@example.com' }))).resolves.toEqual({ kind: 'notice', notice: 'reset_sent' })
   })
 
-  test('only a WorkOS outage is reported', async () => {
-    um.createPasswordReset.mockRejectedValue(workosError({ name: 'GenericServerException', status: 500 }))
+  test.each([
+    ['an outage', 500, { kind: 'error', error: 'service' }, true],
+    ['our key refused', 401, { kind: 'error', error: 'service' }, true],
+    // These could depend on the address, so the page must not show them.
+    ['a rate limit', 429, { kind: 'notice', notice: 'reset_sent' }, true],
+    ['any other refusal', 403, { kind: 'notice', notice: 'reset_sent' }, true],
+    ['an address refused', 422, { kind: 'notice', notice: 'reset_sent' }, true],
+    ['no such account', 404, { kind: 'notice', notice: 'reset_sent' }, false],
+  ])('%s (%i)', async (_name, status, answer, logged) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    um.createPasswordReset.mockRejectedValueOnce(workosError({ name: 'SomeException', status, message: 'Refused for ada@example.com' }))
 
-    await expect(requestPasswordReset(IDLE, form({ email: 'ada@example.com' }))).resolves.toEqual({ kind: 'error', error: 'service' })
+    await expect(requestPasswordReset(IDLE, form({ email: 'ada@example.com' }))).resolves.toEqual(answer)
+
+    const log = JSON.stringify(warn.mock.calls)
+    expect(log.includes('auth.reset-request.failed')).toBe(logged)
+    if (logged) expect(log).toContain(`\\"status\\":${status}`)
+    expect(log).not.toContain('ada@example.com')
   })
 
   test('a new password signs the person straight in', async () => {

@@ -75,4 +75,11 @@ describe('proxy.ts on the installed AuthKit', () => {
     expect(results.load).toEqual({ ...signedIn, renewals: 1 })
     expect(results.laterRefresh).toEqual({ ...signedIn, renewals: 2 })
   })
+
+  test('a WorkOS that never answers is an outage: it holds nothing up for long, and the session is there afterwards', () => {
+    const unavailable = { status: 503, redirect: null, account: 'app-user-a', session: true, renewals: 2 }
+    expect(results.stalledLoad).toEqual(unavailable)
+    expect(results.stalledFinish).toEqual(unavailable)
+    expect(results.recovered).toEqual({ ...unavailable, status: 200, renewals: 3 })
+  })
 })
