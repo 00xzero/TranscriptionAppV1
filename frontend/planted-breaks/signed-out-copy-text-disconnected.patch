@@ -1,0 +1,17 @@
+What a person sees: their session ends while they type, and Copy unsaved text copies nothing.
+test: playwright test tests/sign-in/ways-in --grep session.that.ends --trace off
+fails: a session that ends while text is unsaved still hands the text over
+at: .toBe('Written as the session ended.')
+
+diff --git a/components/AccountChangedScreen.tsx b/components/AccountChangedScreen.tsx
+--- a/components/AccountChangedScreen.tsx
++++ b/components/AccountChangedScreen.tsx
+@@ -182,7 +182,7 @@
+         </div>
+         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-subtle px-6 py-4">
+           {unsaved.length > 0 && (
+-            <Button type="button" variant="ghost" className="mr-auto" onClick={() => void copy()}>
++            <Button type="button" variant="ghost" className="mr-auto">
+               {copied ? 'Copied' : 'Copy unsaved text'}
+             </Button>
+           )}

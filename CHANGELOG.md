@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Exports dated where you are, and sign-in journeys
+
+- Dates in an export and its file name are now in the person's own time zone. They were in the server's, so a late meeting could carry the wrong day.
+- Browser tests now open all four export formats and check every word is there, and cover Google, Microsoft, a forgotten password and several first sign-ins at once.
+- Each night they also cover emailed codes, a session that ends with unsaved text, and exporting while a save fails. Seven more planted breaks.
+
 ## [2026-12-24] - More transcription and upload journeys
 
 - Browser-stack tests now cover an engine's answer coming twice, too early, forged, or never, and one whose callback was lost. Each night, Soniox and AssemblyAI each make a transcript and have their copy deleted.

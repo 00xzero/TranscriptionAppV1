@@ -48,7 +48,9 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits, 
       }
 
       // Use new Next.js API routes (session cookie handles auth)
-      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}`
+      // Dates in the file are the person's own, which only the browser knows.
+      const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}?time_zone=${timeZone}`
 
       const response = await pageAccountFetch(endpoint)
 

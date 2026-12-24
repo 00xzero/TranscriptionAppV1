@@ -1,0 +1,17 @@
+What a person sees: an edit can't be saved, and Export anyway only shows the warning again.
+test: playwright test tests/export/formats --grep save.failing --trace off
+fails: with a save failing, the export says so and can go ahead without it
+at: page.waitForEvent('download')
+
+diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
+--- a/components/ExportModal.tsx
++++ b/components/ExportModal.tsx
+@@ -41,7 +41,7 @@
+     setExportError(null)
+ 
+     try {
+-      if (!editsUnsaved && !(await saveEdits())) {
++      if (!(await saveEdits())) {
+         setEditsUnsaved(true)
+         setExportError("Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.")
+         return

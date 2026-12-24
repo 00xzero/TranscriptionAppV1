@@ -1,0 +1,16 @@
+What a person sees: after ten tries they can't sign in again until the server restarts.
+test: vitest run __tests__/rateLimit.test.ts
+fails: should let them in again once the window is over, with a full allowance
+
+diff --git a/core/limits/rate-limit.ts b/core/limits/rate-limit.ts
+--- a/core/limits/rate-limit.ts
++++ b/core/limits/rate-limit.ts
+@@ -69,7 +69,7 @@
+     const entry = rateLimitStore.get(key);
+ 
+     // No existing entry or expired - create new window
+-    if (!entry || entry.resetAt < now) {
++    if (!entry) {
+         rateLimitStore.set(key, {
+             count: 1,
+             resetAt: now + config.windowMs,

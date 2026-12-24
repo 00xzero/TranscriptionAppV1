@@ -152,9 +152,11 @@ export function groupSegmentsBySpeaker(
  */
 export function buildExportMetaLine(
     date: Date,
-    durationSeconds?: number | null
+    durationSeconds?: number | null,
+    timeZone = 'UTC'
 ): string {
     const dateStr = date.toLocaleDateString('en-US', {
+        timeZone,
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -241,6 +243,8 @@ export interface GenerateDocxParams {
     speakers: ExportSpeakers
     transcriptionDate: Date
     durationSeconds?: number | null
+    /** The reader's own (IANA name); UTC when left out, never the server's. */
+    timeZone?: string
 }
 
 /**
@@ -254,6 +258,7 @@ export async function generateDocx({
     speakers,
     transcriptionDate,
     durationSeconds,
+    timeZone = 'UTC',
 }: GenerateDocxParams): Promise<Buffer> {
     const children: Paragraph[] = []
 
@@ -273,6 +278,7 @@ export async function generateDocx({
 
     // Metadata block - centered, smaller font, gray
     const dateStr = transcriptionDate.toLocaleString('en-US', {
+        timeZone,
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -385,6 +391,8 @@ export interface GenerateTextExportParams {
     speakers: ExportSpeakers
     transcriptionDate: Date
     durationSeconds?: number | null
+    /** The reader's own (IANA name); UTC when left out, never the server's. */
+    timeZone?: string
 }
 
 /**
@@ -399,10 +407,11 @@ export function generateTxt({
     speakers,
     transcriptionDate,
     durationSeconds,
+    timeZone = 'UTC',
 }: GenerateTextExportParams): string {
     const lines: string[] = [
         transcriptTitle || 'Transcript',
-        buildExportMetaLine(transcriptionDate, durationSeconds),
+        buildExportMetaLine(transcriptionDate, durationSeconds, timeZone),
     ]
 
     if (speakers.participants.length > 0) lines.push('', 'Participants', ...speakers.participants)
@@ -450,10 +459,11 @@ export function generateMarkdown({
     speakers,
     transcriptionDate,
     durationSeconds,
+    timeZone = 'UTC',
 }: GenerateTextExportParams): string {
     const lines: string[] = [
         `# ${escapeMarkdown(transcriptTitle || 'Transcript')}`,
-        `_${buildExportMetaLine(transcriptionDate, durationSeconds)}_`,
+        `_${buildExportMetaLine(transcriptionDate, durationSeconds, timeZone)}_`,
     ]
 
     if (speakers.participants.length > 0) {

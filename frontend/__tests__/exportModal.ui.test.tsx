@@ -50,7 +50,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/transcripts/p1/export/vtt')
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/transcripts\/p1\/export\/vtt\?time_zone=/))
     })
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Download started successfully.')
@@ -146,7 +146,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/transcripts/p1/export/txt')
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/transcripts\/p1\/export\/txt\?time_zone=/))
     })
   })
 
