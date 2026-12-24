@@ -25,6 +25,10 @@ Thumbs.db
 *.pid
 .dump/
 
+# Files that can hold real transcripts
+prod_data*.sql
+frontend/scripts/test-output-*.json
+
 # Large media files
 *.mp4
 *.avi

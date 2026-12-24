@@ -264,7 +264,7 @@ ${GREEN}✅ Local development stack is running!${NC}
 ${YELLOW}Commands:${NC}
   Stop all:     ./stop-local.sh
   View logs:    docker compose -f docker-compose.dev.yml logs -f
-  Reset DB:     cd supabase && supabase db reset
+  Migrate DB:   supabase migration up --local
 "
 
 if [ "$MODE" = "offline" ]; then

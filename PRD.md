@@ -2,21 +2,17 @@
 
 ## Product: Lightweight Transcription Web App
 
-### Document Status
-
-- Last updated: March 26, 2026
-- Stack status: Active (Next.js + Supabase + Inngest)
-- Scope: Current implementation plus near-term roadmap
+What the product does, who it is for and what comes next. How it is built is in [`AGENTS.md`](AGENTS.md) and [`.docs/how-it-works/`](.docs/how-it-works/).
 
 ---
 
 ## 1. Overview
 
-A web application that ingests audio/video files and generates timestamped transcripts using Deepgram async transcription. The app supports speaker diarization, key term boosting, inline editing, and export to DOCX and VTT.
+A web application that turns audio and video into timestamped transcripts. People upload a file or record in the browser, choose one of three transcription engines (Deepgram, Soniox or AssemblyAI), then correct the transcript, organise it and export it.
 
 ### One-liner
 
-A privacy-focused transcription tool powered by Deepgram Nova 3, with speaker detection, editing, and fast exports.
+A privacy-focused transcription tool with a choice of engines, speaker detection, editing, and fast exports.
 
 ---
 
@@ -24,11 +20,11 @@ A privacy-focused transcription tool powered by Deepgram Nova 3, with speaker de
 
 ### Goals
 
-- Multi-user support with WorkOS sessions and secure data isolation via Supabase RLS.
-- Accurate async transcription with speaker-aware output.
+- Multi-user support, with each person's data kept separate from everyone else's.
+- Accurate transcription with speaker-aware output.
 - Fast edit loop for transcript cleanup (inline editing + bulk find/replace).
-- Export-ready outputs (DOCX and VTT) for publishing and downstream workflows.
-- Reliable job lifecycle with clear statuses and retry-safe start behavior.
+- Export-ready outputs (DOCX, VTT, TXT and Markdown) for publishing and downstream workflows.
+- Reliable transcription with clear statuses, where starting twice never makes two transcriptions.
 
 ### Non-Goals (v1)
 
@@ -52,38 +48,33 @@ A privacy-focused transcription tool powered by Deepgram Nova 3, with speaker de
 
 ### 4.1 Capture and Upload
 
-- Capture modal supports drag/drop and file picker.
+- Upload by drag and drop or file picker.
 - Supported formats: `mp3`, `wav`, `m4a`, `aac`, `flac`, `mp4`, `mov`, `webm`, `ogg`, `avi`.
-- Configurable upload cap via `NEXT_PUBLIC_MAX_FILE_SIZE_MB` (default 50MB, can be raised for paid plans).
-- User can set title and optional key terms at capture time.
-- Capture flow creates transcript first, uploads media to Supabase Storage, then starts transcription.
+- A configurable upload size limit: 50 MB unless set otherwise, and at most 500 MB or the Supabase project's own limit, if lower.
+- Record in the browser. A recording carries on while the person moves around the app, and audio left on the device by a crash or reload can be recovered.
+- At capture time the person can set a title, key terms and a project, and choose the engine, the language (or several in one recording) and whether to detect speakers. Where the engine and language allow it, they can also keep or drop "um" and "uh", and mask swear words.
 
-Implementation notes:
-- Language selector UI exists but is currently disabled (coming soon).
-- Diarization toggle UI exists but is disabled; backend currently runs diarization by default.
+### 4.2 Transcription
 
-### 4.2 Transcription Pipeline
-
-- Deepgram async (`/listen` + callback webhook) with `nova-3`, smart formatting, utterances, diarization.
-- Job lifecycle: `queued -> processing -> completed|error`.
-- Transcript lifecycle status is DB-derived from job state via triggers (not manually set per code path).
-- State machine enforces valid transitions; invalid inputs are rejected at the boundary.
-- Optional idempotent start via `x-idempotency-key` to prevent duplicate jobs.
-- Webhook receipt table (`webhook_receipts`) provides idempotent deduplication of Deepgram callbacks: completed duplicates return `200`, active in-flight duplicates return `503`, stale receipts are reclaimed.
-- Start-route rate limiting is supported (`RATE_LIMIT_MODE`).
-- Timeout watchdog marks stale jobs as `error` (default `TRANSCRIPTION_TIMEOUT_MINUTES=45`).
+- Each transcript is made by the engine chosen for it, which can't be changed afterwards.
+- Transcription runs in the background, and its status updates by itself, without a refresh (how: [live updates](.docs/how-it-works/live-updates-and-lists.md)).
+- The transcript list shows whether each one is waiting, in progress, completed or failed. A failure says why in plain words and can be started again.
+- Starting the same transcription twice makes only one.
+- A transcription that never finishes is marked as failed rather than left in progress.
+- A limit on how often one person can start transcriptions, which can be switched on.
 
 ### 4.3 Speaker Handling
 
-- Deepgram speaker diarization enabled in transcription request.
-- Speaker labels shown in editor.
-- User can rename speakers globally, create new speaker labels, reassign segment/chunk speaker, and untag to default naming.
+- When speaker detection is on, speakers are detected and labelled in the editor.
+- The person can rename a speaker, create one, give a segment to a different speaker, or remove the speaker from a segment.
+- A speaker can be linked to a person, so the same person is recognised by name across transcripts.
 
 ### 4.4 Transcript Editing
 
-- Inline transcript editing with debounced autosave (500ms).
-- Word-level timing display in transcript cards.
-- Transcript list rendered with `react-virtuoso` for smooth performance on long recordings (1hr+).
+- Inline editing that saves by itself.
+- Word-level timing: the word being played is highlighted, and clicking a word jumps to it.
+- Splitting a segment at the cursor.
+- Undo and redo across text, replacements, splits, speakers and the title.
 - Bulk Find/Replace supports:
   - case-sensitive matching
   - whole-word matching
@@ -92,17 +83,23 @@ Implementation notes:
 - "Sync to audio" affordance helps recover follow mode after user scroll.
 
 Planned:
-- Segment split/merge.
-- Undo/redo history beyond browser-native behavior.
+- Merging two segments. Today only undoing a split joins them again.
 - Regex-based find/replace.
 
 ### 4.5 Export
 
-- DOCX export implemented through Next.js API route.
-- VTT export implemented through Next.js API route.
+- DOCX, VTT, TXT and Markdown.
 - Export filename format: `{title}_{FORMAT}_{YYYY-MM-DD}.ext`.
 - DOCX includes transcript metadata (date and duration when available).
-- PDF option is visible in UI as "coming soon" and is not implemented yet.
+
+Planned:
+- PDF.
+
+### 4.6 Organising
+
+- Projects, which can sit inside one another, hold transcripts.
+- People, with their organisations, list the transcripts each person speaks in.
+- Tags on transcripts, which lists can be filtered by.
 
 ---
 
@@ -110,10 +107,13 @@ Planned:
 
 ### Main Surfaces
 
-1. Auth (`/auth`): Custom sign-in page for email/password sign-in and sign-up, plus Google and Microsoft, using WorkOS AuthKit sessions.
-2. Home/Library (`/`): Recent transcripts/files with status indicators.
-3. Transcripts (`/transcripts`): Transcript list, start transcription, view errors, delete transcript.
-4. Editor (`/editor/[id]`): Waveform, transcript editing, speaker tools, find/replace, export.
+1. Sign-in (`/auth`): our own page for email and password sign-in and sign-up, plus Google and Microsoft.
+2. Library (`/`): recent projects and transcripts, with their status.
+3. Transcripts (`/transcripts`): transcript list, start transcription, view errors, delete transcript.
+4. Projects (`/projects`): the project tree and each project's transcripts and people.
+5. People (`/people`): the directory of people and organisations.
+6. Recording (`/recording/new`): the recording in progress.
+7. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.
 
 ### Keyboard Shortcuts
 
@@ -123,6 +123,9 @@ Implemented:
 - `,` / `.`: seek -0.25s / +0.25s
 - `Cmd/Ctrl + F`: open Find/Replace
 - `Cmd/Ctrl + E`: open Export modal
+- `Cmd/Ctrl + Z`: undo
+- `Cmd/Ctrl + Shift + Z` or `Cmd/Ctrl + Y`: redo
+- `Enter` while editing a segment: split it at the cursor
 - Click segment/word: seek to timestamp
 
 Planned:
@@ -131,134 +134,38 @@ Planned:
 
 ---
 
-## 6. Architecture
+## 6. Performance and Reliability Targets
 
-### Frontend and API
-
-- Next.js 16.3.1 App Router with React 19, TypeScript 6, and Node.js 24+.
-- Tailwind-based UI (Olivetti design system).
-- API routes in the same Next.js app for transcript creation/start/export/webhooks. Route handlers are intended to be thin shells: authenticate, validate where a contract exists, call a `core/` service, and return the response.
-- Client data layer uses Supabase SDK + realtime subscriptions with polling fallback.
-
-### Layer Boundaries (`frontend/`)
-
-- `contracts/` — Single source of truth for all Zod schemas and inferred TypeScript types (DB shapes, API bodies, Inngest events, Deepgram webhook format, editor pipeline).
-- `core/` — Domain logic and application services: transcription state machine, transcript creation, segment building, exports, rate limiting.
-- `infra/` — External service adapters: Supabase client factories (browser, server, admin), Deepgram client, Inngest client.
-- `lib/` — Cross-cutting utilities: Inngest function handlers, Supabase hooks/queries/realtime, ModalContext.
-
-### Data/Auth/Storage
-
-- Supabase Postgres with RLS-enabled transcript-scoped access.
-- WorkOS AuthKit owns sign-in sessions; Supabase accepts WorkOS access tokens for database, storage and realtime access.
-- Supabase Storage private `media` bucket with signed URL access.
-
-### Async Processing
-
-- Inngest functions orchestrate transcription lifecycle. Functions are modularized into a `functions/` directory (one file per handler).
-- Deepgram webhook uses receipt-based idempotency to prevent duplicate processing, then emits processing events.
-- Optional local media proxy for Docker/ngrok callback compatibility.
-
-### Infra
-
-- Local: Supabase CLI + Docker Compose + ngrok.
-- Deployment target: Vercel (app/API), Supabase Cloud, Inngest Cloud.
+- 60-minute media should usually complete transcription in minutes, not tens of minutes.
+- Bulk replace and transcript scrolling stay fast enough for interactive use on long transcripts (1 hour and more).
+- Known limitation: Deepgram transcriptions of multi-hour recordings can fail, because the result can be larger than the host accepts (issue #176).
 
 ---
 
-## 7. Data Model (Simplified)
+## 7. Security and Privacy
 
-- `transcripts`: transcript metadata, key terms and user ownership. Status is derived from job state via DB triggers.
-- `speakers`: speaker labels/colors per transcript.
-- `segments`: canonical editable transcript units derived during ingestion.
-- `words`: word-level timings linked to segments.
-- `jobs`: transcription job state and payload metadata. Transitions audited in `job_events`.
-- `webhook_receipts`: one receipt per Deepgram `request_id` for idempotent callback handling.
-- `failed_events`: dead-letter/event failure records for operational debugging.
-
----
-
-## 8. API and Integration Contracts
-
-### Next.js API Routes
-
-- `POST /api/transcripts` - Create transcript and return storage path.
-- `POST /api/transcripts/[id]/start` - Queue transcription (supports idempotency key header).
-- `GET /api/transcripts/[id]/media-url` - Generate signed URL for playback.
-- `GET /api/transcripts/[id]/export/docx` - Generate DOCX export.
-- `GET /api/transcripts/[id]/export/vtt` - Generate VTT export.
-- `POST /api/inngest` - Inngest handler endpoint.
-- `POST /api/webhooks/deepgram` - Deepgram callback ingest + forwarding.
-- `GET /api/webhooks/deepgram/health` - Webhook/system health endpoint.
-
-### Client-Side Supabase Access
-
-- Transcript list/status and editor data are fetched directly via Supabase SDK.
-- Realtime subscriptions are used where possible with timed polling fallback.
-- Optimistic updates are used for key editor interactions.
-
----
-
-## 9. Performance, Reliability, and Operational Targets
-
-- Target user experience: 60-minute media should usually complete transcription in minutes, not tens of minutes.
-- UI responsiveness target: bulk replace operations and transcript scrolling complete fast enough for interactive use on long transcripts (react-virtuoso handles 1hr+ recordings).
-- Duplicate start protection through idempotency key + DB unique index.
-- Stale job auto-fail via scheduled timeout checks.
-- State machine with DB-enforced transitions prevents job/transcript status desynchronization across the start route, webhook path, timeout handler, and completion handler.
-- Webhook receipt-based idempotency guards against duplicate Deepgram callbacks without reprocessing.
-- Webhook authentication required: the callback URL carries our own `DEEPGRAM_WEBHOOK_SECRET` as Basic Auth credentials, which Deepgram sends back on every callback (its old `dg-token` header is not sent on every callback).
-- Known platform limitation: Vercel function body cap can reject very large Deepgram callbacks (roughly multi-hour recordings).
-
----
-
-## 10. Security and Privacy
-
-- RLS enforces per-user data isolation for transcript-scoped tables.
-- Auth middleware protects app routes and redirects unauthenticated users.
-- Storage access is private; signed URLs are used for controlled media access.
-- Service-role operations are restricted to server-side paths (Inngest/webhooks/admin helpers).
-- Transport security is assumed via HTTPS in deployed environments.
+- Each person can reach only their own transcripts, files, projects, people and tags.
+- Every page of the workspace needs a signed-in account.
+- Media is private, and opened only through links that expire.
+- Data travels over HTTPS in deployed environments.
 
 Open operational policy item:
 - Media retention automation is not finalized in code as a hard-enforced policy.
 
 ---
 
-## 11. Acceptance Criteria Snapshot
+## 8. Still Planned
 
-### Completed
-
-- Multi-user auth and RLS-backed tenant isolation.
-- Upload -> create transcript -> store media -> start async transcription flow.
-- Deepgram async integration with webhook-based completion path.
-- Job lifecycle tracking with surfaced error states.
-- Realtime transcript updates with polling fallback.
-- Key term capture and forwarding to Deepgram `keyterm` parameters.
-- Inline transcript editing with debounced autosave.
-- Bulk find/replace with case and whole-word options.
-- Speaker rename/reassign/create interactions in editor.
-- DOCX and VTT export endpoints with downloadable files.
-- Idempotent transcription start support.
-- Start-route rate limiting and timeout-based stale job protection.
-- State machine with DB-derived transcript status and idempotent replay handling.
-- Webhook receipt-based idempotency for Deepgram callback deduplication.
-- Transcript virtualization (react-virtuoso) for long-recording performance.
-
-### Planned
-
-- Language selection control in capture flow.
-- User-facing diarization settings control in capture flow.
 - Post-transcription watchlist correction pass.
-- Segment split/merge editing.
-- Undo/redo history.
+- Merging two segments.
 - Regex-enabled replace.
 - PDF export.
+- Explicit replace and save shortcuts.
 - Explicit automated retention workflow and policy enforcement.
 
 ---
 
-## 12. Stretch Features (Future)
+## 9. Stretch Features (Future)
 
 - AI-generated summaries.
 - Named entity highlighting.
@@ -267,8 +174,7 @@ Open operational policy item:
 
 ---
 
-## 13. Open Questions
+## 10. Open Questions
 
 - What retention window should be enforced by automation in production, and where should deletion jobs run?
-- Should long-recording webhook ingestion move to a higher body-limit runtime for production plans requiring multi-hour files?
-- Should language selection and diarization options be exposed in v1.1, or remain backend-managed defaults?
+- How should results from multi-hour Deepgram recordings be received: should they move to a runtime with a higher body limit (issue #176)?
