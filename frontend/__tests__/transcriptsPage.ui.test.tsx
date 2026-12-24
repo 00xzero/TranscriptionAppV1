@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
 import type { Transcript } from '@/contracts/db'
@@ -371,8 +371,21 @@ describe('TranscriptsPage', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    // The button shows that it is working, and can be pressed again if that fails.
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    let fail!: (error: Error) => void
+    mockRefetch.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+    const button = screen.getByRole('button', { name: 'Try again' })
+    await user.click(button)
+    await user.click(button)
     expect(mockRefetch).toHaveBeenCalledTimes(1)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button.querySelector('.animate-spin')).toBeInTheDocument()
+    await act(async () => fail(new Error('still offline')))
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(button.querySelector('.animate-spin')).not.toBeInTheDocument()
+    await user.click(button)
+    expect(mockRefetch).toHaveBeenCalledTimes(2)
     unmount()
 
     mockUseProjectsData.mockReturnValue({ ...data, transcriptError: null })

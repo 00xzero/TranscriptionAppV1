@@ -1,13 +1,16 @@
 'use client'
 
+import { RotateCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
-import { formatClockTime } from '@/lib/utils'
+import { cn, formatClockTime } from '@/lib/utils'
 
 interface FloatingPlayerDeckProps {
   currentTime: number
   duration: number
   playing: boolean
+  /** Without audio, Play becomes a retry arrow, which spins during a retry. */
+  audioState?: 'available' | 'failed' | 'retrying'
   playbackRate: number
   onTogglePlay: () => void
   onSeekRelative: (sec: number) => void
@@ -19,17 +22,23 @@ function formatRate(rate: number): string {
   return Number(rate.toFixed(2)).toString()
 }
 
+const SEEK_BUTTON = 'p-1.5 rounded-full enabled:hover:bg-ink/10 dark:enabled:hover:bg-paper/10 transition-colors text-ink dark:text-paper disabled:cursor-not-allowed disabled:opacity-30'
+
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 
 export default function FloatingPlayerDeck({
   currentTime,
   duration,
   playing,
+  audioState = 'available',
   playbackRate,
   onTogglePlay,
   onSeekRelative,
   onRateChange,
 }: FloatingPlayerDeckProps) {
+  const available = audioState === 'available'
+  const playLabel = audioState === 'failed' ? "Couldn't load the audio. Retry and play"
+    : `${playing ? 'Pause' : 'Play'}${audioState === 'retrying' ? ' (loading the audio)' : ''}`
   const nextRate = () => {
     const currentIdx = RATES.indexOf(playbackRate)
     const nextIdx = currentIdx === -1 ? 2 : (currentIdx + 1) % RATES.length
@@ -53,7 +62,8 @@ export default function FloatingPlayerDeck({
               <button
                 type="button"
                 onClick={() => onSeekRelative(-5)}
-                className="p-1.5 rounded-full hover:bg-ink/10 dark:hover:bg-paper/10 transition-colors text-ink dark:text-paper"
+                disabled={!available}
+                className={SEEK_BUTTON}
                 aria-label="Rewind 5 seconds"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -74,9 +84,13 @@ export default function FloatingPlayerDeck({
                 size="icon"
                 onClick={onTogglePlay}
                 className="rounded-full"
-                aria-label={playing ? 'Pause' : 'Play'}
+                // Stays pressable during a retry: some browsers load the audio
+                // only once Play is pressed again.
+                aria-label={playLabel}
               >
-                {playing ? (
+                {!available ? (
+                  <RotateCw aria-hidden="true" strokeWidth={2.75} className={cn('h-[18px] w-[18px]', audioState === 'retrying' && 'animate-spin')} />
+                ) : playing ? (
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                     <rect x="6" y="4" width="4" height="16" rx="1" />
                     <rect x="14" y="4" width="4" height="16" rx="1" />
@@ -88,7 +102,7 @@ export default function FloatingPlayerDeck({
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{playing ? 'Pause' : 'Play'}</TooltipContent>
+            <TooltipContent>{playLabel}</TooltipContent>
           </Tooltip>
 
           {/* Forward +5s */}
@@ -97,7 +111,8 @@ export default function FloatingPlayerDeck({
               <button
                 type="button"
                 onClick={() => onSeekRelative(5)}
-                className="p-1.5 rounded-full hover:bg-ink/10 dark:hover:bg-paper/10 transition-colors text-ink dark:text-paper"
+                disabled={!available}
+                className={SEEK_BUTTON}
                 aria-label="Forward 5 seconds"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

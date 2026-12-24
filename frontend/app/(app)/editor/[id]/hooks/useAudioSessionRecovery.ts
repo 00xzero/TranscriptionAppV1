@@ -16,6 +16,8 @@ interface RecoveryOptions {
   audioElement: HTMLAudioElement | null
   onUrlRefreshed: (url: string) => void
   onRecoveryError?: (retry: () => void) => void
+  /** Another attempt is under way for audio that had failed. */
+  onRetrying?: () => void
   onPositionHold?: (hold: boolean) => void
   lastPosition?: () => number | undefined
   wasPlaying?: () => boolean
@@ -73,14 +75,14 @@ export async function fetchAudioUrl(transcriptId: string, attempt: AbortControll
 
 /** Refreshes signed URLs and restores playback across source swaps. */
 export function useAudioSessionRecovery({
-  transcriptId, audioSrc, audioElement, onUrlRefreshed, onRecoveryError, onPositionHold, lastPosition, wasPlaying, onResumeRejected,
+  transcriptId, audioSrc, audioElement, onUrlRefreshed, onRecoveryError, onRetrying, onPositionHold, lastPosition, wasPlaying, onResumeRejected,
 }: RecoveryOptions) {
   const session = useRef<Recovery | null>(null)
   const urlFetchedAt = useRef(Date.now())
-  const callbacks = useRef({ onUrlRefreshed, onRecoveryError, onPositionHold, lastPosition, wasPlaying, onResumeRejected })
+  const callbacks = useRef({ onUrlRefreshed, onRecoveryError, onRetrying, onPositionHold, lastPosition, wasPlaying, onResumeRejected })
   useLayoutEffect(() => {
-    callbacks.current = { onUrlRefreshed, onRecoveryError, onPositionHold, lastPosition, wasPlaying, onResumeRejected }
-  }, [onUrlRefreshed, onRecoveryError, onPositionHold, lastPosition, wasPlaying, onResumeRejected])
+    callbacks.current = { onUrlRefreshed, onRecoveryError, onRetrying, onPositionHold, lastPosition, wasPlaying, onResumeRejected }
+  }, [onUrlRefreshed, onRecoveryError, onRetrying, onPositionHold, lastPosition, wasPlaying, onResumeRejected])
 
   useEffect(() => {
     if (audioSrc) urlFetchedAt.current = Date.now()
@@ -141,6 +143,7 @@ export function useAudioSessionRecovery({
     current.reported = false
     const attempt = new AbortController()
     current.attempt = attempt
+    if (audio.error) callbacks.current.onRetrying?.()
     try {
       const url = await fetchAudioUrl(transcriptId, attempt)
       if (session.current !== current) return

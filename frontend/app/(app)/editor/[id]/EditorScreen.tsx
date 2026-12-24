@@ -261,6 +261,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     audioSrc: data.audioSrc,
     setAudioSrc: data.setAudioSrc,
     retryAudio: data.retryAudio,
+    linkState: data.audioFailed ? 'failed' : data.audioRetrying ? 'retrying' : 'available',
     onAudioTick: sync.onAudioTick,
     startSeek: sync.startSeek,
     previewSeek: sync.previewSeek,
@@ -272,7 +273,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   })
 
   const {
-    handleMiniSeekStart, handleMiniSeekEnd, handleExpandedSeekStart, handleFallbackKeyboardSeek, playbackClock,
+    handleMiniSeekStart, handleMiniSeekEnd, handleExpandedSeekStart, handleFallbackKeyboardSeek, playbackClock, audioState,
   } = playback
 
   // The current segment, straight from the playback clock. The card highlight
@@ -426,6 +427,8 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
         onFindKeyDown={search.onFindKeyDown}
         onClear={search.clearSearch}
         matchSummary={search.matchSummary}
+        textState={textMissing ? data.textState : 'shown'}
+        onRetryText={data.retryText}
         canNavigate={search.canNavigate}
         canReplace={canReplace}
         matches={search.findReplaceOpen ? search.getMatches() : []}
@@ -615,6 +618,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
             currentTime={playback.audioCurrentTime}
             duration={playback.audioDuration}
             playing={playback.playing}
+            audioState={audioState}
             playbackRate={playback.playbackRate}
             onTogglePlay={playback.togglePlay}
             onSeekRelative={playback.seekRelative}

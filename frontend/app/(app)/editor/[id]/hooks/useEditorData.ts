@@ -91,6 +91,8 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   const [audioSrc, setAudioSrc] = useState<string | null>(null)
   // The link to the audio could not be had. Retry asks for it again.
   const [audioFailed, setAudioFailed] = useState(false)
+  // That Retry is under way. The first load is not one: Play pressed then is kept.
+  const [audioRetrying, setAudioRetrying] = useState(false)
   const [textState, setTextState] = useState<'loading' | 'shown' | 'failed'>('loading')
   const [segments, setSegments] = useState<Seg[]>([])
   // The engine's words per segment: the fixed timing record edited text aligns to.
@@ -368,6 +370,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     const loadAudio = async () => {
       if (audioRequest) return
       const request = audioRequest = new AbortController()
+      setAudioRetrying(audioLinkFailed)
       audioLinkFailed = false
       setAudioFailed(false)
       dismissAudioFailure?.()
@@ -382,6 +385,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
         dismissAudioFailure = toast(audioFailedToast(retryAudio))
       } finally {
         audioRequest = null
+        if (!cancelled) setAudioRetrying(false)
       }
     }
 
@@ -496,7 +500,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
 
   return {
     audioSrc, setAudioSrc,
-    audioFailed, retryAudio,
+    audioFailed, audioRetrying, retryAudio,
     textState, retryText,
     segments, setSegments,
     wordsBySegment, setWordsBySegment,

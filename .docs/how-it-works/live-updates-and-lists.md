@@ -14,6 +14,8 @@ Navigation uses links (`GuardedLink`), not buttons with a router push, so Next h
 
 A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, Transcripts and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. On the Library, whose cards count transcripts, a failed transcript list is a full-page error, even while the projects are still loading. If only the projects fail, just their section says so and the transcripts stay.
 
+A Try again hands its button the read's promise (`useBusyAction`, through `ErrorFallback` or `components/ui/try-again.tsx`): the button spins until that settles, takes no second press meanwhile, and works again if the read failed. People and the project people dialog do the same.
+
 ## Long lists
 
 Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { AppearanceList } from '@/components/People/AppearanceList'
+import { TryAgainLink } from '@/components/ui/try-again'
 import { PersonHeading, PersonHeadingSkeleton } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
 import { formatPeopleDate } from '@/components/People/format'
@@ -206,7 +207,7 @@ export function ProjectPeopleDialog({ project, tree, branchTranscripts, returnFo
               tree={tree}
               people={people.data}
               error={people.error}
-              onRetry={() => void people.reload()}
+              onRetry={people.reload}
               branchTranscripts={branchTranscripts}
               filterRef={filterRef}
               onOpenPerson={route.choosePerson}
@@ -228,7 +229,7 @@ export function ProjectPeopleDialog({ project, tree, branchTranscripts, returnFo
                 personId={shownPersonId}
                 person={person}
                 peopleError={people.data === null ? people.error : null}
-                onRetryPeople={() => void people.reload()}
+                onRetryPeople={people.reload}
                 headingId={headingId}
                 backRef={backRef}
                 onBack={route.backToList}
@@ -267,7 +268,7 @@ function PeopleScreen({ project, tree, people, error, onRetry, branchTranscripts
   tree: ProjectTree
   people: ProjectPeople | null
   error: unknown
-  onRetry: () => void
+  onRetry: () => Promise<unknown>
   branchTranscripts: readonly { project_id: string | null }[]
   filterRef: RefObject<HTMLInputElement | null>
   onOpenPerson: (id: string) => void
@@ -337,9 +338,7 @@ function PeopleScreen({ project, tree, people, error, onRetry, branchTranscripts
             {error ? (
               <p className="px-4 py-5 text-sm text-muted">
                 Couldn&apos;t load the people.{' '}
-                <button type="button" className="text-trust-blue hover:underline" onClick={onRetry}>
-                  Try again
-                </button>
+                <TryAgainLink onRetry={onRetry} />
               </p>
             ) : (
               <><ListRowSkeleton /><ListRowSkeleton /><ListRowSkeleton /></>
@@ -487,7 +486,7 @@ function PersonScreen({
   person: ProjectPerson | null
   /** Why the person is not there yet, when the people failed to load. */
   peopleError: unknown
-  onRetryPeople: () => void
+  onRetryPeople: () => Promise<unknown>
   headingId: string
   backRef: RefObject<HTMLButtonElement | null>
   onBack: () => void
@@ -525,9 +524,7 @@ function PersonScreen({
           ) : peopleError ? (
             <p className="text-sm text-muted">
               Couldn&apos;t load this person.{' '}
-              <button type="button" className="text-trust-blue hover:underline" onClick={onRetryPeople}>
-                Try again
-              </button>
+              <TryAgainLink onRetry={onRetryPeople} />
             </p>
           ) : (
             <PersonHeadingSkeleton />
@@ -565,7 +562,7 @@ function PersonScreen({
         <AppearanceList
           rows={rows}
           error={appearances.error}
-          onRetry={() => void appearances.reload()}
+          onRetry={appearances.reload}
           empty={<>{person?.name ?? 'This person'} isn&apos;t in any transcript in {project.name} any more.</>}
           projectLabel={(projectId) => transcriptProjectLabel(tree, projectId, project.id)}
           action={() => <RowChevron />}
