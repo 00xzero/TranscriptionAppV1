@@ -11,7 +11,8 @@
  * - Sends signed-out visitors to our sign-in page
  *   (app/auth/page.tsx), which returns them to the page they asked for; an
  *   open page whose session ended is told so instead, and keeps its work
- * - Never treats a WorkOS outage as being signed out (see `sessionUnconfirmed`)
+ * - Never treats a WorkOS outage as being signed out (see `sessionUnconfirmed`),
+ *   and counts a WorkOS that doesn't answer in time as one (see `readSession`)
  */
 import {
   applyResponseHeaders,
@@ -19,7 +20,7 @@ import {
   handleAuthkitHeaders,
   partitionAuthkitHeaders,
 } from '@workos-inc/authkit-nextjs'
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 import { renewedAccountMark, signedOutMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
@@ -55,6 +56,39 @@ const UNAVAILABLE_PAGE = `<!doctype html>
 </head>
 <body><p>Can't reach sign-in right now — trying again.</p></body>
 </html>`
+
+/**
+ * How long a session renewal may hold a request. The WorkOS SDK alone would
+ * wait a minute, four times over. Longer than a normal renewal and the SDK's
+ * quick retries need, and well under the 20 s an open page waits for a token.
+ */
+const SESSION_LIMIT_MS = 8_000
+
+/**
+ * AuthKit's answer or, once the limit is up, what it answers when a renewal
+ * fails for a moment: no user, and the session cookie kept. Asking it about the
+ * same request without its session gives exactly that, with the headers
+ * `withAuth()` needs, and without calling WorkOS.
+ *
+ * The renewal left behind can't be cancelled; its answer is dropped. That
+ * doesn't cost the session: WorkOS gives a server with an API key the same
+ * refresh token back, so the next request renews with it again.
+ */
+async function readSession(request: NextRequest): ReturnType<typeof authkit> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SESSION_LIMIT_MS)
+  })
+  try {
+    const answer = await Promise.race([authkit(request), limit])
+    if (answer) return answer
+  } finally {
+    clearTimeout(timer)
+  }
+  const withoutSession = new NextRequest(request.url, { method: request.method, headers: request.headers })
+  withoutSession.cookies.delete(SESSION_COOKIE)
+  return authkit(withoutSession)
+}
 
 /**
  * True when a session cookie came in, AuthKit answered "no user", and AuthKit
@@ -139,7 +173,7 @@ export async function proxy(request: NextRequest) {
   // with the old account's token and keeps it, since nothing tells it the
   // user changed. Fetching the token once the user is known costs one request.
   const diagnose = authDiagnostics('proxy')
-  const { session, headers } = await authkit(request)
+  const { session, headers } = await readSession(request)
 
   const isAuthRoute = within(path, '/auth')
   const isApiRoute = within(path, '/api')
@@ -152,15 +186,16 @@ export async function proxy(request: NextRequest) {
     headers.append('Set-Cookie', signedOutMark())
   }
 
-  if (isCallbackRoute) {
-    return handleAuthkitHeaders(request, headers)
-  }
-
   // A WorkOS outage: answer without sending anyone to sign in. The sign-in
-  // pages themselves are left as they are.
-  if (!isAuthRoute && sessionUnconfirmed(request, session.user, headers)) {
+  // pages themselves are left as they are, except the finish step, which would
+  // take it for a browser that didn't keep the session cookie.
+  if ((!isAuthRoute || within(path, '/auth/finish')) && sessionUnconfirmed(request, session.user, headers)) {
     diagnose('unavailable', undefined, { category: 'unconfirmed' })
     return unavailable(request, headers, path)
+  }
+
+  if (isCallbackRoute) {
+    return handleAuthkitHeaders(request, headers)
   }
 
   if (!isAuthRoute && !isApiRoute && !session.user) {
