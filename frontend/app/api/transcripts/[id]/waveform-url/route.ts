@@ -8,11 +8,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
-import {
-    getSignedMediaUrl,
-    localizeSignedUrl,
-    WAVEFORM_BUCKET,
-} from '@/infra/supabase/storage'
+import { getSignedMediaUrl, localizeSignedUrl } from '@/infra/supabase/storage'
+import { WAVEFORM_BUCKET } from '@/infra/supabase/storage-files'
 import { buildWaveformObjectKey } from '@/lib/audio/compute-peaks'
 
 function makeNotFound() {

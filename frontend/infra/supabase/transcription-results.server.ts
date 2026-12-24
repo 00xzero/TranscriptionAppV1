@@ -3,12 +3,12 @@
  * job at {user_id}/{transcript_id}/{job_id}.json.gz.
  *
  * Server-only: uses node:zlib, and the bucket has no user policies, so every
- * call takes the admin client. Never import this from browser code; storage.ts
- * holds the bucket name and path helper that both sides share.
+ * call takes the admin client. Never import this from browser code;
+ * storage-files.ts holds the bucket name and path helper that both sides share.
  */
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { DbClient } from '@/infra/supabase/types'
-import { RESULTS_BUCKET } from '@/infra/supabase/storage'
+import { RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 
 /**
  * Store the result exactly as the engine sent it, once: a file already at the

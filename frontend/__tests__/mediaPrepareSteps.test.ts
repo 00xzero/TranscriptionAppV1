@@ -34,9 +34,7 @@ jest.mock('@/infra/supabase/admin', () => ({
 }))
 
 jest.mock('@/infra/supabase/storage', () => ({
-    MEDIA_BUCKET: 'media',
     getSignedMediaUrl: jest.fn(async () => ({ url: 'https://storage.test/source', error: null })),
-    isMissingStorageObjectError: () => false,
 }))
 
 import { ProcessTimeoutError } from '@/lib/audio/ffmpeg'

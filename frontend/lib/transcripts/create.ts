@@ -7,7 +7,7 @@
 
 import type { DbClient } from '@/infra/supabase/types'
 import type { CreateTranscriptBody, CreateTranscriptWarning } from '@/contracts/api'
-import { getMediaPath } from '@/infra/supabase/storage'
+import { getMediaPath } from '@/infra/supabase/storage-files'
 import { isProjectGoneError } from '@/core/db-errors'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import {

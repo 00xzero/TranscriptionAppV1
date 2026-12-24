@@ -1,9 +1,7 @@
 /** @jest-environment node */
 
-import {
-  isMissingStorageObjectError,
-  removeStorageObjectsBatched,
-} from '@/infra/supabase/storage'
+import { removeStorageObjectsBatched } from '@/infra/supabase/storage'
+import { isMissingStorageObjectError } from '@/infra/supabase/storage-files'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 function buildClient(remove: jest.Mock, info = jest.fn()) {

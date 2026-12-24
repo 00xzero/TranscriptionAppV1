@@ -19,7 +19,6 @@ const updates: { patch: unknown; filters: unknown[] }[] = []
 
 jest.mock('@/infra/supabase/storage', () => ({
   getSignedMediaUrl: jest.fn(async () => ({ url: 'https://example.test/media', error: null })),
-  WAVEFORM_BUCKET: 'waveforms',
 }))
 
 jest.mock('@/lib/audio/ffmpeg', () => ({

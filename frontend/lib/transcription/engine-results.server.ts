@@ -10,7 +10,7 @@
 import type { DbClient } from '@/infra/supabase/types'
 import type { Json } from '@/infra/supabase/database.types'
 import { sendInngestEvent } from '@/infra/inngest/client'
-import { getTranscriptionResultPath } from '@/infra/supabase/storage'
+import { getTranscriptionResultPath } from '@/infra/supabase/storage-files'
 import {
     removeTranscriptionResult,
     uploadTranscriptionResult,

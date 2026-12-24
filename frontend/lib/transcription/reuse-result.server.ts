@@ -9,7 +9,7 @@
 
 import type { DbClient } from '@/infra/supabase/types'
 import type { TranscriptionEngine } from '@/contracts/transcription-options'
-import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage'
+import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 import {
     downloadTranscriptionResult,
     removeTranscriptionResult,

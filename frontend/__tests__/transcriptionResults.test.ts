@@ -2,7 +2,7 @@
 
 import { gunzipSync } from 'node:zlib'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage'
+import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 import {
   downloadTranscriptionResult,
   removeTranscriptionResult,
