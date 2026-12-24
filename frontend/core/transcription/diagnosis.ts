@@ -110,7 +110,10 @@ export function diagnose(job: JobFacts, report: EngineReport): string {
         return `${outcome} Its callback reached us${tries}, ${then}${lostStart}${stored}`;
     }
     if (delivered === null && code === null) {
-        return `${outcome} It does not say whether it called us back.${lostStart}${stored}`;
+        const callback = job.engine === "assemblyai"
+            ? "It names no failed callback, which it does about two minutes after finishing: the callback got through, or it is still trying."
+            : "It does not say whether it called us back.";
+        return `${outcome} ${callback}${lostStart}${stored}`;
     }
     if (job.engine === "deepgram" && attempts !== null && attempts < DEEPGRAM_ATTEMPTS) {
         return `${outcome} Its callback has not got through${tries} (${explainCode(code)}). It may still be trying.${lostStart}${stored}`;

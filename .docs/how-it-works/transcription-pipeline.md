@@ -46,7 +46,7 @@ npx tsx --env-file=.env.local scripts/why-transcription.ts --days=7   # every jo
 The env file picks the database: `../infra/.env.docker` is the local stack's. What each engine can tell:
 
 - **Deepgram**: its request log has every request for 90 days, with how often it tried our callback and our last answer, even after the transcript is deleted here. It needs `DEEPGRAM_LOGS_API_KEY`, a key with `usage:read`. It keeps no result.
-- **Soniox and AssemblyAI**: the job itself, with our last answer to its callback (`webhook_status_code`), when they fill it in. We delete finished jobs there, so only one whose callback was lost, or which failed, is left to ask about.
+- **Soniox and AssemblyAI**: the job itself, with our last answer to its callback (`webhook_status_code`). AssemblyAI was seen to fill it in only once it gave up, about two minutes after the job finished, and to leave it empty for callbacks that got through. We delete finished jobs there, so only one whose callback was lost, or which failed, is left to ask about.
 
 A callback goes to whatever answers at the callback address: with two copies of the app running, that is the one on port 3000, whichever copy started the job.
 

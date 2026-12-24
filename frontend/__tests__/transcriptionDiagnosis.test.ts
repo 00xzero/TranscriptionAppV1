@@ -41,8 +41,9 @@ describe('why a transcription has not come back', () => {
   })
 
   test('an engine that does not say whether it called back is not accused of either', () => {
+    expect(diagnose({ ...running, engine: 'soniox' }, known({}))).toContain('does not say whether it called us back')
     const answer = diagnose({ ...running, engine: 'assemblyai' }, known({}))
-    expect(answer).toContain('does not say whether it called us back')
+    expect(answer).toContain('got through, or it is still trying')
     expect(answer).not.toContain('never got through')
   })
 
