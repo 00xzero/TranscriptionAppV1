@@ -223,6 +223,29 @@ describe('a failed transcript started again', () => {
         expect(job()).toEqual(expect.objectContaining({ status: 'processing', result_object_key: resultKey(jobId) }))
     })
 
+    test('finds a stored result however many attempts have failed since, but asks the engine about five at most', async () => {
+        failed(...['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((id, i) => ({ id, created_at: `2026-12-${20 - i}` })))
+        mockAdmin.db.files = [resultKey('a')]
+        await execute(sonioxOptions)
+        expect(mockFiles.upload).toHaveBeenCalledWith(resultKey(jobId), `body of ${resultKey('a')}`)
+        expect(started()).toBe(0)
+
+        Object.assign(job(), { status: 'queued', engine_request_id: null, result_object_key: null })
+        mockAdmin.db.files = []
+        mockSoniox.transcription.mockResolvedValue({ raw: {}, transcription: { status: 'error' } })
+        mockSoniox.start.mockResolvedValue({ requestId: 'sx-2' })
+        await execute(sonioxOptions)
+        expect(mockSoniox.transcription).toHaveBeenCalledTimes(5)
+    })
+
+    test('uses the copy of a job that timed out before it got a request id', async () => {
+        failed({ id: 'a', engine_request_id: null })
+        mockAdmin.db.files = [resultKey('a')]
+        const { result } = await execute()
+        expect(result).toMatchObject({ requestId: reused })
+        expect(started()).toBe(0)
+    })
+
     test('a run whose answer was lost after the copy finds its own copy', async () => {
         mockAdmin.db.files = [resultKey(jobId)]
         const { result } = await execute()

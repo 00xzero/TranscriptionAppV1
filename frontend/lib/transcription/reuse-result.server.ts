@@ -23,7 +23,8 @@ type JobOwner = { userId: string; transcriptId: string; jobId: string }
 
 /** After this many reuses in a row have failed, the result itself is the trouble: the engine is asked afresh. */
 const MAX_REUSES = 3
-const MAX_CANDIDATES = 5
+/** How many failed jobs the engine is asked about; every one's stored result counts. */
+const MAX_ENGINE_LOOKUPS = 5
 
 /** The request id to run this job under, with the result stored at the job's key; null when there is none to reuse. */
 export async function reuseEarlierResult(
@@ -43,12 +44,11 @@ export async function reuseEarlierResult(
         .select('id, engine_request_id')
         .eq('transcript_id', transcriptId)
         .eq('status', 'error')
-        .not('engine_request_id', 'is', null)
         .order('created_at', { ascending: false })
-        .limit(MAX_CANDIDATES)
     if (error) throw new Error(`Failed to read the earlier jobs of transcript ${transcriptId}: ${error.message}`)
-    const failed = data.map((job) => ({ id: job.id, requestId: job.engine_request_id as string }))
-    if (failed.length >= MAX_REUSES && failed.slice(0, MAX_REUSES).every((job) => isReusedRequest(job.requestId))) return null
+    const failed = data
+    const requestIds = failed.flatMap((job) => job.engine_request_id ?? [])
+    if (requestIds.length >= MAX_REUSES && requestIds.slice(0, MAX_REUSES).every(isReusedRequest)) return null
 
     const body = await earlierResult()
     if (body === null) return null
@@ -56,13 +56,14 @@ export async function reuseEarlierResult(
     return reusedRequestId(jobId)
 
     async function earlierResult(): Promise<string | null> {
+        // Also one that never got a request id: it timed out just after the copy.
         const kept = failed.find((job) => stored.has(`${job.id}.json.gz`))
         if (kept) return downloadTranscriptionResult(supabase, getTranscriptionResultPath(userId, transcriptId, kept.id))
 
         const { status, fetchResult } = getEngine(engine)
         if (!status || !fetchResult) return null
-        for (const { requestId } of failed) {
-            if (isReusedRequest(requestId)) continue
+        const asked = requestIds.filter((requestId) => !isReusedRequest(requestId)).slice(0, MAX_ENGINE_LOOKUPS)
+        for (const requestId of asked) {
             // One still running was given up on after hours of waiting, so it
             // is not waited for again.
             if (await status(requestId) === 'completed') return fetchResult(requestId)
