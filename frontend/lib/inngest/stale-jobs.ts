@@ -8,6 +8,7 @@
  * the job or, out of retries, fails it.
  */
 
+import { isReusedRequest } from "@/core/transcription/attempt";
 import { getEngine } from "@/lib/transcription/engines.server";
 import { TRANSCRIPTION_GIVE_UP_MS, TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 
@@ -39,11 +40,15 @@ export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true):
     const period = Math.floor(age / TRANSCRIPTION_TIMEOUT_MS);
     if (job.result_object_key) return { action: "process-stored", requestId, period };
 
+    // It runs on an earlier attempt's result, which no engine can be asked for.
+    if (isReusedRequest(requestId)) return { action: "fail" };
+
     const engine = getEngine(job.transcripts.engine);
     if (!engine.status || engine.id === "deepgram") return { action: "fail" };
     if (!mayAsk) return { action: "wait" };
     try {
         const status = await engine.status(requestId);
+        if (status === "missing") return { action: "fail" };
         if (status !== "running") return { action: "make-up-callback", engine: engine.id, requestId, status, period };
     } catch (error) {
         console.warn(`[inngest] Could not ask ${engine.id} about job ${job.id}:`, error instanceof Error ? error.message : error);

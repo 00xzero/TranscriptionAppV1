@@ -15,6 +15,7 @@ import {
     type SonioxTranscription,
 } from "@/contracts/soniox";
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
 
@@ -156,6 +157,7 @@ export async function fetchSonioxTranscription(
     timeoutMs = ENGINE_REQUEST_TIMEOUT_MS
 ): Promise<{ raw: unknown; transcription: SonioxTranscription }> {
     const response = await sonioxFetch(`/transcriptions/${encodeURIComponent(id)}`, {}, timeoutMs);
+    if (response.status === 404) throw new EngineJobMissingError(await describeFailure(response));
     if (!response.ok) throw new Error(await describeFailure(response));
     const raw: unknown = await response.json();
     return { raw, transcription: SonioxTranscriptionSchema.parse(raw) };

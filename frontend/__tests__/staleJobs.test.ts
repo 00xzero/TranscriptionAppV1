@@ -3,6 +3,8 @@
 const mockSonioxStatus = jest.fn()
 const mockAssemblyAITranscript = jest.fn()
 
+import { EngineJobMissingError } from '@/infra/engine-errors'
+
 jest.mock('@/infra/soniox', () => ({
   fetchSonioxTranscription: (...a: unknown[]) => mockSonioxStatus(...a),
   startSonioxTranscription: jest.fn(),
@@ -62,6 +64,16 @@ describe('decideStaleJob', () => {
   test('waits when the engine cannot be asked: an outage must not throw a paid result away', async () => {
     mockSonioxStatus.mockRejectedValue(new Error('timed out'))
     await expect(decideStaleJob(stale(), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('fails a job the engine no longer has', async () => {
+    mockSonioxStatus.mockRejectedValue(new EngineJobMissingError('404'))
+    await expect(decideStaleJob(stale(), NOW)).resolves.toEqual({ action: 'fail' })
+  })
+
+  test('fails a job on a reused result that was never linked, without asking: no engine knows it', async () => {
+    await expect(decideStaleJob(stale({ engine_request_id: 'reused:job' }), NOW)).resolves.toEqual({ action: 'fail' })
+    expect(mockSonioxStatus).not.toHaveBeenCalled()
   })
 
   test.each(['deepgram', 'soniox'])('processes a stored %s result again without asking', async (engine) => {

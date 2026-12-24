@@ -11,6 +11,11 @@ const referenceMaybeSingleMock = jest.fn()
 const uploadMock = jest.fn()
 const removeMock = jest.fn()
 const computePeaksMock = jest.fn()
+const claimMock = jest.fn()
+const currentSourceMock = jest.fn()
+const transcriptSingleMock = jest.fn()
+const failureUpdateMock = jest.fn()
+const updates: { patch: unknown; filters: unknown[] }[] = []
 
 jest.mock('@/infra/supabase/storage', () => ({
   getSignedMediaUrl: jest.fn(async () => ({ url: 'https://example.test/media', error: null })),
@@ -47,12 +52,16 @@ jest.mock('@/infra/supabase/admin', () => ({
       from: () => ({ upload: uploadMock, remove: removeMock }),
     },
     from: () => ({
-      update: () => ({
-        eq: () => ({
-          select: () => ({ single: finalizeSingleMock }),
-          in: jest.fn(async () => ({ error: null })),
-        }),
-      }),
+      update: (patch: unknown) => {
+        const filters: unknown[] = []
+        updates.push({ patch, filters })
+        const query = {
+          eq: (...filter: unknown[]) => { filters.push(filter); return query },
+          in: () => Object.assign(Promise.resolve(failureUpdateMock()), query),
+          select: () => ({ single: finalizeSingleMock, maybeSingle: claimMock }),
+        }
+        return query
+      },
       select: (columns: string) => {
         if (columns === 'id') {
           return {
@@ -63,9 +72,10 @@ jest.mock('@/infra/supabase/admin', () => ({
             }),
           }
         }
+        if (columns === 'source_object_key') return { eq: () => ({ maybeSingle: currentSourceMock }) }
         reconcileSelectMock(columns)
         return {
-          eq: () => ({ maybeSingle: reconcileMaybeSingleMock }),
+          eq: () => ({ maybeSingle: reconcileMaybeSingleMock, single: transcriptSingleMock }),
         }
       },
     }),
@@ -105,8 +115,11 @@ async function execute() {
 describe('waveform finalization reconciliation', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    updates.length = 0
+    failureUpdateMock.mockReturnValue({ error: null })
     computePeaksMock.mockResolvedValue({ peaks: new Float32Array([0.1, 0.2]), pointsPerSecond: 1 })
     uploadMock.mockResolvedValue({ error: null })
+    currentSourceMock.mockResolvedValue({ data: { source_object_key: sourceObjectKey }, error: null })
     removeMock.mockResolvedValue({ data: [{ name: waveformObjectKey }], error: null })
     referenceMaybeSingleMock.mockResolvedValue({ data: null, error: null })
     finalizeSingleMock.mockResolvedValue({ data: { id: transcriptId }, error: null })
@@ -119,6 +132,46 @@ describe('waveform finalization reconciliation', () => {
       },
       error: null,
     })
+  })
+
+  test('finalizes only for the file the waveform was made from', async () => {
+    await execute()
+    expect(updates).toEqual([expect.objectContaining({ filters: [['id', transcriptId], ['source_object_key', sourceObjectKey]] })])
+  })
+
+  test.each([
+    ['replaced', { source_object_key: `${userId}/${transcriptId}/prepared.m4a` }],
+    ['deleted', null],
+  ])('a file %s meanwhile: its waveform overwrites nothing', async (_case, data) => {
+    currentSourceMock.mockResolvedValue({ data, error: null })
+    const { error } = await execute()
+    expect((error as { name?: string })?.name).toBe('NonRetriableError')
+    expect(uploadMock).not.toHaveBeenCalled()
+    expect(removeMock).not.toHaveBeenCalled()
+  })
+
+  test.each([[{}, 0], [{ retry: 2 }, 2]])('a request %j claims and fails only its own retry of its own file', async (extra, retry) => {
+    const own = [['id', transcriptId], ['source_object_key', sourceObjectKey], ['waveform_retries', retry]]
+    const data = { ...event.data, ...extra }
+    reconcileMaybeSingleMock.mockResolvedValue({ data: null, error: null })
+    claimMock.mockResolvedValue({ data: null, error: null })
+    const row = { user_id: userId, source_object_key: sourceObjectKey, waveform_status: 'pending', waveform_version: null }
+    transcriptSingleMock.mockResolvedValue({ data: row, error: null })
+
+    const { result } = await new InngestTestEngine({ function: handleWaveformRequested }).execute({ events: [{ ...event, data }] })
+    expect(result).toEqual({ status: 'skipped', transcriptId })
+    expect(updates).toEqual([{ patch: { waveform_status: 'processing' }, filters: own }])
+
+    updates.length = 0
+    const onFailure = handleWaveformRequested.opts.onFailure as unknown as (input: unknown) => Promise<void>
+    await onFailure({ event: { data: { event: { data } } } })
+    expect(updates).toEqual([{ patch: { waveform_status: 'error' }, filters: own }])
+  })
+
+  test('a failure that cannot be recorded throws, so it is retried', async () => {
+    failureUpdateMock.mockReturnValue({ error: { message: 'write failed' } })
+    const onFailure = handleWaveformRequested.opts.onFailure as unknown as (input: unknown) => Promise<void>
+    await expect(onFailure({ event: { data: { event } } })).rejects.toThrow('write failed')
   })
 
   test('serializes waveform processing per transcript', () => {

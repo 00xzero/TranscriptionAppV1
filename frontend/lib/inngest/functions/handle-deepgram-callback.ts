@@ -15,7 +15,7 @@ import { readAttempt } from "@/lib/transcription/attempt.server";
 import { notReady, storeEngineResult } from "@/lib/transcription/engine-results.server";
 import type { DeepgramCallbackData } from "@/contracts/events";
 import { deepgramCallbackTrigger } from "@/lib/inngest/events";
-import { handOffEvent, onEngineCallbackFailure } from "@/lib/inngest/engine-callback";
+import { handOffEvent, onEngineCallbackFailure, RESULT_RETRIES } from "@/lib/inngest/engine-callback";
 
 /** When retries run out: the job is failed only if nothing of the result is linked. Exported for tests. */
 export async function onDeepgramCallbackFailure({
@@ -33,7 +33,7 @@ export const handleDeepgramCallback = inngest.createFunction(
     {
         id: "handle-deepgram-callback",
         triggers: [{ event: deepgramCallbackTrigger }],
-        retries: 4,
+        retries: RESULT_RETRIES,
         // One callback per transcript at a time, like the result handler.
         concurrency: { limit: 1, key: "event.data.transcriptId" },
         onFailure: onDeepgramCallbackFailure,

@@ -309,12 +309,3 @@ export async function claimWaveform(admin: DbClient, ids: JobIds): Promise<Wavef
     }
     return { dispatch: false }
 }
-
-export async function releaseWaveformClaim(admin: DbClient, transcriptId: string): Promise<void> {
-    const { error } = await admin
-        .from('transcripts')
-        .update({ waveform_status: 'skipped' })
-        .eq('id', transcriptId)
-        .eq('waveform_status', 'pending')
-    if (error) throw new Error(`Failed to release waveform claim: ${error.message}`)
-}

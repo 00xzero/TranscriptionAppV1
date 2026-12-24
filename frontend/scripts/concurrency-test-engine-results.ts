@@ -13,6 +13,7 @@ import type { Database } from '@/infra/supabase/database.types'
 import { getTranscriptionResultPath, RESULTS_BUCKET } from '@/infra/supabase/storage'
 import { downloadTranscriptionResult, uploadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
 import { failAttempt, failUnstartedJob, storeEngineResult } from '@/lib/transcription/engine-results.server'
+import { removeResultOfDeletedTranscript, reuseEarlierResult } from '@/lib/transcription/reuse-result.server'
 
 const { SUPABASE_URL: url = '', SUPABASE_SERVICE_ROLE_KEY: key = '', SUPABASE_DB_URL: dbUrl = '' } = process.env
 for (const address of [url, dbUrl]) {
@@ -203,6 +204,37 @@ async function savingAroundAFailure() {
   return 'saved then failed: completes; failed: cannot save'
 }
 
+/** A failed transcript started again on the result its first job had, and one deleted while that was copied. */
+async function reusedResult() {
+  const retried = async () => {
+    const { callback, path } = await startedJob()
+    await uploadTranscriptionResult(supabase, path, '{"kept":true}')
+    await pg.query("UPDATE jobs SET status = 'error' WHERE id = $1", [callback.jobId])
+    const jobId = randomUUID()
+    await pg.query("INSERT INTO jobs (id, transcript_id, status) VALUES ($1, $2, 'queued')", [jobId, callback.transcriptId])
+    const owner = { userId: USER_ID, transcriptId: callback.transcriptId, jobId }
+    const requestId = await reuseEarlierResult(supabase, { ...owner, engine: 'deepgram' })
+    assert.ok(requestId, 'the earlier result was not found')
+    return { owner, callback: { transcriptId: callback.transcriptId, jobId, requestId }, path: getTranscriptionResultPath(USER_ID, callback.transcriptId, jobId) }
+  }
+
+  const { callback, path } = await retried()
+  assert.equal(await downloadTranscriptionResult(supabase, path), '{"kept":true}')
+  await pg.query("SELECT transition_job_status($1, 'processing', jsonb_build_object('engine_request_id', $2::text), '{}', 'race')", [callback.jobId, callback.requestId])
+  assert.equal(await storeEngineResult({ supabase, callback, fetchBody: null }), 'stored')
+  assert.equal((await save(callback)).error, null)
+  assert.equal((await complete(callback)).rows[0].outcome, 'applied')
+
+  const deleted = await retried()
+  await removeResultOfDeletedTranscript(supabase, deleted.owner)
+  assert.equal(await downloadTranscriptionResult(supabase, deleted.path), '{"kept":true}', 'a file still wanted was removed')
+  await pg.query('DELETE FROM transcripts WHERE id = $1', [deleted.owner.transcriptId])
+  await removeResultOfDeletedTranscript(supabase, deleted.owner)
+  const { rows } = await pg.query('SELECT 1 FROM storage.objects WHERE bucket_id = $1 AND name = $2', [RESULTS_BUCKET, deleted.path])
+  assert.equal(rows.length, 0, 'the copy was left behind')
+  return 'copied, completed, and removed with its transcript'
+}
+
 /** The account with its rows, and every file under its folder. */
 async function cleanUp() {
   const { rows } = await pg.query("SELECT name FROM storage.objects WHERE bucket_id = $1 AND starts_with(name, $2 || '/')", [RESULTS_BUCKET, USER_ID])
@@ -217,7 +249,7 @@ async function main() {
   await cleanUp()
   await pg.query("INSERT INTO app_users (id, workos_user_id) VALUES ($1, 'user_d90000000000400080000000000000e1')", [USER_ID])
   try {
-    for (const check of [linkAgainstFailure, startAgainstTimeout, overlappingUploads, overlappingCallbacks, deletedDuringUpload, savingAroundAFailure]) {
+    for (const check of [linkAgainstFailure, startAgainstTimeout, overlappingUploads, overlappingCallbacks, deletedDuringUpload, savingAroundAFailure, reusedResult]) {
       console.log(`${check.name}: ${await check()}`)
     }
   } finally {

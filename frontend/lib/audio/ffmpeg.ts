@@ -22,6 +22,9 @@ export const FFPROBE_PATH = ffprobeInstaller.path
 
 export const PEAK_SAMPLE_RATE = 8000
 const DEFAULT_FFPROBE_TIMEOUT_MS = 15_000
+// Finding the length of a file whose header has none means reading all of it.
+const PACKET_READ_BYTES_PER_SECOND = 5 * 1024 * 1024
+const MAX_PACKET_READ_TIMEOUT_MS = 120_000
 const DEFAULT_FFMPEG_TIMEOUT_MS = 6 * 60 * 60 * 1000
 
 function firstPositiveNumber(...values: unknown[]): number | null {
@@ -225,6 +228,13 @@ async function probeDurationFromPackets(
     return lastDurationEnd
 }
 
+/** Time to read the whole file: longer for a bigger one, since long recordings carry no length. */
+export function packetReadTimeoutMs(sizeBytes: unknown): number {
+    const size = firstPositiveNumber(sizeBytes) ?? 0
+    const allowed = DEFAULT_FFPROBE_TIMEOUT_MS + Math.ceil(size / PACKET_READ_BYTES_PER_SECOND) * 1000
+    return readPositiveIntEnv('FFPROBE_TIMEOUT_MS', Math.min(allowed, MAX_PACKET_READ_TIMEOUT_MS))
+}
+
 export async function probeMedia(url: string): Promise<ProbeResult> {
     const resolved = await resolveUrlHost(url)
     const parsed = await runFfprobeJson(
@@ -243,7 +253,7 @@ export async function probeMedia(url: string): Promise<ProbeResult> {
     // waveform generation still works.
     let durationSeconds = firstPositiveNumber(format.duration, stream.duration)
     if (durationSeconds == null) {
-        durationSeconds = await probeDurationFromPackets(resolved).catch((packetErr) => {
+        durationSeconds = await probeDurationFromPackets(resolved, packetReadTimeoutMs(format.size)).catch((packetErr) => {
             throw new Error(
                 `ffprobe returned invalid duration: ${format.duration}; packet fallback failed: ${
                     packetErr instanceof Error ? packetErr.message : String(packetErr)

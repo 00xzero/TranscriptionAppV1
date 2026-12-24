@@ -16,6 +16,7 @@ import { createAdminClient } from "@/infra/supabase/admin";
 import { jobQueued } from "@/lib/inngest/job-checks";
 import { readPositiveIntEnv } from "@/lib/env";
 import { mediaPrepareRequestedTrigger } from "@/lib/inngest/events";
+import { waveformRequestedEvent } from "@/lib/inngest/waveform-event";
 import {
     claimWaveform,
     convertAndUpload,
@@ -25,7 +26,6 @@ import {
     loadSource,
     type LoadSourceResult,
     preparedObjectKey,
-    releaseWaveformClaim,
     removeOriginal,
     settleUnlinked,
 } from "@/lib/media/prepare-steps";
@@ -227,24 +227,16 @@ export const handleMediaPrepare = inngest.createFunction(
             data: { transcriptId, jobId, userId, keyTerms, transcriptionOptions },
         });
 
-        // The waveform is a UI enhancement: nothing here fails the run.
+        // The waveform is a UI enhancement: nothing here fails the run. One
+        // that could not be asked for stays pending, for retry-waveforms.
         try {
             const claim = await step.run("claim-waveform", () =>
                 claimWaveform(createAdminClient(), ids)
             );
             if (claim.dispatch) {
-                try {
-                    await step.sendEvent("request-waveform", {
-                        name: "waveform/requested",
-                        id: `waveform:${transcriptId}:${claim.sourceObjectKey}`,
-                        data: { transcriptId, userId, sourceObjectKey: claim.sourceObjectKey },
-                    });
-                } catch (sendError) {
-                    console.error(`[inngest] Failed to dispatch waveform/requested for ${transcriptId}:`, sendError);
-                    await step.run("release-waveform-claim", () =>
-                        releaseWaveformClaim(createAdminClient(), transcriptId)
-                    );
-                }
+                await step.sendEvent("request-waveform", waveformRequestedEvent({
+                    transcriptId, userId, sourceObjectKey: claim.sourceObjectKey,
+                }));
             }
         } catch (waveformError) {
             console.error(`[inngest] Waveform dispatch failed for ${transcriptId} (non-fatal):`, waveformError);

@@ -108,7 +108,7 @@ service_key="$(echo "$api_env" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
 if [ -n "$api_url" ] && [ -n "$service_key" ] && curl -sf -o /dev/null "$api_url/storage/v1/status"; then
   run concurrency-test-engine-results.ts \
     env SUPABASE_URL="$api_url" SUPABASE_SERVICE_ROLE_KEY="$service_key" \
-    bash -c "cd '$FRONTEND' && npx --no-install tsx scripts/concurrency-test-engine-results.ts"
+    bash -c "cd '$FRONTEND' && npx --no-install tsx --conditions=react-server scripts/concurrency-test-engine-results.ts"
 else
   printf '%-48s%s\n' concurrency-test-engine-results.ts "SKIPPED (Storage is not running)"
 fi

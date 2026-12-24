@@ -34,6 +34,7 @@ export const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript 
   waveform_status: 'skipped',
   waveform_points_per_second: null,
   waveform_version: null,
+  waveform_retries: 0,
   created_at: TIMESTAMP,
   updated_at: TIMESTAMP,
   ...overrides,

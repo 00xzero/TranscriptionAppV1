@@ -1,24 +1,51 @@
 /** @jest-environment node */
 
 import { classifyStartError, engineFailureMessage } from '@/core/transcription/errors'
+import type { TranscriptionEngine } from '@/contracts/transcription-options'
 
 describe('classifyStartError', () => {
+  const classify = (text: string, engine: TranscriptionEngine = 'deepgram', keyTermsSent = true) =>
+    classifyStartError(text, { engine, keyTermsSent })
+  const general = { type: 'transcription_error', message: 'Failed to start transcription. Please try again.' }
+
   test("Soniox's context-too-large refusal is a key-term error", () => {
-    expect(classifyStartError('Soniox API error: 400 - {"error_type":"invalid_request","message":"Context is too long"}')).toEqual({
+    expect(classify('Soniox API error: 400 - {"error_type":"invalid_request","message":"Context is too long"}', 'soniox')).toEqual({
       type: 'keyterm_error',
       message: 'Too many key terms for Soniox. Please use fewer or shorter terms.',
     })
   })
 
-  test('any other refusal says only that the start failed, never the cause', () => {
-    expect(classifyStartError('Soniox API error: 503 - upstream 10.0.0.4 unavailable')).toEqual({
-      type: 'transcription_error',
-      message: 'Failed to start transcription. Please try again.',
+  test.each([
+    ['deepgram', 'Deepgram API error: 400 - Keyterm limit exceeded. The maximum number of tokens across all keyterms is 500.'],
+    ['assemblyai', 'AssemblyAI API error: 400 - {"error":"keyterms_prompt has too many words"}'],
+    ['soniox', 'Soniox API error: 422 - {"message":"too many key terms"}'],
+  ] as const)('%s refusing too many key terms', (engine, text) => {
+    expect(classify(text, engine)).toEqual({
+      type: 'keyterm_error', message: 'Too many key terms. Please reduce to fewer terms or shorter phrases.',
     })
   })
 
-  test("Deepgram's key-term limit is still recognised", () => {
-    expect(classifyStartError('keyterm limit exceeded').type).toBe('keyterm_error')
+  test('a refusal of the terms for another reason', () => {
+    expect(classify('AssemblyAI API error: 400 - {"error":"keyterms_prompt is not valid"}', 'assemblyai')).toEqual({
+      type: 'keyterm_error', message: 'There was an issue with your key terms. Please review and try again.',
+    })
+  })
+
+  test.each([
+    ['an outage', 'soniox', 'Soniox API error: 503 - upstream 10.0.0.4 unavailable'],
+    ['an outage that names the context', 'soniox', 'Soniox API error: 503 - context deadline exceeded'],
+    ['a rate limit', 'deepgram', 'Deepgram API error: 429 - keyterm limit exceeded'],
+    ['a refused key', 'deepgram', 'Deepgram API error: 401 - token limit exceeded'],
+    ['a refusal about something else', 'assemblyai', 'AssemblyAI API error: 400 - {"error":"API token limit reached"}'],
+    ['our own error', 'deepgram', 'Failed to generate media URL: token exceeded, keyterm limit'],
+    ["another engine's refusal", 'soniox', 'Deepgram API error: 400 - keyterm limit exceeded'],
+    ['a context that only Soniox has', 'deepgram', 'Deepgram API error: 400 - context too long'],
+  ] as const)('%s says only that the start failed, never the cause', (_case, engine, text) => {
+    expect(classify(text, engine)).toEqual(general)
+  })
+
+  test('without key terms nothing is blamed on them', () => {
+    expect(classify('Deepgram API error: 400 - keyterm limit exceeded', 'deepgram', false)).toEqual(general)
   })
 })
 

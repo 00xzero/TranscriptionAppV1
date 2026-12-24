@@ -12,8 +12,8 @@
  *   - The durable Inngest function does the actual work and is idempotent
  *   - Throttled to ~5 dispatches/sec to avoid saturating the queue
  *   - Resumable: re-running picks up via the same filter (rows that succeeded
- *     are now 'ready'; any that errored are 'error' and won't be re-tried by
- *     this script — re-dispatch them manually if needed)
+ *     are now 'ready'; any that errored are 'error', and retry-waveforms asks again
+ *     for those, up to three times, once their transcript is completed)
  */
 
 import { createClient } from '@supabase/supabase-js'

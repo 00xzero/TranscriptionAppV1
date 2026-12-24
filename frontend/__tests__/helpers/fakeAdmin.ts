@@ -18,6 +18,20 @@ export class FakeAdmin {
     /** Reads of these tables fail. */
     failingReads = new Set<string>()
 
+    /** Files in Storage, by their whole key; `listError` makes listing them fail. */
+    files: string[] = []
+    listError: { message: string } | null = null
+    storage = {
+        from: () => ({
+            list: async (folder: string) => this.listError
+                ? { data: null, error: this.listError }
+                : {
+                    data: this.files.filter((key) => key.startsWith(`${folder}/`)).map((key) => ({ name: key.slice(folder.length + 1) })),
+                    error: null,
+                },
+        }),
+    }
+
     from(table: string) {
         this.tables[table] ??= []
         return new FakeQuery(this, table)
@@ -38,7 +52,10 @@ class FakeQuery implements PromiseLike<Result> {
     private filters: Filter[] = []
     private patch: Row | null = null
     private inserted: Row | null = null
+    private upserting: string[] | null = null
     private deleting = false
+    private sorting: { column: string; ascending: boolean } | null = null
+    private most = Infinity
     private returning = false
     private cardinality: 'one' | 'maybe' | null = null
 
@@ -50,6 +67,12 @@ class FakeQuery implements PromiseLike<Result> {
     }
     insert(row: Row) {
         this.inserted = row
+        return this
+    }
+    /** Only as `ignoreDuplicates`: a row already there stays as it is. */
+    upsert(row: Row, { onConflict }: { onConflict: string; ignoreDuplicates: true }) {
+        this.inserted = row
+        this.upserting = onConflict.split(',')
         return this
     }
     update(patch: Row) {
@@ -72,18 +95,25 @@ class FakeQuery implements PromiseLike<Result> {
         this.filters.push((row) => values.includes(row[column]))
         return this
     }
-    lt(column: string, value: string) {
-        this.filters.push((row) => typeof row[column] === 'string' && (row[column] as string) < value)
+    lt<T extends string | number>(column: string, value: T) {
+        this.filters.push((row) => typeof row[column] === typeof value && (row[column] as T) < value)
+        return this
+    }
+    /** Only `.not(column, 'is', null)`. */
+    not(column: string, _operator: 'is', _value: null) {
+        this.filters.push((row) => (row[column] ?? null) !== null)
         return this
     }
     is(column: string, value: null) {
         this.filters.push((row) => (row[column] ?? null) === value)
         return this
     }
-    order() {
+    order(column: string, { ascending = true }: { ascending?: boolean } = {}) {
+        this.sorting = { column, ascending }
         return this
     }
-    limit() {
+    limit(count: number) {
+        this.most = count
         return this
     }
     maybeSingle() {
@@ -105,6 +135,15 @@ class FakeQuery implements PromiseLike<Result> {
         return this.db.rows(this.table).filter((row) => this.filters.every((matches) => matches(row)))
     }
 
+    private read(): Row[] {
+        const rows = this.matches()
+        if (this.sorting) {
+            const { column, ascending } = this.sorting
+            rows.sort((a, b) => (String(a[column]) < String(b[column]) ? -1 : 1) * (ascending ? 1 : -1))
+        }
+        return rows.slice(0, this.most)
+    }
+
     private answer(rows: Row[]): Result {
         if (this.cardinality === 'maybe') return { data: rows[0] ?? null, error: null }
         if (this.cardinality === 'one') {
@@ -117,6 +156,11 @@ class FakeQuery implements PromiseLike<Result> {
 
     private run(): Result {
         if (this.inserted) {
+            const { inserted, upserting } = this
+            if (upserting && this.db.failingUpdates.has(this.table)) return { data: null, error: { message: 'write failed' } }
+            if (upserting && this.db.rows(this.table).some((row) => upserting.every((column) => row[column] === inserted[column]))) {
+                return { data: null, error: null }
+            }
             const row: Row = { id: crypto.randomUUID(), ...this.inserted }
             this.db.rows(this.table).push(row)
             return this.returning ? this.answer([row]) : { data: null, error: null }
@@ -134,6 +178,6 @@ class FakeQuery implements PromiseLike<Result> {
             return { data: null, error: null }
         }
         if (this.db.failingReads.has(this.table)) return { data: null, error: { message: 'read failed' } }
-        return this.answer(this.matches())
+        return this.answer(this.read())
     }
 }

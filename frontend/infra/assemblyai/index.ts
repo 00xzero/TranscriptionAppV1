@@ -14,6 +14,7 @@ import {
     type AssemblyAITranscript,
 } from "@/contracts/assemblyai";
 import type { TranscriptionLanguage, TranscriptionOptions } from "@/contracts/transcription-options";
+import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
 
@@ -107,6 +108,11 @@ async function describeFailure(response: Response): Promise<string> {
     return `AssemblyAI API error: ${response.status} - ${text.slice(0, 500)}`;
 }
 
+/** A transcript AssemblyAI no longer knows answers 400 "not found"; any other 400 is a real refusal. */
+function isUnknownTranscript(status: number, answer: string): boolean {
+    return (status === 400 || status === 404) && /not found/i.test(answer);
+}
+
 /** Start a transcript. Its id, which the callback names again, becomes the job's request id. */
 export async function startAssemblyAITranscription(input: {
     mediaUrl: string;
@@ -164,7 +170,10 @@ export async function fetchAssemblyAITranscript(
     timeoutMs = ENGINE_RESULT_TIMEOUT_MS
 ): Promise<{ raw: unknown; transcript: AssemblyAITranscript }> {
     const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`, {}, timeoutMs);
-    if (!response.ok) throw new Error(await describeFailure(response));
+    if (!response.ok) {
+        const failure = await describeFailure(response);
+        throw isUnknownTranscript(response.status, failure) ? new EngineJobMissingError(failure) : new Error(failure);
+    }
     const raw: unknown = await response.json();
     return { raw, transcript: AssemblyAITranscriptSchema.parse(raw) };
 }
@@ -178,7 +187,7 @@ export async function fetchAssemblyAITranscript(
 export async function deleteAssemblyAITranscript(id: string): Promise<void> {
     const response = await assemblyAIFetch(`/v2/transcript/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (response.ok) return;
-    const text = await response.text().catch(() => "");
-    if ((response.status === 400 || response.status === 404) && /not found/i.test(text)) return;
-    throw new Error(`AssemblyAI API error: ${response.status} - ${text.slice(0, 500)}`);
+    const failure = await describeFailure(response);
+    if (isUnknownTranscript(response.status, failure)) return;
+    throw new Error(failure);
 }

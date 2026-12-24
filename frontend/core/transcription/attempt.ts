@@ -14,6 +14,14 @@ export interface EngineCallback {
     userId?: string
 }
 
+/**
+ * The request id of a job that runs on an earlier attempt's result
+ * (lib/transcription/reuse-result.server.ts). No engine knows it.
+ */
+const REUSED_PREFIX = 'reused:'
+export const reusedRequestId = (jobId: string): string => `${REUSED_PREFIX}${jobId}`
+export const isReusedRequest = (requestId: string): boolean => requestId.startsWith(REUSED_PREFIX)
+
 export interface AttemptRows {
     transcript: { user_id: string } | null
     job: {

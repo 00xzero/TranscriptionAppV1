@@ -107,6 +107,7 @@ INSERT INTO trigger_acls VALUES
   ('projects_before_insert()', '{postgres=X/postgres}'),
   ('projects_before_update()', '{postgres=X/postgres}'),
   ('protect_transcript_server_columns()', '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}'),
+  ('queue_engine_copies_of_transcript()', '{postgres=X/postgres}'),
   ('refuse_completed_transcript_restart()', '{postgres=X/postgres}'),
   ('transcripts_project_guard()', '{postgres=X/postgres}'),
   ('update_updated_at_column()', '{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}');

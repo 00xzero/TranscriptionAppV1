@@ -127,7 +127,6 @@ describe('Deepgram webhook route: storing and passing on', () => {
   test.each([
     ['carries another request', { engine_request_id: 'req-other' }],
     ['belongs to another transcript', { transcript_id: '00000000-0000-4000-8000-000000000999' }],
-    ['has failed', { status: 'error' }],
     ['has completed', { status: 'completed' }],
   ])('a job that %s: 200 and nothing is written', async (_label, state) => {
     setup(state)
@@ -137,6 +136,16 @@ describe('Deepgram webhook route: storing and passing on', () => {
     expect(res.status).toBe(200)
     expect(mockUpload).not.toHaveBeenCalled()
     expect(mockRemove).not.toHaveBeenCalled()
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  test('a job that has failed keeps the late result for the next start, and passes nothing on', async () => {
+    setup({ status: 'error' })
+
+    const res = await POST(requestWithBody(makeBody()))
+
+    expect(res.status).toBe(200)
+    expect(mockUpload).toHaveBeenCalledTimes(1)
     expect(mockSend).not.toHaveBeenCalled()
   })
 

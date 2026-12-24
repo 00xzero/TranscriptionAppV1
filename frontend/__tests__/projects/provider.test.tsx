@@ -54,6 +54,7 @@ const transcript = (id: string, projectId: string | null): Transcript => ({
   waveform_status: 'skipped',
   waveform_points_per_second: null,
   waveform_version: null,
+  waveform_retries: 0,
   created_at: '2026-09-01T00:00:00Z',
   updated_at: '2026-09-01T00:00:00Z',
 })

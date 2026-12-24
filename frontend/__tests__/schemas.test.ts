@@ -36,6 +36,7 @@ describe('TranscriptSummarySchema', () => {
     waveform_status: 'ready',
     waveform_points_per_second: 50,
     waveform_version: 1,
+    waveform_retries: 0,
     created_at: '2026-09-12T00:00:00Z',
     updated_at: '2026-09-12T00:00:00Z',
   }
@@ -173,6 +174,7 @@ describe('project schemas', () => {
         waveform_status: 'skipped',
         waveform_points_per_second: null,
         waveform_version: null,
+        waveform_retries: 0,
         created_at: row.created_at,
         updated_at: row.updated_at,
       }).success

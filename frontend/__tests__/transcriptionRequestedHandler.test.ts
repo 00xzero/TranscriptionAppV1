@@ -1,35 +1,44 @@
 /** @jest-environment node */
 
 import { InngestTestEngine } from '@inngest/test'
+import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const jobQueuedMock = jest.fn()
-const transcriptMaybeSingleMock = jest.fn()
 const getMediaUrlForEngineMock = jest.fn()
 const startAsyncTranscriptionMock = jest.fn()
 const transitionJobMock = jest.fn()
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
+const mockFiles = { upload: jest.fn(), download: jest.fn(), remove: jest.fn() }
+const mockSoniox = { start: jest.fn(), transcription: jest.fn(), transcript: jest.fn() }
 
 jest.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),
 }))
-jest.mock('@/infra/supabase/admin', () => ({
-    createAdminClient: () => ({
-        from: () => ({
-            select: () => ({ eq: () => ({ maybeSingle: transcriptMaybeSingleMock }) }),
-        }),
-    }),
-}))
+jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 jest.mock('@/infra/supabase/storage', () => ({
+    ...jest.requireActual('@/infra/supabase/storage'),
     getMediaUrlForEngine: (...a: unknown[]) => getMediaUrlForEngineMock(...a),
+}))
+jest.mock('@/infra/supabase/transcription-results.server', () => ({
+    uploadTranscriptionResult: (_db: unknown, key: string, body: string) => mockFiles.upload(key, body),
+    downloadTranscriptionResult: (_db: unknown, key: string) => mockFiles.download(key),
+    removeTranscriptionResult: (_db: unknown, key: string) => mockFiles.remove(key),
 }))
 jest.mock('@/infra/deepgram', () => ({
     startAsyncTranscription: (...a: unknown[]) => startAsyncTranscriptionMock(...a),
     getCallbackUrl: () => 'https://app.test/api/webhooks/deepgram',
+}))
+jest.mock('@/infra/soniox', () => ({
+    startSonioxTranscription: (...a: unknown[]) => mockSoniox.start(...a),
+    fetchSonioxTranscription: (...a: unknown[]) => mockSoniox.transcription(...a),
+    fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
 }))
 jest.mock('@/lib/transcription/transition', () => ({
     transitionJob: (...a: unknown[]) => transitionJobMock(...a),
 }))
 
 import { handleTranscriptionRequested } from '@/lib/inngest/functions/handle-transcription-requested'
+import { EngineJobMissingError } from '@/infra/engine-errors'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
@@ -37,23 +46,43 @@ const userId = '22222222-2222-4222-8222-222222222222'
 const jobId = '33333333-3333-4333-8333-333333333333'
 const preparedKey = `${userId}/${transcriptId}/${jobId}.m4a`
 
-function execute(extra: Record<string, unknown> = {}) {
+const folder = `${userId}/${transcriptId}`
+const resultKey = (job: string) => `${folder}/${job}.json.gz`
+const transcript = () => mockAdmin.db.rows('transcripts')[0]
+const job = () => mockAdmin.db.rows('jobs')[0]
+const sent = jest.fn()
+
+function execute(extra: Record<string, unknown> = {}, steps: { id: string; handler: () => unknown }[] = []) {
     const engine = new InngestTestEngine({ function: handleTranscriptionRequested })
     return engine.execute({
         events: [{ name: 'transcription/requested', data: { transcriptId, jobId, userId, keyTerms: ['Dechra'], ...extra } }],
+        steps: [{ id: 'hand-off-reused-result', handler: () => sent() }, ...steps],
+    })
+}
+
+function setUp() {
+    jest.resetAllMocks()
+    jest.spyOn(console, 'log').mockImplementation(() => {})
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const db = new FakeAdmin()
+    mockAdmin.db = db
+    db.tables.transcripts.push({ id: transcriptId, user_id: userId, source_object_key: preparedKey, waveform_status: 'ready' })
+    db.tables.jobs.push({ id: jobId, transcript_id: transcriptId, status: 'queued', engine_request_id: null, result_object_key: null })
+    jobQueuedMock.mockImplementation(async () => job()?.status === 'queued')
+    getMediaUrlForEngineMock.mockResolvedValue({ url: 'https://storage.test/prepared', error: null })
+    startAsyncTranscriptionMock.mockResolvedValue({ requestId: 'dg-1' })
+    mockFiles.upload.mockImplementation(async (key: string) => { if (!db.files.includes(key)) db.files.push(key) })
+    mockFiles.download.mockImplementation(async (key: string) => `body of ${key}`)
+    mockFiles.remove.mockImplementation(async (key: string) => { db.files = db.files.filter((file) => file !== key) })
+    transitionJobMock.mockImplementation(async ({ to, extraJobFields }) => {
+        if (job()?.status !== 'queued') return { outcome: job() ? 'noop' : 'invalid' }
+        Object.assign(job(), extraJobFields, { status: to })
+        return { outcome: 'applied' }
     })
 }
 
 describe('handleTranscriptionRequested', () => {
-    beforeEach(() => {
-        jest.clearAllMocks()
-        jest.spyOn(console, 'log').mockImplementation(() => {})
-        jobQueuedMock.mockResolvedValue(true)
-        transcriptMaybeSingleMock.mockResolvedValue({ data: { user_id: userId, source_object_key: preparedKey, waveform_status: 'ready' }, error: null })
-        getMediaUrlForEngineMock.mockResolvedValue({ url: 'https://storage.test/prepared', error: null })
-        startAsyncTranscriptionMock.mockResolvedValue({ requestId: 'dg-1' })
-        transitionJobMock.mockResolvedValue({ outcome: 'updated' })
-    })
+    beforeEach(setUp)
 
     afterEach(() => jest.restoreAllMocks())
 
@@ -74,8 +103,7 @@ describe('handleTranscriptionRequested', () => {
         ["a key outside the transcript's folder", { user_id: userId, source_object_key: `${userId}/other/${jobId}.m4a` }],
         ['no media', { user_id: userId, source_object_key: null }],
     ])('does not send %s to Deepgram', async (_name, row) => {
-        jest.spyOn(console, 'error').mockImplementation(() => {})
-        transcriptMaybeSingleMock.mockResolvedValue({ data: { ...row, waveform_status: 'ready' }, error: null })
+        Object.assign(transcript(), row)
 
         const { error } = await execute()
 
@@ -121,5 +149,246 @@ describe('handleTranscriptionRequested', () => {
         expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(
             expect.objectContaining({ transcription: DEFAULT_TRANSCRIPTION_OPTIONS })
         )
+    })
+})
+
+describe('how often the engine may be started', () => {
+    beforeEach(setUp)
+    afterEach(() => jest.restoreAllMocks())
+
+    /** The test engine always runs attempt 0, so the handler is called itself. */
+    async function runAttempt(attempt: number): Promise<Error> {
+        const { fn } = handleTranscriptionRequested as unknown as { fn: (ctx: unknown) => Promise<unknown> }
+        const step = { run: (_id: string, work: () => unknown) => work(), sendEvent: jest.fn() }
+        return fn({ event: { data: { transcriptId, jobId, userId, keyTerms: ['Dechra'] } }, step, attempt })
+            .then(() => { throw new Error('it did not fail') }, (error) => error)
+    }
+
+    test.each([[0, false], [1, false], [2, true]])('a start the engine fails on attempt %i is the last one: %s', async (attempt, last) => {
+        startAsyncTranscriptionMock.mockResolvedValue({ requestId: null, error: 'answer lost' })
+        const error = await runAttempt(attempt)
+        expect(error.message).toBe('answer lost')
+        expect(error.name === 'NonRetriableError').toBe(last)
+    })
+
+    test.each([3, 4])('attempt %i never starts it, whatever became of the ones before', async (attempt) => {
+        const error = await runAttempt(attempt)
+        expect(error.name).toBe('NonRetriableError')
+        expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
+    })
+})
+
+describe('a failed transcript started again', () => {
+    beforeEach(setUp)
+    afterEach(() => jest.restoreAllMocks())
+
+    const reused = `reused:${jobId}`
+    const sonioxOptions = { transcriptionOptions: { engine: 'soniox', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: false } }
+    /** Failed attempts, the newest first. */
+    function failed(...attempts: (Partial<Row> & { id: string })[]) {
+        attempts.forEach((attempt, i) => mockAdmin.db.rows('jobs').push({
+            transcript_id: transcriptId, status: 'error', engine_request_id: `request-${attempt.id}`, created_at: `2026-12-2${4 - i}`, ...attempt,
+        }))
+    }
+    const started = () => startAsyncTranscriptionMock.mock.calls.length + mockSoniox.start.mock.calls.length
+    const message = (error: unknown) => String((error as Error)?.message ?? error)
+
+    test('runs on the newest result an earlier attempt stored, and never pays again', async () => {
+        failed({ id: 'newer' }, { id: 'old' }, { id: 'oldest' })
+        mockAdmin.db.files = [resultKey('oldest'), resultKey('old')]
+
+        const { result, ctx } = await execute()
+
+        expect(started()).toBe(0)
+        expect(mockFiles.upload).toHaveBeenCalledWith(resultKey(jobId), `body of ${resultKey('old')}`)
+        expect(job()).toEqual(expect.objectContaining({ status: 'processing', engine_request_id: reused, result_object_key: resultKey(jobId) }))
+        expect(ctx.step.sendEvent).toHaveBeenCalledWith('hand-off-reused-result', {
+            name: 'transcription/webhook', id: `transcription-webhook:${jobId}`, data: { transcriptId, jobId, requestId: reused },
+        })
+        expect(result).toMatchObject({ status: 'processing', requestId: reused })
+    })
+
+    test('a hand-off that fails leaves the job running with its result linked, for the timeout job', async () => {
+        failed({ id: 'a' })
+        mockAdmin.db.files = [resultKey('a')]
+        const { result, error } = await new InngestTestEngine({
+            function: handleTranscriptionRequested,
+            transformCtx: (ctx) => {
+                ctx.step.sendEvent = jest.fn(async () => { throw new Error('inngest down') })
+                return ctx
+            },
+        }).execute({ events: [{ name: 'transcription/requested', data: { transcriptId, jobId, userId, keyTerms: [] } }] })
+        expect(error).toBeUndefined()
+        expect(result).toMatchObject({ status: 'processing', requestId: reused })
+        expect(job()).toEqual(expect.objectContaining({ status: 'processing', result_object_key: resultKey(jobId) }))
+    })
+
+    test('finds a stored result however many attempts have failed since, but asks the engine about five at most', async () => {
+        failed(...['g', 'f', 'e', 'd', 'c', 'b', 'a'].map((id, i) => ({ id, created_at: `2026-12-${20 - i}` })))
+        mockAdmin.db.files = [resultKey('a')]
+        await execute(sonioxOptions)
+        expect(mockFiles.upload).toHaveBeenCalledWith(resultKey(jobId), `body of ${resultKey('a')}`)
+        expect(started()).toBe(0)
+
+        Object.assign(job(), { status: 'queued', engine_request_id: null, result_object_key: null })
+        mockAdmin.db.files = []
+        mockSoniox.transcription.mockResolvedValue({ raw: {}, transcription: { status: 'error' } })
+        mockSoniox.start.mockResolvedValue({ requestId: 'sx-2' })
+        await execute(sonioxOptions)
+        expect(mockSoniox.transcription).toHaveBeenCalledTimes(5)
+    })
+
+    test('uses the copy of a job that timed out before it got a request id', async () => {
+        failed({ id: 'a', engine_request_id: null })
+        mockAdmin.db.files = [resultKey('a')]
+        const { result } = await execute()
+        expect(result).toMatchObject({ requestId: reused })
+        expect(started()).toBe(0)
+    })
+
+    test('a run whose answer was lost after the copy finds its own copy', async () => {
+        mockAdmin.db.files = [resultKey(jobId)]
+        const { result } = await execute()
+        expect(result).toMatchObject({ requestId: reused })
+        expect(started()).toBe(0)
+        expect(mockFiles.upload).not.toHaveBeenCalled()
+    })
+
+    test('takes the result Soniox still holds', async () => {
+        failed({ id: 'gone' }, { id: 'held' })
+        mockSoniox.transcription.mockImplementation(async (id: string) => {
+            if (id === 'request-gone') throw new EngineJobMissingError('404')
+            return { raw: { id }, transcription: { status: 'completed' } }
+        })
+        mockSoniox.transcript.mockResolvedValue({ raw: { text: 'Hi' } })
+
+        const { result } = await execute(sonioxOptions)
+
+        expect(result).toMatchObject({ requestId: reused })
+        expect(started()).toBe(0)
+        expect(mockFiles.upload).toHaveBeenCalledWith(
+            resultKey(jobId), JSON.stringify({ transcription: { id: 'request-held' }, transcript: { text: 'Hi' } })
+        )
+    })
+
+    test.each(['queued', 'error'])('starts afresh when the engine says %s', async (status) => {
+        failed({ id: 'a' })
+        mockSoniox.transcription.mockResolvedValue({ raw: {}, transcription: { status } })
+        mockSoniox.start.mockResolvedValue({ requestId: 'sx-2' })
+        const { result } = await execute(sonioxOptions)
+        expect(result).toMatchObject({ requestId: 'sx-2' })
+    })
+
+    test.each([
+        ['Soniox cannot be asked', () => mockSoniox.transcription.mockRejectedValue(new Error('503'))],
+        ['Storage cannot be listed', () => { mockAdmin.db.listError = { message: 'storage down' } }],
+        ['the stored result cannot be read', () => {
+            mockAdmin.db.files = [resultKey('a')]
+            mockFiles.download.mockRejectedValue(new Error('storage down'))
+        }],
+        ['the copy cannot be stored', () => {
+            mockAdmin.db.files = [resultKey('a')]
+            mockFiles.upload.mockRejectedValue(new Error('storage down'))
+        }],
+    ])('never pays while it is unknown: %s', async (_case, breakIt) => {
+        failed({ id: 'a' })
+        breakIt()
+        const { error } = await execute(sonioxOptions)
+        expect(message(error)).toMatch(/503|storage down/)
+        expect(started()).toBe(0)
+    })
+
+    test('starts afresh after three reuses in a row that failed', async () => {
+        failed(...['c', 'b', 'a'].map((id) => ({ id, engine_request_id: `reused:${id}` })), { id: 'first' })
+        mockAdmin.db.files = ['c', 'b', 'a', 'first'].map(resultKey)
+        const { result } = await execute()
+        expect(result).toMatchObject({ requestId: 'dg-1' })
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(1)
+    })
+
+    test.each([
+        ['deleted', () => { mockAdmin.db.tables.transcripts = []; mockAdmin.db.tables.jobs = [] }, []],
+        ['timed out', () => { job().status = 'error' }, [resultKey('a'), resultKey(jobId)]],
+    ])('%s while its result was copied: nothing runs, and a deleted one leaves no file', async (_case, happen, files) => {
+        failed({ id: 'a' })
+        mockAdmin.db.files = [resultKey('a')]
+        mockFiles.download.mockImplementation(async () => {
+            happen()
+            if (files.length === 0) mockAdmin.db.files = []
+            return 'body'
+        })
+        const { result } = await execute()
+        expect(result).toEqual({ status: 'skipped', transcriptId, jobId })
+        expect(started()).toBe(0)
+        expect(mockAdmin.db.files).toEqual(files)
+    })
+
+    test('a copy that could not be removed is removed when the step runs again', async () => {
+        mockAdmin.db.tables.transcripts = []
+        mockAdmin.db.tables.jobs = []
+        mockAdmin.db.files = [resultKey(jobId)]
+        mockFiles.remove.mockRejectedValueOnce(new Error('storage down'))
+
+        expect(message((await execute()).error)).toContain('storage down')
+        const { result } = await execute()
+
+        expect(result).toMatchObject({ status: 'skipped' })
+        expect(mockAdmin.db.files).toEqual([])
+    })
+
+    test('timed out while the engine was asked: it is not started', async () => {
+        failed({ id: 'a' })
+        mockSoniox.transcription.mockImplementation(async () => {
+            job().status = 'error'
+            return { raw: {}, transcription: { status: 'error' } }
+        })
+        const { result } = await execute(sonioxOptions)
+        expect(result).toMatchObject({ status: 'skipped' })
+        expect(started()).toBe(0)
+    })
+})
+
+describe('a job that moved on while its engine was started', () => {
+    beforeEach(setUp)
+    afterEach(() => jest.restoreAllMocks())
+
+    const options = { transcriptionOptions: { engine: 'soniox', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: false } }
+    // The start as an earlier run saved it.
+    const run = () => execute(options, [{ id: 'call-deepgram-async', handler: () => ({ skipped: false, requestId: 'sx-1' }) }])
+    const copies = () => mockAdmin.db.rows('engine_copies_to_delete')
+
+    test.each([
+        ['its transcript was deleted', () => { mockAdmin.db.tables.transcripts = []; mockAdmin.db.tables.jobs = [] }],
+        ['it failed before the id was saved', () => { job().status = 'error' }],
+        ['it runs another request', () => { Object.assign(job(), { status: 'processing', engine_request_id: 'other' }) }],
+    ])('%s: the copy at the engine is queued for deletion', async (_case, happen) => {
+        happen()
+        const { result } = await run()
+        expect(result).toEqual({ status: 'skipped', transcriptId, jobId })
+        expect(copies()).toEqual([expect.objectContaining({ engine: 'soniox', request_id: 'sx-1' })])
+    })
+
+    test('saved already by an earlier run: nothing is queued', async () => {
+        Object.assign(job(), { status: 'processing', engine_request_id: 'sx-1' })
+        const { result } = await run()
+        expect(result).toMatchObject({ status: 'processing', requestId: 'sx-1' })
+        expect(copies()).toEqual([])
+    })
+
+    test.each(['processing', 'completed', 'error'])('a write whose answer was lost counts, on a job now %s', async (status) => {
+        transitionJobMock.mockImplementation(async () => {
+            Object.assign(job(), { status, engine_request_id: 'sx-1' })
+            return { outcome: 'invalid', error: 'answer lost' }
+        })
+        const { result } = await run()
+        expect(result).toMatchObject({ status: 'processing', requestId: 'sx-1' })
+        expect(copies()).toEqual([])
+    })
+
+    test('a transition that fails for another reason is retried', async () => {
+        transitionJobMock.mockResolvedValue({ outcome: 'invalid', error: 'timed out' })
+        const { error } = await run()
+        expect(error).toBeTruthy()
+        expect(copies()).toEqual([])
     })
 })

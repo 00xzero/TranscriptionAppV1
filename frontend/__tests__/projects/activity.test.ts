@@ -32,6 +32,7 @@ const transcript = (id: string, projectId: string, updatedAt: string): Transcrip
   waveform_status: 'skipped',
   waveform_points_per_second: null,
   waveform_version: null,
+  waveform_retries: 0,
   created_at: updatedAt,
   updated_at: updatedAt,
 })

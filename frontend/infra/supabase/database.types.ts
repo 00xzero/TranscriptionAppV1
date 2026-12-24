@@ -27,6 +27,27 @@ export type Database = {
         }
         Relationships: []
       }
+      engine_copies_to_delete: {
+        Row: {
+          created_at: string
+          due_at: string
+          engine: string
+          request_id: string
+        }
+        Insert: {
+          created_at?: string
+          due_at?: string
+          engine: string
+          request_id: string
+        }
+        Update: {
+          created_at?: string
+          due_at?: string
+          engine?: string
+          request_id?: string
+        }
+        Relationships: []
+      }
       failed_events: {
         Row: {
           error_message: string
@@ -516,6 +537,7 @@ export type Database = {
           user_id: string
           waveform_object_key: string | null
           waveform_points_per_second: number | null
+          waveform_retries: number
           waveform_status: string
           waveform_version: number | null
         }
@@ -539,6 +561,7 @@ export type Database = {
           user_id: string
           waveform_object_key?: string | null
           waveform_points_per_second?: number | null
+          waveform_retries?: number
           waveform_status?: string
           waveform_version?: number | null
         }
@@ -562,6 +585,7 @@ export type Database = {
           user_id?: string
           waveform_object_key?: string | null
           waveform_points_per_second?: number | null
+          waveform_retries?: number
           waveform_status?: string
           waveform_version?: number | null
         }
@@ -1202,6 +1226,7 @@ export type Database = {
           user_id: string
           waveform_object_key: string | null
           waveform_points_per_second: number | null
+          waveform_retries: number
           waveform_status: string
           waveform_version: number | null
         }
