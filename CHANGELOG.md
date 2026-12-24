@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Sign-in fixes
+
+- When the sign-in provider is slow to answer, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.
+- A second sign-in tab works after signing in on another one, where it used to say it couldn't reach the server.
+- A password reset email that WorkOS refuses to send is logged, and the message no longer claims it was sent.
+- Limits: signing in, codes and password resets still wait as long as WorkOS takes.
+
 ## [2026-12-24] - Editor and recording fixes
 
 - An unsaved recording kept on the device is offered however old it is. It used to be deleted after 7 days without a word.
