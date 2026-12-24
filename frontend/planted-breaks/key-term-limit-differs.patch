@@ -1,0 +1,17 @@
+What a person sees: a key term the app accepts makes the upload fail.
+test: playwright test tests/upload/interrupted --grep key.terms --trace off
+fails: the app and the database agree on which key terms are allowed
+at: app !== database
+
+diff --git a/contracts/api.ts b/contracts/api.ts
+--- a/contracts/api.ts
++++ b/contracts/api.ts
+@@ -12,7 +12,7 @@
+ // One key term, as the key-terms field and the create route both check it.
+ export const KeyTermSchema = z
+   .string()
+-  .max(100, 'Key terms can be at most 100 characters.')
++  .max(120, 'Key terms can be at most 100 characters.')
+   .refine((term) => term.trim().split(/\s+/).filter(Boolean).length <= MAX_KEY_TERM_WORDS, {
+     message: `Key terms can be at most ${MAX_KEY_TERM_WORDS} words.`,
+   })

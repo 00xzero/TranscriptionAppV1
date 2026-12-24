@@ -1,0 +1,17 @@
+What a person sees: a transcript Soniox finished never arrives, because its one callback was lost.
+test: playwright test tests/transcription/callbacks --grep callback.was.lost --trace off
+fails: a finished result whose callback was lost is fetched, not paid for again
+at: "Lost callback" becomes completed
+
+diff --git a/lib/inngest/functions/handle-transcription-timeouts.ts b/lib/inngest/functions/handle-transcription-timeouts.ts
+--- a/lib/inngest/functions/handle-transcription-timeouts.ts
++++ b/lib/inngest/functions/handle-transcription-timeouts.ts
+@@ -80,7 +80,7 @@
+             const event = recoveryEvent(job, decisionOf.get(job.id)!);
+             return event ? [event] : [];
+         });
+-        if (events.length > 0) {
++        if (events.length < 0) {
+             console.warn(`[inngest] Timeout: carrying on ${events.length} job(s) whose result was never processed`);
+             await step.sendEvent("recover-stale-jobs", events);
+         }

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - More transcription and upload journeys
+
+- Browser-stack tests now cover an engine's answer coming twice, too early, forged, or never, and one whose callback was lost. Each night, Soniox and AssemblyAI each make a transcript and have their copy deleted.
+- Uploads: one sent twice makes one transcript, and the app and database agree on key-term limits. Each night, a 14 MB upload breaks off and carries on, and another is cancelled halfway.
+- Nine more planted breaks.
+
 ## [2026-12-24] - More editor journeys
 
 - Each night, browser tests split, replace, undo and redo, type while offline, edit from a tab left behind, and search and play a half-hour transcript.

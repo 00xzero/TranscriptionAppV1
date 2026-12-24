@@ -1,0 +1,16 @@
+What a person sees: they cancel an upload, and an empty transcript stays in their Library.
+test: playwright test tests/upload/interrupted --grep halfway --trace off
+fails: cancelling halfway through leaves nothing behind
+at: expect.poll(rows).toEqual([])
+
+diff --git a/lib/capture/submission.ts b/lib/capture/submission.ts
+--- a/lib/capture/submission.ts
++++ b/lib/capture/submission.ts
+@@ -54,7 +54,6 @@
+         new Promise<void>(resolve => { timer = setTimeout(resolve, 3000) })])
+       // The token getter refuses a stopped/switched page. Never rebind cleanup.
+       await getAccessToken(submission.userId)
+-      await deleteTranscriptRequest(canonical.id, submission.userId)
+     } catch (error) {
+       console.warn('[capture] Abandoned submission cleanup did not complete', error)
+     } finally { clearTimeout(timer) }

@@ -1,0 +1,17 @@
+What a person sees: the connection hiccups as an upload starts, and sending it again fails.
+test: playwright test tests/upload/interrupted --grep sent.twice --trace off
+fails: the same upload sent twice makes one transcript
+at: expect(again.ok()).toBe(true)
+
+diff --git a/lib/transcripts/create.ts b/lib/transcripts/create.ts
+--- a/lib/transcripts/create.ts
++++ b/lib/transcripts/create.ts
+@@ -101,7 +101,7 @@
+     }
+ 
+     const findExistingTranscript = async (): Promise<TranscriptRow | null> => {
+-        if (!upload_intent_id) return null
++        if (!upload_intent_id || filename) return null
+ 
+         const { data } = await supabase
+             .from('transcripts')

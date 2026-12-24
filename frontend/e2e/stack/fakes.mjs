@@ -20,6 +20,7 @@ const forTests = {
   '/test/account/change': ({ email, ...changes }) => void Object.assign(workos.account(email), changes),
   '/test/engine/plan': ({ owner, plan }) => void engines.plan(owner, plan),
   '/test/engine/release': ({ owner, plan }) => ({ released: engines.release(owner, plan) }),
+  '/test/engine/repeat': ({ owner }) => engines.repeat(owner),
   '/test/engine/jobs': ({ owner }) => engines.jobs(owner),
 }
 
@@ -35,7 +36,7 @@ http.createServer(async (request, response) => {
     const body = !text ? {} : request.headers['content-type']?.includes('urlencoded')
       ? Object.fromEntries(new URLSearchParams(text))
       : JSON.parse(text)
-    if (forTests[url.pathname]) return send([200, forTests[url.pathname](body) ?? {}])
+    if (forTests[url.pathname]) return send([200, await forTests[url.pathname](body) ?? {}])
     const answer = await engines.handle(request.method, url, request.headers, body)
       ?? await workos.handle(request.method, url, body)
     if (!answer) {

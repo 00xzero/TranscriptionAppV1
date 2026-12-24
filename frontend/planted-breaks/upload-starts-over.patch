@@ -1,0 +1,19 @@
+What a person sees: their connection drops near the end of a long upload, and it begins again from nothing.
+test: playwright test tests/upload/interrupted --grep breaks.off --trace off
+fails: an upload that breaks off carries on from where it stopped
+at: expect(sent).toEqual(
+
+diff --git a/lib/capture/storageTransfer.ts b/lib/capture/storageTransfer.ts
+--- a/lib/capture/storageTransfer.ts
++++ b/lib/capture/storageTransfer.ts
+@@ -232,8 +232,8 @@
+         if (opts.context) opts.context.termination = termination
+       }
+       const upload = new Upload(file, {
+-        endpoint: h.url ? null : endpoint,
+-        uploadUrl: h.url ?? null,
++        endpoint,
++        uploadUrl: null,
+         chunkSize: TUS_CHUNK_SIZE_BYTES,
+         retryDelays: RETRY_DELAYS,
+         storeFingerprintForResuming: false,
