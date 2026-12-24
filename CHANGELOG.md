@@ -11,6 +11,13 @@ All notable changes to this project will be documented in this file.
 - The browser is told never to run plugins or let another site frame the app (a first, small content security policy).
 - Left for later: the full security policy (#195), the header search box (#196), the rest of the colour clean-up (#197, #198) and focus after dialogs close (#199).
 
+## [2026-12-24] - Sign-in fixes
+
+- When the sign-in provider is slow to confirm an open session, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.
+- A second sign-in tab works after signing in on another one, where it used to say it couldn't reach the server.
+- A password reset email that WorkOS refuses to send is logged (unless the address has no account), and the message no longer claims it was sent.
+- Limits: signing in, codes and password resets still use WorkOS's own, longer time limits.
+
 ## [2026-12-24] - Database follow-ups
 
 - Saving a transcript no longer takes the account-wide speaker lock, so a long save doesn't itself hold up speaker changes, splits and merges in your other transcripts. A speaker change on the transcript being saved still can, for up to 8 seconds; the editor offers none until it is completed.

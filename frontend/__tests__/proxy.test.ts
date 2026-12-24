@@ -239,6 +239,17 @@ describe('proxy', () => {
     expect(response.headers.get('location')).toBeNull()
   })
 
+  // A second sign-in tab, left open while another one signed in.
+  test('a signed-in Server Action on the sign-in page runs, though loading the page goes to the Library', async () => {
+    sessionFor({ id: 'user_01' })
+    const action = await proxy(new NextRequest('http://localhost:3000/auth', { method: 'POST', headers: { 'next-action': 'abc123' } }))
+    const load = await proxy(new NextRequest('http://localhost:3000/auth', { headers: { 'next-action': 'abc123' } }))
+
+    expect(action.status).toBe(200)
+    expect(action.headers.get('location')).toBeNull()
+    expect(load.headers.get('location')).toBe('http://localhost:3000/')
+  })
+
   test('leaves public routes and API routes to answer for themselves', async () => {
     const page = await proxy(request('/auth'))
     const api = await proxy(request('/api/transcripts'))
@@ -325,6 +336,60 @@ describe('proxy during a WorkOS outage', () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get('location')).toBeNull()
+  })
+
+  // Its address keeps `to`, so the page's own reload carries on to it.
+  test('the finish step tries again too, rather than say the browser lost the session', async () => {
+    answer({ deleted: false })
+    expect((await proxy(withCookie('/auth/finish?to=%2Feditor%2Fabc'))).status).toBe(503)
+
+    // No cookie at all: the browser did lose it, and the step says so itself.
+    expect((await proxy(new NextRequest('http://localhost:3000/auth/finish?to=%2F'))).status).toBe(200)
+  })
+
+  describe('when WorkOS does not answer', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      // A renewal hangs; with no session there is nothing to renew.
+      authkitMock.mockImplementation((asked: NextRequest) =>
+        asked.cookies.has('wos-session')
+          ? new Promise(() => {})
+          : Promise.resolve({ session: { user: null }, headers: new Headers() })
+      )
+    })
+    afterEach(() => jest.useRealTimers())
+
+    test.each([
+      ['a page load', '/editor/abc', {}, 503],
+      ['an API route', '/api/transcripts', {}, 503],
+      ['a Server Action', '/editor/abc', { method: 'POST', headers: { 'next-action': 'action-id' } }, 503],
+      ['the sign-in page', '/auth', {}, 200],
+      ['sign-out', '/auth/sign-out', { method: 'POST' }, 200],
+    ])('%s is answered after 8 seconds, as in any outage', async (_name, path, init, status) => {
+      let response: Awaited<ReturnType<typeof proxy>> | undefined
+      const answered = proxy(withCookie(path, init)).then((value) => { response = value })
+
+      await jest.advanceTimersByTimeAsync(7_900)
+      expect(response).toBeUndefined()
+      await jest.advanceTimersByTimeAsync(100)
+      await answered
+
+      expect(response?.status).toBe(status)
+      expect(response?.headers.get('location')).toBeNull()
+      expect(response?.headers.getSetCookie()).toEqual([])
+    })
+
+    test('an answer just inside the limit is used', async () => {
+      authkitMock.mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ session: { user: { id: 'user_01' } }, headers: new Headers() }), 7_900)
+      }))
+      const answered = proxy(withCookie('/projects'))
+      await jest.advanceTimersByTimeAsync(7_900)
+
+      expect((await answered).status).toBe(200)
+      expect(authkitMock).toHaveBeenCalledTimes(1)
+      expect(jest.getTimerCount()).toBe(0)
+    })
   })
 
   test('a session that is over (cookie deleted) is not an outage', async () => {
