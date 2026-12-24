@@ -73,12 +73,16 @@ export class Account {
 export const inbox = (email: string) => fakes<{ code: string | null; resetToken: string | null }>('account/read', { email })
 
 let visitors = 0
+const uncaught = new WeakMap<BrowserContext, string[]>()
 /**
  * Sign-in allows ten tries a minute from one address, so each context gets its
  * own, as if each test ran on another computer. Bot protection's script is on
  * WorkOS's site, which is never reached; the form carries on without it.
  */
 export async function prepare(context: BrowserContext) {
+  const errors: string[] = []
+  uncaught.set(context, errors)
+  context.on('weberror', (thrown) => errors.push(String(thrown.error().stack ?? thrown.error())))
   const n = ++visitors
   const address = `10.${process.pid % 250}.${Math.floor(n / 250)}.${n % 250}`
   await context.route((url) => url.origin !== APP_URL && url.origin !== SUPABASE_URL && url.origin !== FAKES_URL && url.protocol.startsWith('http'), (route) => route.abort())
@@ -96,7 +100,8 @@ export async function fillSignIn(page: Page, email: string, password: string) {
 export async function signIn(page: Page, account: Account) {
   await page.goto('/auth')
   await fillSignIn(page, account.email, account.password)
-  await expect(page.getByRole('button', { name: 'Account menu' })).toContainText(account.email)
+  // Hidden counts: a recording found on this device opens its dialog over the menu at once.
+  await expect(page.getByRole('button', { name: 'Account menu', includeHidden: true })).toContainText(account.email)
 }
 
 interface Fixtures {
@@ -111,6 +116,7 @@ export const test = base.extend<Fixtures>({
   context: async ({ context }, provide) => {
     await prepare(context)
     await provide(context)
+    expect(uncaught.get(context), 'errors the page threw and nothing caught').toEqual([])
   },
   account: async ({}, provide) => provide(await Account.create()),
   other: async ({}, provide) => provide(await Account.create()),
@@ -118,6 +124,7 @@ export const test = base.extend<Fixtures>({
     const context = await browser.newContext()
     await prepare(context)
     await provide(await context.newPage())
+    expect(uncaught.get(context), 'errors the page threw and nothing caught').toEqual([])
     await context.close()
   },
   page: async ({ page, account }, provide) => {

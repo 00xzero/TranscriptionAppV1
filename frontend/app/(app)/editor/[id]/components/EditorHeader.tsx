@@ -6,6 +6,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { formatTranscriptDate } from '../utils'
 import { formatClockTime } from '@/lib/utils'
+import { useClockText } from '@/lib/clock'
+
+/** The day it was made, where the reader is. The server can't know that, so UTC's stands in until the page has hydrated. */
+function CreatedOn({ date }: { date: string }) {
+  return <span>{useClockText(() => formatTranscriptDate(date), formatTranscriptDate(date, 'UTC'))}</span>
+}
 
 export default function EditorHeader({
   displayTitle,
@@ -98,7 +104,7 @@ export default function EditorHeader({
           <div className="flex items-center gap-4 min-w-0 flex-1 flex-wrap text-xs font-mono uppercase tracking-wider text-muted dark:text-paper/40">
             {transcriptCreatedAt && (
               <>
-                <span>{formatTranscriptDate(transcriptCreatedAt)}</span>
+                <CreatedOn date={transcriptCreatedAt} />
                 {transcriptDurationSecs !== null && <span>&bull;</span>}
               </>
             )}

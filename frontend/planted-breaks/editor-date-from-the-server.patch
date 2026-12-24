@@ -1,0 +1,17 @@
+What a person sees: away from the server's time zone, a hidden error redraws the editor as it opens.
+test: playwright test tests/export/formats --grep every.format --trace off
+fails: every format opens, holds every word, and is dated where the person is
+at: errors the page threw and nothing caught
+
+diff --git a/app/(app)/editor/[id]/components/EditorHeader.tsx b/app/(app)/editor/[id]/components/EditorHeader.tsx
+--- a/app/(app)/editor/[id]/components/EditorHeader.tsx
++++ b/app/(app)/editor/[id]/components/EditorHeader.tsx
+@@ -10,7 +10,7 @@
+ 
+ /** The day it was made, where the reader is. The server can't know that, so UTC's stands in until the page has hydrated. */
+ function CreatedOn({ date }: { date: string }) {
+-  return <span>{useClockText(() => formatTranscriptDate(date), formatTranscriptDate(date, 'UTC'))}</span>
++  return <span>{formatTranscriptDate(date)}</span>
+ }
+ 
+ export default function EditorHeader({

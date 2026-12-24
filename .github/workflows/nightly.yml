@@ -25,11 +25,16 @@ jobs:
           command: npm run e2e
 
   breaks:
-    name: Planted breaks
+    name: Planted breaks (${{ matrix.part }} of 3)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run test:breaks
+          command: npm run test:breaks -- --part=${{ matrix.part }}/3
+          artifact: planted-breaks-${{ matrix.part }}
