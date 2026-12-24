@@ -38,7 +38,7 @@ describe('useProjectsLoadState', () => {
     )
     const { result } = renderHook(() => useProjectsLoadState())
 
-    act(() => result.current.retry())
+    act(() => { void result.current.retry() })
 
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(
@@ -57,7 +57,7 @@ describe('useProjectsLoadState', () => {
     )
     const { result } = renderHook(() => useProjectsLoadState())
 
-    act(() => result.current.retry())
+    act(() => { void result.current.retry() })
     await act(async () => {
       await Promise.resolve()
     })
@@ -77,7 +77,7 @@ describe('useProjectsLoadState', () => {
     expect(refetchTranscripts).toHaveBeenCalledTimes(1)
 
     await act(async () => answer())
-    act(() => result.current.retry())
+    act(() => { void result.current.retry() })
     expect(refetchTranscripts).toHaveBeenCalledTimes(2)
     expect(refetchProjects).toHaveBeenCalledTimes(2)
   })

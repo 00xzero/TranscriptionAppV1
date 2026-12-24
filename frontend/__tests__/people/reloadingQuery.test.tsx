@@ -36,3 +36,18 @@ test('any other reloading query gets new data from every load', async () => {
   expect(result.current.data).toEqual(first)
   expect(result.current.data).not.toBe(first)
 })
+
+test('a read that never answers fails after 30 seconds, and a later one still loads', async () => {
+  jest.useFakeTimers()
+  try {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const load = jest.fn<Promise<number>, []>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(1)
+    const { result } = renderHook(() => useReloadingQuery(load))
+    await act(async () => { await jest.advanceTimersByTimeAsync(30_000) })
+    expect(result.current.error).toBeTruthy()
+    await act(async () => { expect(await result.current.reload()).toBe(true) })
+    expect(result.current.data).toBe(1)
+  } finally {
+    jest.useRealTimers()
+  }
+})

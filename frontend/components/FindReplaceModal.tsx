@@ -3,7 +3,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { LoadingStatus } from '@/components/ui/loading-status'
+import { cn } from '@/lib/utils'
 import { Toggle } from '@/components/ui/toggle'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 
@@ -26,6 +30,9 @@ export interface FindReplaceModalProps {
   onFindKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
   onClear: () => void
   matchSummary: string
+  /** Nothing can be searched until the text is `shown`; the term is kept for then. */
+  textState?: 'loading' | 'shown' | 'failed'
+  onRetryText?: () => void
   canNavigate: boolean
   /** False while replacing must wait; the buttons are disabled, not hidden. */
   canReplace: boolean
@@ -97,6 +104,30 @@ function FindResults({ matches, segments, matchIndex, onMatchClick }: Pick<
   )
 }
 
+/**
+ * In place of the match count while there is no text to count in: a retry arrow
+ * that spins while the text loads, and is red with a few words once it couldn't.
+ */
+function TextUnavailable({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  return (
+    <div className="flex items-center gap-1 text-[11px] font-mono text-destructive">
+      <IconButton
+        label={failed ? 'Retry' : 'Loading transcript…'}
+        ariaLabel="Retry loading the transcript"
+        aria-disabled={!failed}
+        onClick={failed ? onRetry : undefined}
+        className={cn('h-7 w-7', failed
+          ? 'text-destructive hover:text-destructive'
+          : 'text-accent aria-disabled:cursor-default aria-disabled:opacity-100 hover:text-accent')}
+        icon={<RotateCw aria-hidden="true" strokeWidth={2.5} className={cn('h-3.5 w-3.5', !failed && 'animate-spin')} />}
+      />
+      {failed
+        ? <span role="alert">Couldn&apos;t load the transcript</span>
+        : <LoadingStatus message="Loading transcript…" />}
+    </div>
+  )
+}
+
 export default function FindReplaceModal({
   open,
   onClose,
@@ -116,6 +147,8 @@ export default function FindReplaceModal({
   onFindKeyDown,
   onClear,
   matchSummary,
+  textState = 'shown',
+  onRetryText,
   canNavigate,
   canReplace,
   matches,
@@ -124,6 +157,7 @@ export default function FindReplaceModal({
   onMatchClick,
 }: FindReplaceModalProps) {
   const { captureFocus, restoreFocus } = useDialogFocusRestore()
+  const findInputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(false)
   const restoreOnExternalCloseRef = useRef(true)
   const [flashUp, setFlashUp] = useState(false)
@@ -209,6 +243,7 @@ export default function FindReplaceModal({
             onChange={(e) => setFindInput(e.target.value)}
             onKeyDown={onFindKeyDown}
             placeholder="Search text"
+            ref={findInputRef}
             aria-label="Find text"
             autoFocus
           />
@@ -314,12 +349,20 @@ export default function FindReplaceModal({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
               </svg>
             </button>
-            <span
-              data-testid="match-summary"
-              className="ml-1 text-[11px] font-mono text-muted dark:text-paper/40"
-            >
-              {matchSummary}
-            </span>
+            {textState === 'shown' ? (
+              <span
+                data-testid="match-summary"
+                className="ml-1 text-[11px] font-mono text-muted dark:text-paper/40"
+              >
+                {matchSummary}
+              </span>
+            ) : (
+              <TextUnavailable failed={textState === 'failed'} onRetry={() => {
+                onRetryText?.()
+                // The arrow goes once the text is there, so the keyboard waits in the box.
+                findInputRef.current?.focus()
+              }} />
+            )}
           </div>
           <div className="flex items-center gap-2">
             <button

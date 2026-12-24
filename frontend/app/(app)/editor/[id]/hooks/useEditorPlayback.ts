@@ -5,11 +5,15 @@ import { createPlaybackClock } from '../playbackClock'
 import { toast } from '@/components/ui/toaster'
 import { audioFailedToast, useAudioSessionRecovery } from './useAudioSessionRecovery'
 
+/** Whether there is audio to play: `failed` until a retry, `retrying` during one. */
+export type AudioState = 'available' | 'failed' | 'retrying'
+
 export function useEditorPlayback({
   transcriptId,
   audioSrc,
   setAudioSrc,
   retryAudio,
+  linkState = 'available',
   onAudioTick,
   startSeek,
   previewSeek,
@@ -24,6 +28,8 @@ export function useEditorPlayback({
   setAudioSrc: (src: string | null) => void
   /** Asks again for an audio link that could not be had. */
   retryAudio: () => void
+  /** How getting that link stands. A failure of the file behind it is found here. */
+  linkState?: AudioState
   onAudioTick: (tMs: number) => string | undefined
   startSeek: () => void
   previewSeek: (tMs: number) => string | undefined
@@ -50,6 +56,21 @@ export function useEditorPlayback({
   /** Play was pressed before there was a player to press it on. */
   const pendingPlayRef = useRef(false)
   const [playbackClock] = useState(createPlaybackClock)
+  const [fileState, setFileState] = useState<AudioState>('available')
+  // Once a new link is had after a failure, the file behind it still has to load.
+  if (linkState === 'failed' && fileState !== 'retrying') setFileState('retrying')
+  const audioState = linkState === 'available' ? fileState : linkState
+  // The message about a failed file goes once a retry starts, the audio is back or the editor closes.
+  const dismissFailureRef = useRef<(() => void) | undefined>(undefined)
+  const dismissFailure = useCallback(() => {
+    dismissFailureRef.current?.()
+    dismissFailureRef.current = undefined
+  }, [])
+  useEffect(() => dismissFailure, [dismissFailure])
+  const markAvailable = useCallback(() => {
+    dismissFailure()
+    setFileState('available')
+  }, [dismissFailure])
   const holdingPosition = useRef(false)
   const setPositionHold = useCallback((hold: boolean) => {
     holdingPosition.current = hold
@@ -64,8 +85,15 @@ export function useEditorPlayback({
   }, [playbackClock])
   const reportRecoveryFailure = useCallback((retry: () => void) => {
     setPlaying(false)
-    toast(audioFailedToast(retry))
-  }, [])
+    setFileState('failed')
+    dismissFailure()
+    dismissFailureRef.current = toast(audioFailedToast(retry))
+  }, [dismissFailure])
+  // The first, automatic attempt is quiet: only one after a failure shows.
+  const showRetrying = useCallback(() => {
+    dismissFailure()
+    setFileState((state) => (state === 'failed' ? 'retrying' : state))
+  }, [dismissFailure])
 
   // While playing, the clock follows the audio every frame. When playback
   // stops, one last read captures where it stopped; before anything has
@@ -98,6 +126,7 @@ export function useEditorPlayback({
     audioElement,
     onUrlRefreshed: handleUrlRefreshed,
     onRecoveryError: reportRecoveryFailure,
+    onRetrying: showRetrying,
     onPositionHold: setPositionHold,
     lastPosition,
     wasPlaying: () => playing,
@@ -117,6 +146,7 @@ export function useEditorPlayback({
   const handleAudioReady = useCallback(() => {
     readyRef.current = true
     if (holdingPosition.current || audioElement?.error) return
+    markAvailable()
     const player = audioPlayerRef.current
     const currentTime = player?.getCurrentTime?.() ?? 0
     const dur = player?.getDuration?.() ?? 0
@@ -128,7 +158,7 @@ export function useEditorPlayback({
       pendingSeekRef.current = null
       seekToMs(pendingSeekMs)
     }
-  }, [seekToMs, audioElement])
+  }, [seekToMs, audioElement, markAvailable])
 
   const handlePlayingChange = useCallback((isPlaying: boolean) => {
     setPlaying(isPlaying)
@@ -196,6 +226,13 @@ export function useEditorPlayback({
     }
   }, [playing, toggleWhileRecovering, retryAudio])
 
+  // Metadata is enough to call the audio back: some browsers load no more until Play.
+  useEffect(() => {
+    if (!audioElement) return
+    audioElement.addEventListener('loadedmetadata', markAvailable)
+    return () => audioElement.removeEventListener('loadedmetadata', markAvailable)
+  }, [audioElement, markAvailable])
+
   // The press reaches the player as soon as there is one, not once it is ready:
   // it may have loaded only its metadata, and wait for a Play to load the rest.
   // The player's own toggle leaves the control paused if the browser refuses.
@@ -206,6 +243,8 @@ export function useEditorPlayback({
   }, [audioElement])
 
   const seekRelative = useCallback((sec: number) => {
+    // The keyboard follows the buttons, which are off until the audio is back.
+    if (audioState !== 'available') return
     const player = audioPlayerRef.current
     if (!player || pendingSeekRef.current !== null) {
       // Moves the seek still waiting for the audio, recovery's copy of it too.
@@ -215,7 +254,7 @@ export function useEditorPlayback({
     // While recovery holds a position, the element's own time is not it.
     if (seekWhileHeld((held) => held + sec)) return
     player.seekRelative(sec)
-  }, [seekToMs, seekWhileHeld])
+  }, [seekToMs, seekWhileHeld, audioState])
 
   const onRateChange = useCallback((r: number) => {
     setPlaybackRate(r)
@@ -333,6 +372,7 @@ export function useEditorPlayback({
     handleAudioPlayerRef,
     handleFallbackKeyboardSeek: seekWhileHeld,
     playing,
+    audioState,
     audioProgress,
     audioCurrentTime,
     audioDuration,

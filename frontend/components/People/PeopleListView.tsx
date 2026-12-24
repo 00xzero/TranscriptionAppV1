@@ -68,7 +68,7 @@ export function PeopleListView() {
       <ErrorFallback
         title="We couldn't load your people"
         description="The People directory is temporarily unavailable. Try loading it again."
-        primary={{ kind: 'button', label: 'Try again', onClick: () => void directory.reload() }}
+        primary={{ kind: 'button', label: 'Try again', onClick: directory.reload }}
         secondary={{ kind: 'link', label: 'Go home', href: '/' }}
       />
     )

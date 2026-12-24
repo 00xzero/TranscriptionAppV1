@@ -1,9 +1,12 @@
 "use client"
 
+import { BusyLabel } from '@/components/ui/busy-label'
+import { useBusyAction } from '@/lib/hooks/useBusyAction'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 
 type Action =
-  | { kind: 'button'; label: string; onClick: () => void }
+  // One that returns a promise shows a spinner until it settles.
+  | { kind: 'button'; label: string; onClick: () => void | Promise<unknown> }
   | { kind: 'link'; label: string; href: string }
   // A full page load, for a route handler such as /auth: a client-side Link
   // would prefetch it and could not follow its redirect off-site.
@@ -18,6 +21,20 @@ interface ErrorFallbackProps {
   secondary?: Action
 }
 
+function ActionButton({ label, onClick, className }: { label: string; onClick: () => void | Promise<unknown>; className: string }) {
+  const { busy, run } = useBusyAction(onClick)
+  return (
+    <button
+      type="button"
+      aria-disabled={busy || undefined}
+      onClick={run}
+      className={`${className} aria-disabled:cursor-default aria-disabled:opacity-70`}
+    >
+      <BusyLabel busy={busy}>{label}</BusyLabel>
+    </button>
+  )
+}
+
 function renderAction(action: Action, isPrimary: boolean) {
   const primaryClasses =
     'inline-flex items-center justify-center rounded-full bg-ember-red px-7 py-3 text-sm font-medium text-paper transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember-red focus-visible:ring-offset-2 focus-visible:ring-offset-paper dark:focus-visible:ring-offset-night-surface'
@@ -26,11 +43,7 @@ function renderAction(action: Action, isPrimary: boolean) {
   const classes = isPrimary ? primaryClasses : secondaryClasses
 
   if (action.kind === 'button') {
-    return (
-      <button type="button" onClick={action.onClick} className={classes}>
-        {action.label}
-      </button>
-    )
+    return <ActionButton label={action.label} onClick={action.onClick} className={classes} />
   }
   if (action.kind === 'document') {
     return (

@@ -21,6 +21,9 @@ export type ReloadingQuery<T> = {
   invalidate: () => void
 }
 
+/** One that never answers counts as failed, so Try again can be pressed again. The lists wait as long. */
+const READ_LIMIT_MS = 30_000
+
 const takeNext = <T,>(_previous: T, next: T): T => next
 
 /**
@@ -40,8 +43,11 @@ export function useReloadingQuery<T>(
 
   const reload = useCallback(async () => {
     const generation = ++generationRef.current
+    let limit: ReturnType<typeof setTimeout> | undefined
     try {
-      const next = await load()
+      const next = await Promise.race([load(), new Promise<never>((_, reject) => {
+        limit = setTimeout(() => reject(new Error('The read took too long.')), READ_LIMIT_MS)
+      })])
       if (generationRef.current === generation) {
         setState((current) => {
           const data = current.data === null ? next : keep(current.data, next)
@@ -55,6 +61,8 @@ export function useReloadingQuery<T>(
       console.error('[people] Failed to load:', error)
       if (generationRef.current === generation) setState((current) => ({ ...current, error, settled: true }))
       return false
+    } finally {
+      clearTimeout(limit)
     }
   }, [load, keep])
 

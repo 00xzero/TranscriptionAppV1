@@ -415,6 +415,66 @@ describe('playback during audio recovery', () => {
     expect(result.current.playbackClock.getMs()).toBe(0)
   })
 
+  it('says when the file behind the link failed, through each retry, until it loads', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const [first, second] = [jest.fn(), jest.fn()]
+    jest.mocked(toast).mockReturnValueOnce(first).mockReturnValueOnce(second)
+    let answer!: (response: Response) => void
+    const ok = { ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response
+    global.fetch = jest.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
+      .mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve }))
+    const { result, audio, player } = playingSource()
+    expect(result.current.audioState).toBe('available')
+
+    // The automatic attempt fails, and then the one a press asks for.
+    audio.error = mediaError
+    await act(async () => { audio.dispatchEvent(new Event('error')) })
+    expect(result.current.audioState).toBe('failed')
+    act(() => result.current.seekRelative(5))
+    expect(player.seekRelative).not.toHaveBeenCalled()
+    expect(first).not.toHaveBeenCalled()
+    await act(async () => { result.current.togglePlay() })
+    expect(result.current.audioState).toBe('retrying')
+    expect(first).toHaveBeenCalledTimes(1)
+    await act(async () => { answer({ ok: false, status: 503 } as Response) })
+    expect(result.current.audioState).toBe('failed')
+    expect(second).not.toHaveBeenCalled()
+
+    await act(async () => { result.current.togglePlay() })
+    expect(result.current.audioState).toBe('retrying')
+    await act(async () => { answer(ok) })
+    act(() => {
+      audio.error = null
+      audio.currentTime = 0
+      audio.dispatchEvent(new Event('loadstart'))
+      audio.dispatchEvent(new Event('loadedmetadata'))
+    })
+    expect(result.current.audioState).toBe('available')
+    // Each failure's message went when the next retry began.
+    expect(toast).toHaveBeenCalledTimes(2)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(audio.currentTime).toBe(42)
+    act(() => result.current.seekRelative(5))
+    expect(player.seekRelative).toHaveBeenCalledWith(5)
+  })
+
+  it('a new link after a failed one is not audio until the file behind it loads', () => {
+    const { result, props, rerender } = setup({ audioSrc: null, linkState: 'failed' })
+    expect(result.current.audioState).toBe('failed')
+    rerender({ ...props, audioSrc: 'first.mp3', linkState: 'available' })
+    const audio = Object.assign(new EventTarget(), { error: null })
+    act(() => {
+      result.current.handleAudioPlayerRef(createPlayer({ getAudioElement: jest.fn(() => audio) }) as any)
+      // The player's first length is only a hint.
+      result.current.handleAudioDurationChange(60)
+    })
+    expect(result.current.audioState).toBe('retrying')
+    act(() => { audio.dispatchEvent(new Event('loadedmetadata')) })
+    expect(result.current.audioState).toBe('available')
+  })
+
   it('uses the live position after an earlier seek has completed', async () => {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio } = playingSource()

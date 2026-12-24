@@ -7,6 +7,7 @@ import type { Project } from '@/contracts/db'
 import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
+import { TryAgainLink } from '@/components/ui/try-again'
 import { cn } from '@/lib/utils'
 import {
   RecentProjectCard,
@@ -78,7 +79,7 @@ type RecentProjectsCarouselProps = {
   cards: RecentProjectCardViewData[]
   loading: boolean
   /** Given when the projects couldn't be loaded: says so, and offers Try again. */
-  onRetry?: () => void
+  onRetry?: () => Promise<unknown>
   onCreate: () => void
   /** Keeps the carousel unaware of dialogs and provider state, as ProjectRow is. */
   renderCardActions?: (project: Project) => ReactNode
@@ -191,9 +192,7 @@ export function RecentProjectsCarousel({
       {onRetry ? (
         <p role="alert" className="py-5 text-sm text-muted">
           Couldn&apos;t load your projects.{' '}
-          <button type="button" className="text-trust-blue hover:underline" onClick={onRetry}>
-            Try again
-          </button>
+          <TryAgainLink onRetry={onRetry} />
         </p>
       ) : isEmpty ? (
         // As tall as the card row it replaces, so the sections below hold still

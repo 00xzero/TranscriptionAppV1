@@ -533,14 +533,72 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     ;(global.fetch as jest.Mock).mockImplementationOnce(async () => makeJsonResponse({}, 500))
     renderEditorScreen()
     await screen.findByText("Couldn't load the audio")
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
 
     const cards = await screen.findAllByTestId('segment-card')
     fireEvent.click(cards[1])
-    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+    fireEvent.click(screen.getByRole('button', { name: /Retry and play/ }))
 
     expect(await screen.findByTestId('audio-player')).toBeInTheDocument()
     const pause = await screen.findByRole('button', { name: 'Pause' })
     expect(pause.closest('.absolute')).toHaveTextContent('00:00:02 / 00:01:00')
+  })
+
+  test('the player controls are off while there is no audio, and come back with it', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const answer = global.fetch as jest.Mock
+    const retried = deferred<unknown>()
+    answer
+      .mockImplementationOnce(async () => makeJsonResponse({}, 500))
+      .mockImplementationOnce(() => retried.promise)
+      .mockImplementationOnce(async () => makeJsonResponse({ url: 'http://example.com/audio.mp3' }))
+    renderEditorScreen()
+    await screen.findByText("Couldn't load the audio")
+    const seeks = () => [/Rewind/, /Forward/].map((name) => screen.getByRole('button', { name }))
+    seeks().forEach((button) => expect(button).toBeDisabled())
+
+    // Off for as long as the retry takes, and again if it fails.
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByRole('button', { name: 'Play (loading the audio)' })).toBeInTheDocument()
+    seeks().forEach((button) => expect(button).toBeDisabled())
+    await act(async () => { retried.resolve(makeJsonResponse({}, 500)) })
+    expect(screen.getByRole('button', { name: /Retry and play/ })).toBeInTheDocument()
+    seeks().forEach((button) => expect(button).toBeDisabled())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByTestId('audio-player')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Play' })).toBeInTheDocument()
+    seeks().forEach((button) => expect(button).toBeEnabled())
+  })
+
+  test('Find/Replace never counts matches in text that is not there, and searches it once it is', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const read = supabaseQueries.fetchTranscriptData as jest.Mock
+    const retried = deferred<unknown>()
+    read.mockRejectedValueOnce(new Error('DB timeout')).mockImplementationOnce(() => retried.promise)
+    renderEditorScreen(makeTranscript({ id: 'p1', title: 'Test Transcript', status: 'completed' }))
+    await screen.findByText("Couldn't load the transcript")
+
+    await openFindReplaceModalWithShortcut()
+    const dialog = screen.getByRole('dialog', { name: /find and replace/i })
+    const input = screen.getByPlaceholderText(/Search text/i)
+    fireEvent.change(input, { target: { value: 'hello' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(within(dialog).getByRole('alert')).toHaveTextContent("Couldn't load the transcript")
+    expect(dialog).not.toHaveTextContent(/matches/)
+
+    const arrow = within(dialog).getByRole('button', { name: 'Retry loading the transcript' })
+    fireEvent.click(arrow)
+    expect(arrow).toHaveAttribute('aria-disabled', 'true')
+    expect(input).toHaveFocus()
+    expect(dialog).not.toHaveTextContent(/matches/)
+
+    await act(async () => {
+      retried.resolve({ items: [
+        { id: 's1', start_ms: 0, end_ms: 2000, text: 'hello world', transcript_id: 'p1', speaker_id: null },
+      ] })
+    })
+    await waitForMatchSummary(/1 of 1 matches/)
   })
 
   test('renders segments normally when speakers fetch fails silently', async () => {

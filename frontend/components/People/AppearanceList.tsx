@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
 import type { TranscriptProjectLabel } from '@/components/Projects/format'
 import type { PersonAppearance } from '@/contracts/db'
+import { TryAgainLink } from '@/components/ui/try-again'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { formatPeopleDate, formatTalk } from './format'
 
@@ -15,7 +16,7 @@ import { formatPeopleDate, formatTalk } from './format'
 export function AppearanceList({ rows, error, onRetry, empty, projectLabel, action }: {
   rows: readonly PersonAppearance[] | null
   error: unknown
-  onRetry: () => void
+  onRetry: () => Promise<unknown>
   /** Said when the person is in none of them. */
   empty: ReactNode
   /** The row's project line, or null to show none. */
@@ -27,9 +28,7 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
       <ProjectList>
         <p className="px-4 py-5 text-sm text-muted">
           Couldn&apos;t load the transcripts.{' '}
-          <button type="button" className="text-trust-blue hover:underline" onClick={onRetry}>
-            Try again
-          </button>
+          <TryAgainLink onRetry={onRetry} />
         </p>
       </ProjectList>
     ) : (

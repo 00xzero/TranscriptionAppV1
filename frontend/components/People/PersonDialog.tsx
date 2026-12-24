@@ -13,6 +13,7 @@ import { IconButton } from '@/components/ui/icon-button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toaster'
+import { TryAgainButton } from '@/components/ui/try-again'
 import { UNDO_WINDOW_MS } from '@/lib/undo'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import type { Organisation, Person, PersonAppearance, SegmentSpeakerChange } from '@/contracts/db'
@@ -191,7 +192,7 @@ export function PersonDialog({ personId }: { personId: string }) {
           title="We couldn't load this person"
           description="The People directory is temporarily unavailable. Try loading it again."
         >
-          <Button size="sm" variant="primary" onClick={() => void directory.reload()}>Try again</Button>
+          <TryAgainButton onRetry={directory.reload} />
           <Button size="sm" variant="secondary" onClick={close}>View people</Button>
         </PersonMessage>
       </PersonDialogFrame>
@@ -392,7 +393,7 @@ export function PersonDialog({ personId }: { personId: string }) {
         <AppearanceList
           rows={rows}
           error={appearances.error}
-          onRetry={() => void appearances.reload()}
+          onRetry={appearances.reload}
           empty={<>{person.name} isn&apos;t in any transcript yet. Open a transcript and click a speaker to identify them.</>}
           projectLabel={(projectId) => transcriptProjectLabel(tree, projectId)}
           action={(appearance, title) => (
