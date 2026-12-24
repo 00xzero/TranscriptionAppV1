@@ -29,5 +29,6 @@ Whether the real engines still behave this way is not something these tests can 
 - Check the result a person would see, or what was stored (`db`, `storedFiles`). `db` passes every permission: use it to check, not to do what a person would do.
 - Spoil a request with `page.route` to test a failed or lost save.
 - Tag a slow or rarely broken journey `@nightly`: it stays out of the pull-request run.
+- Every journey fails if the page throws an error that nothing catches, such as a server page that doesn't match the browser's.
 - Nothing is retried. A test that fails now and then is fixed or taken out.
 - A failure keeps its trace: `npx playwright show-trace test-results/…/trace.zip`. In a pull request, traces and logs are in the run's artifacts.

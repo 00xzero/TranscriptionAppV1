@@ -10,6 +10,8 @@ test('every format opens, holds every word, and is dated where the person is', a
   // Late in the evening in UTC, already the next day in Auckland.
   await db.from('transcripts').update({ created_at: '2026-06-30T23:15:00Z' }).eq('id', id)
   const said = await storedText(id)
+  await page.reload()
+  await expect(page.getByText('JUL 1, 2026')).toBeVisible()
 
   const word = await download(page, 'Word (.docx)')
   expect(word.name).toBe('Weekly_planning_DOCX_2026-07-01.docx')

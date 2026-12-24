@@ -5,6 +5,9 @@ inputs:
   command:
     description: The command to run.
     required: true
+  artifact:
+    description: What to call the traces and logs. Each job of one run needs its own.
+    default: browser-tests
 
 runs:
   using: composite
@@ -32,7 +35,7 @@ runs:
     - if: failure()
       uses: actions/upload-artifact@v7
       with:
-        name: browser-tests
+        name: ${{ inputs.artifact }}
         path: |
           frontend/playwright-report
           frontend/test-results

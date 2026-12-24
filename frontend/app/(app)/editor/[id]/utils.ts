@@ -194,11 +194,11 @@ export function findCurrentTokenIndex(tokens: readonly { startMs: number }[], ms
   return lastStartedIndex(tokens, ms, (t) => t.startMs)
 }
 
-// Format date as "Oct 24, 2023"
-export const formatTranscriptDate = (dateStr: string | null): string => {
+// "OCT 24, 2023", in the reader's time zone unless one is given
+export const formatTranscriptDate = (dateStr: string | null, timeZone?: string): string => {
   if (!dateStr) return ''
   const d = new Date(dateStr)
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).toUpperCase()
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).toUpperCase()
 }
 
 export function shouldCollapseWaveform(

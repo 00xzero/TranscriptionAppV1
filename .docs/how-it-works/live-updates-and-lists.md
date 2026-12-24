@@ -20,7 +20,7 @@ A Try again hands its button the read's promise (`useBusyAction`, through `Error
 
 Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
 
-Text that depends on the time (row ages, the Library greeting) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering. `/transcripts` reads why a transcript failed once per `updated_at` (`useTranscriptErrors`): a new failure is read again, and so is one that was only moved; a read that failed waits for Retry.
+Text that depends on the time or the reader's time zone (row ages, the Library greeting, the editor's date) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering. `/transcripts` reads why a transcript failed once per `updated_at` (`useTranscriptErrors`): a new failure is read again, and so is one that was only moved; a read that failed waits for Retry.
 
 ## Chosen, not missing
 

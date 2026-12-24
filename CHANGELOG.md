@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Hidden page errors fail the browser tests
+
+- The editor's date is now worked out in the reader's time zone after loading. Away from the server's zone, opening a transcript could throw a hidden React error and redraw the page.
+- Every browser journey now fails if the page throws an error nobody catches, which is how that was found.
+- The nightly planted breaks run as three jobs, since one could outlast its time limit.
+
 ## [2026-12-24] - Library and speaker journeys
 
 - Renaming a project, or moving a transcript, that another tab has deleted now says it no longer exists. It used to say "Something went wrong. Please try again."
