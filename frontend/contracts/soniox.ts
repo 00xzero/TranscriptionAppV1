@@ -35,6 +35,8 @@ export const SonioxTranscriptionSchema = z.object({
   audio_duration_ms: z.number().nullable().optional(),
   error_type: z.string().nullable().optional(),
   error_message: z.string().nullable().optional(),
+  // What our callback route last answered; only looked up, so never a reason to refuse the job.
+  webhook_status_code: z.number().nullable().optional().catch(null),
 })
 
 // POST /v1/transcriptions answers with the new job.

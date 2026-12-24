@@ -5,12 +5,19 @@ jest.mock('@/infra/inngest/client', () => ({
   sendInngestEvent: (...a: unknown[]) => mockSend(...(a as [])),
 }))
 
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
+jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: jest.fn(() => mockAdmin.db.asClient()) }))
+
 import { NextRequest } from 'next/server'
+import { createAdminClient } from '@/infra/supabase/admin'
+import { FakeAdmin } from './helpers/fakeAdmin'
 import { POST } from '../app/api/webhooks/soniox/route'
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
 const jobId = '33333333-3333-4333-8333-333333333333'
 const ENV = { ...process.env }
+
+const trouble = () => mockAdmin.db.rows('failed_events')
 
 function callback(opts: { auth?: string | null; query?: string; body?: unknown } = {}) {
   const headers = new Headers({ 'Content-Type': 'application/json' })
@@ -28,6 +35,7 @@ function callback(opts: { auth?: string | null; query?: string; body?: unknown }
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockAdmin.db = new FakeAdmin()
   process.env = { ...ENV, SONIOX_WEBHOOK_SECRET: 'test-secret' }
 })
 
@@ -55,6 +63,8 @@ describe('Soniox webhook route', () => {
     const res = await POST(callback({ auth }))
     expect(res.status).toBe(401)
     expect(mockSend).not.toHaveBeenCalled()
+    // Anyone can send these, so they are not saved.
+    expect(trouble()).toEqual([])
   })
 
   test('without its own secret configured it refuses everything', async () => {
@@ -71,10 +81,22 @@ describe('Soniox webhook route', () => {
   ])('answers 400 to %s, since a retry cannot fix it', async (_label, opts) => {
     expect((await POST(callback(opts))).status).toBe(400)
     expect(mockSend).not.toHaveBeenCalled()
+    expect(trouble()).toEqual([expect.objectContaining({ event_name: 'soniox/webhook_failure' })])
   })
 
-  test('answers 500 when the callback cannot be passed on, so Soniox retries', async () => {
+  test('answers 500 when the callback cannot be passed on, so Soniox retries, and saves why', async () => {
     mockSend.mockRejectedValueOnce(new Error('inngest down'))
+    expect((await POST(callback())).status).toBe(500)
+    expect(trouble()).toEqual([expect.objectContaining({
+      event_name: 'soniox/webhook_failure',
+      event_data: { transcriptId, jobId, requestId: 'soniox-job-1' },
+      error_message: 'inngest down',
+    })])
+  })
+
+  test('still answers 500 when why cannot be saved', async () => {
+    mockSend.mockRejectedValueOnce(new Error('inngest down'))
+    jest.mocked(createAdminClient).mockImplementationOnce(() => { throw new Error('no database') })
     expect((await POST(callback())).status).toBe(500)
   })
 })

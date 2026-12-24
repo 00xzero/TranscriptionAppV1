@@ -207,6 +207,27 @@ describe('Deepgram webhook route: storing and passing on', () => {
 
     expect(res.status).toBe(500)
     expect(mockSend).not.toHaveBeenCalled()
+    // Saved with its ids, so it can be looked up without the server's log.
+    expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({
+      event_name: 'deepgram/webhook_failure',
+      event_data: { transcriptId: TRANSCRIPT_ID, jobId: JOB_ID, requestId: REQUEST_ID },
+      error_message: 'storage down',
+    })])
+  })
+
+  test('a database that never answers does not hold up the 500', async () => {
+    jest.useFakeTimers()
+    try {
+      mockUpload.mockRejectedValueOnce(new Error('storage down'))
+      const from = mockAdmin.db.from.bind(mockAdmin.db)
+      mockAdmin.db.from = ((table: string) =>
+        table === 'failed_events' ? { insert: () => new Promise(() => undefined) } : from(table)) as typeof from
+      const answer = POST(requestWithBody(makeBody()))
+      await jest.advanceTimersByTimeAsync(3_000)
+      expect((await answer).status).toBe(500)
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   test('a send that fails is a 500; the retry sends the same event', async () => {
@@ -389,6 +410,7 @@ describe('Deepgram webhook route: checks before anything is stored', () => {
     expect((await res.json()).error).toBe('Invalid payload structure')
     expect(mockUpload).not.toHaveBeenCalled()
     expect(mockSend).not.toHaveBeenCalled()
+    expect(mockAdmin.db.rows('failed_events')).toHaveLength(1)
   })
 
   test('returns 500 when the body cannot be read, so Deepgram retries', async () => {
