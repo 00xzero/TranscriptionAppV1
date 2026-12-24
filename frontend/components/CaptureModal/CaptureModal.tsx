@@ -20,7 +20,7 @@ import {
   useRemotePresenceStatus,
 } from '@/lib/recording/RemotePresenceContext'
 import { useMicTest } from '@/lib/recording/useMicTest'
-import { MAX_FILE_SIZE_BYTES } from '@/infra/supabase/storage'
+import { MAX_FILE_SIZE_BYTES } from '@/infra/supabase/storage-files'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { isPrewarmAbortError } from '@/lib/recording/safariPrewarm'
 import { saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'

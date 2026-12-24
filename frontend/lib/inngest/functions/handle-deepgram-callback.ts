@@ -9,7 +9,7 @@
 
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { getTranscriptionResultPath } from "@/infra/supabase/storage";
+import { getTranscriptionResultPath } from "@/infra/supabase/storage-files";
 import { removeTranscriptionResult } from "@/infra/supabase/transcription-results.server";
 import { readAttempt } from "@/lib/transcription/attempt.server";
 import { notReady, storeEngineResult } from "@/lib/transcription/engine-results.server";

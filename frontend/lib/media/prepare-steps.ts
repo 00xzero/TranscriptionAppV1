@@ -22,7 +22,8 @@ import {
 } from '@/core/media/prepare-policy'
 import { jobLive, jobQueued, queuedJobAgeMs, TRANSCRIPTION_TIMEOUT_MS, type JobIds } from '@/lib/inngest/job-checks'
 import { createAbortableAdminClient } from '@/infra/supabase/admin'
-import { getMediaPath, getSignedMediaUrl, isMissingStorageObjectError, MEDIA_BUCKET } from '@/infra/supabase/storage'
+import { getSignedMediaUrl } from '@/infra/supabase/storage'
+import { getMediaPath, isMissingStorageObjectError, MEDIA_BUCKET } from '@/infra/supabase/storage-files'
 import { ownedSourceKey, readSourceRow } from '@/lib/media/source-row'
 import { prepareAudioFile, probeSourceMedia, ProcessTimeoutError, scanAudioDuration } from '@/lib/audio/ffmpeg'
 

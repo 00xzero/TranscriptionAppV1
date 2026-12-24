@@ -8,12 +8,8 @@
  * deleted it blocks the delete; after, it is only logged.
  */
 import type { DbClient } from '@/infra/supabase/types'
-import {
-  MEDIA_BUCKET,
-  removeStorageObjectsBatched,
-  RESULTS_BUCKET,
-  WAVEFORM_BUCKET,
-} from '@/infra/supabase/storage'
+import { removeStorageObjectsBatched } from '@/infra/supabase/storage'
+import { MEDIA_BUCKET, RESULTS_BUCKET, WAVEFORM_BUCKET } from '@/infra/supabase/storage-files'
 
 export type TranscriptFileKeys = {
   media: string[]

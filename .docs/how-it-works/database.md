@@ -12,7 +12,7 @@ Three separate Supabase client factories — use the correct one for the context
 
 All three are typed from `database.types.ts`, so a renamed column or a wrong RPC argument fails `typecheck`. Browser queries live by area in `lib/supabase/queries/`; database functions are called through its one `callRpc(name, args, schema)`. What a failed call means is read from its code in `core/db-errors.ts`; the words a person sees stay with each area (`lib/people/errors.ts`, `lib/supabase/project-errors.ts`).
 
-Also in `infra/supabase/`: `storage.ts`. With `accessToken` set, `supabase.auth` is unavailable: never call it.
+Also in `infra/supabase/`: `storage.ts` (media links and file removal, server only) and `storage-files.ts` (bucket names, limits and paths, safe in the browser). With `accessToken` set, `supabase.auth` is unavailable: never call it.
 
 ## Browser vs. server writes
 

@@ -12,7 +12,7 @@ import {
 import {
   MAX_FILE_SIZE_BYTES as CONFIGURED_MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_DISPLAY,
-} from '@/infra/supabase/storage'
+} from '@/infra/supabase/storage-files'
 import {
     CreateTranscriptWarningSchema,
     type CreateTranscriptWarning,
@@ -23,7 +23,7 @@ import { createCaptureSubmission, abandonCaptureSubmission, cancelSubmissionTran
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
-import { getMediaPath } from '@/infra/supabase/storage'
+import { getMediaPath } from '@/infra/supabase/storage-files'
 import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage, CAPTURE_TRANSFER_FAILED_MESSAGE, TransferDestinationError } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
