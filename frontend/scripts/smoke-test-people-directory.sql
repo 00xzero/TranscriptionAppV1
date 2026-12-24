@@ -26,7 +26,7 @@ SELECT pg_temp.assert_true(
       AND NOT has_function_privilege('service_role', f, 'EXECUTE'))
    FROM unnest(ARRAY[
      'public.people_directory()', 'public.list_person_appearances(uuid)',
-     'public.merge_people_preview(uuid,uuid[])', 'public.create_person(text)',
+     'public.merge_people_preview(uuid,uuid[])', 'public.create_person(text,uuid)',
      'public.set_person_organisation(uuid,uuid,uuid,text)', 'public.set_person_color(uuid,text,text)',
      'public.set_person_hidden(uuid,boolean)', 'public.delete_person(uuid)',
      'public.remove_person_from_transcript(uuid,uuid)', 'public.merge_people(uuid,uuid[],jsonb)',
@@ -119,7 +119,7 @@ SET LOCAL ROLE authenticated;
 -- ---------------------------------------------------------- unauthenticated --
 SET LOCAL request.jwt.claims = '{"role":"authenticated"}';
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.people_directory()$sql$, '42501');
-SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_person('Nobody')$sql$, '42501');
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_person('Nobody', gen_random_uuid())$sql$, '42501');
 
 SET LOCAL request.jwt.claims = '{"sub":"user_e000000000004000800000000000000a","role":"authenticated"}';
 
@@ -153,8 +153,8 @@ SELECT pg_temp.assert_true(
 );
 
 -- ---------------------------------------------------------------- create ----
-INSERT INTO action_result VALUES ('fay', to_jsonb(public.create_person(' Fay ')));
-INSERT INTO action_result VALUES ('alex2', to_jsonb(public.create_person('Alex')));
+INSERT INTO action_result VALUES ('fay', to_jsonb(public.create_person(' Fay ', 'e3000000-0000-4000-8000-0000000000e1')));
+INSERT INTO action_result VALUES ('alex2', to_jsonb(public.create_person('Alex', gen_random_uuid())));
 SELECT pg_temp.assert_true(
   (SELECT data->>'name' = 'Fay' AND data->>'preferred_color' = '#7C3AED' AND data->>'organisation_id' IS NULL
      AND data->>'user_id' = 'e0000000-0000-4000-8000-00000000000a' FROM action_result WHERE name = 'fay')
@@ -162,8 +162,19 @@ SELECT pg_temp.assert_true(
   AND (SELECT count(*) = 2 FROM public.people WHERE name = 'Alex'),
   'a person is created trimmed, with the least used colour; a namesake is allowed'
 );
-SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_person('   ')$sql$, 'SP003');
-SELECT pg_temp.assert_sqlstate(format('SELECT public.create_person(%L)', repeat('x', 51)), 'SP003');
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_person('   ', gen_random_uuid())$sql$, 'SP003');
+SELECT pg_temp.assert_sqlstate(format('SELECT public.create_person(%L, gen_random_uuid())', repeat('x', 51)), 'SP003');
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.create_person('Alex', NULL)$sql$, 'SP003');
+-- Sent again after a lost answer: the same person, as they are by then.
+SELECT public.rename_person_guarded('e3000000-0000-4000-8000-0000000000e1', 'Fay', 'Faye');
+SELECT pg_temp.assert_true(
+  (SELECT name = 'Faye' FROM public.create_person('Fay', 'e3000000-0000-4000-8000-0000000000e1'))
+  AND (SELECT count(*) = 1 FROM public.people WHERE name IN ('Fay', 'Faye')),
+  'a repeated create returns the person already made'
+);
+SELECT public.rename_person_guarded('e3000000-0000-4000-8000-0000000000e1', 'Faye', 'Fay');
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.create_person('Bee', 'e3000000-0000-4000-8000-00000000000b')$sql$, 'SP003');
 
 -- ---------------------------------------------------------- organisation ----
 SELECT pg_temp.assert_true(
@@ -173,11 +184,19 @@ SELECT pg_temp.assert_true(
   AND (SELECT count(*) = 2 FROM public.organisations),
   'a new name matching an organisation, ignoring case, reuses it'
 );
+-- Each repeat still names no organisation as the one last read.
+SELECT pg_temp.assert_true(
+  (SELECT r->'person'->>'organisation_id' = 'e4000000-0000-4000-8000-000000000001' AND r->'organisation'->>'name' = 'ACME'
+   FROM public.set_person_organisation('e3000000-0000-4000-8000-000000000001', NULL, NULL, 'Acme') AS r)
+  AND (SELECT r->'organisation'->>'name' = 'ACME' FROM public.set_person_organisation(
+    'e3000000-0000-4000-8000-000000000001', NULL, 'e4000000-0000-4000-8000-000000000001') AS r),
+  'setting the organisation a person already has succeeds'
+);
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation(
   'e3000000-0000-4000-8000-000000000001', NULL, 'e4000000-0000-4000-8000-000000000002')$sql$, 'SP002');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation(
   'e3000000-0000-4000-8000-000000000001', 'e4000000-0000-4000-8000-000000000001',
-  'e4000000-0000-4000-8000-00000000000b')$sql$, 'SP001');
+  'e4000000-0000-4000-8000-00000000000b')$sql$, 'SP002');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation(
   'e3000000-0000-4000-8000-000000000001', 'e4000000-0000-4000-8000-000000000001',
   'e4000000-0000-4000-8000-000000000002', 'Both')$sql$, 'SP003');
@@ -190,6 +209,16 @@ SELECT pg_temp.assert_true(
      'e4000000-0000-4000-8000-000000000001', NULL, NULL) AS r),
   'both null clears the organisation'
 );
+SELECT pg_temp.assert_true(
+  (SELECT r->'person'->>'organisation_id' IS NULL
+   FROM public.set_person_organisation('e3000000-0000-4000-8000-000000000001',
+     'e4000000-0000-4000-8000-000000000001', NULL, NULL) AS r),
+  'clearing it again succeeds'
+);
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation('e3000000-0000-4000-8000-000000000001',
+  'e4000000-0000-4000-8000-000000000001', NULL, 'Not made')$sql$, 'SP002');
+SELECT pg_temp.assert_true((SELECT count(*) = 2 FROM public.organisations),
+  'a refused change makes no organisation');
 INSERT INTO action_result VALUES ('initech', (SELECT public.set_person_organisation(
   (SELECT (data->>'id')::uuid FROM action_result WHERE name = 'fay'), NULL, NULL, 'Initech')));
 SELECT pg_temp.assert_true(
@@ -207,6 +236,11 @@ SELECT pg_temp.assert_true(
   (SELECT preferred_color = '#DB2777' FROM public.set_person_color(
     'e3000000-0000-4000-8000-000000000003', '#CA8A04', '#DB2777')),
   'a palette colour replaces the one last read'
+);
+SELECT pg_temp.assert_true(
+  (SELECT preferred_color = '#DB2777' FROM public.set_person_color(
+    'e3000000-0000-4000-8000-000000000003', '#CA8A04', '#DB2777')),
+  'the same change sent again succeeds'
 );
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_hidden('e3000000-0000-4000-8000-000000000003', NULL)$sql$, 'SP003');
 SELECT pg_temp.assert_true(
@@ -275,14 +309,14 @@ SELECT pg_temp.assert_sqlstate($sql$SELECT public.merge_people_preview('e3000000
 -- directory removal. A refused write must not create a person or local voice.
 -- Jobs and transcript status are pipeline-owned, so the server role drives them.
 SET LOCAL ROLE service_role;
-SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.jobs (transcript_id, type, status)
-  VALUES ('e2000000-0000-4000-8000-000000000001', 'transcription', 'queued')$sql$, 'SP004');
+SELECT pg_temp.assert_sqlstate($sql$INSERT INTO public.jobs (transcript_id, status)
+  VALUES ('e2000000-0000-4000-8000-000000000001', 'queued')$sql$, 'SP004');
 SELECT pg_temp.assert_true((SELECT status = 'completed' FROM public.transcripts
   WHERE id = 'e2000000-0000-4000-8000-000000000001'), 'refusing a restart preserves completed status');
 SAVEPOINT retry_unfinished;
 UPDATE public.transcripts SET status = 'error' WHERE id = 'e2000000-0000-4000-8000-000000000001';
-INSERT INTO public.jobs (transcript_id, type, status)
-  VALUES ('e2000000-0000-4000-8000-000000000001', 'transcription', 'queued');
+INSERT INTO public.jobs (transcript_id, status)
+  VALUES ('e2000000-0000-4000-8000-000000000001', 'queued');
 SELECT pg_temp.assert_true((SELECT status = 'queued' FROM public.transcripts
   WHERE id = 'e2000000-0000-4000-8000-000000000001'), 'unfinished transcripts remain retriable');
 ROLLBACK TO retry_unfinished;
@@ -422,6 +456,11 @@ SELECT pg_temp.assert_true(
     'e4000000-0000-4000-8000-000000000001', 'ACME', ' ACME Ltd ')),
   'an organisation is renamed over the name last read'
 );
+SELECT pg_temp.assert_true(
+  (SELECT name = 'ACME Ltd' FROM public.rename_organisation(
+    'e4000000-0000-4000-8000-000000000001', 'ACME', 'ACME Ltd')),
+  'the same rename sent again succeeds'
+);
 SELECT public.delete_organisation((SELECT (data->'organisation'->>'id')::uuid FROM action_result WHERE name = 'initech'));
 SELECT pg_temp.assert_true(
   (SELECT organisation_id IS NULL FROM public.people
@@ -441,7 +480,7 @@ SELECT pg_temp.assert_true(
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_hidden('e3000000-0000-4000-8000-000000000001', true)$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_color('e3000000-0000-4000-8000-000000000001', '#4F638C', '#C73E1D')$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation('e3000000-0000-4000-8000-000000000001', NULL, NULL, 'Mine')$sql$, 'SP001');
-SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation('e3000000-0000-4000-8000-00000000000b', NULL, 'e4000000-0000-4000-8000-000000000002')$sql$, 'SP001');
+SELECT pg_temp.assert_sqlstate($sql$SELECT public.set_person_organisation('e3000000-0000-4000-8000-00000000000b', NULL, 'e4000000-0000-4000-8000-000000000002')$sql$, 'SP002');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.rename_person_guarded('e3000000-0000-4000-8000-000000000001', 'Alex', 'Mine')$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.delete_person('e3000000-0000-4000-8000-000000000001')$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate($sql$SELECT public.remove_person_from_transcript('e3000000-0000-4000-8000-000000000001', 'e2000000-0000-4000-8000-000000000001')$sql$, 'SP001');

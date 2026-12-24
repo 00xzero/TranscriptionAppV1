@@ -73,7 +73,6 @@ async function main() {
         .from("jobs")
         .insert({
             transcript_id: transcript.id,
-            type: "transcription",
             status: "queued",
         })
         .select("id")

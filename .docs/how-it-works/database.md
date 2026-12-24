@@ -28,7 +28,7 @@ This takes as many requests as it needs. The route marks the branch (`begin_proj
 
 ## Data model
 
-Every table is protected by RLS. Owner columns reference `app_users(id)`, not `auth.users`.
+Every table is protected by RLS, and `anon` can reach none of them; `scripts/db-checks.sql` fails on a table or grant that breaks either. Owner columns reference `app_users(id)`, not `auth.users`.
 
 **Migrations** (`infra/supabase/migrations/`) start from one baseline, `20261108000000_baseline.sql`, which replaced the first 47 files, itself keeping the last one's version. A machine whose local database still has those 47 keeps its data by repairing its history, never by a reset: from `infra/`, `supabase migration repair --local --status reverted` with the 46 other versions (`git ls-tree --name-only 85ced41 supabase/migrations/`), the same with `--status applied 20261108000000`, then `supabase migration up --local`. On hosted, `postgres` is not a member of `supabase_realtime_admin`, as it is locally: a migration may create and drop policies on `realtime.messages` there, but not rename one.
 
@@ -37,6 +37,22 @@ Every table is protected by RLS. Owner columns reference `app_users(id)`, not `a
 Both carry `user_id`, tied to their parent's by composite foreign keys, so their read policies compare it directly instead of joining to the transcript: words reads stay fast however many transcripts an account has. Whatever inserts them must set it. `words` keeps only what the app reads; the rest of what an engine returned is in `transcription-results`.
 
 `segments.revision` counts shape changes (split, rejoin). Every write to a segment names the revision it was made against, text saves and speaker changes alike, so text typed against an old shape is refused rather than written into the new one, where it would duplicate the moved text, and a speaker change chosen while a segment was whole is refused rather than applied to its first half only.
+
+## Saving a transcript
+
+`save_transcript_segments` may run for 45 s and locks only its own transcript's row. It doesn't take the account's speaker lock (`lock_speaker_identity_writes`), which splits, speaker changes and merges take, so the person's other transcripts stay editable meanwhile. That is safe because everything holding the account lock works on completed transcripts or on speakers linked to a person, and a save has neither. It reads its job without a row lock: completion locks the job first, then the transcript. A speaker call aimed at the transcript being saved still takes the account lock before it waits for the row, so it can hold up the others for as long as the API waits for a lock (8 s); the editor offers none until the transcript is completed.
+
+## People and organisations
+
+The browser picks a new person's id, so `create_person` sent again after a lost answer returns the person already made, as they are by then. If they were deleted in between, it makes them again. The New person dialog keeps one id per name while it is open. `rename_person_guarded`, `set_person_color`, `set_person_organisation` and `rename_organisation` succeed when the value is already the one asked for, and refuse any other unexpected value.
+
+## Jobs
+
+`jobs.engine_request_id` is the engine's own id for the job, unique across all engines, because an error from Deepgram names nothing else. Every job is a transcription. `failed_events` rows outlive their transcript, so a daily job deletes them after 30 days.
+
+## The Library's order
+
+The Library reads newest first in pages of 1,000 (OFFSET), with no index matching that order. This was measured and is fast enough: the first page takes about 0.1 ms. Measure again (`scripts/measure-data-layer.sql`) before adding one.
 
 ## Tags
 

@@ -83,7 +83,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
                 .select("id, status")
                 .eq("id", jobId)
                 .eq("transcript_id", transcriptId)
-                .eq("inngest_event_id", requestId)
+                .eq("engine_request_id", requestId)
                 .single();
 
             if (error || !data) {

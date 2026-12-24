@@ -50,11 +50,11 @@ INSERT INTO public.app_users (id, workos_user_id) VALUES
 INSERT INTO public.transcripts (id, user_id, title, status) VALUES
   ('d9100000-0000-4000-8000-000000000001', 'd9000000-0000-4000-8000-000000000001', 'One', 'processing'),
   ('d9100000-0000-4000-8000-000000000002', 'd9000000-0000-4000-8000-000000000001', 'Two', 'processing');
-INSERT INTO public.jobs (id, transcript_id, type, status) VALUES
-  ('d9200000-0000-4000-8000-000000000001', 'd9100000-0000-4000-8000-000000000001', 'transcription', 'processing'),
-  ('d9200000-0000-4000-8000-000000000021', 'd9100000-0000-4000-8000-000000000002', 'transcription', 'error');
-INSERT INTO public.jobs (id, transcript_id, type, status) VALUES
-  ('d9200000-0000-4000-8000-000000000022', 'd9100000-0000-4000-8000-000000000002', 'transcription', 'processing');
+INSERT INTO public.jobs (id, transcript_id, status) VALUES
+  ('d9200000-0000-4000-8000-000000000001', 'd9100000-0000-4000-8000-000000000001', 'processing'),
+  ('d9200000-0000-4000-8000-000000000021', 'd9100000-0000-4000-8000-000000000002', 'error');
+INSERT INTO public.jobs (id, transcript_id, status) VALUES
+  ('d9200000-0000-4000-8000-000000000022', 'd9100000-0000-4000-8000-000000000002', 'processing');
 
 CREATE FUNCTION pg_temp.segment_ids(p_transcript uuid) RETURNS uuid[] LANGUAGE sql AS $$
   SELECT array_agg(id ORDER BY start_ms) FROM public.segments WHERE transcript_id = p_transcript

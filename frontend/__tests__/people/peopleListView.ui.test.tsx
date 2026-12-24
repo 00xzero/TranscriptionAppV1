@@ -271,9 +271,34 @@ describe('adding a person', () => {
     expect(screen.getByText('Already in your directory:')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Create another “Blair”' }))
 
-    await waitFor(() => expect(createPerson).toHaveBeenCalledWith('Blair'))
+    await waitFor(() => expect(createPerson).toHaveBeenCalledWith('Blair', expect.any(String)))
     // Straight to their page, keeping the way back to the editor.
     expect(mockPush).toHaveBeenCalledWith(`/people/blair-2?from=${TRANSCRIPT_ID}`)
+  })
+
+  test('a name sent again after a lost answer keeps its id, and only until the dialog closes', async () => {
+    jest.mocked(createPerson).mockRejectedValue(new TypeError('Failed to fetch'))
+    const user = await renderPage()
+    const send = async (name: string) => {
+      const sent = jest.mocked(createPerson).mock.calls.length
+      const field = screen.getByRole('textbox', { name: 'Name' })
+      await user.clear(field)
+      await user.type(field, name)
+      await user.click(screen.getByRole('button', { name: 'Create' }))
+      await waitFor(() => expect(createPerson).toHaveBeenCalledTimes(sent + 1))
+      await screen.findByRole('alert')
+      return jest.mocked(createPerson).mock.lastCall![1]
+    }
+
+    await user.click(screen.getByRole('button', { name: 'New person' }))
+    const dana = await send('Dana')
+    expect(await send(' Dana ')).toBe(dana)
+    expect(await send('Dan')).not.toBe(dana)
+    expect(await send('Dana')).toBe(dana)
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'New person' }))
+    expect(await send('Dana')).not.toBe(dana)
   })
 
   test('a blank name is not sent', async () => {

@@ -21,7 +21,7 @@ Each transcript is made by one **engine** (`transcripts.engine`, chosen with the
 
 ## When it fails
 
-`jobs.error_message` is what the person is told, always one of our own sentences (`core/transcription/errors.ts`); the cause (an engine's answer, a database error) goes to `error_detail` and is never shown. `transcription/failed` carries both, as `message` and `error`, and always names its job: nothing ever fails "whichever job is running", since a person may have started a failed transcript again. A result whose processing runs out of retries fails its job too, and its file is kept. `scripts/list-failures.ts` lists recent failures with their causes, and unresolved `failed_events`.
+`jobs.error_message` is what the person is told, always one of our own sentences (`core/transcription/errors.ts`); the cause (an engine's answer, a database error) goes to `error_detail` and is never shown. `transcription/failed` carries both, as `message` and `error`, and always names its job: nothing ever fails "whichever job is running", since a person may have started a failed transcript again. A result whose processing runs out of retries fails its job too, and its file is kept. `scripts/list-failures.ts` lists recent failures with their causes, and unresolved `failed_events`, which `expire-failed-events` deletes after 30 days.
 
 ## When nothing comes back
 
@@ -37,6 +37,7 @@ Handlers live in `lib/inngest/functions/` (one file per handler, barrel-exported
 - `handle-transcription-requested` / `-webhook` / `-completed` / `-failed`
 - `handle-transcription-timeouts` — cron `*/10 * * * *`, carries on or fails stuck jobs
 - `handle-waveform-requested` — generates waveform peaks
+- `expire-failed-events` — once a day, deletes `failed_events` older than 30 days
 - `handle-soniox-callback` — fetches, stores and hands off a Soniox result, then deletes it at Soniox
 - `handle-assemblyai-callback` — the same for an AssemblyAI result (both built by `lib/inngest/fetching-engine-callback.ts`)
 - `handle-deepgram-callback` — hands off a Deepgram result its route stored
