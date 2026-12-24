@@ -50,8 +50,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm test
-      # Breaks features on purpose and expects these tests to notice.
-      - run: npm run test:breaks
+      # Breaks features on purpose and expects these tests to notice. The breaks
+      # that need a browser run in nightly.yml.
+      - run: npm run test:breaks -- --quick
 
   database:
     name: Database
@@ -71,3 +72,13 @@ jobs:
           version: 2.114.0
       - run: npm ci
       - run: npm run test:db:clean
+
+  browser:
+    name: Browser journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/browser-tests
+        with:
+          command: npm run e2e:pr

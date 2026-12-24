@@ -1,0 +1,32 @@
+# Browser tests
+
+Playwright drives a production build of the app in Chromium, against real Supabase, Inngest and ffmpeg. Only WorkOS and the three transcription engines are stand-ins, so a run costs nothing and needs no keys, tunnel or account.
+
+## The stack
+
+`npm run e2e` starts what is missing and leaves it running, so the next run starts in seconds; `npm run e2e:down` removes it. `e2e/stack/stack.mjs` owns it:
+
+- It has ports of its own (the app 3100, the stand-ins 3101, Inngest 8388, Supabase 564xx) and a Supabase project of its own, built from the migrations, so it never touches your local data and can run beside your usual stack.
+- The app is built from a copy that leaves out every `.env` file, with settings from `e2e/stack/config.mjs` only. It refuses to start if any address is not on this machine and one of these ports.
+- It rebuilds the app only when its code or settings changed, and Supabase only when the migrations or `config.toml` did.
+- Its key, build, logs and process ids are in `~/.cache/transcription-app-e2e`.
+
+Supabase reads the WorkOS stand-in's signing keys while it starts, from the machine rather than from a container, so the stand-ins start first and the key is kept between runs.
+
+## The stand-ins
+
+- `fake-workos.mjs` knows accounts, passwords, emailed codes, resets and sessions, and answers errors in WorkOS's own shapes. A test can put one account's session in an outage or end it.
+- `fake-engines.mjs` checks each request's key, fetches the audio from its link, then calls back with a result captured from the real engine (`__tests__/fixtures`). `account.engine('fail', 'complete')` says what that account's next jobs do.
+- `DEEPGRAM_API_URL` and `SONIOX_API_URL` point the app at them. They accept only this machine's own address and are refused on any deployment (`infra/engine-address.ts`).
+
+Whether the real engines still behave this way is not something these tests can show.
+
+## Writing one
+
+- Each test gets a new account, signed in through the real form (`e2e/fixtures.ts`), so tests run side by side. Steps many tests share are in `e2e/steps.ts`.
+- Find things by role and label, never by styling. Wait for what you need, never for a time.
+- Check the result a person would see, or what was stored (`db`, `storedFiles`). `db` passes every permission: use it to check, not to do what a person would do.
+- Spoil a request with `page.route` to test a failed or lost save.
+- Tag a slow or rarely broken journey `@nightly`: it stays out of the pull-request run.
+- Nothing is retried. A test that fails now and then is fixed or taken out.
+- A failure keeps its trace: `npx playwright show-trace test-results/…/trace.zip`. In a pull request, traces and logs are in the run's artifacts.

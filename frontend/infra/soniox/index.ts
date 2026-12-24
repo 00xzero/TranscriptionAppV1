@@ -15,6 +15,7 @@ import {
     type SonioxTranscription,
 } from "@/contracts/soniox";
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { engineAddress } from "@/infra/engine-address";
 import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
@@ -88,7 +89,7 @@ async function sonioxFetch(
 ): Promise<Response> {
     const key = apiKey();
     if (!key) throw new Error("SONIOX_API_KEY is not configured");
-    return fetch(`${SONIOX_API_URL}${path}`, {
+    return fetch(`${engineAddress("SONIOX_API_URL", SONIOX_API_URL)}${path}`, {
         ...init,
         headers: { Authorization: `Bearer ${key}`, ...init.headers },
         signal: AbortSignal.timeout(timeoutMs),

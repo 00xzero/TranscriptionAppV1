@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Browser journeys
+
+- `npm run e2e` tests the app in a real browser with a local database, Inngest and stand-ins for WorkOS and the engines: signing in, uploading, recording, crash recovery, editing, exporting, deleting, organising and restarting a failed transcription.
+- Together with the recording tests they catch all seven breaks that used to pass every test.
+- Removed the old end-to-end script, which called the real Deepgram.
+- Limit: Chromium only, and the stand-ins can't show that the real engines still behave as they do.
+
 ## [2026-12-24] - Checks on every pull request
 
 - Types, lint, all tests and the database tests run on every pull request.

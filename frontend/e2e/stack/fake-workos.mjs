@@ -1,0 +1,157 @@
+// A stand-in for WorkOS: accounts with a password, emailed codes, sessions
+// that renew, and the same error shapes the real API answers with.
+import { randomUUID } from 'node:crypto'
+import { createPublicKey } from 'node:crypto'
+import { SignJWT, importJWK } from 'jose'
+import { WORKOS_CLIENT_ID, WORKOS_ISSUER, FAKES_URL } from './config.mjs'
+
+const NOW = '2026-10-01T12:00:00.000Z'
+/** A code to confirm an address. A test reads it as a person would read the email. */
+const newCode = () => String(Math.floor(100000 + Math.random() * 900000))
+
+export function fakeWorkos(privateJwk) {
+  const { d, p, q, dp, dq, qi, ...publicJwk } = privateJwk
+  createPublicKey({ key: publicJwk, format: 'jwk' }) // throws if the key is not one
+  /** By email. */
+  const accounts = new Map()
+  const refreshTokens = new Map()
+  const pending = new Map()
+  const oauthCodes = new Map()
+  const resets = new Map()
+
+  const byId = (id) => [...accounts.values()].find((account) => account.user.id === id)
+
+  function create({ email, password, verified = true, tokenLife = '5m' }) {
+    const account = {
+      password,
+      verified,
+      tokenLife,
+      /** 'ok', 'down' (an outage), or 'over' (the session was ended). */
+      sessions: 'ok',
+      code: null,
+      user: {
+        object: 'user', id: `user_${randomUUID().replaceAll('-', '')}`, email, email_verified: verified,
+        first_name: null, last_name: null, profile_picture_url: null, last_sign_in_at: null,
+        external_id: null, metadata: {}, locale: null, created_at: NOW, updated_at: NOW,
+      },
+    }
+    accounts.set(email, account)
+    return account
+  }
+
+  async function session(account, sid = `session_${randomUUID()}`, method = 'Password') {
+    const refresh = `refresh_${randomUUID()}`
+    refreshTokens.set(refresh, { account, sid })
+    const key = await importJWK(privateJwk, 'RS256')
+    const token = await new SignJWT({ sid, role: 'authenticated', client_id: WORKOS_CLIENT_ID })
+      .setProtectedHeader({ alg: 'RS256', kid: privateJwk.kid })
+      .setIssuer(WORKOS_ISSUER).setSubject(account.user.id).setIssuedAt()
+      .setExpirationTime(account.tokenLife).setJti(randomUUID()).sign(key)
+    return [200, { user: account.user, organization_id: null, access_token: token, refresh_token: refresh, authentication_method: method }]
+  }
+
+  function askForCode(account) {
+    account.code = newCode()
+    const token = randomUUID()
+    const verificationId = `email_verification_${randomUUID()}`
+    pending.set(token, account)
+    pending.set(verificationId, account)
+    return [403, {
+      code: 'email_verification_required', message: 'Email ownership must be verified before authentication.',
+      email: account.user.email, email_verification_id: verificationId, pending_authentication_token: token,
+    }]
+  }
+
+  async function authenticate(body) {
+    switch (body.grant_type) {
+      case 'password': {
+        const account = accounts.get(body.email)
+        if (!account || account.password !== body.password) {
+          return [400, { code: 'invalid_credentials', message: 'Invalid credentials.' }]
+        }
+        return account.verified ? session(account) : askForCode(account)
+      }
+      case 'refresh_token': {
+        const found = refreshTokens.get(body.refresh_token)
+        if (!found || found.account.sessions === 'over') {
+          return [400, { error: 'invalid_grant', error_description: 'Session has already ended.' }]
+        }
+        if (found.account.sessions === 'down') return [503, { message: 'Service unavailable' }]
+        return session(found.account, found.sid)
+      }
+      case 'urn:workos:oauth:grant-type:email-verification:code': {
+        const account = pending.get(body.pending_authentication_token)
+        if (!account) return [400, { code: 'invalid_pending_authentication_token', message: 'Invalid token.' }]
+        if (account.code !== body.code) return [400, { code: 'invalid_one_time_code', message: 'Invalid code.' }]
+        account.verified = account.user.email_verified = true
+        pending.delete(body.pending_authentication_token)
+        return session(account)
+      }
+      case 'authorization_code': {
+        const account = oauthCodes.get(body.code)
+        oauthCodes.delete(body.code)
+        if (!account || !body.code_verifier) return [400, { error: 'invalid_grant', error_description: 'The code is invalid.' }]
+        return session(account, undefined, 'GoogleOAuth')
+      }
+      default:
+        return [400, { error: 'unsupported_grant_type', error_description: String(body.grant_type) }]
+    }
+  }
+
+  /** Answers `[status, body]`, `{ redirect }`, or null for an address WorkOS doesn't have. */
+  async function handle(method, url, body) {
+    const path = url.pathname
+    if (path === `/sso/jwks/${WORKOS_CLIENT_ID}`) return [200, { keys: [publicJwk] }]
+    if (path.endsWith('/.well-known/openid-configuration')) {
+      return [200, { issuer: WORKOS_ISSUER, jwks_uri: `${FAKES_URL}/sso/jwks/${WORKOS_CLIENT_ID}` }]
+    }
+    if (path === '/user_management/sessions/logout') return { redirect: url.searchParams.get('return_to') }
+    if (path === '/user_management/authorize') {
+      // The provider's own page is skipped: whoever the test named is signed in there.
+      const code = randomUUID()
+      const email = `${url.searchParams.get('provider')}-${randomUUID()}@example.test`.toLowerCase()
+      oauthCodes.set(code, create({ email, password: null }))
+      return { redirect: `${url.searchParams.get('redirect_uri')}?code=${code}&state=${encodeURIComponent(url.searchParams.get('state'))}` }
+    }
+    if (path === '/user_management/authenticate') return authenticate(body)
+    if (path === '/user_management/users' && method === 'POST') {
+      if (accounts.has(body.email)) {
+        return [400, { code: 'user_creation_error', message: 'Could not create user.', errors: [{ code: 'email_not_available', message: 'This email is not available.' }] }]
+      }
+      return [201, create({ email: body.email, password: body.password, verified: false }).user]
+    }
+    if (path.startsWith('/user_management/email_verification/')) {
+      const id = path.split('/').pop()
+      const account = pending.get(id)
+      if (!account) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      return [200, { object: 'email_verification', id, user_id: account.user.id, email: account.user.email, expires_at: NOW, created_at: NOW, updated_at: NOW }]
+    }
+    if (path.endsWith('/email_verification/send')) {
+      const account = byId(path.split('/')[3])
+      account.code = newCode()
+      return [200, { user: account.user }]
+    }
+    if (path === '/user_management/password_reset') {
+      const account = accounts.get(body.email)
+      if (!account) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      account.resetToken = randomUUID()
+      resets.set(account.resetToken, account)
+      return [201, { object: 'password_reset', id: randomUUID(), user_id: account.user.id, email: body.email, password_reset_token: account.resetToken, password_reset_url: '', expires_at: NOW, created_at: NOW }]
+    }
+    if (path === '/user_management/password_reset/confirm') {
+      const account = resets.get(body.token)
+      if (!account) return [400, { code: 'password_reset_token_not_found', message: 'Not found', errors: [] }]
+      resets.delete(body.token)
+      account.password = body.new_password
+      return [200, { user: account.user }]
+    }
+    return null
+  }
+
+  return {
+    handle,
+    create,
+    /** What a test may see or change: an account's emailed code, reset token, session state and token life. */
+    account: (email) => accounts.get(email),
+  }
+}

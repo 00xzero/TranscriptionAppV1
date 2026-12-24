@@ -1,0 +1,16 @@
+What a person sees: they press Begin Transcription and nothing happens.
+test: playwright test tests/upload --trace off
+fails: an uploaded file becomes a transcript to read
+
+diff --git a/components/CaptureModal/CaptureModal.tsx b/components/CaptureModal/CaptureModal.tsx
+--- a/components/CaptureModal/CaptureModal.tsx
++++ b/components/CaptureModal/CaptureModal.tsx
+@@ -312,7 +312,7 @@ export default function CaptureModal() {
+     : buttonText
+   const footerCanSubmit = isRecordTab ? recordCanSubmit : canSubmit
+   const footerDisabledTooltip = isRecordTab ? recordDisabledTooltip : undefined
+-  const footerOnSubmit = isRecordTab ? handleStartRecording : handleSubmit
++  const footerOnSubmit = isRecordTab ? handleStartRecording : () => {}
+   const actionInProgress = isUploading || startingRecording || preparingMicrophone
+ 
+   return (

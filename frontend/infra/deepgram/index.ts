@@ -5,7 +5,7 @@
  * Ported from legacy worker/app/worker.py
  */
 
-const DEEPGRAM_API_URL = "https://api.deepgram.com/v1/listen";
+const DEEPGRAM_API_URL = "https://api.deepgram.com/v1";
 
 export interface DeepgramAsyncOptions {
     mediaUrl: string;
@@ -31,6 +31,7 @@ import type {
 } from '@/contracts/webhook'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import { fillerWordsApply } from '@/core/transcription/engines/capabilities'
+import { engineAddress } from '@/infra/engine-address'
 import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
 export type { DeepgramAsyncResponse, DeepgramWord, DeepgramUtterance, DeepgramParagraph, DeepgramSentence, DeepgramResponse }
 
@@ -169,9 +170,8 @@ export async function startAsyncTranscription(
         }
     }
 
-    const url = `${DEEPGRAM_API_URL}?${params.toString()}`;
-
     try {
+        const url = `${engineAddress("DEEPGRAM_API_URL", DEEPGRAM_API_URL)}/listen?${params.toString()}`;
         const response = await fetch(url, {
             method: "POST",
             headers: {

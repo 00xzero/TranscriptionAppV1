@@ -1,0 +1,16 @@
+What a person sees: the exported file is missing their latest changes.
+test: playwright test tests/export --trace off
+fails: an export has the words typed a moment ago
+
+diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
+--- a/components/ExportModal.tsx
++++ b/components/ExportModal.tsx
+@@ -41,7 +41,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits,
+     setExportError(null)
+ 
+     try {
+-      if (!editsUnsaved && !(await saveEdits())) {
++      if (!editsUnsaved && !saveEdits) {
+         setEditsUnsaved(true)
+         setExportError("Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.")
+         return
