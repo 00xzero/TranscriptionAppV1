@@ -34,7 +34,7 @@ describe('GET /auth/finish', () => {
   test('never sends anyone off-site or back into sign-in', async () => {
     withAuthMock.mockResolvedValue({ user: { id: 'user_01' } })
 
-    for (const to of ['//evil.test/x', 'https://evil.test', '/auth/callback?code=x', '/auth/finish?to=/']) {
+    for (const to of ['//evil.test/x', '/..//evil.test', 'https://evil.test', '/auth/callback?code=x', '/auth/finish?to=/']) {
       expect((await finish(to)).headers.get('location')).toBe('http://localhost:3000/')
     }
   })

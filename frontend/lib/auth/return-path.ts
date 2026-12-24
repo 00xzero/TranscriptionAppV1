@@ -11,5 +11,8 @@ export function safeReturnPath(path: string | null | undefined): string {
   if (url.pathname === '/auth' || url.pathname.startsWith('/auth/')) return '/'
   // Measured as the URL encodes it: an accent is six characters, not one.
   const safe = `${url.pathname}${url.search}`
+  // Resolving the path can leave it starting with `//`, which a browser reads
+  // as another site, so the result is checked as well as what came in.
+  if (safe.startsWith('//')) return '/'
   return safe.length > MAX_LENGTH ? '/' : safe
 }
