@@ -476,7 +476,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
                   when it arrives. */}
               <div className={`flex flex-col justify-center ${waveformPlaceKept ? 'min-h-50' : ''}`}>
                 {data.audioSrc ? (
-                  <>
+                  <div className="relative">
                     <AudioPlayer
                       ref={playback.handleAudioPlayerRef}
                       src={data.audioSrc}
@@ -516,7 +516,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
                     ) : (
                       <WaveformNotice status={data.waveformStatus} problem={data.waveformProblem} onRetry={data.retryWaveform} />
                     )}
-                  </>
+                  </div>
                 ) : data.audioFailed ? (
                   <div className="flex h-12 items-center justify-center gap-3 text-sm leading-normal text-muted">
                     <span>Couldn&apos;t load the audio</span>

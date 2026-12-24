@@ -18,10 +18,11 @@ const WORKING_TEXT: Partial<Record<WaveformStatus, string>> = {
 }
 
 /**
- * Under the plain audio bar while there is no waveform: a retry arrow that
- * spins while one is being made or loaded and turns red when it couldn't be. The words
- * are in its tooltip, and read out to screen readers. It stays the same button
- * throughout, so pressing it keeps the keyboard's place.
+ * Above the right end of the plain audio bar while there is no waveform: a
+ * retry arrow that spins while one is being made or loaded and turns red when
+ * it couldn't be. The words are in its tooltip, and read out to screen readers.
+ * It stays the same button throughout, so pressing it keeps the keyboard's
+ * place.
  */
 export default function WaveformNotice({ status, problem, onRetry }: {
   status: WaveformStatus
@@ -34,7 +35,7 @@ export default function WaveformNotice({ status, problem, onRetry }: {
   if (!text) return null
   const making = !problem
   return (
-    <div className={cn('flex h-10 items-center justify-center', appearLate && 'animate-[fadeIn_150ms_ease-out_500ms_backwards]')}>
+    <div className={cn('absolute right-0 bottom-full mb-1', appearLate && 'animate-[fadeIn_150ms_ease-out_500ms_backwards]')}>
       <LoadingStatus message={text} />
       <IconButton
         label={problem ? `${text}. Try again` : text}
@@ -42,11 +43,11 @@ export default function WaveformNotice({ status, problem, onRetry }: {
         aria-disabled={making}
         onClick={making ? undefined : onRetry}
         className={cn(
-          'h-10 w-10 rounded-full',
+          'h-9 w-9 rounded-full',
           making && 'text-accent aria-disabled:cursor-default aria-disabled:opacity-100 hover:text-accent',
           problem && problem !== 'late' && 'text-destructive hover:text-destructive',
         )}
-        icon={<RotateCw aria-hidden="true" strokeWidth={2.75} className={cn('h-6 w-6', making && 'animate-spin')} />}
+        icon={<RotateCw aria-hidden="true" strokeWidth={2.75} className={cn('h-5 w-5', making && 'animate-spin')} />}
       />
     </div>
   )
