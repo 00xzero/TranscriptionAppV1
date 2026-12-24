@@ -67,6 +67,8 @@ it('shows a metadata Retry even while initial segments are still loading', async
   fetchTranscriptData.mockReturnValue(data.promise)
   fetchSegmentWordSets.mockResolvedValue([])
   fetchTranscriptById.mockRejectedValueOnce(new Error('metadata read failed'))
+    // The text's own check that the transcript is finished.
+    .mockResolvedValueOnce({ status: 'completed' })
     .mockResolvedValueOnce({
       title: 'Retried title', waveform_status: 'skipped', status: 'completed',
       project_id: null, created_at: '2024-01-01T00:00:00Z', engine: 'deepgram',
@@ -351,6 +353,16 @@ describe('loading the text and the audio separately', () => {
     // Shown text can't be loaded over by a late press.
     act(() => result.current.retryText())
     expect(fetchSegmentWordSets).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the text of an unfinished transcript closed when the page could not check it, until Retry finds it finished', async () => {
+    fetchTranscriptById.mockResolvedValueOnce({ status: 'processing' }).mockResolvedValueOnce({ status: 'processing' })
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result } = render()
+    await waitFor(() => expect(result.current.textState).toBe('failed'))
+    expect(result.current.segments).toHaveLength(0)
+    await act(async () => { result.current.retryText() })
+    expect(result.current.textState).toBe('shown')
   })
 
   it('says nothing about word timings when the text itself failed', async () => {

@@ -208,14 +208,14 @@ export function useEditorPlayback({
   const seekRelative = useCallback((sec: number) => {
     const player = audioPlayerRef.current
     if (!player || pendingSeekRef.current !== null) {
-      // Moves the seek still waiting for the audio.
-      pendingSeekRef.current = Math.max(0, (pendingSeekRef.current ?? 0) + sec * 1000)
+      // Moves the seek still waiting for the audio, recovery's copy of it too.
+      seekToMs(Math.max(0, (pendingSeekRef.current ?? 0) + sec * 1000))
       return
     }
     // While recovery holds a position, the element's own time is not it.
     if (seekWhileHeld((held) => held + sec)) return
     player.seekRelative(sec)
-  }, [seekWhileHeld])
+  }, [seekToMs, seekWhileHeld])
 
   const onRateChange = useCallback((r: number) => {
     setPlaybackRate(r)

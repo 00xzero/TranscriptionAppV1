@@ -3,6 +3,7 @@ import React from 'react'
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import EditorScreen from '../app/(app)/editor/[id]/EditorScreen'
+import type { Transcript } from '@/contracts/db'
 import * as supabaseQueries from '../lib/supabase/queries'
 import { scrollToIndexMock, rangeChangedMock } from '../__mocks__/react-virtuoso'
 import { TooltipProvider } from '../components/ui/tooltip'
@@ -102,10 +103,10 @@ const mockFetch = () => {
 }
 
 describe('EditorPage - Phase 7 UI regressions', () => {
-  const renderEditorScreen = () =>
+  const renderEditorScreen = (initialMetadata: Transcript | null = null) =>
     render(
       <TooltipProvider delayDuration={0}>
-        <EditorScreen transcriptId="p1" />
+        <EditorScreen transcriptId="p1" initialMetadata={initialMetadata} />
       </TooltipProvider>
     )
 
@@ -166,8 +167,12 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     mockFetch()
     jest.clearAllMocks()
     const initialRows = async () => {
-      await Promise.resolve()
-      return (await (supabaseQueries.fetchTranscriptData as jest.Mock).mock.results.at(-1)?.value)?.items ?? []
+      // The text is read once the transcript is known to be finished.
+      const read = supabaseQueries.fetchTranscriptData as jest.Mock
+      let turns = 0
+      do await Promise.resolve()
+      while (!read.mock.results.length && ++turns < 10)
+      return (await read.mock.results.at(-1)?.value)?.items ?? []
     }
     ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockImplementation(async () =>
       (await initialRows()).map(({ id, revision = 0 }: { id: string; revision?: number }) => ({ id, revision, words: [] })))
@@ -491,7 +496,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   test('offers Retry when the text fails, even once the audio is ready, and shows it with its words', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockRejectedValueOnce(new Error('DB timeout'))
-    renderEditorScreen()
+    renderEditorScreen(makeTranscript({ id: 'p1', title: 'Test Transcript', status: 'completed' }))
 
     expect(await screen.findByTestId('audio-player')).toHaveAttribute('data-src', 'http://example.com/audio.mp3')
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the transcript")

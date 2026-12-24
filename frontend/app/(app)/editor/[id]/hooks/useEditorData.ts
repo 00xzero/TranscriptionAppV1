@@ -325,6 +325,12 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
         (error) => ({ data: null, error })
       )
       try {
+        // The page opens only finished transcripts, but lets one through when it
+        // couldn't read the row. Its text must not open for editing unchecked.
+        if (!metadataSeed) {
+          const transcript = await fetchTranscriptById(transcriptId)
+          if (transcript?.status !== 'completed') throw new Error('The transcript is not finished')
+        }
         const { items } = await fetchTranscriptData(transcriptId)
         const itemsParsed = z.array(SegmentSchema).safeParse(items)
         if (!itemsParsed.success) {

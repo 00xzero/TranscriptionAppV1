@@ -628,6 +628,22 @@ describe('playback during audio recovery', () => {
     expect(player.seekRelative).toHaveBeenCalledWith(5)
   })
 
+  it('keeps ±5 seconds pressed on a waiting seek when the first source fails', async () => {
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    const { result, audio, mount } = askedBeforeTheAudio()
+    await act(async () => mount())
+    act(() => result.current.onSegmentClick('s1', 7_500))
+    act(() => result.current.seekRelative(5))
+    audio.error = mediaError
+    await act(async () => { audio.dispatchEvent(new Event('error')) })
+    await act(async () => {
+      audio.error = null
+      audio.dispatchEvent(new Event('loadstart'))
+      audio.dispatchEvent(new Event('loadedmetadata'))
+    })
+    expect(audio.currentTime).toBe(12.5)
+  })
+
   it.each([false, true])('keeps the word clicked and Play when the first source fails (play refused: %s)', async (refused) => {
     global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio, mount } = askedBeforeTheAudio(refused)

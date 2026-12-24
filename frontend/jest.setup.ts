@@ -76,7 +76,7 @@ jest.mock('./lib/supabase/queries', () => ({
   fetchEditorSegmentSnapshot: jest.fn().mockResolvedValue({ segments: [], speakers: [] }),
   fetchSpeakers: jest.fn().mockResolvedValue([]),
   fetchTranscriptById: jest.fn().mockResolvedValue({
-    id: 'p1', title: 'Test Transcript', status: 'created', project_id: null,
+    id: 'p1', title: 'Test Transcript', status: 'completed', project_id: null,
     created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null,
     duration_seconds: null, waveform_status: 'skipped',
   }),
