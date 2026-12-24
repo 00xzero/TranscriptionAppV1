@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Fixes from exploring the app by hand
+
+- An empty file is refused as soon as it is chosen. It used to upload, then fail almost two minutes later with "Please try again".
+- A long name in the Transcripts list no longer runs over the buttons beside it; on a narrow screen they go underneath.
+- Typing only spaces in the editor's search no longer says "Searching..." for ever, and a title that is only an emoji exports as "Transcript" instead of an invisible name.
+- The test for a result sent twice now proves the repeat was handled before checking that an edit survived it. Three more planted breaks.
+
 ## [2026-12-24] - Hidden page errors fail the browser tests
 
 - The editor's date is now worked out in the reader's time zone after loading. Away from the server's zone, opening a transcript could throw a hidden React error and redraw the page.

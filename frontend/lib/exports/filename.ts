@@ -1,7 +1,8 @@
 /** Keep readable Unicode names without path separators or header punctuation. */
 export function normalizeDownloadTitle(title: string): string {
   const normalized = title.normalize('NFC')
-    .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
+    // A dropped character takes its marks with it: an emoji's is invisible, and would be the whole name.
+    .replace(/[^\p{L}\p{N}\p{M}\s_-]\p{M}*/gu, '')
     .replace(/\s+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_|_$/g, '')

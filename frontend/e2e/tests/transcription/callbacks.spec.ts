@@ -60,7 +60,12 @@ test('a result sent twice makes one transcript, and never undoes an edit', async
   await expect.poll(() => storedFirstParagraph(id)).toBe('My correction.')
 
   expect(await account.repeatCallbacks()).toEqual([200])
-  await page.reload()
+  // Anything the repeat set off is over by the time a whole new transcript has been made.
+  await account.engine('complete')
+  await page.goto('/')
+  await upload(page, 'Made afterwards')
+  await transcriptId(account, 'Made afterwards')
+  await page.goto(`/editor/${id}`)
   await expect(page.getByText('My correction.')).toBeVisible()
   expect(await storedText(id)).toEqual(['My correction.', ...said.slice(1)])
   expect((await onlyJob(id)).status).toBe('completed')

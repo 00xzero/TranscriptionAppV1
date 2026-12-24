@@ -162,6 +162,11 @@ function getMimeType(file: File): string {
  * Returns error message or null if valid.
  */
 function validateFile(file: File): string | null {
+    // An engine would refuse it too, but only minutes later and without saying why.
+    if (file.size === 0) {
+        return 'This file is empty. Check that it plays, then choose it again.'
+    }
+
     // Check file size
     if (file.size > MAX_FILE_SIZE_BYTES) {
         const sizeMB = Math.round(file.size / (1024 * 1024))

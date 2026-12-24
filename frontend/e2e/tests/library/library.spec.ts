@@ -176,3 +176,29 @@ test('a project delete whose answer is lost can be finished by trying again', as
   await expect(page.getByText('Half gone')).toHaveCount(0)
   expect(await storedFiles(account)).toEqual([])
 })
+
+test('a long name never covers the buttons beside it', { tag: '@nightly' }, async ({ page, account }) => {
+  // One unbroken word, as a file's name often is.
+  const title = 'Recording_'.repeat(12)
+  await upload(page, title)
+  await transcriptId(account, title)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/transcripts')
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await expect(row.getByRole('link', { name: 'Open' })).toBeVisible()
+    // Where the letters are, not the box they were given.
+    const covered = await row.evaluate((item, name) => {
+      const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT)
+      const letters = document.createRange()
+      while (texts.nextNode()) if (texts.currentNode.textContent === name) letters.selectNode(texts.currentNode)
+      const lines = [...letters.getClientRects()]
+      if (!lines.length) return ['the name is not shown']
+      return [...item.querySelectorAll('a, button')].filter((control) => {
+        const box = control.getBoundingClientRect()
+        return lines.some((line) => line.right > box.left && line.left < box.right && line.bottom > box.top && line.top < box.bottom)
+      }).map((control) => control.textContent || control.getAttribute('aria-label'))
+    }, title)
+    expect(covered, `covered at ${width} pixels wide`).toEqual([])
+  }
+})

@@ -137,6 +137,15 @@ describe('useTranscriptSearch', () => {
     expect(defaultParams.scheduleSave).not.toHaveBeenCalled()
   })
 
+  it('does not say it is searching when only spaces are typed', () => {
+    const { result } = renderHook(() => useTranscriptSearch({ ...defaultParams }))
+    act(() => { result.current.setFindInput('Hello') })
+    expect(result.current.matchSummary).toBe('Searching...')
+    act(() => { result.current.setFindInput('   ') })
+    act(() => { vi.advanceTimersByTime(800) })
+    expect(result.current.matchSummary).toBe('')
+  })
+
   it('debounces find input to findTerm', () => {
     const { result } = renderHook(() => useTranscriptSearch({ ...defaultParams }))
 
