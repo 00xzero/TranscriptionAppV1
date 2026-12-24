@@ -1,19 +1,27 @@
 "use client"
 
-import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, { createContext, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Avatar } from '@/components/ui/avatar'
 import { IconButton } from '@/components/ui/icon-button'
 import { countLabel } from '@/components/Projects/format'
+import { turnExcerpt, type SpeakerTurn } from '@/core/speakers/talk'
 import { cn } from '@/lib/utils'
 import type { SpeakerOverview, SpeakerOverviewRow } from '../hooks/useSpeakerOverview'
+import type { Seg } from '../types'
 import { formatElapsedTime } from '@/lib/utils'
 
 export type SpeakersSidebarHandle = {
   /** Open the row and turn that hold this segment, as the speaker popover's panel button asks. */
   reveal: (segmentId: string) => void
 }
+
+/**
+ * The transcript's current text, for the one excerpt on show. A context, not a
+ * prop: it changes on every key press, and only the excerpt should follow it.
+ */
+export const SpeakersSidebarText = createContext<readonly Seg[]>([])
 
 /** Long enough for a row's open animation (150ms), so the row is scrolled to at its full height. */
 const REVEAL_AFTER_MS = 160
@@ -40,8 +48,9 @@ type SpeakersSidebarProps = {
  * the identity key. The open row and each row's current turn are worked out
  * from wherever those segments are now, so all three leave you where you were.
  *
- * Memoised: the editor renders many times a second during playback, and nothing
- * here follows the audio. Its props must stay the same between ticks.
+ * Memoised: the editor renders many times a second during playback and on every
+ * key press, and only the excerpt (`SpeakersSidebarText`) follows either. Its
+ * props must stay the same between ticks and while typing.
  */
 function SpeakersSidebarPanel({ ref, id, open, overview, onJump, onClose }: SpeakersSidebarProps) {
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -284,20 +293,7 @@ function TurnNavigator({ row, turnIndex, timelineMs, onGoToTurn }: {
         </div>
       </div>
 
-      {turn && (
-        <button
-          type="button"
-          onClick={() => onGoToTurn(turnIndex)}
-          className="-mx-2 -mt-1.5 block w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60"
-          aria-label={`Go to turn ${turnIndex + 1} at ${formatElapsedTime(turn.startMs)}: ${turn.excerpt}`}
-        >
-          <span className="block font-mono text-[11px] text-trust-blue">{formatElapsedTime(turn.startMs)}</span>
-          {/* Always two lines tall, so the buttons below stay put while you click through turns. */}
-          <span className="mt-0.5 line-clamp-2 h-[2lh] font-sans text-sm leading-relaxed text-ink/90 dark:text-paper/80">
-            {turn.excerpt || '…'}
-          </span>
-        </button>
-      )}
+      {turn && <TurnExcerpt turn={turn} turnNumber={turnIndex + 1} onClick={() => onGoToTurn(turnIndex)} />}
 
       <div className="-mt-2 flex items-center justify-center gap-1">
         <IconButton label="Previous turn" icon={<ChevronLeft className="h-4 w-4" />} onClick={() => step(-1)} />
@@ -307,5 +303,24 @@ function TurnNavigator({ row, turnIndex, timelineMs, onGoToTurn }: {
         <IconButton label="Next turn" icon={<ChevronRight className="h-4 w-4" />} onClick={() => step(1)} />
       </div>
     </div>
+  )
+}
+
+/** The current turn's opening words, as they are being typed. */
+function TurnExcerpt({ turn, turnNumber, onClick }: { turn: SpeakerTurn; turnNumber: number; onClick: () => void }) {
+  const excerpt = turnExcerpt(useContext(SpeakersSidebarText), turn)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="-mx-2 -mt-1.5 block w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60"
+      aria-label={`Go to turn ${turnNumber} at ${formatElapsedTime(turn.startMs)}: ${excerpt}`}
+    >
+      <span className="block font-mono text-[11px] text-trust-blue">{formatElapsedTime(turn.startMs)}</span>
+      {/* Always two lines tall, so the buttons below stay put while you click through turns. */}
+      <span className="mt-0.5 line-clamp-2 h-[2lh] font-sans text-sm leading-relaxed text-ink/90 dark:text-paper/80">
+        {excerpt || '…'}
+      </span>
+    </button>
   )
 }

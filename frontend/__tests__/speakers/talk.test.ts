@@ -1,14 +1,14 @@
 /** @jest-environment node */
 
 import { UNKNOWN_IDENTITY_KEY, resolveSpeakerPresentation, type LabelledSpeaker } from '@/core/speakers/labels'
-import { summariseSpeakers, type TalkSegment } from '@/core/speakers/talk'
+import { summariseSpeakers, turnExcerpt, type TalkSegment } from '@/core/speakers/talk'
 
 const speaker = (id: string, ordinal: number, person_id: string | null = null): LabelledSpeaker => ({
   id, ordinal, custom_label: null, person_id,
 })
 
 let nextId = 0
-const seg = (speaker_id: string | null, start_ms: number, end_ms: number, text = 'words'): TalkSegment => ({
+const seg = (speaker_id: string | null, start_ms: number, end_ms: number, text = 'words'): TalkSegment & { text: string } => ({
   id: `seg-${nextId++}`, speaker_id, start_ms, end_ms, text,
 })
 
@@ -48,7 +48,7 @@ describe('summariseSpeakers', () => {
     const segments = [seg('a', 0, 1, 'One'), seg('a', 1, 2, 'two.'), seg('b', 2, 3), seg('a', 3, 4, 'Three')]
     const result = summarise([speaker('a', 1), speaker('b', 2)], segments)
     const a = result.identities.find((identity) => identity.key === 'speaker:a')!
-    expect(a.turns.map((turn) => [turn.segmentId, turn.segmentIds, turn.startMs, turn.excerpt])).toEqual([
+    expect(a.turns.map((turn) => [turn.segmentId, turn.segmentIds, turn.startMs, turnExcerpt(segments, turn)])).toEqual([
       ['seg-0', ['seg-0', 'seg-1'], 0, 'One two.'],
       ['seg-3', ['seg-3'], 3, 'Three'],
     ])
@@ -74,8 +74,9 @@ describe('summariseSpeakers', () => {
 
   test('the excerpt is capped and skips blank text', () => {
     const long = 'x'.repeat(300)
-    const result = summarise([speaker('a', 1)], [seg('a', 0, 1, '  '), seg('a', 1, 2, long)])
-    expect(result.identities[0].turns[0].excerpt).toHaveLength(240)
+    const segments = [seg('a', 0, 1, '  '), seg('a', 1, 2, long)]
+    const result = summarise([speaker('a', 1)], segments)
+    expect(turnExcerpt(segments, result.identities[0].turns[0])).toBe('x'.repeat(240))
   })
 
   test('an empty transcript has no identities', () => {

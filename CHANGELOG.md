@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Typing with the Speakers panel open
+
+- Typing no longer redraws the whole open Speakers panel on every key press, only the excerpt it shows.
+
 ## [2026-12-24] - Line breaks and page tops
 
 - A line break added with Shift+Enter shows when reading the transcript, not only while editing and in exports.
