@@ -1,25 +1,26 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test, vi } from 'vitest'
 
 import { transitionJob, forceJobError } from '@/lib/transcription/transition'
 
 const VALID_JOB_ID = '11111111-1111-1111-1111-111111111111'
 
 function createMockSupabase(rpcResult: unknown, reReadStatus?: string) {
-  const singleMock = jest.fn(async () => ({
+  const singleMock = vi.fn(async () => ({
     data: reReadStatus ? { status: reReadStatus } : null,
     error: null,
   }))
-  const eqMock = jest.fn(() => ({ single: singleMock }))
-  const selectMock = jest.fn(() => ({ eq: eqMock }))
+  const eqMock = vi.fn(() => ({ single: singleMock }))
+  const selectMock = vi.fn(() => ({ eq: eqMock }))
 
   return {
     client: {
-      rpc: jest.fn(async () => ({ data: rpcResult, error: null })),
-      from: jest.fn(() => ({
+      rpc: vi.fn(async () => ({ data: rpcResult, error: null })),
+      from: vi.fn(() => ({
         select: selectMock,
-        update: jest.fn(() => ({
-          eq: jest.fn(() => ({
-            in: jest.fn(async () => ({ error: null })),
+        update: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            in: vi.fn(async () => ({ error: null })),
           })),
         })),
       })),
@@ -131,8 +132,8 @@ describe('transitionJob', () => {
 
   test('RPC error returns invalid with message', async () => {
     const client = {
-      rpc: jest.fn(async () => ({ data: null, error: { message: 'RPC failed' } })),
-      from: jest.fn(),
+      rpc: vi.fn(async () => ({ data: null, error: { message: 'RPC failed' } })),
+      from: vi.fn(),
     } as any
 
     const result = await transitionJob({
@@ -145,7 +146,7 @@ describe('transitionJob', () => {
   })
 
   test('invalid to status returns { outcome: invalid } without throwing', async () => {
-    const client = { rpc: jest.fn(), from: jest.fn() } as any
+    const client = { rpc: vi.fn(), from: vi.fn() } as any
 
     const result = await transitionJob({
       supabase: client,
@@ -158,7 +159,7 @@ describe('transitionJob', () => {
   })
 
   test('malformed jobId (non-UUID) returns { outcome: invalid } without throwing', async () => {
-    const client = { rpc: jest.fn(), from: jest.fn() } as any
+    const client = { rpc: vi.fn(), from: vi.fn() } as any
 
     const result = await transitionJob({
       supabase: client,
@@ -174,11 +175,11 @@ describe('transitionJob', () => {
 
 describe('forceJobError', () => {
   test('updates with WHERE status IN (queued, processing)', async () => {
-    const inMock = jest.fn(async () => ({ error: null }))
-    const eqMock = jest.fn(() => ({ in: inMock }))
-    const updateMock = jest.fn(() => ({ eq: eqMock }))
+    const inMock = vi.fn(async () => ({ error: null }))
+    const eqMock = vi.fn(() => ({ in: inMock }))
+    const updateMock = vi.fn(() => ({ eq: eqMock }))
     const client = {
-      from: jest.fn(() => ({ update: updateMock })),
+      from: vi.fn(() => ({ update: updateMock })),
     } as any
 
     const saved = await forceJobError({
@@ -209,10 +210,10 @@ describe('forceJobError', () => {
 
   test('never throws even on error', async () => {
     const client = {
-      from: jest.fn(() => ({
-        update: jest.fn(() => ({
-          eq: jest.fn(() => ({
-            in: jest.fn(async () => ({ error: { message: 'db error' } })),
+      from: vi.fn(() => ({
+        update: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            in: vi.fn(async () => ({ error: { message: 'db error' } })),
           })),
         })),
       })),
@@ -225,11 +226,11 @@ describe('forceJobError', () => {
   })
 
   test('does not overwrite completed jobs (WHERE clause guards)', async () => {
-    const inMock = jest.fn(async () => ({ error: null }))
-    const eqMock = jest.fn(() => ({ in: inMock }))
-    const updateMock = jest.fn(() => ({ eq: eqMock }))
+    const inMock = vi.fn(async () => ({ error: null }))
+    const eqMock = vi.fn(() => ({ in: inMock }))
+    const updateMock = vi.fn(() => ({ eq: eqMock }))
     const client = {
-      from: jest.fn(() => ({ update: updateMock })),
+      from: vi.fn(() => ({ update: updateMock })),
     } as any
 
     await forceJobError({ supabase: client, jobId: VALID_JOB_ID })

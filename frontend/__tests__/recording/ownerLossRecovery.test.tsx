@@ -1,15 +1,16 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render } from '@testing-library/react'
 
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 setTestAuth({ userId: 'u1', ready: true })
 
-jest.mock('@/lib/recording/session', () => ({
-  ...jest.requireActual('@/lib/recording/session'),
-  runRecoveryProbe: jest.fn(async () => false),
+vi.mock('@/lib/recording/session', async () => ({
+  ...(await vi.importActual('@/lib/recording/session')),
+  runRecoveryProbe: vi.fn(async () => false),
 }))
 
 import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContext'
@@ -24,7 +25,7 @@ import {
 import { FakeOwnerLock, __setOwnerLockForTesting } from '@/lib/recording/lock'
 
 const NOW = 100_000
-const mockProbe = jest.mocked(runRecoveryProbe)
+const mockProbe = vi.mocked(runRecoveryProbe)
 
 function presence(over: Partial<RecordingPresence> = {}): RecordingPresence {
   return {
@@ -58,11 +59,11 @@ describe('owner-loss → recovery probe (provider)', () => {
     __setPresenceForTesting(channel)
     __setOwnerLockForTesting(new FakeOwnerLock(false)) // owner lock NOT held
     __setOwnerClientIdForTesting('tab-me')
-    jest.spyOn(Date, 'now').mockReturnValue(NOW)
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     __setPresenceForTesting(null)
     __setOwnerLockForTesting(null)
     __setOwnerClientIdForTesting(null)
@@ -119,7 +120,7 @@ describe('owner-loss → recovery probe (provider)', () => {
   })
 
   test('retries owner-loss recovery after a transient probe failure', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       channel.publish(presence())
       render(<RecordingSessionProvider>x</RecordingSessionProvider>)
@@ -137,14 +138,14 @@ describe('owner-loss → recovery probe (provider)', () => {
       expect(channel.read()?.sessionId).toBe('s1')
 
       await act(async () => {
-        jest.advanceTimersByTime(2_000)
+        vi.advanceTimersByTime(2_000)
       })
       await flush()
 
       expect(mockProbe).toHaveBeenCalledTimes(2)
       expect(channel.read()).toBeNull()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

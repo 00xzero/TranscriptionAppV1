@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, type Mock, test, vi } from 'vitest'
 
 /** The job that asks again for waveforms that failed or never came. */
 
@@ -6,7 +7,7 @@ import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
 import { retryWaveforms } from '@/lib/inngest/functions/retry-waveforms'
 
@@ -32,7 +33,7 @@ async function run(rows: Row[], found?: unknown) {
       ...(found ? [{ id: 'find-missing-waveforms', handler: () => found }] : []),
     ],
   })
-  return { result, sent: (ctx.step.sendEvent as unknown as jest.Mock).mock.calls.flatMap(([, events]) => events) }
+  return { result, sent: (ctx.step.sendEvent as unknown as Mock).mock.calls.flatMap(([, events]) => events) }
 }
 
 test('asks again for a failed or stuck waveform, under a new id', async () => {

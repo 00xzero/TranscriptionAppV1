@@ -1,8 +1,9 @@
+import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { PersonRow } from '@/components/People/PersonRow'
 
-jest.mock('@/lib/recording/guardedNavigation', () => ({
+vi.mock('@/lib/recording/guardedNavigation', () => ({
   GuardedLink: ({ prefetch, ...props }: ComponentProps<'a'> & { prefetch?: boolean }) => (
     <a data-prefetch={String(prefetch)} {...props} />
   ),
@@ -20,7 +21,7 @@ const person = {
 
 describe('PersonRow link', () => {
   const renderRow = () => {
-    render(<PersonRow person={person} href="/people/person-a" onOpen={jest.fn()} />)
+    render(<PersonRow person={person} href="/people/person-a" onOpen={vi.fn()} />)
     return screen.getByRole('link')
   }
 

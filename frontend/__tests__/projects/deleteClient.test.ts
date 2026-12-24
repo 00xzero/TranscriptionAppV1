@@ -1,23 +1,24 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   DeleteProjectRequestError,
   deleteProjectRequest,
 } from '@/lib/projects/delete-client'
 
-jest.mock('@/infra/workos/access-token', () => ({
-  getAccessToken: jest.fn(async () => 'token-for-a'),
-  notifyAccountChanged: jest.fn(),
+vi.mock('@/infra/workos/access-token', () => ({
+  getAccessToken: vi.fn(async () => 'token-for-a'),
+  notifyAccountChanged: vi.fn(),
 }))
 
 import { ACCOUNT_CHANGED_CODE, AccountChangedError, EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 import { notifyAccountChanged } from '@/infra/workos/access-token'
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 
 describe('deleteProjectRequest', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     global.fetch = fetchMock
   })
 
@@ -117,7 +118,7 @@ describe('deleteProjectRequest', () => {
   test('keeps malformed server responses inside the typed error boundary', async () => {
     const parseError = new SyntaxError('Unexpected token <')
     const response = new Response('<html>unavailable</html>', { status: 504 })
-    jest.spyOn(response, 'json').mockRejectedValue(parseError)
+    vi.spyOn(response, 'json').mockRejectedValue(parseError)
     fetchMock.mockResolvedValue(response)
 
     await expect(deleteProjectRequest('project-1', 'a')).rejects.toMatchObject({

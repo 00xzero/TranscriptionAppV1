@@ -1,11 +1,12 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, expect, test, vi } from 'vitest'
 
 import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
 import { expireFailedEvents } from '@/lib/inngest/functions'
 

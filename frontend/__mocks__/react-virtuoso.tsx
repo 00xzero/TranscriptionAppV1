@@ -1,8 +1,9 @@
+import { vi } from 'vitest'
 import React from 'react'
 
-export const scrollToIndexMock = jest.fn()
-export const scrollToMock = jest.fn()
-export const rangeChangedMock = jest.fn()
+export const scrollToIndexMock = vi.fn()
+export const scrollToMock = vi.fn()
+export const rangeChangedMock = vi.fn()
 
 /**
  * Test mock for react-virtuoso. Renders all items directly without virtualization

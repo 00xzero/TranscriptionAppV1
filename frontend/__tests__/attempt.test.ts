@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { classifyAttempt, type AttemptRows } from '@/core/transcription/attempt'
 
 const callback = { transcriptId: 't1', jobId: 'j1', requestId: 'r1' }

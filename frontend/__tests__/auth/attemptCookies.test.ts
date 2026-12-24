@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { sealData } from 'iron-session'
@@ -6,7 +7,7 @@ import { createCookieJar } from '../helpers/cookieJar'
 import { codeAttempts, newAttemptId, oauthAttempts } from '@/lib/auth/attempt-cookies.server'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
 
 const PASSWORD = process.env.WORKOS_COOKIE_PASSWORD!
 
@@ -23,10 +24,10 @@ describe('sign-in attempt cookies', () => {
 
   beforeEach(() => {
     mockJar.clear()
-    jest.spyOn(Date, 'now').mockImplementation(() => now)
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
   })
 
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => vi.restoreAllMocks())
 
   test('a Google/Microsoft attempt is sealed under its own state, HttpOnly, Lax, scoped to /auth, for 10 minutes', async () => {
     const state = newAttemptId()
@@ -109,7 +110,7 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('refuses an attempt that would not fit in a cookie, says how big it was, and keeps the older ones', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const kept: (string | null)[] = []
     for (let i = 0; i < 5; i++) {
       now += 1000
@@ -132,8 +133,8 @@ describe('sign-in attempt cookies', () => {
   })
 
   test('the whole line counts, name and attributes included, up to 4,096 bytes', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
-    const { setCookieLine } = jest.requireActual<typeof import('@/lib/auth/set-cookie.server')>('@/lib/auth/set-cookie.server')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { setCookieLine } = await vi.importActual<typeof import('@/lib/auth/set-cookie.server')>('@/lib/auth/set-cookie.server')
     let largest = 0
     // The sealed value grows in steps, so walk up to the first that is refused.
     for (let length = 2400; ; length += 16) {

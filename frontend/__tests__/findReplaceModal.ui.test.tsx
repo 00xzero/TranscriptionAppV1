@@ -1,46 +1,47 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import FindReplaceModal from '../components/FindReplaceModal'
 
 const baseProps = {
   open: true,
-  onClose: jest.fn(),
+  onClose: vi.fn(),
   findInput: 'hello',
-  setFindInput: jest.fn(),
+  setFindInput: vi.fn(),
   findTerm: 'hello',
   replaceTerm: 'earth',
-  setReplaceTerm: jest.fn(),
+  setReplaceTerm: vi.fn(),
   caseSensitive: false,
-  setCaseSensitive: jest.fn(),
+  setCaseSensitive: vi.fn(),
   wholeWord: false,
-  setWholeWord: jest.fn(),
-  onNext: jest.fn(),
-  onPrev: jest.fn(),
-  onReplace: jest.fn(),
-  onReplaceAll: jest.fn(),
-  onFindKeyDown: jest.fn(),
-  onClear: jest.fn(),
+  setWholeWord: vi.fn(),
+  onNext: vi.fn(),
+  onPrev: vi.fn(),
+  onReplace: vi.fn(),
+  onReplaceAll: vi.fn(),
+  onFindKeyDown: vi.fn(),
+  onClear: vi.fn(),
   matchSummary: '1 of 1 matches',
   canNavigate: true,
   canReplace: true,
   matches: [{ segId: 's1', index: 0, length: 5 }],
   segments: [{ id: 's1', text: 'hello world' }],
   matchIndex: 0,
-  onMatchClick: jest.fn(),
+  onMatchClick: vi.fn(),
 }
 
 describe('FindReplaceModal', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
-    jest.useFakeTimers()
+    vi.clearAllMocks()
+    vi.useFakeTimers()
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('delays Escape close long enough for the flash state to render', () => {
-    const onClose = jest.fn()
+    const onClose = vi.fn()
     render(<FindReplaceModal {...baseProps} onClose={onClose} />)
 
     const escButton = screen.getByRole('button', { name: /close find\/replace/i })
@@ -52,12 +53,12 @@ describe('FindReplaceModal', () => {
     expect(onClose).not.toHaveBeenCalled()
 
     act(() => {
-      jest.advanceTimersByTime(79)
+      vi.advanceTimersByTime(79)
     })
     expect(onClose).not.toHaveBeenCalled()
 
     act(() => {
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
     })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -91,8 +92,8 @@ describe('FindReplaceModal', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' })
 
     act(() => {
-      jest.advanceTimersByTime(80)
-      jest.runOnlyPendingTimers()
+      vi.advanceTimersByTime(80)
+      vi.runOnlyPendingTimers()
     })
 
     expect(openButton).toHaveFocus()
@@ -132,7 +133,7 @@ describe('FindReplaceModal', () => {
     fireEvent.keyDown(findInput, { key: 'Enter' })
 
     act(() => {
-      jest.runOnlyPendingTimers()
+      vi.runOnlyPendingTimers()
     })
 
     expect(openButton).toHaveFocus()
@@ -140,12 +141,12 @@ describe('FindReplaceModal', () => {
 
   test('restores focus without scrolling after jumping to a result', () => {
     const opener = <button type="button">Open search</button>
-    const onClose = jest.fn()
+    const onClose = vi.fn()
     const modal = (open: boolean) => <>{opener}<FindReplaceModal {...baseProps} open={open} onClose={onClose} /></>
     const view = render(modal(false))
     const openButton = screen.getByRole('button', { name: 'Open search' })
     openButton.focus()
-    const focus = jest.spyOn(openButton, 'focus')
+    const focus = vi.spyOn(openButton, 'focus')
     view.rerender(modal(true))
 
     fireEvent.click(screen.getByTitle('Current match'))
@@ -154,7 +155,7 @@ describe('FindReplaceModal', () => {
     view.rerender(modal(false))
     expect(focus).not.toHaveBeenCalled()
 
-    act(() => { jest.runOnlyPendingTimers() })
+    act(() => { vi.runOnlyPendingTimers() })
     expect(focus).toHaveBeenCalledTimes(1)
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     expect(openButton).toHaveFocus()

@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, type Mock, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useEditorHistory } from '@/app/(app)/editor/[id]/hooks/useEditorHistory'
 import { useSegmentHolds } from '@/app/(app)/editor/[id]/hooks/useSegmentHolds'
@@ -12,20 +13,20 @@ import type { Send } from '@/lib/editor/untilAnswered'
 
 const sendOnce: Send = (call) => call()
 
-jest.mock('@/lib/supabase/queries', () => ({
-  reassignSegments: jest.fn(),
-  setSpeakerCustomLabel: jest.fn(),
-  createLocalSpeaker: jest.fn(),
-  correctSegmentsToPerson: jest.fn(),
-  renamePerson: jest.fn(),
-  undoCreatedPerson: jest.fn(),
-  restoreCreatedPerson: jest.fn(),
-  fetchEditorPeopleContext: jest.fn(),
+vi.mock('@/lib/supabase/queries', () => ({
+  reassignSegments: vi.fn(),
+  setSpeakerCustomLabel: vi.fn(),
+  createLocalSpeaker: vi.fn(),
+  correctSegmentsToPerson: vi.fn(),
+  renamePerson: vi.fn(),
+  undoCreatedPerson: vi.fn(),
+  restoreCreatedPerson: vi.fn(),
+  fetchEditorPeopleContext: vi.fn(),
 }))
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
 
-const queries = jest.requireMock('@/lib/supabase/queries')
-const { toast } = jest.requireMock('@/components/ui/toaster')
+const queries = (await import('@/lib/supabase/queries')) as unknown as Record<string, Mock>
+const toast = (await import('@/components/ui/toaster')).toast as unknown as Mock
 
 const stamp = '2026-01-01T00:00:00Z'
 // 'a' and 'b' are Deepgram's speakers 0 and 1, shown from 1 as Speaker 1 and
@@ -56,7 +57,7 @@ let loaded = true
 function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
   initialSegments = [segment('s1', 'a', 0), segment('s2', 'a', 1000)]) {
   queries.fetchEditorPeopleContext.mockResolvedValue(context)
-  const reloadSegments = jest.fn().mockResolvedValue(true)
+  const reloadSegments = vi.fn().mockResolvedValue(true)
   const rendered = renderHook(() => {
     const [speakers, setSpeakers] = useState(initialSpeakers)
     const [segments, setSegments] = useState(initialSegments)
@@ -83,11 +84,11 @@ function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
 }
 
 const toastWith = (label: string) => toast.mock.calls
-  .map(([options]: [{ action?: { label: string; onClick: () => void } }]) => options)
+  .map(([options]: { title?: string; action?: { label: string; onClick: () => void } }[]) => options)
   .find((options: { action?: { label: string } }) => options.action?.label === label)
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   loaded = true
   queries.reassignSegments.mockImplementation(async (_: string, changes: { segment_id: string; speaker_id: string | null }[]) =>
     changes.map(({ segment_id, speaker_id }) => ({ segment_id, speaker_id })))
@@ -614,7 +615,7 @@ test('a refused write whose refresh is refused too says so, and leaves the scree
   queries.reassignSegments.mockRejectedValueOnce({ code: 'SP002' })
   const { result, open, speakerIds } = setup()
   queries.fetchEditorPeopleContext.mockRejectedValueOnce({ code: '42501', message: 'denied' })
-  jest.spyOn(console, 'error').mockImplementationOnce(() => {})
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {})
   open()
   act(() => result.current.selectTarget({ kind: 'speaker', id: 'b' }, 'segment'))
   await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Changed in another tab — couldn't refresh" })))
@@ -689,7 +690,7 @@ test('a person linked here and changed in another tab clears the history on retu
   await waitFor(() => expect(result.current.history.canUndo).toBe(false))
   act(() => result.current.history.undo())
   expect(queries.undoCreatedPerson).not.toHaveBeenCalled()
-  expect(toast.mock.calls.filter(([options]: [{ description?: string }]) => options.description === 'Undo history cleared')).toHaveLength(1)
+  expect(toast.mock.calls.filter(([options]: { description?: string }[]) => options.description === 'Undo history cleared')).toHaveLength(1)
 })
 
 test('renaming to the same name records nothing, writes nothing and says nothing', async () => {

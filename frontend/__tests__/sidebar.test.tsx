@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { render, screen, waitFor, within } from '@testing-library/react'
@@ -12,31 +13,31 @@ import {
   testUser,
 } from '@/__tests__/helpers/auth'
 
-const usePathnameMock = jest.fn()
-const routerPushMock = jest.fn()
-const toastMock = jest.fn()
+const usePathnameMock = vi.fn()
+const routerPushMock = vi.fn()
+const toastMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => usePathnameMock(),
-  useRouter: () => ({ push: routerPushMock, replace: jest.fn(), back: jest.fn(), refresh: jest.fn() }),
+  useRouter: () => ({ push: routerPushMock, replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }))
 
-jest.mock('../lib/recording/session', () => ({
-  ...jest.requireActual('../lib/recording/session'),
+vi.mock('../lib/recording/session', async () => ({
+  ...(await vi.importActual('../lib/recording/session')),
   hasUnresolvedRecordingArtifact: () => false,
 }))
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => toastMock(...args),
 }))
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 describe('Sidebar', () => {
   const user = userEventLib.setup()
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetTestAuth()
     setTestAuth({ userId: null, ready: true })
     usePathnameMock.mockReturnValue('/')

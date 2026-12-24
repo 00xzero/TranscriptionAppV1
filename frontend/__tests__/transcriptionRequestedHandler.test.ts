@@ -1,39 +1,40 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
-const jobQueuedMock = jest.fn()
-const getMediaUrlForEngineMock = jest.fn()
-const startAsyncTranscriptionMock = jest.fn()
-const transitionJobMock = jest.fn()
+const jobQueuedMock = vi.fn()
+const getMediaUrlForEngineMock = vi.fn()
+const startAsyncTranscriptionMock = vi.fn()
+const transitionJobMock = vi.fn()
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockFiles = { upload: jest.fn(), download: jest.fn(), remove: jest.fn() }
-const mockSoniox = { start: jest.fn(), transcription: jest.fn(), transcript: jest.fn() }
+const mockFiles = { upload: vi.fn(), download: vi.fn(), remove: vi.fn() }
+const mockSoniox = { start: vi.fn(), transcription: vi.fn(), transcript: vi.fn() }
 
-jest.mock('@/lib/inngest/job-checks', () => ({
+vi.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),
 }))
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/supabase/storage', () => ({
-    ...jest.requireActual('@/infra/supabase/storage'),
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/storage', async () => ({
+    ...(await vi.importActual('@/infra/supabase/storage')),
     getMediaUrlForEngine: (...a: unknown[]) => getMediaUrlForEngineMock(...a),
 }))
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
     uploadTranscriptionResult: (_db: unknown, key: string, body: string) => mockFiles.upload(key, body),
     downloadTranscriptionResult: (_db: unknown, key: string) => mockFiles.download(key),
     removeTranscriptionResult: (_db: unknown, key: string) => mockFiles.remove(key),
 }))
-jest.mock('@/infra/deepgram', () => ({
+vi.mock('@/infra/deepgram', () => ({
     startAsyncTranscription: (...a: unknown[]) => startAsyncTranscriptionMock(...a),
     getCallbackUrl: () => 'https://app.test/api/webhooks/deepgram',
 }))
-jest.mock('@/infra/soniox', () => ({
+vi.mock('@/infra/soniox', () => ({
     startSonioxTranscription: (...a: unknown[]) => mockSoniox.start(...a),
     fetchSonioxTranscription: (...a: unknown[]) => mockSoniox.transcription(...a),
     fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
 }))
-jest.mock('@/lib/transcription/transition', () => ({
+vi.mock('@/lib/transcription/transition', () => ({
     transitionJob: (...a: unknown[]) => transitionJobMock(...a),
 }))
 
@@ -50,20 +51,20 @@ const folder = `${userId}/${transcriptId}`
 const resultKey = (job: string) => `${folder}/${job}.json.gz`
 const transcript = () => mockAdmin.db.rows('transcripts')[0]
 const job = () => mockAdmin.db.rows('jobs')[0]
-const sent = jest.fn()
+const sent = vi.fn()
 
 function execute(extra: Record<string, unknown> = {}, steps: { id: string; handler: () => unknown }[] = []) {
     const engine = new InngestTestEngine({ function: handleTranscriptionRequested })
     return engine.execute({
-        events: [{ name: 'transcription/requested', data: { transcriptId, jobId, userId, keyTerms: ['Dechra'], ...extra } }],
+        events: [{ name: 'transcription/requested', data: { transcriptId, jobId, userId, keyTerms: ['Northwind'], ...extra } }],
         steps: [{ id: 'hand-off-reused-result', handler: () => sent() }, ...steps],
     })
 }
 
 function setUp() {
-    jest.resetAllMocks()
-    jest.spyOn(console, 'log').mockImplementation(() => {})
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.resetAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const db = new FakeAdmin()
     mockAdmin.db = db
     db.tables.transcripts.push({ id: transcriptId, user_id: userId, source_object_key: preparedKey, waveform_status: 'ready' })
@@ -98,8 +99,8 @@ async function runToTheEnd({ attempt = 0, ...extra }: { attempt?: number; [data:
         saved.set(id, await work())
         throw stepSaved
     }
-    const step = { run: save, sleep: (id: string) => save(id, () => null), sendEvent: jest.fn() }
-    const event = { data: { transcriptId, jobId, userId, keyTerms: ['Dechra'], ...extra } }
+    const step = { run: save, sleep: (id: string) => save(id, () => null), sendEvent: vi.fn() }
+    const event = { data: { transcriptId, jobId, userId, keyTerms: ['Northwind'], ...extra } }
     for (;;) {
         try {
             return { result: await fn({ event, step, attempt }), steps: [...saved.keys()] }
@@ -115,7 +116,7 @@ async function runToTheEnd({ attempt = 0, ...extra }: { attempt?: number; [data:
 describe('handleTranscriptionRequested', () => {
     beforeEach(setUp)
 
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => vi.restoreAllMocks())
 
     test("signs the row's current key, which preparation may have replaced", async () => {
         const { result } = await execute()
@@ -124,7 +125,7 @@ describe('handleTranscriptionRequested', () => {
         expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({
             mediaUrl: 'https://storage.test/prepared',
             transcriptId,
-            keyTerms: ['Dechra'],
+            keyTerms: ['Northwind'],
         }))
         expect(result).toMatchObject({ status: 'processing', requestId: 'dg-1' })
     })
@@ -185,7 +186,7 @@ describe('handleTranscriptionRequested', () => {
 
 describe('how often the engine may be started', () => {
     beforeEach(setUp)
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => vi.restoreAllMocks())
 
     const signed = { url: 'https://storage.test/prepared', error: null }
     const storageDown = { url: null, error: 'storage down' }
@@ -252,7 +253,7 @@ describe('how often the engine may be started', () => {
 
 describe('a failed transcript started again', () => {
     beforeEach(setUp)
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => vi.restoreAllMocks())
 
     const reused = `reused:${jobId}`
     const sonioxOptions = { transcriptionOptions: { engine: 'soniox', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: false } }
@@ -286,7 +287,7 @@ describe('a failed transcript started again', () => {
         const { result, error } = await new InngestTestEngine({
             function: handleTranscriptionRequested,
             transformCtx: (ctx) => {
-                ctx.step.sendEvent = jest.fn(async () => { throw new Error('inngest down') })
+                ctx.step.sendEvent = vi.fn(async () => { throw new Error('inngest down') })
                 return ctx
             },
         }).execute({ events: [{ name: 'transcription/requested', data: { transcriptId, jobId, userId, keyTerms: [] } }] })
@@ -422,7 +423,7 @@ describe('a failed transcript started again', () => {
 
 describe('a job that moved on while its engine was started', () => {
     beforeEach(setUp)
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => vi.restoreAllMocks())
 
     const options = { transcriptionOptions: { engine: 'soniox', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: false } }
     // The start as an earlier run saved it.

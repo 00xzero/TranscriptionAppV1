@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import TranscriptSegmentCard, { type TranscriptSegmentCardProps } from '@/app/(app)/editor/[id]/components/TranscriptSegmentCard'
@@ -22,7 +23,7 @@ function setup(overrides: Partial<TranscriptSegmentCardProps> = {}) {
   let ms = 0
   const clock = createPlaybackClock()
   clock.attach(() => ms)
-  const onWordClick = jest.fn()
+  const onWordClick = vi.fn()
   const props: TranscriptSegmentCardProps = {
     segment,
     sourceWords,
@@ -35,20 +36,20 @@ function setup(overrides: Partial<TranscriptSegmentCardProps> = {}) {
     isEditing: false,
 
     saveStatus: undefined,
-    onSegmentClick: jest.fn(),
+    onSegmentClick: vi.fn(),
     onWordClick,
-    onSpeakerClick: jest.fn(),
-    setEditingId: jest.fn(),
+    onSpeakerClick: vi.fn(),
+    setEditingId: vi.fn(),
     getCurrentSegment: () => undefined,
-    scheduleSave: jest.fn(),
+    scheduleSave: vi.fn(),
     busy: undefined,
     locked: false,
-    onSplit: jest.fn(),
+    onSplit: vi.fn(),
     caretHint: () => undefined,
     flashing: false,
-    onTextInput: jest.fn(),
-    sealTyping: jest.fn(),
-    onHistory: jest.fn(),
+    onTextInput: vi.fn(),
+    sealTyping: vi.fn(),
+    onHistory: vi.fn(),
     ...overrides,
   }
   const view = render(<TooltipProvider><TranscriptSegmentCard {...props} /></TooltipProvider>)

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import RecordingWaveform from '@/components/RecordingSession/RecordingWaveform'
@@ -13,11 +14,8 @@ import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options
 // The real vendored LiveAudioVisualizer builds an AudioContext/AnalyserNode and
 // draws to a canvas, neither of which works in jsdom. Stub it with a canvas the
 // tests can detect so we can assert which branch RecordingWaveform chose.
-jest.mock('@/components/RecordingSession/LiveAudioVisualizer', () => ({
-  LiveAudioVisualizer: () =>
-    require('react').createElement('canvas', {
-      'data-testid': 'live-audio-visualizer',
-    }),
+vi.mock('@/components/RecordingSession/LiveAudioVisualizer', () => ({
+  LiveAudioVisualizer: () => <canvas data-testid="live-audio-visualizer" />,
 }))
 
 const CODEC = { mime: 'audio/webm', extension: 'webm' as const }
@@ -36,14 +34,14 @@ async function attachLiveRecorder(): Promise<void> {
 }
 
 describe('RecordingWaveform', () => {
-  let widthSpy: jest.SpyInstance
+  let widthSpy: MockInstance
 
   beforeEach(() => {
     __resetForTesting()
     installMediaRecorderMock()
     setIdentity({ userId: 'user-123', ready: true })
     // jsdom reports clientWidth as 0; the live path needs a measured width.
-    widthSpy = jest
+    widthSpy = vi
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
       .mockReturnValue(600)
     ;(window as unknown as { AudioContext?: unknown }).AudioContext = class {}

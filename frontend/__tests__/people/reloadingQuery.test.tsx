@@ -1,3 +1,4 @@
+import { expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { fetchPeopleDirectory } from '@/lib/supabase/queries'
 import { usePeopleDirectory, useReloadingQuery } from '@/lib/people/usePeopleData'
@@ -9,7 +10,7 @@ const person = (id: string, name: string) => ({
 
 test('an unchanged directory reload keeps the data, and one renamed person is the only new row', async () => {
   const names = { a: 'Ada', b: 'Blair' }
-  jest.mocked(fetchPeopleDirectory).mockImplementation(async () => ({
+  vi.mocked(fetchPeopleDirectory).mockImplementation(async () => ({
     people: [person('a', names.a), person('b', names.b)], organisations: [],
   }))
   const { result } = renderHook(() => usePeopleDirectory())
@@ -28,7 +29,7 @@ test('an unchanged directory reload keeps the data, and one renamed person is th
 
 // The project people dialog acts on each load, so an equal one must still arrive.
 test('any other reloading query gets new data from every load', async () => {
-  const load = jest.fn(async () => ({ total: 1 }))
+  const load = vi.fn(async () => ({ total: 1 }))
   const { result } = renderHook(() => useReloadingQuery(load))
   await waitFor(() => expect(result.current.loading).toBe(false))
   const first = result.current.data
@@ -38,16 +39,16 @@ test('any other reloading query gets new data from every load', async () => {
 })
 
 test('a read that never answers fails after 30 seconds, and a later one still loads', async () => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   try {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    const load = jest.fn<Promise<number>, []>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(1)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const load = vi.fn<() => Promise<number>>().mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(1)
     const { result } = renderHook(() => useReloadingQuery(load))
-    await act(async () => { await jest.advanceTimersByTimeAsync(30_000) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
     expect(result.current.error).toBeTruthy()
     await act(async () => { expect(await result.current.reload()).toBe(true) })
     expect(result.current.data).toBe(1)
   } finally {
-    jest.useRealTimers()
+    vi.useRealTimers()
   }
 })

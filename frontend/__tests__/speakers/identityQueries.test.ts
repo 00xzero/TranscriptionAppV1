@@ -1,17 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, expect, test, vi } from 'vitest'
 
 // Marks the file as a module, so `mockRpc` does not collide with other test
 // files that declare the same name.
 export {}
 
-const mockRpc = jest.fn()
-jest.mock('@/infra/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
+const mockRpc = vi.fn()
+vi.mock('@/infra/supabase/client', () => ({ createClient: () => ({ rpc: mockRpc }) }))
 
-// jest.setup.ts globally mocks this module, so reach past it for the real code.
+// vitest.setup.ts globally mocks this module, so reach past it for the real code.
 const {
   correctSegmentsToPerson, createLocalSpeaker, fetchEditorPeopleContext, renamePerson, restoreCreatedPerson,
   setSegmentTexts, undoCreatedPerson, updateTranscriptTitleGuarded,
-} = jest.requireActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
+} = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 const id = (digit: string) => `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`
 const transcriptId = id('1')
@@ -27,7 +28,7 @@ const speaker = { id: speakerId, transcript_id: transcriptId, user_id: userId,
 const person = { id: personId, user_id: userId, name: 'Alex', organisation_id: null,
   preferred_color: '#4F638C', hidden: false, created_at: stamp, updated_at: stamp }
 
-beforeEach(() => mockRpc.mockReset())
+beforeEach(() => { mockRpc.mockReset() })
 
 test('picker read validates account context', async () => {
   mockRpc.mockResolvedValue({ data: { people: [{ ...person, organisation_name: null,

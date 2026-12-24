@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React, { useLayoutEffect } from 'react'
 import { renderToString } from 'react-dom/server'
 import { act, render, screen } from '@testing-library/react'
@@ -14,21 +15,21 @@ import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
 import { useRemotePresence } from '@/lib/recording/useRemotePresence'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-const toastMock = jest.fn()
-const dismissToastMock = jest.fn()
+const toastMock = vi.fn()
+const dismissToastMock = vi.fn()
 let mockPathname = '/transcripts'
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
 }))
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
-jest.mock('@/lib/recording/useRemotePresence', () => ({
-  useRemotePresence: jest.fn(() => ({ kind: 'none' })),
+vi.mock('@/lib/recording/useRemotePresence', () => ({
+  useRemotePresence: vi.fn(() => ({ kind: 'none' })),
 }))
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => toastMock(...args),
 }))
 
@@ -69,11 +70,11 @@ describe('RecordingSessionContext', () => {
     expect(closing.defaultPrevented).toBe(warns)
   })
 
-  test('SSR uses the idle snapshot without reading browser account markers', () => {
-    const stopped = jest.fn(() => { throw new Error('browser-only account marker read') })
-    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
+  test('SSR uses the idle snapshot without reading browser account markers', async () => {
+    const stopped = vi.fn(() => { throw new Error('browser-only account marker read') })
+    const authModule = (await import('@/lib/auth/AuthProvider')) as typeof import('@/lib/auth/AuthProvider')
     const identity = { ...authModule.useAuth(), hasStopped: stopped }
-    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
+    const auth = vi.spyOn(authModule, 'useAuth').mockReturnValue(identity)
     try {
       __setSnapshotForTesting({ state: 'recording', microphoneMuted: true })
       expect(renderToString(<RecordingSessionProvider><span>SSR child</span></RecordingSessionProvider>)).toContain('SSR child')
@@ -93,11 +94,11 @@ describe('RecordingSessionContext', () => {
     render(<RecordingSessionProvider><State /><Active /><Recovery /></RecordingSessionProvider>)
     act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000 }) })
     const before = { ...counts }
-    const providerRenders = jest.mocked(useRemotePresence).mock.calls.length
+    const providerRenders = vi.mocked(useRemotePresence).mock.calls.length
     act(() => { __setSnapshotForTesting({ bytesSoFar: 8192 }) })
     act(() => { __setSnapshotForTesting({ bytesSoFar: 16384 }) })
     expect(counts).toEqual(before)
-    expect(jest.mocked(useRemotePresence).mock.calls.length).toBe(providerRenders)
+    expect(vi.mocked(useRemotePresence).mock.calls.length).toBe(providerRenders)
     act(() => { __setSnapshotForTesting({ state: 'paused' }) })
     expect(counts).toEqual({ ...before, state: before.state + 1 })
     act(() => { __setSnapshotForTesting({ state: 'recoverable' }) })
@@ -185,10 +186,10 @@ describe('RecordingSessionContext', () => {
     unmount()
   })
 
-  test.each(['accountChange', 'hasStopped'] as const)('dismisses the active capture toast on %s independently', (boundary) => {
-    const authModule = require('@/lib/auth/AuthProvider') as typeof import('@/lib/auth/AuthProvider')
-    const identity = { ...authModule.useAuth(), hasStopped: jest.fn(() => false) }
-    const auth = jest.spyOn(authModule, 'useAuth').mockReturnValue(identity)
+  test.each(['accountChange', 'hasStopped'] as const)('dismisses the active capture toast on %s independently', async (boundary) => {
+    const authModule = (await import('@/lib/auth/AuthProvider')) as typeof import('@/lib/auth/AuthProvider')
+    const identity = { ...authModule.useAuth(), hasStopped: vi.fn(() => false) }
+    const auth = vi.spyOn(authModule, 'useAuth').mockReturnValue(identity)
     try {
       const { rerender } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
       expect(auth).toHaveBeenCalled()
@@ -199,7 +200,7 @@ describe('RecordingSessionContext', () => {
         // Keep hasStopped false so accountChange must guard the notice itself.
         auth.mockReturnValue({ ...identity, accountChange: 'switched' })
       } else {
-        auth.mockReturnValue({ ...identity, hasStopped: jest.fn(() => true) })
+        auth.mockReturnValue({ ...identity, hasStopped: vi.fn(() => true) })
       }
       rerender(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
       expect(dismissToastMock).toHaveBeenCalledTimes(1)
@@ -219,8 +220,8 @@ describe('RecordingSessionContext', () => {
   })
 
   test('replaces the capture toast when startedAt changes and cleans up the replacement', () => {
-    const first = jest.fn()
-    const replacement = jest.fn()
+    const first = vi.fn()
+    const replacement = vi.fn()
     toastMock.mockReturnValueOnce(first).mockReturnValueOnce(replacement)
     const { unmount } = render(<RecordingSessionProvider><div>Child</div></RecordingSessionProvider>)
     act(() => { __setSnapshotForTesting({ state: 'recording', startedAt: 1000, microphoneMuted: true }) })

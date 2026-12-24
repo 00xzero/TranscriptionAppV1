@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -12,36 +13,36 @@ import {
   transcriptProviderData,
 } from './fixtures'
 
-const mockFetchSpeakerSummaries = jest.fn()
-const mockFetchProjectPeople = jest.fn()
+const mockFetchSpeakerSummaries = vi.fn()
+const mockFetchProjectPeople = vi.fn()
 
-jest.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: (...args: unknown[]) => mockFetchSpeakerSummaries(...args),
   fetchProjectPeople: (...args: unknown[]) => mockFetchProjectPeople(...args),
-  fetchPersonAppearances: jest.fn().mockResolvedValue([]),
-  fetchProjectBranchTranscriptCount: jest.fn().mockResolvedValue(0),
+  fetchPersonAppearances: vi.fn().mockResolvedValue([]),
+  fetchProjectBranchTranscriptCount: vi.fn().mockResolvedValue(0),
 }))
 
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
-const mockReplace = jest.fn()
-const mockNotFound = jest.fn(() => {
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
+const mockReplace = vi.fn()
+const mockNotFound = vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND')
 })
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => ({
   useParams: () => ({ projectId: 'current' }),
   useRouter: () => ({ replace: mockReplace }),
   notFound: () => mockNotFound(),
   // The people dialog lives in the address, as the router would report it.
-  useSearchParams: () => jest.requireActual('../helpers/locationSearchParams').useLocationSearchParams(),
+  useSearchParams: (await import('../helpers/locationSearchParams')).useLocationSearchParams,
 }))
 
 const makeCurrent = (overrides: Partial<Project> = {}) =>
@@ -57,7 +58,7 @@ function mockData(projects: Project[], transcripts: ReturnType<typeof makeTransc
 
 describe('ProjectPage', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     // Left pending by default: these tests assert synchronously, and a summary
     // resolving after the test body would settle state outside act(). Tests that
     // care about speakers resolve it themselves.

@@ -1,7 +1,7 @@
 import { EditorEmbeddedWordSchema, EditorSourceWordSchema, type EditorEmbeddedWord } from '@/contracts/editor'
 import type { EditorWord } from './types'
 
-export const SAVE_DEBOUNCE_MS = (typeof process !== 'undefined' && process.env.JEST_WORKER_ID) ? 10 : 500
+export const SAVE_DEBOUNCE_MS = 500
 export const SYNC_OFFSET_MS = 150
 export const SEEK_LOCK_MS = 3000
 export const PROGRAMMATIC_SCROLL_RESET_MS = 250

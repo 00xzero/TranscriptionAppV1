@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { safeReturnPath } from '@/lib/auth/return-path'
 
 describe('safeReturnPath', () => {

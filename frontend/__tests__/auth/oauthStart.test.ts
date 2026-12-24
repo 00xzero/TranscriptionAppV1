@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { NextRequest } from 'next/server'
@@ -8,7 +9,7 @@ import { GET, POST } from '@/app/auth/oauth/[provider]/route'
 import { oauthAttempts } from '@/lib/auth/attempt-cookies.server'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
 
 function start(provider: string, fields: Record<string, string> = {}, origin = 'http://localhost:3000') {
   const body = new URLSearchParams({ next: '/editor/abc', ...fields })
@@ -23,7 +24,7 @@ function start(provider: string, fields: Record<string, string> = {}, origin = '
 describe('POST /auth/oauth/[provider]', () => {
   beforeEach(() => {
     mockJar.clear()
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   test('seals a new attempt into its own cookie and sends the browser to that provider, uncached', async () => {
@@ -61,7 +62,7 @@ describe('POST /auth/oauth/[provider]', () => {
   })
 
   test('an attempt too big for a cookie goes back to sign-in with the usual error, never on to the provider', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const response = await start('google', { signalsId: 's'.repeat(4000) })
 
     expect(response.status).toBe(303)
@@ -77,7 +78,7 @@ describe('POST /auth/oauth/[provider]', () => {
   })
 
   test('keeps at most five attempts: a sixth replaces the oldest', async () => {
-    const spy = jest.spyOn(Date, 'now')
+    const spy = vi.spyOn(Date, 'now')
     let now = Date.UTC(2026, 9, 28, 12)
     spy.mockImplementation(() => (now += 1000))
     const states: string[] = []

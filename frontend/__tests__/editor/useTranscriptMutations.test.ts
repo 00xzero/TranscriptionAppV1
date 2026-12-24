@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useMemo, useState } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { useTranscriptMutations } from '../../app/(app)/editor/[id]/hooks/useTranscriptMutations'
@@ -8,12 +9,12 @@ import { SAVE_DEBOUNCE_MS } from '../../app/(app)/editor/[id]/utils'
 import { RESEND_DELAYS_MS, SendClosed, createSender, type Send } from '@/lib/editor/untilAnswered'
 import type { SegmentTextEdit } from '@/contracts/db'
 
-const mockSetSegmentTexts = jest.fn()
-const mockSnapshotRows = jest.fn()
+const mockSetSegmentTexts = vi.fn()
+const mockSnapshotRows = vi.fn()
 let mockWordSets: unknown[] = []
 let mockSnapshotSpeakers: Speaker[] = []
-const mockFetchWords = jest.fn()
-jest.mock('@/lib/supabase/queries', () => ({
+const mockFetchWords = vi.fn()
+vi.mock('@/lib/supabase/queries', () => ({
   setSegmentTexts: (...args: unknown[]) => mockSetSegmentTexts(...args),
   fetchEditorSegmentSnapshot: async (...args: unknown[]) => {
     const rows = await mockSnapshotRows(...args) as Array<Seg & { words: unknown[] }> | null
@@ -22,8 +23,8 @@ jest.mock('@/lib/supabase/queries', () => ({
   },
   fetchSegmentWordSets: () => mockFetchWords(),
 }))
-const mockToast = jest.fn()
-jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
+const mockToast = vi.fn()
+vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
 
 const stamp = '2026-10-13T00:00:00Z'
 const seg = (id: string, text: string, revision = 0): Seg => ({
@@ -45,8 +46,8 @@ const LOST = { code: '', message: 'TypeError: Failed to fetch' }
 const sendOnce: Send = (call) => call()
 
 function setup(initial: Seg[] = [seg('seg-1', 'original text')],
-  { send = sendOnce, resend = false, onExternalChange = jest.fn(), onDeleted = jest.fn(),
-    onWordMismatch = jest.fn(), onWordLoadFailure = jest.fn(), onSpeakersReloaded = jest.fn(),
+  { send = sendOnce, resend = false, onExternalChange = vi.fn(), onDeleted = vi.fn(),
+    onWordMismatch = vi.fn(), onWordLoadFailure = vi.fn(), onSpeakersReloaded = vi.fn(),
     initialSpeakers = [] as Speaker[] } = {}) {
   const renders: { segments: Seg[]; speakers: Speaker[] }[] = []
   const hook = renderHook(() => {
@@ -78,14 +79,14 @@ function useRealSender(): Send {
 /** Let queued writes and their promise chains run. */
 async function settle(ms = 10) {
   await act(async () => {
-    jest.advanceTimersByTime(ms)
+    vi.advanceTimersByTime(ms)
     for (let i = 0; i < 20; i++) await Promise.resolve()
   })
 }
 
 describe('useTranscriptMutations', () => {
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     mockSetSegmentTexts.mockReset().mockImplementation(async (edits: SegmentTextEdit[]) => written(edits))
     mockSnapshotRows.mockReset()
     mockWordSets = []
@@ -95,7 +96,7 @@ describe('useTranscriptMutations', () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   it('scheduleSave updates segments optimistically', () => {
@@ -141,12 +142,12 @@ describe('useTranscriptMutations', () => {
     expect(result.current.saveStatus['seg-1']).toBe('saving')
     await settle()
     expect(result.current.saveStatus['seg-1']).toBe('saved')
-    act(() => { jest.advanceTimersByTime(1200) })
+    act(() => { vi.advanceTimersByTime(1200) })
     expect(result.current.saveStatus['seg-1']).toBeUndefined()
   })
 
   it('debounces and expires a large batch with one timer per phase', async () => {
-    const timeouts = jest.spyOn(window, 'setTimeout')
+    const timeouts = vi.spyOn(window, 'setTimeout')
     const rows = Array.from({ length: 100 }, (_, i) => seg(`row-${i}`, 'before', i))
     const { result } = setup(rows)
     const edits = rows.map((row) => ({ segId: row.id, before: row.text, after: 'after' }))
@@ -154,7 +155,7 @@ describe('useTranscriptMutations', () => {
       result.current.scheduleSaves(edits)
       expect(result.current.hasDrafts()).toBe(true)
       expect(result.current.draftEdits().edits).toHaveLength(rows.length)
-      expect(jest.getTimerCount()).toBe(1)
+      expect(vi.getTimerCount()).toBe(1)
     })
     await settle()
     expect(mockSetSegmentTexts).toHaveBeenCalledTimes(1)
@@ -204,7 +205,7 @@ describe('useTranscriptMutations', () => {
 
   it('scheduleSave sets error status when the database refuses for another reason', async () => {
     mockSetSegmentTexts.mockRejectedValueOnce({ code: 'XX000', message: 'boom' })
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { result } = setup()
     act(() => { result.current.scheduleSave('seg-1', 'updated text') })
     await settle()
@@ -259,7 +260,7 @@ describe('useTranscriptMutations', () => {
     const { result } = setup([seg('a', 'a'), seg('b', 'b')])
     const stagger = SAVE_DEBOUNCE_MS / 2
     act(() => { result.current.scheduleSave('a', 'a edited') })
-    await act(async () => { jest.advanceTimersByTime(stagger) })
+    await act(async () => { vi.advanceTimersByTime(stagger) })
     act(() => { result.current.scheduleSave('b', 'b edited') })
     await settle(SAVE_DEBOUNCE_MS - stagger)
     expect(mockSetSegmentTexts.mock.calls[0][0].map((e: SegmentTextEdit) => e.segment_id)).toEqual(['a', 'b'])
@@ -275,7 +276,7 @@ describe('useTranscriptMutations', () => {
       if (attempts === 1) throw LOST
       return written(edits)
     })
-    const onExternalChange = jest.fn()
+    const onExternalChange = vi.fn()
     const { result } = renderHook(() => {
       const [segments, setSegments] = useState([seg('seg-1', 'original text')])
       const [speakers, setSpeakers] = useState<Speaker[]>([])
@@ -304,7 +305,7 @@ describe('useTranscriptMutations', () => {
       mockSetSegmentTexts.mockRejectedValue(CHANGED)
       // Split elsewhere: seg-1 is now revision 1 with only its first half.
       mockSnapshotRows.mockResolvedValue([withWords(seg('seg-1', 'first half', 1)), withWords(seg('seg-2', 'second half'))])
-      const writeText = jest.fn().mockResolvedValue(undefined)
+      const writeText = vi.fn().mockResolvedValue(undefined)
       Object.assign(navigator, { clipboard: { writeText } })
       const { result, onExternalChange } = setup([seg('seg-1', 'first half second half')])
       act(() => {
@@ -346,7 +347,7 @@ describe('useTranscriptMutations', () => {
     })
 
     it('stops, and says the drafts are not saved, when the database refuses the reload', async () => {
-      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockSetSegmentTexts.mockRejectedValue(CHANGED)
       mockSnapshotRows.mockRejectedValue({ code: '42501', message: 'denied' })
       const { result } = setup([seg('a', 'a'), seg('b', 'b')])
@@ -359,7 +360,7 @@ describe('useTranscriptMutations', () => {
     })
 
     it('retries the read before sending the drafts that survive it', async () => {
-      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockSetSegmentTexts.mockRejectedValueOnce(CHANGED)
       mockSnapshotRows.mockRejectedValueOnce({ code: '42501' })
         .mockResolvedValueOnce([withWords(seg('a', 'remote a')), withWords(seg('b', 'b'))])
@@ -466,7 +467,7 @@ describe('useTranscriptMutations', () => {
     })
 
     it('reports a refused write rather than assuming the draft was saved, and writes it next time', async () => {
-      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockSetSegmentTexts.mockRejectedValueOnce({ code: 'XX000', message: 'boom' })
       const { result } = setup()
       act(() => { result.current.scheduleSave('seg-1', 'draft') })
@@ -482,7 +483,7 @@ describe('useTranscriptMutations', () => {
     it('writes waiting drafts first, then shows and writes the step, expecting the text it replaces', async () => {
       const { result } = setup([seg('a', 'one')])
       act(() => { result.current.scheduleSave('a', 'one two') })
-      const applied = jest.fn()
+      const applied = vi.fn()
       await act(async () => {
         await result.current.applyTexts([{ segId: 'a', before: 'one', after: 'one two' }], 'undo', applied)
       })
@@ -498,7 +499,7 @@ describe('useTranscriptMutations', () => {
       let answer!: () => void
       mockSetSegmentTexts.mockImplementation((edits: SegmentTextEdit[]) => new Promise((resolve) => { answer = () => resolve(written(edits)) }))
       const { result } = setup([seg('a', 'one two')])
-      const applied = jest.fn()
+      const applied = vi.fn()
       let done: Promise<void> | undefined
       act(() => { done = result.current.applyTexts([{ segId: 'a', before: 'one', after: 'one two' }], 'undo', applied) })
       await settle()
@@ -509,7 +510,7 @@ describe('useTranscriptMutations', () => {
 
     it('is refused when the segment no longer shows what the step left', async () => {
       const { result } = setup([seg('a', 'changed meanwhile')])
-      await expect(result.current.applyTexts([{ segId: 'a', before: 'one', after: 'one two' }], 'undo', jest.fn()))
+      await expect(result.current.applyTexts([{ segId: 'a', before: 'one', after: 'one two' }], 'undo', vi.fn()))
         .rejects.toMatchObject({ code: 'SP002' })
       expect(mockSetSegmentTexts).not.toHaveBeenCalled()
     })
@@ -523,7 +524,7 @@ describe('useTranscriptMutations', () => {
         done = result.current.applyTexts([
           { segId: 'a', before: 'a before', after: 'a after' },
           { segId: 'b', before: 'b before', after: 'b after' },
-        ], 'undo', jest.fn())
+        ], 'undo', vi.fn())
       })
       await settle()
       // b is typed into after the undo showed.
@@ -536,7 +537,7 @@ describe('useTranscriptMutations', () => {
       mockSetSegmentTexts.mockRejectedValue(CHANGED)
       const { result } = setup([seg('a', 'a after')])
       await act(async () => {
-        await result.current.applyTexts([{ segId: 'a', before: 'a before', after: 'a after' }], 'undo', jest.fn()).catch(() => undefined)
+        await result.current.applyTexts([{ segId: 'a', before: 'a before', after: 'a after' }], 'undo', vi.fn()).catch(() => undefined)
       })
       expect(result.current.segments[0].text).toBe('a before')
     })
@@ -708,7 +709,7 @@ describe('useTranscriptMutations', () => {
     })
 
     it('changes nothing when the database refuses the read', async () => {
-      const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockSnapshotRows.mockRejectedValue({ code: '42501', message: 'denied' })
       const { result } = setup()
       let reloaded: unknown
@@ -730,10 +731,10 @@ describe('useTranscriptMutations', () => {
   })
 
   it('logs a bug in the reload after a refused save, and says the refresh failed', async () => {
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockSetSegmentTexts.mockRejectedValue(CHANGED)
     mockSnapshotRows.mockResolvedValue([withWords(seg('seg-1', 'changed elsewhere text'))])
-    const onExternalChange = jest.fn(() => { throw new Error('bug') })
+    const onExternalChange = vi.fn(() => { throw new Error('bug') })
     const { result } = setup(undefined, { onExternalChange })
     act(() => { result.current.scheduleSave('seg-1', 'typed') })
     await settle(SAVE_DEBOUNCE_MS)

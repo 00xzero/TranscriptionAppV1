@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import {
   TRANSITION_SPECS,
   canTransition,

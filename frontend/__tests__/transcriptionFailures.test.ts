@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, expect, test, vi } from 'vitest'
 
 /**
  * A result that can't be processed fails its own attempt and no other: the
@@ -9,11 +10,11 @@ import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockSend = jest.fn()
+const mockSend = vi.fn()
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/inngest/client', () => ({
-  ...jest.requireActual('@/infra/inngest/client'),
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/inngest/client', async () => ({
+  ...(await vi.importActual('@/infra/inngest/client')),
   sendInngestEvent: (...a: unknown[]) => mockSend(...a),
 }))
 
@@ -54,7 +55,7 @@ const outOfRetries = () =>
   })
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockSend.mockResolvedValue({ ids: ['evt'] })
 })
 

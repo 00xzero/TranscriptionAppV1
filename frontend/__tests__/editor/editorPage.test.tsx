@@ -1,13 +1,14 @@
+import { expect, it, vi } from 'vitest'
 import EditorPage from '@/app/(app)/editor/[id]/page'
 
 let answer: { data: unknown; error: unknown }
-jest.mock('@/infra/supabase/server', () => ({
+vi.mock('@/infra/supabase/server', () => ({
   createClient: async () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => answer }) }) }),
   }),
 }))
-jest.mock('@/app/(app)/editor/[id]/EditorScreen', () => ({ __esModule: true, default: () => null }))
-jest.mock('next/navigation', () => ({
+vi.mock('@/app/(app)/editor/[id]/EditorScreen', () => ({ __esModule: true, default: () => null }))
+vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NOT_FOUND') },
   redirect: (to: string) => { throw new Error(`REDIRECT ${to}`) },
 }))

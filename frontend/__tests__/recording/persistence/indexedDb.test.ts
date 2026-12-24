@@ -1,9 +1,10 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  *
  * Runs in the Node environment (not jsdom) so `fake-indexeddb` has the
  * `structuredClone`, `Blob`, and `DOMException` globals it relies on.
  */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { FakeSessionLock } from '@/lib/recording/lock'
 import { IDBFactory } from 'fake-indexeddb'
@@ -65,11 +66,11 @@ describe('IndexedDBSessionPersistence', () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     const db = await (store as unknown as { dbPromise: Promise<IDBDatabase> }).dbPromise
-    const close = jest.spyOn(db, 'close')
-    const stalled = { abort: jest.fn(), objectStore: () => ({
+    const close = vi.spyOn(db, 'close')
+    const stalled = { abort: vi.fn(), objectStore: () => ({
       get: () => ({}), getAllKeys: () => ({}), getAll: () => ({}),
     }), onabort: null as (() => void) | null }
-    const transactions = jest.spyOn(db, 'transaction').mockReturnValueOnce(stalled as never)
+    const transactions = vi.spyOn(db, 'transaction').mockReturnValueOnce(stalled as never)
     const signal = new AbortController()
     const reading = store[method]('s1', signal.signal)
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve()
@@ -91,7 +92,7 @@ describe('IndexedDBSessionPersistence', () => {
     const db = await internals.dbPromise
     const gate = Promise.withResolvers<IDBDatabase>()
     internals.dbPromise = gate.promise
-    const close = jest.spyOn(db, 'close'); const transactions = jest.spyOn(db, 'transaction')
+    const close = vi.spyOn(db, 'close'); const transactions = vi.spyOn(db, 'transaction')
     const controller = new AbortController()
     const canceled = store.readChunks('s1', controller.signal)
     await Promise.resolve(); controller.abort()
@@ -215,7 +216,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putChunk('s1', 0, new Blob([new Uint8Array([1])]))
     const controller = new AbortController()
     const accepted = Promise.withResolvers<void>()
-    const canDelete = jest.fn(() => { accepted.resolve(); return true })
+    const canDelete = vi.fn(() => { accepted.resolve(); return true })
 
     const deletion = store.deleteSession('s1', canDelete, controller.signal)
     await accepted.promise
@@ -252,8 +253,8 @@ describe('IndexedDBSessionPersistence', () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     await Promise.all(Array.from({ length: 43 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
-    const remove = jest.spyOn(IDBObjectStore.prototype, 'delete')
-    const keys = jest.spyOn(IDBObjectStore.prototype, 'getAllKeys')
+    const remove = vi.spyOn(IDBObjectStore.prototype, 'delete')
+    const keys = vi.spyOn(IDBObjectStore.prototype, 'getAllKeys')
     const deletion = store.deleteSession('s1')
     expect(store.isDeleting('s1')).toBe(true)
     expect(store.deleteSession('s1')).toBe(deletion)
@@ -272,7 +273,7 @@ describe('IndexedDBSessionPersistence', () => {
     await Promise.all(Array.from({ length: 43 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
     const transaction = IDBDatabase.prototype.transaction
     let batches = 0
-    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const fail = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
         throw new DOMException('Storage failure', 'QuotaExceededError')
       }
@@ -294,7 +295,7 @@ describe('IndexedDBSessionPersistence', () => {
     await Promise.all(Array.from({ length: 12 }, (_, seq) => store.putChunk('s1', seq, new Blob(['audio']))))
     const transaction = IDBDatabase.prototype.transaction
     let batches = 0
-    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const fail = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
         throw new DOMException('Later failure', 'QuotaExceededError')
       }
@@ -317,7 +318,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('s1'))
     await store.putChunk('s1', 0, new Blob(['audio']))
     const transaction = IDBDatabase.prototype.transaction
-    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const fail = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       if (args[0] === 'chunks' && args[1] === 'readwrite') throw new Error('First failure')
       return transaction.apply(this, args)
     })
@@ -333,7 +334,7 @@ describe('IndexedDBSessionPersistence', () => {
   test('rejects a chunk without its parent in one transaction and does not retry', async () => {
     const store = new IndexedDBSessionPersistence()
     await store.listSessions()
-    const transaction = jest.spyOn(IDBDatabase.prototype, 'transaction')
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction')
     try {
       await expect(store.putChunk('missing', 1, new Blob(['tail']))).rejects.toThrow('backup was removed')
       expect(transaction).toHaveBeenCalledTimes(1)
@@ -344,7 +345,7 @@ describe('IndexedDBSessionPersistence', () => {
 
   test('database removal during capture downgrades once without creating parentless chunks', async () => {
     const store = new IndexedDBSessionPersistence()
-    const downgrade = jest.fn()
+    const downgrade = vi.fn()
     const queue = new SessionWriteQueue(store, 's1', downgrade)
     queue.enqueueSession(makeSession('s1'))
     queue.enqueueChunk(0, new Blob(['init']))
@@ -370,11 +371,11 @@ describe('IndexedDBSessionPersistence', () => {
     const store = new IndexedDBSessionPersistence()
     const transaction = IDBDatabase.prototype.transaction
     let db!: IDBDatabase
-    const capture = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const capture = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       db = this
       return transaction.apply(this, args)
     })
-    const downgraded = jest.fn()
+    const downgraded = vi.fn()
     const queue = new SessionWriteQueue(store, 's1', downgraded)
     queue.enqueueSession(makeSession('s1'))
     await queue.whenSettled()
@@ -392,7 +393,7 @@ describe('IndexedDBSessionPersistence', () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     const transaction = IDBDatabase.prototype.transaction
-    const abort = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
+    const abort = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       queueMicrotask(() => tx.abort())
       return tx
@@ -409,7 +410,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('s1'))
     const put = IDBObjectStore.prototype.put
     let failed = false
-    const fail = jest.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+    const fail = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
       if (!failed && this.name === 'chunks') {
         failed = true
         throw new DOMException('Storage process lost', 'UnknownError')
@@ -428,7 +429,7 @@ describe('IndexedDBSessionPersistence', () => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
     const controller = new AbortController()
-    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    const fail = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       controller.abort()
       throw new DOMException('Storage process lost', 'UnknownError')
     })
@@ -443,7 +444,7 @@ describe('IndexedDBSessionPersistence', () => {
     await store.putSession(makeSession('s1'))
     const controller = new AbortController()
     const transaction = IDBDatabase.prototype.transaction
-    const abort = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
+    const abort = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       queueMicrotask(() => { controller.abort(); tx.abort() })
       return tx
@@ -458,7 +459,7 @@ describe('IndexedDBSessionPersistence', () => {
   test.each([['QuotaExceededError', 1], ['InvalidStateError', 2], ['UnknownError', 2]])('bounds retries for %s', async (name, attempts) => {
     const store = new IndexedDBSessionPersistence()
     await store.putSession(makeSession('s1'))
-    const fail = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    const fail = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       throw new DOMException('Failure', name)
     })
     try {
@@ -476,7 +477,7 @@ describe('IndexedDBSessionPersistence', () => {
       req.onerror = () => reject(req.error)
     })
     try {
-      const open = jest.spyOn(indexedDB, 'open')
+      const open = vi.spyOn(indexedDB, 'open')
       await expect(store.getSession('s1')).rejects.toHaveProperty('name', 'VersionError')
       expect(open).toHaveBeenCalledTimes(1)
       open.mockRestore()
@@ -492,9 +493,9 @@ describe('IndexedDBSessionPersistence', () => {
   test('blocked opens reject with bounded retry and close late successful connections', async () => {
     const store = new IndexedDBSessionPersistence()
     const pending: IDBOpenDBRequest[] = []
-    const closes: jest.Mock[] = []
-    const open = jest.spyOn(indexedDB, 'open').mockImplementation(() => {
-      const close = jest.fn()
+    const closes: Mock[] = []
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      const close = vi.fn()
       closes.push(close)
       const request = { result: { close } } as unknown as IDBOpenDBRequest
       pending.push(request)
@@ -511,8 +512,8 @@ describe('IndexedDBSessionPersistence', () => {
 
   test('aborts a late upgrade after its open was already blocked', async () => {
     const pending: IDBOpenDBRequest[] = []
-    const open = jest.spyOn(indexedDB, 'open').mockImplementation(() => {
-      const request = { transaction: { abort: jest.fn() } } as unknown as IDBOpenDBRequest
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      const request = { transaction: { abort: vi.fn() } } as unknown as IDBOpenDBRequest
       pending.push(request)
       queueMicrotask(() => request.onblocked?.(new Event('blocked') as IDBVersionChangeEvent))
       return request
@@ -533,7 +534,7 @@ describe('IndexedDBSessionPersistence', () => {
     const controller = new AbortController()
     const transaction = IDBDatabase.prototype.transaction
     let first = true
-    const interrupt = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const interrupt = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       if (first && args[0] === 'chunks' && args[1] === 'readwrite') {
         first = false
@@ -578,20 +579,19 @@ describe('IndexedDB transactions across page caching', () => {
     page.dispatchEvent(event)
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     indexedDB = new IDBFactory()
     previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
     page = new EventTarget()
     Object.defineProperty(globalThis, 'window', { configurable: true, value: page })
     // Load the real adapter with a page event target, just as a browser import
     // installs its one pagehide listener. Keep the other Node tests DOM-free.
-    jest.isolateModules(() => {
-      PageAdapter = require('@/lib/recording/persistence/indexedDb').IndexedDBSessionPersistence
-    })
+    vi.resetModules()
+    PageAdapter = (await import('@/lib/recording/persistence/indexedDb')).IndexedDBSessionPersistence
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow)
     else Reflect.deleteProperty(globalThis, 'window')
   })
@@ -606,7 +606,7 @@ describe('IndexedDB transactions across page caching', () => {
     let hidden = false
     let aborted = 0
     let firstAttempts = 0
-    jest.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+    vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
       const tx = this.transaction
       let keys = pending.get(tx)
       if (!keys) {
@@ -638,7 +638,7 @@ describe('IndexedDB transactions across page caching', () => {
 
   test.each([true, false])('pagehide persisted=%s during a live queued chunk write retains the audio without downgrade', async (persisted) => {
     const store = new PageAdapter()
-    const downgraded = jest.fn()
+    const downgraded = vi.fn()
     const queue = new SessionWriteQueue(store, 's1', downgraded)
     queue.enqueueSession(makeSession('s1'))
     await queue.whenSettled()
@@ -646,7 +646,7 @@ describe('IndexedDB transactions across page caching', () => {
     let hidden = false
     let aborted = 0
     let firstAttempts = 0
-    jest.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
       const request = put.apply(this, args)
       if (this.name === 'chunks' && Array.isArray(args[1]) && args[1][1] === 0) {
         firstAttempts++
@@ -681,7 +681,7 @@ describe('IndexedDB transactions across page caching', () => {
     const transaction = IDBDatabase.prototype.transaction
     let hidden = false
     let aborted = 0
-    const transactions = jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    const transactions = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       if (!hidden && args[1] === 'readonly') {
         hidden = true
@@ -710,7 +710,7 @@ describe('IndexedDB transactions across page caching', () => {
     const transaction = IDBDatabase.prototype.transaction
     let attempts = 0
     let aborted = 0
-    jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       tx.addEventListener('abort', () => { aborted++ })
       if (++attempts === 2) queueMicrotask(() => hide(true))
@@ -731,7 +731,7 @@ describe('IndexedDB transactions across page caching', () => {
     const transaction = IDBDatabase.prototype.transaction
     const aborted: number[] = []
     let attempts = 0
-    jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
       const tx = transaction.apply(this, args)
       const attempt = ++attempts
       tx.addEventListener('abort', () => { aborted.push(attempt) })
@@ -750,7 +750,7 @@ describe('IndexedDB transactions across page caching', () => {
     const store = new PageAdapter()
     await store.putSession(makeSession('s1'))
     await store.putChunk('s1', 0, new Blob(['init']))
-    const abort = jest.spyOn(IDBTransaction.prototype, 'abort')
+    const abort = vi.spyOn(IDBTransaction.prototype, 'abort')
     hide(true)
     expect(abort).not.toHaveBeenCalled()
     expect(await store.listChunkSeqs('s1')).toEqual([0])

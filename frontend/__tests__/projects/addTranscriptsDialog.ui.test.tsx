@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -6,9 +7,9 @@ import { buildProjectTree } from '@/core/projects/tree'
 import { makeProject, makeTranscript } from './fixtures'
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
@@ -16,7 +17,7 @@ jest.mock('@/lib/projects/ProjectsProvider', () => ({
 describe('AddTranscriptsDialog', () => {
   test('excludes direct members, searches, shows paths, and batches selected ids', async () => {
     const user = userEvent.setup()
-    const addTranscripts = jest.fn().mockResolvedValue({ addedIds: ['other'], missingIds: [] })
+    const addTranscripts = vi.fn().mockResolvedValue({ addedIds: ['other'], missingIds: [] })
     const source = makeProject({ id: 'source', name: 'Source' })
     const deleting = makeProject({
       id: 'deleting',
@@ -36,7 +37,7 @@ describe('AddTranscriptsDialog', () => {
       addTranscripts,
     })
 
-    render(<AddTranscriptsDialog projectId="target" onClose={jest.fn()} />)
+    render(<AddTranscriptsDialog projectId="target" onClose={vi.fn()} />)
     expect(screen.queryByText('Already here')).not.toBeInTheDocument()
     expect(screen.queryByText('Deletion in progress')).not.toBeInTheDocument()
     expect(screen.getByText(/Source/)).toBeInTheDocument()
@@ -49,8 +50,8 @@ describe('AddTranscriptsDialog', () => {
 
   test('closes quietly when adding is cancelled by a scope change', async () => {
     const user = userEvent.setup()
-    const onClose = jest.fn()
-    const addTranscripts = jest.fn().mockRejectedValue(new RealtimeScopeAbortError())
+    const onClose = vi.fn()
+    const addTranscripts = vi.fn().mockRejectedValue(new RealtimeScopeAbortError())
     mockUseProjectsData.mockReturnValue({
       tree: buildProjectTree([]),
     })

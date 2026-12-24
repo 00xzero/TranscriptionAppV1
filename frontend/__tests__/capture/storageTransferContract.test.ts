@@ -1,11 +1,12 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, test, vi } from 'vitest'
 import http from 'node:http'
 import { transferToStorage } from '@/lib/capture/storageTransfer'
 
 // Only authentication is replaced. Use the installed, unmocked TUS client over TCP.
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'fixture-token') }))
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'fixture-token') }))
 const CHUNK = 6 * 1024 * 1024
-jest.setTimeout(20_000)
+vi.setConfig({ testTimeout: 20_000 })
 
 async function exercise(failures: number, advance: boolean) {
   const size = (failures + 1) * CHUNK

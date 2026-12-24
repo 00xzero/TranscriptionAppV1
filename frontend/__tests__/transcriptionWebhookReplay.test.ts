@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 /**
  * Audit finding pipeline-3: a second transcription/webhook for a job that has
@@ -11,7 +12,7 @@
 import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
-const mockSend = jest.fn()
+const mockSend = vi.fn()
 const mockAdmin: { db: FakeAdmin | null } = { db: null }
 const mockStoredResult = {
   results: {
@@ -27,16 +28,16 @@ const mockStoredResult = {
   },
 }
 
-jest.mock('@/infra/inngest/client', () => ({
-  ...jest.requireActual('@/infra/inngest/client'),
+vi.mock('@/infra/inngest/client', async () => ({
+  ...(await vi.importActual('@/infra/inngest/client')),
   sendInngestEvent: (...a: unknown[]) => mockSend(...a),
 }))
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
-  uploadTranscriptionResult: jest.fn(async () => undefined),
-  removeTranscriptionResult: jest.fn(async () => undefined),
-  downloadTranscriptionResult: jest.fn(async () => JSON.stringify(mockStoredResult)),
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
+  uploadTranscriptionResult: vi.fn(async () => undefined),
+  removeTranscriptionResult: vi.fn(async () => undefined),
+  downloadTranscriptionResult: vi.fn(async () => JSON.stringify(mockStoredResult)),
 }))
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => mockAdmin.db!.asClient(),
 }))
 
@@ -84,7 +85,7 @@ function setup(state: { job: Row; transcript: Row }) {
 const webhookEvent = { name: 'transcription/webhook', data: { transcriptId, jobId, requestId } } as const
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockSend.mockResolvedValue({ ids: ['evt'] })
 })
 
@@ -109,7 +110,7 @@ describe('pipeline-3: a duplicate transcription/webhook', () => {
       job: { status: 'completed', result_object_key: resultKey },
       transcript: { status: 'completed' },
     })
-    const triggerCompleted = jest.fn()
+    const triggerCompleted = vi.fn()
 
     const engine = new InngestTestEngine({ function: handleTranscriptionWebhook })
     const { result } = await engine.execute({
@@ -134,7 +135,7 @@ describe('pipeline-3: a duplicate transcription/webhook', () => {
       job: { status: 'processing', result_object_key: resultKey },
       transcript: { status: 'processing' },
     })
-    const triggerCompleted = jest.fn()
+    const triggerCompleted = vi.fn()
 
     const engine = new InngestTestEngine({ function: handleTranscriptionWebhook })
     const { result } = await engine.execute({
@@ -153,7 +154,7 @@ describe('pipeline-3: a duplicate transcription/webhook', () => {
       transcript: { status: 'processing' },
     })
     Object.assign(db, { rpc: async () => ({ data: null, error: { code: '40P01', message: 'deadlock detected' } }) })
-    const triggerCompleted = jest.fn()
+    const triggerCompleted = vi.fn()
 
     const engine = new InngestTestEngine({ function: handleTranscriptionWebhook })
     const { error } = await engine.execute({

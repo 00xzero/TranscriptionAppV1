@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import {
   __resetForTesting,
@@ -38,7 +39,7 @@ describe('session metadata edit — snapshot behavior', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('updateSessionTitle stores a trimmed title while recording', () => {
@@ -50,7 +51,7 @@ describe('session metadata edit — snapshot behavior', () => {
   test('clearing the title restores a generated fallback when none exists', () => {
     const startedAt = new Date('2026-07-05T09:15:00Z').getTime()
     const editedAt = new Date('2026-07-05T10:45:00Z').getTime()
-    jest.spyOn(Date, 'now').mockReturnValue(editedAt)
+    vi.spyOn(Date, 'now').mockReturnValue(editedAt)
     mockRecordingSession({
       state: 'recording',
       title: 'Old',
@@ -115,7 +116,7 @@ describe('session metadata edit — persistence & presence', () => {
   afterEach(() => {
     __setPresenceForTesting(null)
     __setPersistenceForTesting(null)
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   const attach = () =>
@@ -132,7 +133,7 @@ describe('session metadata edit — persistence & presence', () => {
 
   test('title edit persists to the durable row and republishes presence', async () => {
     await attach()
-    const publishSpy = jest.spyOn(channel, 'publish')
+    const publishSpy = vi.spyOn(channel, 'publish')
 
     updateSessionTitle('Renamed')
 
@@ -147,7 +148,7 @@ describe('session metadata edit — persistence & presence', () => {
 
   test('key-terms edit persists but does not republish presence', async () => {
     await attach()
-    const publishSpy = jest.spyOn(channel, 'publish')
+    const publishSpy = vi.spyOn(channel, 'publish')
 
     updateSessionKeyTerms(['Alpha', 'Beta'])
 

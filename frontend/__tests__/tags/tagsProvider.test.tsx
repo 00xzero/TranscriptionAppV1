@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { Tag, TranscriptTag } from '@/contracts/db'
@@ -29,7 +30,7 @@ const RESEARCH = tag('g2', 'Research')
 const holding = (...links: TranscriptTag[]) => ({ tags: [INTERVIEW, RESEARCH], links })
 
 beforeEach(() => {
-  jest.mocked(fetchTagsSnapshot).mockReset().mockResolvedValue(holding(link('t1', 'g1')))
+  vi.mocked(fetchTagsSnapshot).mockReset().mockResolvedValue(holding(link('t1', 'g1')))
 })
 
 async function loaded() {
@@ -39,7 +40,7 @@ async function loaded() {
 }
 
 test('loads every tag A–Z and the tags on each transcript', async () => {
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [RESEARCH, INTERVIEW], links: [link('t1', 'g1')] })
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [RESEARCH, INTERVIEW], links: [link('t1', 'g1')] })
   const { result } = await loaded()
   expect(result.current.tags.map((entry) => entry.name)).toEqual(['Interview', 'Research'])
   expect(linked(result, 't1')).toEqual(['g1'])
@@ -48,7 +49,7 @@ test('loads every tag A–Z and the tags on each transcript', async () => {
 })
 
 test('counts follow the tags shown, pending changes included', async () => {
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g1'), link('t9', 'g1'), link('t1', 'g2')))
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g1'), link('t9', 'g1'), link('t1', 'g2')))
   const { result } = await loaded()
   const listed = new Set(['t1', 't2', 't3'])
   expect(result.current.countFor('g1', listed)).toBe(2)
@@ -60,7 +61,7 @@ test('counts follow the tags shown, pending changes included', async () => {
 })
 
 test('an unchanged reload keeps the store, and tagging one transcript leaves the others alone', async () => {
-  jest.mocked(fetchTagsSnapshot).mockImplementation(async () => ({
+  vi.mocked(fetchTagsSnapshot).mockImplementation(async () => ({
     tags: [{ ...INTERVIEW }, { ...RESEARCH }],
     links: [link('t1', 'g1'), link('t2', 'g1'), link('t2', 'g2')],
   }))
@@ -79,7 +80,7 @@ test('an unchanged reload keeps the store, and tagging one transcript leaves the
 test('a reload that started before a write and lands after it is thrown away and read again', async () => {
   const { result } = await loaded()
   const stale = deferred<ReturnType<typeof holding>>()
-  jest.mocked(fetchTagsSnapshot).mockReturnValueOnce(stale.promise)
+  vi.mocked(fetchTagsSnapshot).mockReturnValueOnce(stale.promise)
   let reloaded!: Promise<boolean>
   act(() => { reloaded = result.current.reload() })
 
@@ -90,7 +91,7 @@ test('a reload that started before a write and lands after it is thrown away and
   expect(linked(result, 't2')).toEqual(['g2'])
 
   // The stale read predates the write; the fresh one includes it.
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
   await act(async () => {
     stale.resolve(holding(link('t1', 'g1')))
     await reloaded
@@ -145,7 +146,7 @@ test('one failed write undoes only itself, next to one that succeeded', async ()
 test('a reload overtaken by a newer one answers with the newer one’s result', async () => {
   const { result } = await loaded()
   const older = deferred<ReturnType<typeof holding>>()
-  jest.mocked(fetchTagsSnapshot).mockReturnValueOnce(older.promise).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
+  vi.mocked(fetchTagsSnapshot).mockReturnValueOnce(older.promise).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
   let first!: Promise<boolean>
   let second!: Promise<boolean>
   act(() => { first = result.current.reload() })
@@ -160,7 +161,7 @@ test('a reload overtaken by a newer one answers with the newer one’s result', 
 describe('the three kinds of failure', () => {
   test('a database refusal removes the edit and reads nothing again', async () => {
     const { result } = await loaded()
-    jest.mocked(fetchTagsSnapshot).mockClear()
+    vi.mocked(fetchTagsSnapshot).mockClear()
     await act(async () => {
       await expect(result.current.write({
         edit: (s) => withLink(s, 't1', 'g1', false),
@@ -174,7 +175,7 @@ describe('the three kinds of failure', () => {
   test('an unknown outcome removes the edit and reloads what the database holds', async () => {
     const { result } = await loaded()
     // The write did happen: the reload shows it.
-    jest.mocked(fetchTagsSnapshot).mockClear().mockResolvedValue(holding(link('t1', 'g1'), link('t3', 'g2')))
+    vi.mocked(fetchTagsSnapshot).mockClear().mockResolvedValue(holding(link('t1', 'g1'), link('t3', 'g2')))
     await act(async () => {
       await expect(result.current.write({
         edit: (s) => withLink(s, 't3', 'g2', true),
@@ -187,10 +188,10 @@ describe('the three kinds of failure', () => {
 
   test('an unknown outcome keeps reading until a read works', async () => {
     const { result } = await loaded()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       // The write did happen; the first read back fails, the next one works.
-      jest.mocked(fetchTagsSnapshot).mockClear()
+      vi.mocked(fetchTagsSnapshot).mockClear()
         .mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
         .mockResolvedValue(holding(link('t1', 'g1'), link('t3', 'g2')))
       await act(async () => {
@@ -202,17 +203,17 @@ describe('the three kinds of failure', () => {
       await act(async () => { await Promise.resolve() })
       expect(fetchTagsSnapshot).toHaveBeenCalledTimes(1)
       expect(linked(result, 't3')).toEqual([])
-      await act(async () => { await jest.advanceTimersByTimeAsync(1_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
       expect(fetchTagsSnapshot).toHaveBeenCalledTimes(2)
       expect(linked(result, 't3')).toEqual(['g2'])
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('a local stop removes the edit and reads nothing again', async () => {
     const { result } = await loaded()
-    jest.mocked(fetchTagsSnapshot).mockClear()
+    vi.mocked(fetchTagsSnapshot).mockClear()
     await act(async () => {
       await expect(result.current.write({
         edit: (s) => withLink(s, 't3', 'g2', true),
@@ -265,7 +266,7 @@ describe('when the editor closes while its write is out', () => {
     expect(linked(result, 't2')).toEqual(['g2'])
 
     // Answered: kept in the snapshot, with no read needed.
-    jest.mocked(fetchTagsSnapshot).mockClear()
+    vi.mocked(fetchTagsSnapshot).mockClear()
     await act(async () => { answer.resolve() })
     expect(linked(result, 't2')).toEqual(['g2'])
     expect(fetchTagsSnapshot).not.toHaveBeenCalled()
@@ -292,7 +293,7 @@ describe('when the editor closes while its write is out', () => {
   test('closed while waiting to resend an unanswered request, it reads what the database holds', async () => {
     const { result } = await loaded()
     const sender = createSender(() => {})
-    jest.mocked(fetchTagsSnapshot).mockClear().mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
+    vi.mocked(fetchTagsSnapshot).mockClear().mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
     let written!: Promise<void>
     act(() => {
       written = result.current.write({
@@ -313,14 +314,14 @@ describe('when the editor closes while its write is out', () => {
 
 describe('when the first load fails', () => {
   test('it says so, and a write answered meanwhile is read back rather than lost', async () => {
-    jest.mocked(fetchTagsSnapshot).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
+    vi.mocked(fetchTagsSnapshot).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
     const { result } = renderHook(() => useTags(), { wrapper })
     await waitFor(() => expect(result.current.ready).toBe(true))
     expect(result.current.loaded).toBe(false)
     expect(result.current.error).toBeTruthy()
 
     // The write succeeds; the database now holds the link.
-    jest.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
+    vi.mocked(fetchTagsSnapshot).mockResolvedValue(holding(link('t1', 'g1'), link('t2', 'g2')))
     await act(async () => {
       await result.current.write({ edit: (s) => withLink(s, 't2', 'g2', true), send: async () => undefined })
     })
@@ -330,7 +331,7 @@ describe('when the first load fails', () => {
   })
 
   test('reload recovers', async () => {
-    jest.mocked(fetchTagsSnapshot).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
+    vi.mocked(fetchTagsSnapshot).mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
     const { result } = renderHook(() => useTags(), { wrapper })
     await waitFor(() => expect(result.current.error).toBeTruthy())
     await act(async () => { await expect(result.current.reload()).resolves.toBe(true) })

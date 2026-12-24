@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import {
   __resetForTesting,
@@ -120,7 +121,7 @@ describe('durability snapshot wiring', () => {
   afterEach(() => {
     __setPersistenceForTesting(null)
     __setSessionLockForTesting(null)
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('starts unarmed when the adapter is not durable (unavailable from start)', async () => {

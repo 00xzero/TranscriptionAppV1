@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { classifyProjectLinkWriteRejection, errorCode, isProjectGoneError } from '@/core/db-errors'
 import { mapProjectWriteError } from '@/lib/supabase/project-errors'
 

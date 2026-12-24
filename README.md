@@ -14,14 +14,14 @@ A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a 
 
 ## Repository Layout
 
-- `frontend/`: Next.js app, API routes, Inngest functions, Jest tests
+- `frontend/`: Next.js app, API routes, Inngest functions, Vitest tests
   - `contracts/`: Zod schemas — single source of truth for all runtime-validated types
   - `core/`: Pure domain logic (transcription, segments, exports, rate limiting)
   - `infra/`: External service adapters (Supabase client factories, the engines, Inngest)
   - `lib/`: Cross-cutting utilities, recording state, Supabase queries/realtime, and shared hooks
   - `components/`: React UI components
   - `app/`: Next.js App Router pages and API routes
-  - `__tests__/`: Jest and Testing Library tests
+  - `__tests__/`: Vitest and Testing Library tests
   - `scripts/`: Local smoke tests, maintenance scripts, and result inspection tools
 - `infra/`: local stack scripts (`start-local.sh`, `stop-local.sh`), Supabase config, Docker Compose
 - `.docs/`: design documents that still apply

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React, { createRef } from 'react'
 import { act, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -39,8 +40,8 @@ function overviewFor(speakers: Speaker[], segments: Seg[]) {
 }
 
 function renderSidebar(overview = overviewFor(baseSpeakers, baseSegments)) {
-  const onJump = jest.fn()
-  const onClose = jest.fn()
+  const onJump = vi.fn()
+  const onClose = vi.fn()
   const ui = (value: typeof overview) => (
     <TooltipProvider>
       <SpeakersSidebarText value={baseSegments}>
@@ -107,10 +108,10 @@ describe('SpeakersSidebar', () => {
 
   test('reveal opens the row and turn holding a segment, without jumping', () => {
     const ref = createRef<SpeakersSidebarHandle>()
-    const onJump = jest.fn()
+    const onJump = vi.fn()
     render(
       <TooltipProvider>
-        <SpeakersSidebar ref={ref} id="speakers" open overview={overviewFor(baseSpeakers, baseSegments)} onJump={onJump} onClose={jest.fn()} />
+        <SpeakersSidebar ref={ref} id="speakers" open overview={overviewFor(baseSpeakers, baseSegments)} onJump={onJump} onClose={vi.fn()} />
       </TooltipProvider>
     )
     act(() => ref.current!.reveal('s6'))
@@ -120,15 +121,15 @@ describe('SpeakersSidebar', () => {
   })
 
   describe('after a reveal', () => {
-    beforeEach(() => jest.useFakeTimers())
-    afterEach(() => jest.useRealTimers())
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => vi.useRealTimers())
 
     const renderWithRef = () => {
       const ref = createRef<SpeakersSidebarHandle>()
       const view = render(
         <TooltipProvider>
           <input aria-label="Somewhere else" />
-          <SpeakersSidebar ref={ref} id="speakers" open overview={overviewFor(baseSpeakers, baseSegments)} onJump={jest.fn()} onClose={jest.fn()} />
+          <SpeakersSidebar ref={ref} id="speakers" open overview={overviewFor(baseSpeakers, baseSegments)} onJump={vi.fn()} onClose={vi.fn()} />
         </TooltipProvider>
       )
       return { ref, ...view }
@@ -137,23 +138,23 @@ describe('SpeakersSidebar', () => {
     test('focus lands on the opened row once it has opened', () => {
       const { ref } = renderWithRef()
       act(() => ref.current!.reveal('s6'))
-      act(() => { jest.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(rowButton(/Speaker 2/)).toHaveFocus()
     })
 
     test('a newer reveal replaces a pending one, and unmounting cancels it', () => {
-      const focus = jest.spyOn(HTMLElement.prototype, 'focus')
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus')
       const { ref, unmount } = renderWithRef()
       focus.mockClear()
       act(() => { ref.current!.reveal('s3'); ref.current!.reveal('s5') })
-      act(() => { jest.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(focus).toHaveBeenCalledTimes(1)
       expect(rowButton(/Speaker 3/)).toHaveFocus()
 
       focus.mockClear()
       act(() => ref.current!.reveal('s6'))
       unmount()
-      act(() => { jest.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(focus).not.toHaveBeenCalled()
       focus.mockRestore()
     })
@@ -163,7 +164,7 @@ describe('SpeakersSidebar', () => {
       act(() => ref.current!.reveal('s6'))
       const elsewhere = screen.getByRole('textbox', { name: 'Somewhere else' })
       act(() => elsewhere.focus())
-      act(() => { jest.advanceTimersByTime(200) })
+      act(() => { vi.advanceTimersByTime(200) })
       expect(elsewhere).toHaveFocus()
       // The row still opened; only the focus move was skipped.
       expect(rowButton(/Speaker 2/)).toHaveAttribute('aria-expanded', 'true')

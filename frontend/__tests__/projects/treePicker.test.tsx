@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -12,7 +13,7 @@ describe('ProjectTreePicker', () => {
 
   test('exposes tree semantics, excludes deleting nodes, and supports arrow/enter selection', async () => {
     const user = userEvent.setup()
-    const onChange = jest.fn()
+    const onChange = vi.fn()
     render(<ProjectTreePicker tree={buildProjectTree([root, child, deleting])} value={null} onChange={onChange} />)
 
     expect(screen.getByRole('tree')).toHaveAttribute('aria-label', 'Project destinations')
@@ -36,7 +37,7 @@ describe('ProjectTreePicker', () => {
 
   test('search reveals matches and their ancestors', async () => {
     const user = userEvent.setup()
-    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value={null} onChange={jest.fn()} />)
+    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value={null} onChange={vi.fn()} />)
     await user.type(screen.getByLabelText('Search projects'), 'needle')
     expect(screen.getByRole('treeitem', { name: /Root/ })).toBeInTheDocument()
     const childItem = screen.getByRole('treeitem', { name: /Needle/ })
@@ -53,7 +54,7 @@ describe('ProjectTreePicker', () => {
       <ProjectTreePicker
         tree={buildProjectTree([root, hiddenChild, child])}
         value={null}
-        onChange={jest.fn()}
+        onChange={vi.fn()}
       />
     )
     await user.type(screen.getByLabelText('Search projects'), 'needle')
@@ -71,7 +72,7 @@ describe('ProjectTreePicker', () => {
       <ProjectTreePicker
         tree={buildProjectTree([root, child])}
         value="child"
-        onChange={jest.fn()}
+        onChange={vi.fn()}
       />
     )
     const search = screen.getByLabelText('Search projects')
@@ -89,7 +90,7 @@ describe('ProjectTreePicker', () => {
 
   test('allows a selected project ancestor to be collapsed', async () => {
     const user = userEvent.setup()
-    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value="child" onChange={jest.fn()} />)
+    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value="child" onChange={vi.fn()} />)
 
     const rootItem = screen.getByRole('treeitem', { name: /Root/ })
     expect(rootItem).toHaveAttribute('aria-expanded', 'true')
@@ -104,7 +105,7 @@ describe('ProjectTreePicker', () => {
 
   test('keeps a rendered tree item tabbable when filtering removes the focus target', async () => {
     const user = userEvent.setup()
-    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value="child" onChange={jest.fn()} />)
+    render(<ProjectTreePicker tree={buildProjectTree([root, child])} value="child" onChange={vi.fn()} />)
 
     await user.type(screen.getByLabelText('Search projects'), 'no match')
 

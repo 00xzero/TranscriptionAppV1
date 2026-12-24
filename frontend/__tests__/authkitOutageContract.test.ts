@@ -1,12 +1,13 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { SESSION_OVER_MESSAGE } from '@/contracts/auth'
 
 // proxy.ts tells a WorkOS outage from a sign-out by whether AuthKit deleted
-// the session cookie. This runs the installed AuthKit itself (Jest can't load
-// its ESM-only build) against a local stand-in for WorkOS, so an AuthKit
+// the session cookie. This runs the installed AuthKit itself (every other
+// test has a double) against a local stand-in for WorkOS, so an AuthKit
 // upgrade that changes that answer fails here.
 function runProbe(name: string) {
   return JSON.parse(

@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useCaptureForm } from '@/components/CaptureModal/useCaptureForm'
 import { validateFile } from '@/lib/capture/upload'
@@ -5,13 +6,13 @@ import { makeProject, projectProviderData } from '../projects/fixtures'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import { TRANSCRIPTION_PREFERENCES_KEY } from '@/lib/capture/transcriptionPreferences'
 
-const pushMock = jest.fn()
-const uploadMock = jest.fn()
-const resetErrorMock = jest.fn()
-const showCaptureWarningMock = jest.fn()
-const mockUseProjectsData = jest.fn()
+const pushMock = vi.fn()
+const uploadMock = vi.fn()
+const resetErrorMock = vi.fn()
+const showCaptureWarningMock = vi.fn()
+const mockUseProjectsData = vi.fn()
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
 }))
 
@@ -21,13 +22,13 @@ const loadedProjects = [
   makeProject({ id: 'deleting', name: 'Old', deleting_at: '2026-09-15T00:00:00Z' }),
 ]
 
-jest.mock('@/lib/recording/guardedNavigation', () => ({
+vi.mock('@/lib/recording/guardedNavigation', () => ({
   useGuardedNavigate: () => ({
     push: pushMock,
   }),
 }))
 
-jest.mock('@/lib/capture/useCapture', () => ({
+vi.mock('@/lib/capture/useCapture', () => ({
   useCapture: () => ({
     upload: uploadMock,
     isUploading: false,
@@ -38,17 +39,17 @@ jest.mock('@/lib/capture/useCapture', () => ({
   }),
 }))
 
-jest.mock('@/lib/capture/upload', () => ({
+vi.mock('@/lib/capture/upload', () => ({
   MAX_FILE_SIZE_BYTES: 1024,
-  validateFile: jest.fn(() => null),
+  validateFile: vi.fn(() => null),
 }))
 
-jest.mock('@/lib/capture/warnings', () => ({
+vi.mock('@/lib/capture/warnings', () => ({
   showCaptureWarning: (...args: unknown[]) => showCaptureWarningMock(...args),
 }))
 
 async function submitFile(intentProjectId?: string | null) {
-  const closeCaptureModal = jest.fn()
+  const closeCaptureModal = vi.fn()
   const file = new File(['audio'], 'sample.wav', { type: 'audio/wav' })
   const { result } = renderHook(() =>
     useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal, intentProjectId })
@@ -66,19 +67,19 @@ async function submitFile(intentProjectId?: string | null) {
 
 describe('useCaptureForm', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     window.localStorage.clear()
     mockUseProjectsData.mockReturnValue(projectProviderData(loadedProjects))
   })
 
   test('replacing a selected file retires prior retry state, including an invalid replacement', () => {
-    const { result } = renderHook(() => useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn() }))
+    const { result } = renderHook(() => useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn() }))
     const file = new File(['audio'], 'first.wav', { type: 'audio/wav' })
     act(() => result.current.handleFileSelect(file))
     resetErrorMock.mockClear()
     act(() => result.current.handleFileSelect(file))
     expect(resetErrorMock).toHaveBeenCalledTimes(1)
-    jest.mocked(validateFile).mockReturnValueOnce('unsupported')
+    vi.mocked(validateFile).mockReturnValueOnce('unsupported')
     act(() => result.current.handleFileSelect(new File(['bad'], 'replacement.txt')))
     expect(resetErrorMock).toHaveBeenCalledTimes(2)
     expect(result.current.selectedFile).toBeNull()
@@ -127,7 +128,7 @@ describe('useCaptureForm', () => {
     const longName = 'z'.repeat(130)
     const file = new File(['audio'], `${longName}.wav`, { type: 'audio/wav' })
     const { result } = renderHook(() =>
-      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn(), intentProjectId: null })
+      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
     )
 
     act(() => {
@@ -152,7 +153,7 @@ describe('useCaptureForm', () => {
     uploadMock.mockResolvedValue({ outcome: 'started', transcriptId: 'transcript-1' })
     const file = new File(['audio'], 'sample.wav', { type: 'audio/wav' })
     const { result } = renderHook(() =>
-      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn(), intentProjectId: null })
+      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
     )
 
     act(() => {
@@ -171,7 +172,7 @@ describe('useCaptureForm', () => {
   describe('the title follows the file', () => {
     function renderForm() {
       return renderHook(() =>
-        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn(), intentProjectId: null })
+        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
       )
     }
     const fileNamed = (name: string) => new File(['audio'], name, { type: 'audio/wav' })
@@ -201,7 +202,7 @@ describe('useCaptureForm', () => {
       const { result } = renderForm()
       act(() => result.current.handleFileSelect(fileNamed('interview-a.wav')))
       act(() => result.current.setTitle('Client call'))
-      ;(validateFile as jest.Mock).mockReturnValueOnce('Unsupported file type.')
+      ;(validateFile as Mock).mockReturnValueOnce('Unsupported file type.')
       act(() => result.current.handleFileSelect(fileNamed('notes.txt')))
       expect(result.current.selectedFile).toBeNull()
       expect(result.current.title).toBe('')
@@ -215,7 +216,7 @@ describe('useCaptureForm', () => {
     function renderForm(intentProjectId: string | null) {
       return renderHook(
         ({ open }: { open: boolean }) =>
-          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: jest.fn(), intentProjectId }),
+          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId }),
         { initialProps: { open: true } }
       )
     }
@@ -288,7 +289,7 @@ describe('useCaptureForm', () => {
   describe('clearing the file', () => {
     function renderForm() {
       return renderHook(() =>
-        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: jest.fn(), intentProjectId: null })
+        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
       )
     }
     const fileNamed = (name: string) => new File(['audio'], name, { type: 'audio/wav' })
@@ -319,7 +320,7 @@ describe('useCaptureForm', () => {
     })
 
     test('clears file and upload errors', () => {
-      ;(validateFile as jest.Mock).mockReturnValueOnce('Unsupported file type.')
+      ;(validateFile as Mock).mockReturnValueOnce('Unsupported file type.')
       const { result } = renderForm()
       act(() => result.current.handleFileSelect(fileNamed('notes.txt')))
       expect(result.current.displayError).toBe('Unsupported file type.')
@@ -364,7 +365,7 @@ describe('useCaptureForm', () => {
     function renderForm() {
       return renderHook(
         ({ open }: { open: boolean }) =>
-          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: jest.fn(), intentProjectId: null }),
+          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId: null }),
         { initialProps: { open: true } }
       )
     }

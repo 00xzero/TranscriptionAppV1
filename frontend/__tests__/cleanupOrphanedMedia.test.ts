@@ -1,6 +1,5 @@
-/** @jest-environment node */
-
-export {}
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 const {
   findOrphanedObjects,
@@ -8,7 +7,8 @@ const {
   listStorageObjectsFromMetadata,
   parseCleanupOptions,
   runCleanup,
-} = jest.requireActual('../scripts/cleanup-orphaned-media-core.js')
+  // @ts-expect-error a plain script, with no types
+} = await import('../scripts/cleanup-orphaned-media-core.js')
 
 type StorageEntry = {
   id: string | null
@@ -32,13 +32,13 @@ const BUCKETS = ['media', 'waveforms', 'transcription-results']
 
 function pagedQuery(pages: unknown[][]) {
   let pageIndex = 0
-  const range = jest.fn(async () => ({ data: pages[pageIndex++] ?? [], error: null }))
-  const query: { order: jest.Mock; gt: jest.Mock } = {
-    order: jest.fn(() => ({ range })),
-    gt: jest.fn(),
+  const range = vi.fn(async () => ({ data: pages[pageIndex++] ?? [], error: null }))
+  const query: { order: Mock; gt: Mock } = {
+    order: vi.fn(() => ({ range })),
+    gt: vi.fn(),
   }
   query.gt.mockImplementation(() => query)
-  return { select: jest.fn(() => query), range, order: query.order, gt: query.gt }
+  return { select: vi.fn(() => query), range, order: query.order, gt: query.gt }
 }
 
 function buildCleanupClient({
@@ -54,23 +54,23 @@ function buildCleanupClient({
 } = {}) {
   const transcripts = pagedQuery(transcriptPages ?? [transcriptRows])
   const jobs = pagedQuery([jobRows])
-  const from = jest.fn((table: string) => {
+  const from = vi.fn((table: string) => {
     if (table === 'transcripts') return { select: transcripts.select }
     if (table === 'jobs') return { select: jobs.select }
     throw new Error(`Unexpected table: ${table}`)
   })
-  const removeByBucket: Record<string, jest.Mock> = Object.fromEntries(BUCKETS.map((bucket) => [
+  const removeByBucket: Record<string, Mock> = Object.fromEntries(BUCKETS.map((bucket) => [
     bucket,
-    jest.fn(async (paths: string[]) => ({
+    vi.fn(async (paths: string[]) => ({
       data: paths.map((name) => ({ name })),
       error: null,
     })),
   ]))
-  const listByBucket: Record<string, jest.Mock> = Object.fromEntries(BUCKETS.map((bucket) => [
+  const listByBucket: Record<string, Mock> = Object.fromEntries(BUCKETS.map((bucket) => [
     bucket,
-    jest.fn(async () => ({ data: storageEntries[bucket] ?? [], error: null })),
+    vi.fn(async () => ({ data: storageEntries[bucket] ?? [], error: null })),
   ]))
-  const storageFrom = jest.fn((bucket: string) => ({
+  const storageFrom = vi.fn((bucket: string) => ({
     list: listByBucket[bucket],
     remove: removeByBucket[bucket],
   }))
@@ -91,11 +91,11 @@ describe('cleanup orphaned media', () => {
   const now = Date.parse('2026-09-14T12:00:00Z')
 
   beforeEach(() => {
-    jest.spyOn(Date, 'now').mockReturnValue(now)
+    vi.spyOn(Date, 'now').mockReturnValue(now)
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('defaults to a 24-hour dry run and validates the age flag', () => {
@@ -155,7 +155,7 @@ describe('cleanup orphaned media', () => {
         ],
       },
     })
-    const logger = { log: jest.fn() }
+    const logger = { log: vi.fn() }
 
     const result = await runCleanup(h.client, parseCleanupOptions([]), logger, 'local')
 
@@ -212,12 +212,12 @@ describe('cleanup orphaned media', () => {
       }],
     ]
     let pageIndex = 0
-    const range = jest.fn(async () => ({ data: pages[pageIndex++] ?? [], error: null }))
-    const order = jest.fn(() => ({ range }))
-    const eq = jest.fn(() => ({ order }))
-    const select = jest.fn(() => ({ eq }))
-    const from = jest.fn(() => ({ select }))
-    const schema = jest.fn(() => ({ from }))
+    const range = vi.fn(async () => ({ data: pages[pageIndex++] ?? [], error: null }))
+    const order = vi.fn(() => ({ range }))
+    const eq = vi.fn(() => ({ order }))
+    const select = vi.fn(() => ({ eq }))
+    const from = vi.fn(() => ({ select }))
+    const schema = vi.fn(() => ({ from }))
 
     const objects = await listStorageObjectsFromMetadata({ schema }, 'media')
 
@@ -240,7 +240,7 @@ describe('cleanup orphaned media', () => {
     await runCleanup(
       h.client,
       parseCleanupOptions(['--delete', '--min-age-hours', '0']),
-      { log: jest.fn() },
+      { log: vi.fn() },
       'local'
     )
 

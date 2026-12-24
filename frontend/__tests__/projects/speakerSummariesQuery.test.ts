@@ -1,19 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Marks the file as a module. Without it TS treats these test files as scripts
 // sharing one global scope, and `mockRpc` collides with projects/queries.test.ts.
 export {}
 
-const mockRpc = jest.fn()
+const mockRpc = vi.fn()
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({ rpc: mockRpc }),
 }))
 
-// jest.setup.ts globally mocks this module, so reach past it for the real code.
-const { fetchProjectSpeakerSummaries } = jest.requireActual<
-  typeof import('@/lib/supabase/queries')
->('@/lib/supabase/queries')
+// vitest.setup.ts globally mocks this module, so reach past it for the real code.
+const { fetchProjectSpeakerSummaries } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 const row = (projectId: string, speakerCount: number, preview: unknown[] = []) => ({
   project_id: projectId,
@@ -45,7 +44,7 @@ const PROJECT_B = '44444444-4444-4444-4444-444444444444'
 
 describe('fetchProjectSpeakerSummaries', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   test('calls the RPC once with every project id and the scope flag', async () => {

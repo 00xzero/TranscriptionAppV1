@@ -1,16 +1,17 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const rpcMock = jest.fn()
-const storageFromMock = jest.fn()
-const createAdminClientMock = jest.fn()
-const trustedStorageFromMock = jest.fn()
+const getCurrentUserMock = vi.fn()
+const rpcMock = vi.fn()
+const storageFromMock = vi.fn()
+const createAdminClientMock = vi.fn()
+const trustedStorageFromMock = vi.fn()
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => ({
+vi.mock('@/infra/supabase/server', () => ({
   createClient: async () => ({
     [Symbol.asyncDispose]: async () => {},
     rpc: rpcMock,
@@ -18,7 +19,7 @@ jest.mock('@/infra/supabase/server', () => ({
   }),
 }))
 
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => createAdminClientMock(),
 }))
 
@@ -53,7 +54,7 @@ describe('project delete route', () => {
   // A result from `before` is a refusal: the call then changes nothing.
   let before: (name: string, args: Args) => RpcResult | void
   let after: (name: string, args: Args, result: RpcResult) => RpcResult
-  let consoleError: jest.SpyInstance
+  let consoleError: MockInstance
 
   const inFolders = (bucket: string, ids: string[]) =>
     [...files[bucket]].filter((key) => ids.includes(key.split('/')[1]))
@@ -96,18 +97,18 @@ describe('project delete route', () => {
     files.media = new Set(Array.from({ length: count }, (_, index) => file(index)))
   }
   const remover = (client: string) => (bucket: string) => ({
-    remove: jest.fn(async (keys: string[]) => {
+    remove: vi.fn(async (keys: string[]) => {
       calls.push(`${client}:${bucket}`)
       const removed = keys.filter((key) => files[bucket].delete(key))
       return { data: removed.map((name) => ({ name })), error: null }
     }),
-    info: jest.fn(async (key: string) =>
+    info: vi.fn(async (key: string) =>
       files[bucket].has(key) ? { data: { name: key }, error: null } : { data: null, error: { code: 'NoSuchKey' } }
     ),
   })
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     project = 'here'
     files = { media: new Set(), waveforms: new Set(), 'transcription-results': new Set() }
     fill(1)
@@ -115,8 +116,8 @@ describe('project delete route', () => {
     calls = []
     before = () => undefined
     after = (_name, _args, result) => result
-    jest.spyOn(Date, 'now').mockImplementation(() => now)
-    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     getCurrentUserMock.mockResolvedValue({ id: USER, email: '' })
     rpcMock.mockImplementation(async (name: string, args: Args) => {
       calls.push(name)
@@ -127,7 +128,7 @@ describe('project delete route', () => {
     createAdminClientMock.mockReturnValue({ storage: { from: trustedStorageFromMock } })
   })
 
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => vi.restoreAllMocks())
 
   test('requires authentication before beginning', async () => {
     getCurrentUserMock.mockResolvedValue(null)
@@ -262,9 +263,9 @@ describe('project delete route', () => {
   })
 
   test('deletes no row while trusted verification finds an object hidden from the user client', async () => {
-    const authenticatedInfo = jest.fn()
+    const authenticatedInfo = vi.fn()
     storageFromMock.mockImplementation(() => ({
-      remove: jest.fn(async () => ({ data: [], error: null })),
+      remove: vi.fn(async () => ({ data: [], error: null })),
       info: authenticatedInfo,
     }))
 

@@ -1,51 +1,52 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { InngestTestEngine } from '@inngest/test'
 
-const finalizeSingleMock = jest.fn()
-const reconcileMaybeSingleMock = jest.fn()
-const reconcileSelectMock = jest.fn()
-const referenceMaybeSingleMock = jest.fn()
-const uploadMock = jest.fn()
-const removeMock = jest.fn()
-const computePeaksMock = jest.fn()
-const claimMock = jest.fn()
-const currentSourceMock = jest.fn()
-const transcriptSingleMock = jest.fn()
-const failureUpdateMock = jest.fn()
+const finalizeSingleMock = vi.fn()
+const reconcileMaybeSingleMock = vi.fn()
+const reconcileSelectMock = vi.fn()
+const referenceMaybeSingleMock = vi.fn()
+const uploadMock = vi.fn()
+const removeMock = vi.fn()
+const computePeaksMock = vi.fn()
+const claimMock = vi.fn()
+const currentSourceMock = vi.fn()
+const transcriptSingleMock = vi.fn()
+const failureUpdateMock = vi.fn()
 const updates: { patch: unknown; filters: unknown[] }[] = []
 
-jest.mock('@/infra/supabase/storage', () => ({
-  getSignedMediaUrl: jest.fn(async () => ({ url: 'https://example.test/media', error: null })),
+vi.mock('@/infra/supabase/storage', () => ({
+  getSignedMediaUrl: vi.fn(async () => ({ url: 'https://example.test/media', error: null })),
 }))
 
-jest.mock('@/lib/audio/ffmpeg', () => ({
-  probeMedia: jest.fn(async () => ({ durationSeconds: 2, totalSamples: 100 })),
-  spawnPcmStream: jest.fn(async () => {
+vi.mock('@/lib/audio/ffmpeg', () => ({
+  probeMedia: vi.fn(async () => ({ durationSeconds: 2, totalSamples: 100 })),
+  spawnPcmStream: vi.fn(async () => {
     const process = new EventEmitter() as EventEmitter & {
       stdout: Readable
       stderr: EventEmitter
       exitCode: number | null
       killed: boolean
-      kill: jest.Mock
+      kill: Mock
     }
     process.stdout = Readable.from([])
     process.stderr = new EventEmitter()
     process.exitCode = 0
     process.killed = false
-    process.kill = jest.fn()
+    process.kill = vi.fn()
     return process
   }),
 }))
 
-jest.mock('@/lib/audio/compute-peaks', () => {
-  const actual = jest.requireActual('@/lib/audio/compute-peaks')
+vi.mock('@/lib/audio/compute-peaks', async () => {
+  const actual = await vi.importActual('@/lib/audio/compute-peaks')
   return { ...actual, computePeaks: (...args: unknown[]) => computePeaksMock(...args) }
 })
 
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => ({
     storage: {
       from: () => ({ upload: uploadMock, remove: removeMock }),
@@ -113,7 +114,7 @@ async function execute() {
 
 describe('waveform finalization reconciliation', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     updates.length = 0
     failureUpdateMock.mockReturnValue({ error: null })
     computePeaksMock.mockResolvedValue({ peaks: new Float32Array([0.1, 0.2]), pointsPerSecond: 1 })

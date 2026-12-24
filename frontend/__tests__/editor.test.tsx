@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import { pointer } from './helpers/scrubPointer'
 import React from 'react'
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react'
@@ -16,24 +17,25 @@ import {
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { CONFLICT_TOAST, STALE_TOAST } from '@/lib/people/errors'
 
-const mockRouterReplace = jest.fn()
-const mockToast = jest.fn()
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
+const mockRouterReplace = vi.fn()
+const mockToast = vi.fn()
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/components/AudioPlayer', () => import('@/__mocks__/AudioPlayer'))
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: jest.fn(),
+    push: vi.fn(),
     replace: mockRouterReplace,
   }),
 }))
@@ -68,7 +70,7 @@ const mockRect = (
   el: HTMLElement,
   { left = 0, top = 0, width = 0, height = 0 }: { left?: number, top?: number, width?: number, height?: number }
 ) => {
-  jest.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
     left,
     top,
     width,
@@ -82,7 +84,7 @@ const mockRect = (
 }
 
 const mockFetch = () => {
-  const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
       typeof input === 'string'
         ? input
@@ -166,20 +168,20 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_API_URL = 'http://localhost:8000'
     mockFetch()
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     const initialRows = async () => {
       // The text is read once the transcript is known to be finished.
-      const read = supabaseQueries.fetchTranscriptData as jest.Mock
+      const read = supabaseQueries.fetchTranscriptData as Mock
       let turns = 0
       do await Promise.resolve()
       while (!read.mock.results.length && ++turns < 10)
       return (await read.mock.results.at(-1)?.value)?.items ?? []
     }
-    ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockImplementation(async () =>
+    ;(supabaseQueries.fetchSegmentWordSets as Mock).mockImplementation(async () =>
       (await initialRows()).map(({ id, revision = 0 }: { id: string; revision?: number }) => ({ id, revision, words: [] })))
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockImplementation(async () => ({
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as Mock).mockImplementation(async () => ({
       segments: await initialRows(),
-      speakers: await (supabaseQueries.fetchSpeakers as jest.Mock).mock.results.at(-1)?.value ?? [],
+      speakers: await (supabaseQueries.fetchSpeakers as Mock).mock.results.at(-1)?.value ?? [],
     }))
     mockUseProjectsData.mockReturnValue(projectProviderData([]))
     mockUseTranscriptsData.mockReturnValue(
@@ -190,7 +192,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('opens Find/Replace via Cmd+F and via custom event', async () => {
@@ -324,7 +326,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
     const scrollContainer = document.querySelector('.overflow-auto') as HTMLElement
     expect(scrollContainer).not.toBeNull()
-    scrollContainer.scrollTo = jest.fn()
+    scrollContainer.scrollTo = vi.fn()
 
     window.dispatchEvent(new CustomEvent('editor-scroll-to-top'))
 
@@ -381,7 +383,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
   test('treats accented letters as word characters in whole-word mode', async () => {
     const user = userEventLib.setup()
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 'u1', start_ms: 0, end_ms: 3000, text: 'mañana ana', transcript_id: 'p1', speaker_id: null },
       ],
@@ -403,7 +405,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
   test('treats Arabic letters as word characters in whole-word mode', async () => {
     const user = userEventLib.setup()
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 'u1', start_ms: 0, end_ms: 3000, text: 'مرحبا حب', transcript_id: 'p1', speaker_id: null },
       ],
@@ -427,7 +429,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const transcriptDeferred = deferred<{
       items: Array<{ id: string; start_ms: number; end_ms: number; text: string; transcript_id: string; speaker_id: null }>
     }>()
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockReturnValueOnce(transcriptDeferred.promise)
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockReturnValueOnce(transcriptDeferred.promise)
 
     renderEditorScreen()
 
@@ -450,14 +452,14 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('uses the normalized transcript duration as the waveform-backed audio hint', async () => {
-    ;(supabaseQueries.fetchTranscriptById as jest.Mock).mockResolvedValueOnce(makeTranscript({
+    ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValueOnce(makeTranscript({
       id: 'p1',
       title: 'Test Transcript',
       status: 'completed',
       duration_seconds: 78,
       waveform_status: 'ready',
     }))
-    const fetchMock = global.fetch as jest.Mock
+    const fetchMock = global.fetch as Mock
     fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url =
         typeof input === 'string'
@@ -495,8 +497,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('offers Retry when the text fails, even once the audio is ready, and shows it with its words', async () => {
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockRejectedValueOnce(new Error('DB timeout'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockRejectedValueOnce(new Error('DB timeout'))
     renderEditorScreen(makeTranscript({ id: 'p1', title: 'Test Transcript', status: 'completed' }))
 
     expect(await screen.findByTestId('audio-player')).toHaveAttribute('data-src', 'http://example.com/audio.mp3')
@@ -513,8 +515,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('shows the text when the audio link fails, and Retry brings the player', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    const answer = global.fetch as jest.Mock
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answer = global.fetch as Mock
     answer.mockImplementationOnce(async () => makeJsonResponse({}, 500))
     renderEditorScreen()
 
@@ -529,8 +531,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('the floating Play retries a failed audio link and starts at the segment clicked meanwhile', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    ;(global.fetch as jest.Mock).mockImplementationOnce(async () => makeJsonResponse({}, 500))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;(global.fetch as Mock).mockImplementationOnce(async () => makeJsonResponse({}, 500))
     renderEditorScreen()
     await screen.findByText("Couldn't load the audio")
     expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
@@ -545,8 +547,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('the player controls are off while there is no audio, and come back with it', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    const answer = global.fetch as jest.Mock
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const answer = global.fetch as Mock
     const retried = deferred<unknown>()
     answer
       .mockImplementationOnce(async () => makeJsonResponse({}, 500))
@@ -572,8 +574,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('Find/Replace never counts matches in text that is not there, and searches it once it is', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    const read = supabaseQueries.fetchTranscriptData as jest.Mock
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const read = supabaseQueries.fetchTranscriptData as Mock
     const retried = deferred<unknown>()
     read.mockRejectedValueOnce(new Error('DB timeout')).mockImplementationOnce(() => retried.promise)
     renderEditorScreen(makeTranscript({ id: 'p1', title: 'Test Transcript', status: 'completed' }))
@@ -602,7 +604,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('renders segments normally when speakers fetch fails silently', async () => {
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockRejectedValueOnce(new Error('Network error'))
+    ;(supabaseQueries.fetchSpeakers as Mock).mockRejectedValueOnce(new Error('Network error'))
 
     renderEditorScreen()
 
@@ -611,7 +613,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('renders segments normally when transcript metadata fetch fails', async () => {
-    ;(supabaseQueries.fetchTranscriptById as jest.Mock).mockRejectedValueOnce(new Error('Network error'))
+    ;(supabaseQueries.fetchTranscriptById as Mock).mockRejectedValueOnce(new Error('Network error'))
 
     renderEditorScreen()
 
@@ -620,7 +622,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('renders without error when transcript returns empty items', async () => {
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [],
     })
 
@@ -765,7 +767,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
     await user.click(screen.getByRole('button', { name: /^Replace$/i }))
     // Every segment's text written so far, across however many writes.
-    const writtenEdits = () => (supabaseQueries.setSegmentTexts as jest.Mock).mock.calls.flatMap(([edits]) => edits)
+    const writtenEdits = () => (supabaseQueries.setSegmentTexts as Mock).mock.calls.flatMap(([edits]) => edits)
     await waitFor(() => {
       expect(writtenEdits()).toHaveLength(1)
     }, { timeout: 1500 })
@@ -851,7 +853,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       bubbles: true,
       cancelable: true,
     })
-    const preventDefaultSpy = jest.spyOn(event, 'preventDefault')
+    const preventDefaultSpy = vi.spyOn(event, 'preventDefault')
 
     textarea.dispatchEvent(event)
 
@@ -900,7 +902,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     fireEvent(textarea, new InputEvent('beforeinput', { inputType: 'historyRedo', bubbles: true, cancelable: true }))
     await waitFor(() => expect(textarea.value).toBe(edited))
 
-    expect((supabaseQueries.setSegmentTexts as jest.Mock).mock.calls.flatMap(([edits]) => edits.map(
+    expect((supabaseQueries.setSegmentTexts as Mock).mock.calls.flatMap(([edits]) => edits.map(
       (edit: { text: string }) => edit.text,
     ))).toEqual([edited, original, edited])
   })
@@ -956,24 +958,24 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('the rendered recovery toast explains a refused speaker change and cleared history', async () => {
-    const actualToaster = jest.requireActual<typeof import('@/components/ui/toaster')>('@/components/ui/toaster')
+    const actualToaster = await vi.importActual<typeof import('@/components/ui/toaster')>('@/components/ui/toaster')
     const stamp = '2024-01-01T00:00:00Z'
     const rows = ['sp1', 'sp2'].map((speaker_id, index) => ({
       id: `s${index + 1}`, transcript_id: 'p1', user_id: 'u1', speaker_id, diarization_index: index,
       start_ms: index * 2000, end_ms: (index + 1) * 2000, text: `Original text ${index + 1}`,
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({ items: rows })
     const speakers = rows.map((row, index) => ({
       id: row.speaker_id, transcript_id: 'p1', user_id: 'u1', ordinal: index + 1,
       custom_label: null, person_id: null, diarization_index: index, created_at: stamp, updated_at: stamp,
     }))
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(speakers)
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchSpeakers as Mock).mockResolvedValueOnce(speakers)
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as Mock).mockResolvedValueOnce({
       segments: [rows[0], { ...rows[1], text: 'Saved by someone else' }], speakers,
     })
     let refuse!: () => void
-    ;(supabaseQueries.reassignSegments as jest.Mock).mockImplementationOnce(() => new Promise((_, reject) => {
+    ;(supabaseQueries.reassignSegments as Mock).mockImplementationOnce(() => new Promise((_, reject) => {
       refuse = () => reject({ code: 'SP002' })
     }))
     mockToast.mockImplementation(actualToaster.toast)
@@ -1027,23 +1029,23 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       start_ms: index * 2000, end_ms: (index + 1) * 2000, text: `Original text ${index + 1}`,
       is_edited: false, is_filler: false, algo_version: 'test', revision: 0, created_at: stamp, updated_at: stamp,
     }))
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({ items: rows })
     const speakers = rows.map((row, index) => ({
       id: row.speaker_id, transcript_id: 'p1', user_id: 'u1', ordinal: index + 1,
       custom_label: null, person_id: null, diarization_index: index, created_at: stamp, updated_at: stamp,
     }))
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce(speakers)
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchSpeakers as Mock).mockResolvedValueOnce(speakers)
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as Mock).mockResolvedValueOnce({
       segments: [rows[0], { ...rows[1], text: 'Saved by someone else' }], speakers,
     })
     let refuse!: () => void
-    ;(supabaseQueries.reassignSegments as jest.Mock).mockImplementationOnce(() => new Promise((_, reject) => {
+    ;(supabaseQueries.reassignSegments as Mock).mockImplementationOnce(() => new Promise((_, reject) => {
       refuse = () => reject({ code: 'SP002' })
     }))
     renderEditorScreen()
     await waitForEditorContent()
     const repairRead = failedRead === 'people' ? supabaseQueries.fetchEditorPeopleContext : supabaseQueries.fetchTranscriptById
-    ;(repairRead as jest.Mock).mockRejectedValueOnce({ code: '42501' })
+    ;(repairRead as Mock).mockRejectedValueOnce({ code: '42501' })
 
     const [first, second] = screen.getAllByTestId('segment-card')
     fireEvent.click(within(first).getByRole('button', { name: /Change speaker/i }))
@@ -1139,7 +1141,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
   test('keeps every segment speaker control keyboard reachable and hides unused local speakers', async () => {
     const user = userEventLib.setup()
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce([
+    ;(supabaseQueries.fetchSpeakers as Mock).mockResolvedValueOnce([
       {
         id: 'sp1',
         transcript_id: 'p1',
@@ -1189,8 +1191,8 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('reports a failed speaker load with Retry instead of showing stale labels', async () => {
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
-    ;(supabaseQueries.fetchEditorPeopleContext as jest.Mock).mockRejectedValueOnce(new Error('offline'))
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;(supabaseQueries.fetchEditorPeopleContext as Mock).mockRejectedValueOnce(new Error('offline'))
     renderEditorScreen()
 
     await waitForEditorContent()
@@ -1202,11 +1204,11 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const retry = mockToast.mock.calls.find(([options]) => options.title === "Couldn't load speakers")![0].action.onClick
     // Retry takes its turn in the write queue, and reads speakers with the segments naming them.
     const save = deferred<unknown[]>()
-    ;(supabaseQueries.setSegmentTexts as jest.Mock).mockReturnValueOnce(save.promise)
+    ;(supabaseQueries.setSegmentTexts as Mock).mockReturnValueOnce(save.promise)
     fireEvent.click(within(screen.getAllByTestId('segment-card')[0]).getByRole('button', { name: /edit/i }))
     fireEvent.change(screen.getAllByRole('textbox').at(-1)!, { target: { value: 'Typed' } })
     await waitFor(() => expect(supabaseQueries.setSegmentTexts).toHaveBeenCalled(), { timeout: 2500 })
-    ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockRejectedValueOnce({ code: '42501' })
+    ;(supabaseQueries.fetchEditorSegmentSnapshot as Mock).mockRejectedValueOnce({ code: '42501' })
     mockToast.mockClear()
     act(() => retry())
     await act(async () => {})
@@ -1235,18 +1237,18 @@ describe('EditorPage - Phase 7 UI regressions', () => {
         { ...row, id: 's1', speaker_id: 'sp1', start_ms: 0, end_ms: 2000, text: 'First' },
         { ...row, id: 's2', speaker_id: 'sp1', start_ms: 2000, end_ms: 4000, text: 'Second' },
       ]
-      ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({ items: rows })
-      ;(supabaseQueries.fetchSpeakers as jest.Mock).mockResolvedValueOnce([detected])
-      ;(supabaseQueries.fetchEditorSegmentSnapshot as jest.Mock).mockResolvedValue({
+      ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({ items: rows })
+      ;(supabaseQueries.fetchSpeakers as Mock).mockResolvedValueOnce([detected])
+      ;(supabaseQueries.fetchEditorSegmentSnapshot as Mock).mockResolvedValue({
         segments: [rows[0], { ...rows[1], speaker_id: 'sp2' }], speakers: [detected, linked],
       })
       const people = deferred<{ people: unknown[] }>()
-      ;(supabaseQueries.fetchEditorPeopleContext as jest.Mock)
+      ;(supabaseQueries.fetchEditorPeopleContext as Mock)
         .mockResolvedValueOnce({ people: [] }).mockReturnValueOnce(people.promise)
       if (reason === 'word timings out of step') {
-        ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockResolvedValueOnce([{ id: 's1', revision: 1, words: [] }])
+        ;(supabaseQueries.fetchSegmentWordSets as Mock).mockResolvedValueOnce([{ id: 's1', revision: 1, words: [] }])
       } else {
-        ;(supabaseQueries.setSegmentTexts as jest.Mock).mockRejectedValueOnce({ code: 'SP002' })
+        ;(supabaseQueries.setSegmentTexts as Mock).mockRejectedValueOnce({ code: 'SP002' })
       }
       renderEditorScreen()
       await waitForEditorContent()
@@ -1356,7 +1358,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
 
   test('scrub follow uses viewport visibility instead of visible range heuristics', async () => {
     const user = userEventLib.setup()
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 's1', start_ms: 0, end_ms: 2000, text: 'one', transcript_id: 'p1', speaker_id: null },
         { id: 's2', start_ms: 2000, end_ms: 4000, text: 'two', transcript_id: 'p1', speaker_id: null },
@@ -1371,7 +1373,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const cards = screen.getAllByTestId('segment-card')
     const scrollContainer = cards[0].closest('.overflow-auto') as HTMLElement
 
-    jest.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
       top: 0,
       bottom: 300,
       left: 0,
@@ -1383,7 +1385,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       toJSON: () => { },
     })
 
-    jest.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({
       top: 40,
       bottom: 140,
       left: 0,
@@ -1394,7 +1396,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       y: 40,
       toJSON: () => { },
     })
-    jest.spyOn(cards[1], 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(cards[1], 'getBoundingClientRect').mockReturnValue({
       top: -20,
       bottom: 80,
       left: 0,
@@ -1405,7 +1407,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       y: -20,
       toJSON: () => { },
     })
-    jest.spyOn(cards[2], 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(cards[2], 'getBoundingClientRect').mockReturnValue({
       top: 500,
       bottom: 600,
       left: 0,
@@ -1442,7 +1444,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('mini scrub clears transcript click lock before previewing a new segment', async () => {
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 's1', start_ms: 0, end_ms: 2000, text: 'one', transcript_id: 'p1', speaker_id: null },
         { id: 's2', start_ms: 2000, end_ms: 4000, text: 'two', transcript_id: 'p1', speaker_id: null },
@@ -1469,7 +1471,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('scrub end performs a final follow correction even when the active segment does not change', async () => {
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 's1', start_ms: 0, end_ms: 2000, text: 'one', transcript_id: 'p1', speaker_id: null },
         { id: 's2', start_ms: 2000, end_ms: 4000, text: 'two', transcript_id: 'p1', speaker_id: null },
@@ -1483,7 +1485,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const cards = screen.getAllByTestId('segment-card')
     const scrollContainer = cards[0].closest('.overflow-auto') as HTMLElement
 
-    jest.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(scrollContainer, 'getBoundingClientRect').mockReturnValue({
       top: 0,
       bottom: 300,
       left: 0,
@@ -1495,7 +1497,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       toJSON: () => { },
     })
 
-    jest.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({
       top: 40,
       bottom: 140,
       left: 0,
@@ -1506,7 +1508,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
       y: 40,
       toJSON: () => { },
     })
-    jest.spyOn(cards[1], 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(cards[1], 'getBoundingClientRect').mockReturnValue({
       top: -10,
       bottom: 90,
       left: 0,
@@ -1537,7 +1539,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   test('the highlighted card and the playing word move together, even while a seek lock holds the scroll', async () => {
     const s1 = '11111111-1111-4111-8111-111111111111'
     const s2 = '22222222-2222-4222-8222-222222222222'
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: s1, start_ms: 0, end_ms: 4000, text: 'one two', transcript_id: 'p1', speaker_id: null, revision: 0 },
         { id: s2, start_ms: 4000, end_ms: 9000, text: 'three four', transcript_id: 'p1', speaker_id: null, revision: 0 },
@@ -1546,7 +1548,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     const word = (n: number, segment_id: string, text: string, start_ms: number, end_ms: number, order_index: number) => ({
       id: `00000000-0000-4000-8000-00000000000${n}`, segment_id, text, punctuated_text: text, start_ms, end_ms, order_index,
     })
-    ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockResolvedValueOnce([
+    ;(supabaseQueries.fetchSegmentWordSets as Mock).mockResolvedValueOnce([
       { id: s1, revision: 0, words: [word(1, s1, 'one', 0, 1500, 0), word(2, s1, 'two', 2000, 4000, 1)] },
       { id: s2, revision: 0, words: [word(3, s2, 'three', 4000, 6000, 0), word(4, s2, 'four', 6500, 9000, 1)] },
     ])
@@ -1569,7 +1571,7 @@ describe('EditorPage - Phase 7 UI regressions', () => {
   })
 
   test('active segment lookup stays on the earliest overlapping segment', async () => {
-    ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockResolvedValueOnce({
+    ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({
       items: [
         { id: 's1', start_ms: 0, end_ms: 10000, text: 'long', transcript_id: 'p1', speaker_id: null },
         { id: 's2', start_ms: 2000, end_ms: 3000, text: 'short one', transcript_id: 'p1', speaker_id: null },

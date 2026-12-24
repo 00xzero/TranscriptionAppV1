@@ -1,6 +1,7 @@
-jest.mock('tus-js-client', () => ({
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
+vi.mock('tus-js-client', () => ({
   __esModule: true,
-  Upload: jest.fn(),
+  Upload: vi.fn(),
 }))
 
 import { Upload } from 'tus-js-client'
@@ -10,15 +11,15 @@ import {
 } from '@/lib/capture/storageTransfer'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 
-const UploadMock = Upload as unknown as jest.Mock
+const UploadMock = Upload as unknown as Mock
 
 // The single-PUT path goes through the injected client; the resumable path
 // signs each request with the WorkOS access token.
 type StorageUploadResult = { error: null | { message: string } }
-const putUploadMock = jest.fn(async (): Promise<StorageUploadResult> => ({ error: null }))
-const getAccessTokenMock = jest.fn(async (_userId?: string): Promise<string | null> => 'tok-123')
+const putUploadMock = vi.fn(async (): Promise<StorageUploadResult> => ({ error: null }))
+const getAccessTokenMock = vi.fn(async (_userId?: string): Promise<string | null> => 'tok-123')
 
-jest.mock('@/infra/workos/access-token', () => ({
+vi.mock('@/infra/workos/access-token', () => ({
   getAccessToken: (userId?: string) => getAccessTokenMock(userId),
 }))
 
@@ -38,9 +39,9 @@ let capturedOptions: Record<string, never> & {
   endpoint: string
 }
 let lastFile: File
-const infoMock = jest.fn(async (..._args: unknown[]) => ({ data: { size: lastFile.size }, error: null as null | { message: string; code?: string } }))
-const startMock = jest.fn()
-const abortMock = jest.fn(async () => {})
+const infoMock = vi.fn(async (..._args: unknown[]) => ({ data: { size: lastFile.size }, error: null as null | { message: string; code?: string } }))
+const startMock = vi.fn()
+const abortMock = vi.fn(async () => {})
 
 // Drives what `upload.start()` does; overridden per test.
 let onStart: () => void = () => {
@@ -54,7 +55,7 @@ function makeFile(size: number): File {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test-key'
   infoMock.mockReset().mockImplementation(async () => ({ data: { size: lastFile.size }, error: null }))
@@ -63,7 +64,7 @@ beforeEach(() => {
   onStart = () => {
     queueMicrotask(() => capturedOptions.onSuccess())
   }
-  UploadMock.mockImplementation((_file: File, options: typeof capturedOptions) => {
+  UploadMock.mockImplementation(function (_file: File, options: typeof capturedOptions) {
     lastFile = _file
     capturedOptions = options
     return { options, url: 'http://localhost:54321/storage/v1/upload/resumable/fixture', start: () => { startMock(); onStart() }, abort: abortMock }
@@ -213,7 +214,7 @@ describe('transferToStorage', () => {
     for (let tick = 0; tick < 10 && UploadMock.mock.calls.length === 0; tick++) await Promise.resolve()
     const changed = new AccountChangedError()
     getAccessTokenMock.mockRejectedValueOnce(changed)
-    const setHeader = jest.fn()
+    const setHeader = vi.fn()
     await expect(capturedOptions.onBeforeRequest({ getMethod: () => 'PATCH', setHeader })).rejects.toBe(changed)
     expect(getAccessTokenMock).toHaveBeenLastCalledWith('u')
     expect(setHeader).not.toHaveBeenCalled()
@@ -312,7 +313,7 @@ describe('transferToStorage', () => {
 
   test('small file reports progress once, after it is in', async () => {
     const file = makeFile(1024)
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
     putUploadMock.mockImplementationOnce(async () => {
       expect(onProgress).not.toHaveBeenCalled()
       return { error: null }
@@ -331,7 +332,7 @@ describe('transferToStorage', () => {
 
   test('small file that fails reports no progress', async () => {
     putUploadMock.mockResolvedValueOnce({ error: { message: 'boom' } })
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
 
     await expect(
       transferToStorage(supabase, 'u/p1/rec.webm', makeFile(1024), {
@@ -346,7 +347,7 @@ describe('transferToStorage', () => {
 
   test('large file reports bytes as they go and never goes backwards on a resend', async () => {
     const total = RESUMABLE_UPLOAD_THRESHOLD_BYTES * 3
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
     onStart = () => {
       queueMicrotask(() => {
         capturedOptions.onProgress(1_000_000, total)
@@ -376,7 +377,7 @@ describe('transferToStorage', () => {
 
   test('large file reports the whole size only once storage has accepted it', async () => {
     const total = RESUMABLE_UPLOAD_THRESHOLD_BYTES + 1000
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
     let succeed: () => void = () => {}
     onStart = () => {
       queueMicrotask(() => {
@@ -407,7 +408,7 @@ describe('transferToStorage', () => {
 
   test('a cancelled small file that still finishes reports nothing', async () => {
     const controller = new AbortController()
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
     putUploadMock.mockImplementationOnce(async () => {
       controller.abort()
       return { error: null }
@@ -427,7 +428,7 @@ describe('transferToStorage', () => {
   test('large file reports nothing after it was aborted', async () => {
     onStart = () => {}
     const controller = new AbortController()
-    const onProgress = jest.fn()
+    const onProgress = vi.fn()
 
     const promise = transferToStorage(
       supabase,

@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, it, vi } from 'vitest'
 
 import React from 'react'
 import { renderToString } from 'react-dom/server'
@@ -10,7 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 // useSyncExternalStore needs a server snapshot or React falls back to client
 // rendering with an error.
 it('server-renders the current segment without a store error and without highlighting', () => {
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   const clock = createPlaybackClock()
   clock.attach(() => 1600)
   clock.refresh() // even with a position, the server shows no highlight

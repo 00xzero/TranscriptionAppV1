@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { isValidElement, type ReactElement } from 'react'
@@ -8,10 +9,10 @@ import { SignInForm, type SignInFormProps } from '@/components/auth/SignInForm'
 import { codeAttempts } from '@/lib/auth/attempt-cookies.server'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
 // The page only hands these to the browser; their code isn't under test here.
-jest.mock('@/components/auth/SignInForm', () => ({ SignInForm: () => null }))
-jest.mock('@/components/auth/AuthFrame', () => ({ AuthFrame: ({ children }: { children: unknown }) => children }))
+vi.mock('@/components/auth/SignInForm', () => ({ SignInForm: () => null }))
+vi.mock('@/components/auth/AuthFrame', () => ({ AuthFrame: ({ children }: { children: unknown }) => children }))
 
 /** The props the page gives the sign-in form for this URL. */
 async function formFor(params: Record<string, string>): Promise<SignInFormProps> {
@@ -22,7 +23,7 @@ async function formFor(params: Record<string, string>): Promise<SignInFormProps>
 }
 
 describe('the sign-in page', () => {
-  beforeEach(() => mockJar.clear())
+  beforeEach(() => { mockJar.clear() })
 
   test('a refresh on the code step reopens it from the attempt’s own cookie, keeping the destination', async () => {
     const attempt = (await codeAttempts.save({

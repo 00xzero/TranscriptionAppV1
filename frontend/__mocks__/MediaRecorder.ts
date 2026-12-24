@@ -1,3 +1,4 @@
+import { type Mock, vi } from 'vitest'
 // Shared test double for the browser `MediaRecorder`, used by the recorder
 // controller, the session singleton, and the recording-page tests. It replaces
 // the per-file inline fakes that previously drifted apart.
@@ -70,7 +71,7 @@ export class FakeMediaRecorder extends EventTarget {
 
 /** A `MediaStreamTrack` whose events can be dispatched in tests. */
 export interface FakeMediaStreamTrack extends EventTarget {
-  stop: jest.Mock
+  stop: Mock
   readyState: MediaStreamTrackState
 }
 
@@ -80,7 +81,7 @@ export interface FakeMediaStreamTrack extends EventTarget {
  */
 export function createFakeStream(): MediaStream {
   const track = Object.assign(new EventTarget(), {
-    stop: jest.fn(),
+    stop: vi.fn(),
     // Live by default; capture-health tests flip this to 'ended' to simulate a
     // track that died while the recorder still reports `recording`.
     readyState: 'live' as MediaStreamTrackState,

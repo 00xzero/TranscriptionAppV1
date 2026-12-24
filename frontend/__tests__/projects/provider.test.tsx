@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import {
@@ -9,18 +10,18 @@ import { buildProjectTree, transcriptsInProject } from '@/core/projects/tree'
 import type { Project, Transcript } from '@/contracts/db'
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
-const mockUseProjectsRealtime = jest.fn()
-const mockUseTranscriptsRealtime = jest.fn()
-const mockUseListSignals = jest.fn()
+const mockUseProjectsRealtime = vi.fn()
+const mockUseTranscriptsRealtime = vi.fn()
+const mockUseListSignals = vi.fn()
 
-jest.mock('@/lib/supabase/hooks', () => ({
+vi.mock('@/lib/supabase/hooks', () => ({
   useProjectsRealtime: (...args: unknown[]) => mockUseProjectsRealtime(...args),
   useTranscriptsRealtime: (...args: unknown[]) => mockUseTranscriptsRealtime(...args),
 }))
 
-jest.mock('@/lib/supabase/realtime', () => ({
+vi.mock('@/lib/supabase/realtime', () => ({
   useListSignals: (...args: unknown[]) => mockUseListSignals(...args),
 }))
 
@@ -60,20 +61,20 @@ const transcript = (id: string, projectId: string | null): Transcript => ({
 })
 
 const projectActions = {
-  createProject: jest.fn(),
-  renameProject: jest.fn(),
-  mutate: jest.fn(),
-  refetch: jest.fn(),
-  reloads: { requestReload: jest.fn(), poll: jest.fn() },
+  createProject: vi.fn(),
+  renameProject: vi.fn(),
+  mutate: vi.fn(),
+  refetch: vi.fn(),
+  reloads: { requestReload: vi.fn(), poll: vi.fn() },
 }
 
 const transcriptActions = {
-  deleteTranscript: jest.fn(),
-  moveTranscript: jest.fn(),
-  addTranscripts: jest.fn(),
-  mutate: jest.fn(),
-  refetch: jest.fn(),
-  reloads: { requestReload: jest.fn(), poll: jest.fn() },
+  deleteTranscript: vi.fn(),
+  moveTranscript: vi.fn(),
+  addTranscripts: vi.fn(),
+  mutate: vi.fn(),
+  refetch: vi.fn(),
+  reloads: { requestReload: vi.fn(), poll: vi.fn() },
 }
 
 function mockData(projects: Project[], transcripts: Transcript[]) {
@@ -107,7 +108,7 @@ function Consumer({ projectId = null }: { projectId?: string | null }) {
 
 describe('ProjectsProvider', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     setTestAuth({ userId: 'user-a', ready: true })
     mockData([project('project-a')], [transcript('transcript-a', 'project-a')])
   })

@@ -1,5 +1,5 @@
 What a person sees: a crash loses the whole recording.
-test: jest __tests__/recording/session.test.ts
+test: vitest run __tests__/recording/session.test.ts
 fails: three seconds of audio is on the device before the recording stops
 
 diff --git a/lib/recording/recorderController.ts b/lib/recording/recorderController.ts

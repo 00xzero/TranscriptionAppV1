@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { calculateBarData } from '@/components/RecordingSession/LiveAudioVisualizer'
 import React from 'react'
 import { render, waitFor } from '@testing-library/react'
@@ -58,30 +59,30 @@ describe('LiveAudioVisualizer browser support', () => {
     ;(
       window as unknown as { webkitAudioContext?: typeof AudioContext }
     ).webkitAudioContext = originalWebkitAudioContext
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('uses webkitAudioContext when standard AudioContext is unavailable', async () => {
-    const close = jest.fn()
-    const createAnalyser = jest.fn(() => ({
+    const close = vi.fn()
+    const createAnalyser = vi.fn(() => ({
       fftSize: 0,
       minDecibels: 0,
       maxDecibels: 0,
       smoothingTimeConstant: 0,
       frequencyBinCount: 8,
-      getByteFrequencyData: jest.fn(),
-      disconnect: jest.fn(),
+      getByteFrequencyData: vi.fn(),
+      disconnect: vi.fn(),
     }))
-    const createMediaStreamSource = jest.fn(() => ({
-      connect: jest.fn(),
-      disconnect: jest.fn(),
+    const createMediaStreamSource = vi.fn(() => ({
+      connect: vi.fn(),
+      disconnect: vi.fn(),
     }))
-    const WebkitAudioContext = jest.fn(() => ({
+    const WebkitAudioContext = vi.fn(function () { return {
       state: 'running',
       close,
       createAnalyser,
       createMediaStreamSource,
-    }))
+    } })
 
     delete (window as unknown as { AudioContext?: unknown }).AudioContext
     ;(
@@ -105,40 +106,40 @@ describe('LiveAudioVisualizer browser support', () => {
   })
 
   test('redraws a paused frame with the computed canvas color when its class changes', async () => {
-    const createAnalyser = jest.fn(() => ({
+    const createAnalyser = vi.fn(() => ({
       fftSize: 0,
       minDecibels: 0,
       maxDecibels: 0,
       smoothingTimeConstant: 0,
       frequencyBinCount: 8,
-      getByteFrequencyData: jest.fn(),
-      disconnect: jest.fn(),
+      getByteFrequencyData: vi.fn(),
+      disconnect: vi.fn(),
     }))
-    const createMediaStreamSource = jest.fn(() => ({
-      connect: jest.fn(),
-      disconnect: jest.fn(),
+    const createMediaStreamSource = vi.fn(() => ({
+      connect: vi.fn(),
+      disconnect: vi.fn(),
     }))
-    const AudioContextMock = jest.fn(() => ({
+    const AudioContextMock = vi.fn(function () { return {
       state: 'running',
-      close: jest.fn(),
+      close: vi.fn(),
       createAnalyser,
       createMediaStreamSource,
-    }))
+    } })
     const canvasContext = {
-      beginPath: jest.fn(),
-      clearRect: jest.fn(),
-      fill: jest.fn(),
-      fillRect: jest.fn(),
+      beginPath: vi.fn(),
+      clearRect: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
       fillStyle: '',
-      roundRect: jest.fn(),
+      roundRect: vi.fn(),
     }
 
     ;(window as unknown as { AudioContext?: typeof AudioContext }).AudioContext =
       AudioContextMock as unknown as typeof AudioContext
-    jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       canvasContext as unknown as CanvasRenderingContext2D
     )
-    const getComputedStyleSpy = jest
+    const getComputedStyleSpy = vi
       .spyOn(window, 'getComputedStyle')
       .mockImplementation((element) => ({
         color:

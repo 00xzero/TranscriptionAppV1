@@ -1,21 +1,22 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import RecordingNewPage from '@/app/(app)/recording/new/page'
 import { __resetForTesting } from '@/lib/recording/session'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 
-const replaceMock = jest.fn()
-const pushMock = jest.fn()
+const replaceMock = vi.fn()
+const pushMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: replaceMock, push: pushMock, back: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock, push: pushMock, back: vi.fn() }),
   usePathname: () => '/recording/new',
 }))
 
 // Force the production configuration: with dev controls OFF the missing-session
 // redirect is live. The main recording suite runs with dev controls ON, which
 // masks this path.
-jest.mock('@/lib/recording/devMode', () => ({
+vi.mock('@/lib/recording/devMode', () => ({
   RECORDING_DEV_CONTROLS_ENABLED: false,
 }))
 

@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { sealData } from 'iron-session'
@@ -9,11 +10,11 @@ import { provisionAppUser } from '@/lib/auth/provision-app-user.server'
 import { createCookieJar } from '../helpers/cookieJar'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: jest.fn(() => ({})) }))
-jest.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: jest.fn() }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) }))
+vi.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: vi.fn() }))
 
-const save = saveSession as jest.Mock
+const save = saveSession as Mock
 
 // A realistic WorkOS answer: JWT-sized tokens and a full user.
 const USER = {
@@ -53,9 +54,9 @@ const sealed = (value: unknown) => sealData(value, { password: process.env.WORKO
 
 describe('completeSignIn', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockJar.clear()
-    ;(provisionAppUser as jest.Mock).mockResolvedValue('app-user-a')
+    ;(provisionAppUser as Mock).mockResolvedValue('app-user-a')
   })
 
   test('says which account the session is now, in a cookie every tab can read', async () => {

@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import RecordingNewPage from '@/app/(app)/recording/new/page'
@@ -10,11 +11,11 @@ import {
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-const replaceMock = jest.fn()
-const pushMock = jest.fn()
+const replaceMock = vi.fn()
+const pushMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: replaceMock, push: pushMock, back: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock, push: pushMock, back: vi.fn() }),
   usePathname: () => '/recording/new',
 }))
 

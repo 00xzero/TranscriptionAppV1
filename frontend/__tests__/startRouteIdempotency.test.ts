@@ -1,20 +1,21 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const fromMock = jest.fn()
-const adminFromMock = jest.fn()
+const getCurrentUserMock = vi.fn()
+const fromMock = vi.fn()
+const adminFromMock = vi.fn()
 
-jest.mock('@/infra/supabase/storage', () => {
+vi.mock('@/infra/supabase/storage', () => {
   return {
-    getMediaUrlForEngine: jest.fn(),
+    getMediaUrlForEngine: vi.fn(),
   }
 })
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => {
+vi.mock('@/infra/supabase/server', () => {
   return {
     createClient: () => ({
       [Symbol.asyncDispose]: async () => {},
@@ -24,14 +25,14 @@ jest.mock('@/infra/supabase/server', () => {
 })
 
 // Jobs are server-owned, so the start flow writes them through the admin client.
-jest.mock('@/infra/supabase/admin', () => {
+vi.mock('@/infra/supabase/admin', () => {
   return {
     createAdminClient: () => ({ from: adminFromMock }),
   }
 })
 
-jest.mock('@/infra/inngest/client', () => {
-  const sendInngestEvent = jest.fn(async () => undefined)
+vi.mock('@/infra/inngest/client', () => {
+  const sendInngestEvent = vi.fn(async () => undefined)
   return {
     sendInngestEvent,
     inngest: {
@@ -49,28 +50,28 @@ import { EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 // The transcript columns as the database returns them.
 const STORED_OPTIONS = { ...DEFAULT_TRANSCRIPTION_OPTIONS }
 
-const transcriptSingleMock = jest.fn()
-const transcriptEqMock = jest.fn(() => ({ single: transcriptSingleMock }))
-const transcriptSelectMock = jest.fn(() => ({ eq: transcriptEqMock }))
-const transcriptUpdateEqMock = jest.fn()
-const transcriptUpdateMock = jest.fn(() => ({ eq: transcriptUpdateEqMock }))
+const transcriptSingleMock = vi.fn()
+const transcriptEqMock = vi.fn(() => ({ single: transcriptSingleMock }))
+const transcriptSelectMock = vi.fn(() => ({ eq: transcriptEqMock }))
+const transcriptUpdateEqMock = vi.fn()
+const transcriptUpdateMock = vi.fn(() => ({ eq: transcriptUpdateEqMock }))
 
-const jobsMaybeSingleMock = jest.fn()
-const jobsEqMock = jest.fn()
+const jobsMaybeSingleMock = vi.fn()
+const jobsEqMock = vi.fn()
 const jobsSelectChain = {
   eq: jobsEqMock,
   maybeSingle: jobsMaybeSingleMock,
 }
-const jobsSelectMock = jest.fn(() => jobsSelectChain)
-const jobsInsertSingleMock = jest.fn()
-const jobsInsertSelectMock = jest.fn(() => ({ single: jobsInsertSingleMock }))
-const jobsInsertMock = jest.fn(() => ({ select: jobsInsertSelectMock }))
+const jobsSelectMock = vi.fn(() => jobsSelectChain)
+const jobsInsertSingleMock = vi.fn()
+const jobsInsertSelectMock = vi.fn(() => ({ single: jobsInsertSingleMock }))
+const jobsInsertMock = vi.fn(() => ({ select: jobsInsertSelectMock }))
 
 describe('Start route idempotency', () => {
   const originalRateLimitMode = process.env.RATE_LIMIT_MODE
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     process.env.RATE_LIMIT_MODE = 'off'
 
     transcriptSingleMock.mockReset()
@@ -88,7 +89,7 @@ describe('Start route idempotency', () => {
     jobsEqMock.mockImplementation(() => jobsSelectChain)
     transcriptUpdateEqMock.mockResolvedValue({ error: null })
     jobsInsertSingleMock.mockResolvedValue({ data: { id: 'job-new' }, error: null })
-    ;(getMediaUrlForEngine as jest.Mock).mockResolvedValue({
+    ;(getMediaUrlForEngine as Mock).mockResolvedValue({
       url: 'https://example.com/media.mp3',
       error: null,
     })
@@ -273,7 +274,7 @@ describe('Start route idempotency', () => {
 
   test('hands a new job to media preparation, once per job', async () => {
     transcriptSingleMock.mockResolvedValue({
-      data: { id: 'proj-1', source_object_key: 'source-1', status: 'created', ...STORED_OPTIONS, key_terms: ['Dechra'] },
+      data: { id: 'proj-1', source_object_key: 'source-1', status: 'created', ...STORED_OPTIONS, key_terms: ['Northwind'] },
       error: null,
     })
     jobsMaybeSingleMock.mockResolvedValue({ data: null, error: null })
@@ -293,7 +294,7 @@ describe('Start route idempotency', () => {
         transcriptId: 'proj-1',
         jobId: 'job-new',
         userId: 'user-1',
-        keyTerms: ['Dechra'],
+        keyTerms: ['Northwind'],
         transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
       },
     })
@@ -306,7 +307,7 @@ describe('Start route idempotency', () => {
       error: null,
     })
     jobsMaybeSingleMock.mockResolvedValue({ data: null, error: null })
-    ;(getMediaUrlForEngine as jest.Mock).mockResolvedValue({
+    ;(getMediaUrlForEngine as Mock).mockResolvedValue({
       url: null,
       error: 'Object not found',
     })

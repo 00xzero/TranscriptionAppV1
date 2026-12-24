@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import { findSplit } from "@/core/transcript/segment-split";
 import { MAX_ALIGNMENT_CELLS, alignTokens, type SourceWord } from "@/core/transcript/word-alignment";
 

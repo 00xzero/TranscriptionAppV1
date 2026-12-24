@@ -1,24 +1,21 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { createCookieJar } from '../helpers/cookieJar'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
 
 const LOGOUT_URL =
   'https://api.workos.com/user_management/sessions/logout?session_id=session_01&return_to=http%3A%2F%2Flocalhost%3A3000%2Fauth'
 
 /** Both the route and origin helper read the environment when they load. */
 async function loadRoute() {
-  let route!: typeof import('@/app/auth/sign-out/route')
-  let workos!: typeof import('@workos-inc/authkit-nextjs')
-  let navigation!: typeof import('next/navigation')
-  await jest.isolateModulesAsync(async () => {
-    route = await import('@/app/auth/sign-out/route')
-    workos = await import('@workos-inc/authkit-nextjs')
-    navigation = await import('next/navigation')
-  })
-  return { POST: route.POST, signOutMock: workos.signOut as unknown as jest.Mock, redirect: navigation.redirect }
+  vi.resetModules()
+  const route = await import('@/app/auth/sign-out/route')
+  const workos = await import('@workos-inc/authkit-nextjs')
+  const navigation = await import('next/navigation')
+  return { POST: route.POST, signOutMock: workos.signOut as unknown as Mock, redirect: navigation.redirect }
 }
 
 /** A sign-out post, from this origin (or none). */
@@ -30,11 +27,10 @@ function post(origin: string | null) {
 describe('POST /auth/sign-out', () => {
   beforeEach(() => {
     mockJar.clear()
-    jest.replaceProperty(process, 'env', { ...process.env })
-    delete process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI
-    delete process.env.WORKOS_REDIRECT_URI
+    vi.stubEnv('NEXT_PUBLIC_WORKOS_REDIRECT_URI', undefined)
+    vi.stubEnv('WORKOS_REDIRECT_URI', undefined)
   })
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => vi.restoreAllMocks())
 
   describe.each([
     {
@@ -57,8 +53,8 @@ describe('POST /auth/sign-out', () => {
     },
   ])('$name', ({ publicUri, serverUri, origin }) => {
     beforeEach(() => {
-      if (publicUri) process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI = publicUri
-      if (serverUri) process.env.WORKOS_REDIRECT_URI = serverUri
+      if (publicUri) vi.stubEnv('NEXT_PUBLIC_WORKOS_REDIRECT_URI', publicUri)
+      if (serverUri) vi.stubEnv('WORKOS_REDIRECT_URI', serverUri)
     })
 
     test('answers AuthKit’s redirect with a 303, so the browser follows it with a GET', async () => {

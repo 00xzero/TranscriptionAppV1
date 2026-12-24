@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import {
   isSafariBrowser,
   waitForSafariMicPrewarmUntil,
@@ -23,10 +24,10 @@ describe('Safari microphone prewarm detection', () => {
   })
 
   test('rejects pre-aborted waits with an AbortError fallback', async () => {
-    jest.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15'
     )
-    jest.spyOn(window.navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    vi.spyOn(window.navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
     const controller = new AbortController()
     controller.abort()
 

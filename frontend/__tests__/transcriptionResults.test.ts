@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test, vi } from 'vitest'
 
 import { gunzipSync } from 'node:zlib'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -18,20 +19,20 @@ function fakeBucket() {
   const client = {
     storage: {
       from: (bucket: string) => ({
-        upload: jest.fn(async (path: string, body: Buffer, options: unknown) => {
+        upload: vi.fn(async (path: string, body: Buffer, options: unknown) => {
           calls.push({ bucket, method: 'upload', options })
           if (files.has(path)) return { data: null, error: ALREADY_STORED }
           files.set(path, body)
           return { data: { path }, error: null }
         }),
-        download: jest.fn(async (path: string) => {
+        download: vi.fn(async (path: string) => {
           calls.push({ bucket, method: 'download' })
           const body = files.get(path)
           return body
             ? { data: new Blob([new Uint8Array(body)]), error: null }
             : { data: null, error: { message: 'Object not found' } }
         }),
-        remove: jest.fn(async (paths: string[]) => {
+        remove: vi.fn(async (paths: string[]) => {
           calls.push({ bucket, method: 'remove' })
           paths.forEach((path) => files.delete(path))
           return { data: paths.map((name) => ({ name })), error: null }

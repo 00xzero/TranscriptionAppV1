@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -6,9 +7,9 @@ import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
 import { makeProject, projectProviderData } from './fixtures'
 import { ACCOUNT_CHANGED_MESSAGE, AccountChangedError } from '@/lib/auth/account-boundary'
 
-const mockDeleteProject = jest.fn()
-const mockFetchCount = jest.fn()
-const mockUseProjectsData = jest.fn()
+const mockDeleteProject = vi.fn()
+const mockFetchCount = vi.fn()
+const mockUseProjectsData = vi.fn()
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -18,10 +19,10 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchProjectBranchTranscriptCount: (...args: unknown[]) => mockFetchCount(...args),
 }))
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
 }))
 
@@ -31,7 +32,7 @@ describe('DeleteProjectDialog', () => {
   const child = makeProject({ id: 'child', name: 'Child', parent_id: 'current' })
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockFetchCount.mockResolvedValue(2)
     mockDeleteProject.mockResolvedValue(undefined)
     mockUseProjectsData.mockReturnValue({
@@ -42,7 +43,7 @@ describe('DeleteProjectDialog', () => {
 
   test('shows branch counts, deletes through the provider and closes', async () => {
     const user = userEvent.setup()
-    const onClose = jest.fn()
+    const onClose = vi.fn()
     render(<DeleteProjectDialog project={current} onClose={onClose} />)
     expect(await screen.findByText(/1 nested project and 2 transcripts/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
@@ -54,7 +55,7 @@ describe('DeleteProjectDialog', () => {
   test('politely announces the transcript count while it loads and when it settles', async () => {
     const request = deferred<number>()
     mockFetchCount.mockReturnValueOnce(request.promise)
-    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
 
     const description = screen.getByText('Loading the number of transcripts in this project…')
     expect(description).toHaveAttribute('aria-live', 'polite')
@@ -75,7 +76,7 @@ describe('DeleteProjectDialog', () => {
       error: 'Storage cleanup failed.',
       remaining_transcripts: 3,
     }))
-    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
     await screen.findByText(/9 transcripts/)
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
@@ -88,7 +89,7 @@ describe('DeleteProjectDialog', () => {
     const user = userEvent.setup()
     mockFetchCount.mockResolvedValueOnce(9).mockRejectedValueOnce(new Error('offline'))
     mockDeleteProject.mockRejectedValueOnce(new Error('offline'))
-    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
     await screen.findByText(/9 transcripts/)
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
@@ -101,7 +102,7 @@ describe('DeleteProjectDialog', () => {
   test('an answer that could not be read gets a plain message', async () => {
     const user = userEvent.setup()
     mockDeleteProject.mockRejectedValueOnce(new DeleteProjectRequestError(502, null))
-    render(<DeleteProjectDialog project={current} onClose={jest.fn()} />)
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
     await screen.findByText(/2 transcripts/)
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
@@ -111,7 +112,7 @@ describe('DeleteProjectDialog', () => {
 
   test('account-change rejection stays open and retries the same project', async () => {
     const user = userEvent.setup()
-    const onClose = jest.fn()
+    const onClose = vi.fn()
     mockDeleteProject.mockRejectedValue(new AccountChangedError())
     render(<DeleteProjectDialog project={current} onClose={onClose} />)
     await screen.findByText(/2 transcripts/)

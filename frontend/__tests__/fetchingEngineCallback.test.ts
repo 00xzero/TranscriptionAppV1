@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 /**
  * The callback handler Soniox and AssemblyAI share, against an in-memory
@@ -11,21 +12,23 @@ import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockUpload = jest.fn()
-const mockSoniox = { transcription: jest.fn(), transcript: jest.fn(), forget: jest.fn() }
-const mockAssembly = { transcript: jest.fn(), forget: jest.fn() }
+const mockUpload = vi.fn()
+const mockSoniox = { transcription: vi.fn(), transcript: vi.fn(), forget: vi.fn() }
+const mockAssembly = { transcript: vi.fn(), forget: vi.fn() }
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
   uploadTranscriptionResult: (...a: unknown[]) => mockUpload(...a),
-  removeTranscriptionResult: jest.fn(async () => undefined),
+  removeTranscriptionResult: vi.fn(async () => undefined),
 }))
-jest.mock('@/infra/soniox', () => ({
+vi.mock('@/infra/soniox', () => ({
+  startSonioxTranscription: vi.fn(),
   fetchSonioxTranscription: (...a: unknown[]) => mockSoniox.transcription(...a),
   fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
   deleteSonioxTranscription: (...a: unknown[]) => mockSoniox.forget(...a),
 }))
-jest.mock('@/infra/assemblyai', () => ({
+vi.mock('@/infra/assemblyai', () => ({
+  startAssemblyAITranscription: vi.fn(),
   fetchAssemblyAITranscript: (...a: unknown[]) => mockAssembly.transcript(...a),
   deleteAssemblyAITranscript: (...a: unknown[]) => mockAssembly.forget(...a),
 }))
@@ -90,18 +93,18 @@ function setup(job: Partial<Row> | null = {}) {
 const job = () => mockAdmin.db.rows('jobs')[0]
 
 beforeEach(() => {
-  jest.resetAllMocks()
+  vi.resetAllMocks()
   setup()
   mockUpload.mockResolvedValue(undefined)
   mockSoniox.transcription.mockResolvedValue({ raw: sonioxJob, transcription: sonioxJob })
   mockSoniox.transcript.mockResolvedValue({ raw: sonioxText, transcript: sonioxText })
   mockAssembly.transcript.mockResolvedValue({ raw: assemblyText, transcript: assemblyText })
-  jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
 describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
   const engine = ENGINES[name]
-  const send = jest.fn()
+  const send = vi.fn()
 
   async function run(status: 'completed' | 'error' = 'completed', savedCheck?: string) {
     const out = await new InngestTestEngine({ function: engine.fn }).execute({
@@ -111,7 +114,7 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
         ...(savedCheck ? [{ id: 'check', handler: () => ({ state: savedCheck }) }] : []),
       ],
     })
-    return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as jest.Mock }
+    return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as Mock }
   }
   const fetched = () => engine.fetches.some((fetch) => fetch.mock.calls.length > 0)
 
@@ -192,7 +195,7 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     const first = await new InngestTestEngine({
       function: engine.fn,
       transformCtx: (ctx) => {
-        ctx.step.sendEvent = jest.fn(async () => { throw new Error('answer lost') })
+        ctx.step.sendEvent = vi.fn(async () => { throw new Error('answer lost') })
         return ctx
       },
     }).execute({ events: [{ name: `${name}/callback`, data: { ...callback, status: 'completed' } }] })

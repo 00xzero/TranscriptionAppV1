@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { ListRow } from '@/components/Projects/ProjectList'
@@ -7,13 +8,13 @@ const START = Date.parse('2026-12-01T12:00:00Z')
 const at = (ms: number) => new Date(START + ms).toISOString()
 const MINUTE = 60_000
 
-beforeEach(() => { jest.useFakeTimers({ now: START }) })
-afterEach(() => { jest.useRealTimers() })
+beforeEach(() => { vi.useFakeTimers({ now: START }) })
+afterEach(() => { vi.useRealTimers() })
 
-const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 test('a row left open for hours shows the right age, through reloads that change nothing', async () => {
-  const body = jest.fn(() => 'Alpha')
+  const body = vi.fn(() => 'Alpha')
   const Body = React.memo(function Body() { return <>{body()}</> })
   const Row = React.memo(function Row({ updatedAt }: { updatedAt: string }) {
     return <ListRow testId="row" updatedAt={updatedAt}><Body /></ListRow>
@@ -30,7 +31,7 @@ test('a row left open for hours shows the right age, through reloads that change
 })
 
 test('returning to the tab puts it right at once, and only words that changed redraw', async () => {
-  const drawn = jest.fn()
+  const drawn = vi.fn()
   render(
     <>
       <React.Profiler id="recent" onRender={drawn}><RelativeTime date={at(-MINUTE)} /></React.Profiler>
@@ -39,7 +40,7 @@ test('returning to the tab puts it right at once, and only words that changed re
   )
   drawn.mockClear()
   // The computer slept: time passed, but no timer ran.
-  jest.setSystemTime(START + 30 * MINUTE)
+  vi.setSystemTime(START + 30 * MINUTE)
   act(() => { window.dispatchEvent(new Event('focus')) })
   expect(screen.getByText(/31m ago/)).toBeInTheDocument()
   expect(drawn.mock.calls.map(([id]) => id)).toEqual(['recent'])
@@ -48,9 +49,9 @@ test('returning to the tab puts it right at once, and only words that changed re
 test('one timer serves every time on screen, and stops with the last of them', () => {
   const one = render(<RelativeTime date={at(0)} />)
   const two = render(<RelativeTime date={at(0)} />)
-  expect(jest.getTimerCount()).toBe(1)
+  expect(vi.getTimerCount()).toBe(1)
   one.unmount()
-  expect(jest.getTimerCount()).toBe(1)
+  expect(vi.getTimerCount()).toBe(1)
   two.unmount()
-  expect(jest.getTimerCount()).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
 })

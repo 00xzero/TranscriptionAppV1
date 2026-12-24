@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import { isSentenceBoundary } from '@/core/transcript/text-utils'
 

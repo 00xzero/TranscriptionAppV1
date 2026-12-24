@@ -1,20 +1,20 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import { getEngine } from '@/lib/transcription/engines.server'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 
 async function sentParams({
   tag,
   transcription = {},
 }: { tag?: string; transcription?: Partial<TranscriptionOptions> } = {}) {
-  const saved = { ...process.env }
-  process.env.DEEPGRAM_API_KEY = 'test-key'
-  delete process.env.DEEPGRAM_MODEL
-  delete process.env.DEEPGRAM_TAG
-  if (tag) process.env.DEEPGRAM_TAG = tag
+  vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
+  vi.stubEnv('DEEPGRAM_MODEL', undefined)
+  vi.stubEnv('DEEPGRAM_TAG', undefined)
+  if (tag) vi.stubEnv('DEEPGRAM_TAG', tag)
   try {
     await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',
@@ -26,7 +26,7 @@ async function sentParams({
       transcription: { ...DEFAULT_TRANSCRIPTION_OPTIONS, ...transcription },
     })
   } finally {
-    process.env = saved
+    vi.unstubAllEnvs()
   }
   return new URL(fetchMock.mock.calls[0][0] as string).searchParams
 }
@@ -120,20 +120,13 @@ describe('Deepgram request options', () => {
 
 describe('Deepgram callback credentials', () => {
   const SECRET = '0123456789abcdef'.repeat(4)
-  let saved: NodeJS.ProcessEnv
-
   beforeEach(() => {
-    saved = { ...process.env }
-    process.env.DEEPGRAM_WEBHOOK_SECRET = SECRET
-    process.env.DEEPGRAM_CALLBACK_URL = 'https://tunnel.example/api/webhooks/deepgram'
-    delete process.env.NEXT_PUBLIC_APP_URL
+    vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', SECRET)
+    vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'https://tunnel.example/api/webhooks/deepgram')
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', undefined)
     fetchMock.mockReset()
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ request_id: 'req-1' }) })
     global.fetch = fetchMock
-  })
-
-  afterEach(() => {
-    process.env = saved
   })
 
   test('the callback URL carries deepgram:<secret> for Deepgram to send back as Basic Auth', () => {
@@ -144,30 +137,30 @@ describe('Deepgram callback credentials', () => {
   })
 
   test('without a tunnel it is built from the app URL, credentials and all', () => {
-    delete process.env.DEEPGRAM_CALLBACK_URL
-    process.env.NEXT_PUBLIC_APP_URL = 'https://app.example/'
+    vi.stubEnv('DEEPGRAM_CALLBACK_URL', undefined)
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example/')
     expect(getCallbackUrl()).toBe(`https://deepgram:${SECRET}@app.example/api/webhooks/deepgram`)
   })
 
   test('refuses plain http except on the machine itself, where the secret never leaves it', () => {
-    process.env.DEEPGRAM_CALLBACK_URL = 'http://app.example/api/webhooks/deepgram'
+    vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'http://app.example/api/webhooks/deepgram')
     expect(() => getCallbackUrl()).toThrow('must use https, except on localhost')
 
     for (const local of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) {
-      process.env.DEEPGRAM_CALLBACK_URL = `${local}/api/webhooks/deepgram`
+      vi.stubEnv('DEEPGRAM_CALLBACK_URL', `${local}/api/webhooks/deepgram`)
       expect(new URL(getCallbackUrl()).password).toBe(SECRET)
     }
   })
 
   test('refuses to make one without a secret, or with one that is not hex', () => {
-    delete process.env.DEEPGRAM_WEBHOOK_SECRET
+    vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', undefined)
     expect(() => getCallbackUrl()).toThrow('DEEPGRAM_WEBHOOK_SECRET must be configured')
-    process.env.DEEPGRAM_WEBHOOK_SECRET = 'not%41hex'.padEnd(40, 'x')
+    vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', 'not%41hex'.padEnd(40, 'x'))
     expect(() => getCallbackUrl()).toThrow('DEEPGRAM_WEBHOOK_SECRET must be hex')
   })
 
   test('the URL it makes is exactly the callback Deepgram is sent, through the engine registry', async () => {
-    process.env.DEEPGRAM_API_KEY = 'test-key'
+    vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
 
     await getEngine('deepgram').start({
       mediaUrl: 'https://storage.example/audio.webm',
@@ -183,10 +176,10 @@ describe('Deepgram callback credentials', () => {
   })
 
   test('a Deepgram error that quotes the callback URL is logged and kept without the secret', async () => {
-    process.env.DEEPGRAM_API_KEY = 'test-key'
+    vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
     const quoted = `Bad callback: ${getCallbackUrl()}`
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => quoted })
-    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const result = await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',

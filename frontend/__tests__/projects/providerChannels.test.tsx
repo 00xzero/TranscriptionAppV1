@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import {
@@ -32,17 +33,17 @@ const transcriptSummary = (overrides: Partial<TranscriptSummary> = {}): Transcri
   ...overrides,
 })
 
-const mockRpc = jest.fn()
-const mockChannel = jest.fn()
-const mockRemoveChannel = jest.fn()
-const mockSetAuth = jest.fn()
-const mockFetchProjects = jest.fn()
-const mockFetchTranscripts = jest.fn()
-const mockDeleteProjectRequest = jest.fn()
+const mockRpc = vi.fn()
+const mockChannel = vi.fn()
+const mockRemoveChannel = vi.fn()
+const mockSetAuth = vi.fn()
+const mockFetchProjects = vi.fn()
+const mockFetchTranscripts = vi.fn()
+const mockDeleteProjectRequest = vi.fn()
 type FakeChannel = {
   topic: string
-  on: jest.Mock
-  subscribe: jest.Mock
+  on: Mock
+  subscribe: Mock
 }
 const mockActiveChannels: FakeChannel[] = []
 // Our user id that current_user_id() resolves the signed-in WorkOS user to.
@@ -55,28 +56,28 @@ function signInAs(appUserId: string) {
   setAuthKitState({ user: workosUser(`workos-${appUserId}`) })
 }
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchProjects: () => mockFetchProjects(),
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
-  createProject: jest.fn(),
-  renameProject: jest.fn(),
-  moveTranscriptToProject: jest.fn(),
-  addTranscriptsToProject: jest.fn(),
-  deleteTranscript: jest.fn(),
+  createProject: vi.fn(),
+  renameProject: vi.fn(),
+  moveTranscriptToProject: vi.fn(),
+  addTranscriptsToProject: vi.fn(),
+  deleteTranscript: vi.fn(),
 }))
 
-jest.mock('@/lib/projects/delete-client', () => ({
-  ...jest.requireActual('@/lib/projects/delete-client'),
+vi.mock('@/lib/projects/delete-client', async () => ({
+  ...(await vi.importActual('@/lib/projects/delete-client')),
   deleteProjectRequest: (...args: unknown[]) => mockDeleteProjectRequest(...args),
 }))
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({
     rpc: mockRpc,
     channel: mockChannel,
     removeChannel: mockRemoveChannel,
     getChannels: () => mockActiveChannels,
-    realtime: { setAuth: mockSetAuth, disconnect: jest.fn() },
+    realtime: { setAuth: mockSetAuth, disconnect: vi.fn() },
   }),
 }))
 
@@ -164,14 +165,14 @@ async function openedChannel() {
 
 function listReloads() {
   const lists = {
-    projects: { requestReload: jest.fn(), poll: jest.fn() },
-    transcripts: { requestReload: jest.fn(), poll: jest.fn() },
+    projects: { requestReload: vi.fn(), poll: vi.fn() },
+    transcripts: { requestReload: vi.fn(), poll: vi.fn() },
   }
   return lists
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockFetchProjects.mockResolvedValue([])
   mockFetchTranscripts.mockResolvedValue([])
   mockSetAuth.mockResolvedValue(undefined)
@@ -191,8 +192,8 @@ beforeEach(() => {
     let channel: FakeChannel
     channel = {
       topic: realtimeTopic,
-      on: jest.fn(() => channel),
-      subscribe: jest.fn(() => channel),
+      on: vi.fn(() => channel),
+      subscribe: vi.fn(() => channel),
     }
     mockActiveChannels.push(channel)
     return channel
@@ -288,11 +289,11 @@ describe('ProjectsProvider realtime ownership', () => {
     first.unmount()
     await waitFor(() => expect(mockRemoveChannel).toHaveBeenCalledWith(stuck))
 
-    jest.useFakeTimers()
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.useFakeTimers()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     try {
-      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
       // Never reused, and told once however many tries it takes.
       expect(openedChannels()).toHaveLength(1)
       expect(stuck.subscribe).toHaveBeenCalledTimes(1)
@@ -305,19 +306,19 @@ describe('ProjectsProvider realtime ownership', () => {
         mockActiveChannels.splice(mockActiveChannels.indexOf(channel), 1)
         return 'ok'
       })
-      await act(async () => { await jest.advanceTimersByTimeAsync(10_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
       expect(openedChannels()).toHaveLength(2)
       openedChannels()[1].status('SUBSCRIBED')
       expect(result.current).toBe('connected')
 
       lists.projects.poll.mockClear()
-      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
       expect(lists.projects.poll).not.toHaveBeenCalled()
       expect(openedChannels()).toHaveLength(2)
     } finally {
       unmount()
       errorSpy.mockRestore()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -325,7 +326,7 @@ describe('ProjectsProvider realtime ownership', () => {
     const lists = listReloads()
     const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     const { status } = await openedChannel()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       status('SUBSCRIBED')
       expect(result.current).toBe('connected')
@@ -335,12 +336,12 @@ describe('ProjectsProvider realtime ownership', () => {
       status('CHANNEL_ERROR')
       expect(result.current).toBe('connecting')
       for (const failure of ['TIMED_OUT', 'CHANNEL_ERROR', 'TIMED_OUT', 'CHANNEL_ERROR']) {
-        act(() => { jest.advanceTimersByTime(1000) })
+        act(() => { vi.advanceTimersByTime(1000) })
         status(failure)
       }
       expect(result.current).toBe('connecting')
       expect(lists.projects.poll).not.toHaveBeenCalled()
-      act(() => { jest.advanceTimersByTime(1000) })
+      act(() => { vi.advanceTimersByTime(1000) })
       expect(result.current).toBe('disconnected')
       expect(lists.projects.poll).toHaveBeenCalledTimes(1)
       status('CHANNEL_ERROR')
@@ -351,11 +352,11 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(result.current).toBe('connected')
       expect(openedChannels()).toHaveLength(1)
       expect(lists.projects.requestReload).toHaveBeenCalledTimes(2)
-      act(() => { jest.advanceTimersByTime(20_000) })
+      act(() => { vi.advanceTimersByTime(20_000) })
       expect(lists.projects.poll).toHaveBeenCalledTimes(1)
     } finally {
       unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -363,15 +364,15 @@ describe('ProjectsProvider realtime ownership', () => {
     const lists = listReloads()
     const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     await openedChannel()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       openedChannels()[0].status('SUBSCRIBED')
       const delays = [1000, 2000, 5000, 10_000, 10_000, 10_000, 10_000]
       for (const [index, delay] of delays.entries()) {
         openedChannels()[index].status('CLOSED')
-        await act(async () => { await jest.advanceTimersByTimeAsync(delay - 1) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(delay - 1) })
         expect(openedChannels()).toHaveLength(index + 1)
-        await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(1) })
         expect(openedChannels()).toHaveLength(index + 2)
       }
       expect(result.current).toBe('disconnected')
@@ -387,43 +388,43 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(lists.projects.requestReload).toHaveBeenCalledTimes(2)
     } finally {
       unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('keeps trying when the channel cannot be set up', async () => {
-    jest.useFakeTimers()
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.useFakeTimers()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     mockSetAuth.mockRejectedValue(new Error('no token'))
     const lists = listReloads()
     const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     try {
-      await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
       expect(mockSetAuth.mock.calls.length).toBeGreaterThan(6)
       expect(errorSpy).toHaveBeenCalledTimes(1)
       expect(lists.projects.poll).toHaveBeenCalledTimes(12)
       mockSetAuth.mockResolvedValue(undefined)
-      await act(async () => { await jest.advanceTimersByTimeAsync(10_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
       openedChannels()[0].status('SUBSCRIBED')
       expect(result.current).toBe('connected')
     } finally {
       unmount()
       errorSpy.mockRestore()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('falls back to polling when the first connection never comes', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const token = deferred<void>()
     mockSetAuth.mockReturnValue(token.promise)
     const lists = listReloads()
     const { result, unmount } = renderHook(() => useListSignals('user-a', lists))
     try {
-      await act(async () => { await jest.advanceTimersByTimeAsync(4999) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
       expect(result.current).toBe('connecting')
       expect(lists.projects.poll).not.toHaveBeenCalled()
-      await act(async () => { await jest.advanceTimersByTimeAsync(5001) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5001) })
       expect(result.current).toBe('disconnected')
       expect(lists.projects.poll).toHaveBeenCalledTimes(2)
       expect(lists.transcripts.poll).toHaveBeenCalledTimes(2)
@@ -434,12 +435,12 @@ describe('ProjectsProvider realtime ownership', () => {
       })
       openedChannels()[0].status('SUBSCRIBED')
       expect(result.current).toBe('connected')
-      await act(async () => { await jest.advanceTimersByTimeAsync(20_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
       expect(lists.projects.poll).toHaveBeenCalledTimes(2)
     } finally {
       token.resolve()
       unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -462,19 +463,19 @@ describe('ProjectsProvider realtime ownership', () => {
     const lists = listReloads()
     const { unmount } = renderHook(() => useListSignals('user-a', lists))
     await openedChannel()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const { signal, status } = openedChannels()[0]
       status('CLOSED')
       unmount()
       status('SUBSCRIBED')
       signal('projects')
-      await jest.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(60_000)
       expect(openedChannels()).toHaveLength(1)
       expect(lists.projects.requestReload).not.toHaveBeenCalled()
       expect(lists.projects.poll).not.toHaveBeenCalled()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -503,7 +504,7 @@ describe('ProjectsProvider realtime ownership', () => {
 
   test('does not remount app content when auth resolves', async () => {
     signInAs('user-a')
-    const onMount = jest.fn()
+    const onMount = vi.fn()
 
     function MountProbe() {
       React.useEffect(() => {
@@ -665,7 +666,7 @@ describe('ProjectsProvider realtime ownership', () => {
   })
 
   test('provider-exposed mutation invalidates an already-running snapshot', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const staleFetch = deferred<Project[]>()
     const reconciliation = deferred<Project[]>()
     signInAs('user-a')
@@ -698,7 +699,7 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(screen.getByTestId('mutation-project-ids')).toBeEmptyDOMElement()
 
       await act(async () => {
-        jest.advanceTimersByTime(250)
+        vi.advanceTimersByTime(250)
         await Promise.resolve()
       })
       expect(mockFetchProjects).toHaveBeenCalledTimes(2)
@@ -710,7 +711,7 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(screen.getByTestId('mutation-project-ids')).toBeEmptyDOMElement()
     } finally {
       unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -792,13 +793,13 @@ describe('ProjectsProvider realtime ownership', () => {
     await waitFor(() => expect(screen.getByTestId('isolated-transcript')).toHaveTextContent(TRANSCRIPT_A))
     const { signal } = await openedChannel()
 
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const counts = () => [projectRenders.length, transcriptRenders.length, mixedRenders.length]
       const renderedBy = async (table: string) => {
         const before = counts()
         signal(table)
-        await act(async () => { await jest.advanceTimersByTimeAsync(250) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(250) })
         return counts().map((count, index) => count - before[index])
       }
 
@@ -808,7 +809,7 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(await renderedBy('transcripts')).toEqual([0, 1, 1])
     } finally {
       view.unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -877,12 +878,12 @@ describe('ProjectsProvider realtime ownership', () => {
     expect(transcriptCommits).toHaveLength(1)
 
     const { signal, status } = await openedChannel()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const rendersBeforeSignal = projectRenders.length
       mockFetchProjects.mockResolvedValue([{ ...projects[0], name: 'Updated project' }, ...projects.slice(1)])
       signal('projects')
-      await act(async () => { await jest.advanceTimersByTimeAsync(250) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(250) })
       expect(screen.getByTestId('large-project-count')).toHaveTextContent('Updated project')
       expect(projectRenders.length - rendersBeforeSignal).toBe(1)
       expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
@@ -894,12 +895,12 @@ describe('ProjectsProvider realtime ownership', () => {
       expect(mockFetchTranscripts).toHaveBeenCalledTimes(1)
 
       status('TIMED_OUT')
-      await act(async () => { await jest.advanceTimersByTimeAsync(5000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
       expect(mockFetchProjects).toHaveBeenCalledTimes(2)
       expect(mockFetchTranscripts).toHaveBeenCalledTimes(2)
     } finally {
       unmount()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })

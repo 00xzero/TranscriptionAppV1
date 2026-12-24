@@ -1,12 +1,13 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-jest.mock('@/lib/recording/session', () => ({
-  saveRecovered: jest.fn(),
-  discardRecovered: jest.fn(),
-  exportRecovered: jest.fn(),
-  // jest.setup.ts calls this global reset; keep it defined under the mock.
-  __resetForTesting: jest.fn(),
+vi.mock('@/lib/recording/session', () => ({
+  saveRecovered: vi.fn(),
+  discardRecovered: vi.fn(),
+  exportRecovered: vi.fn(),
+  // vitest.setup.ts calls this global reset; keep it defined under the mock.
+  __resetForTesting: vi.fn(),
 }))
 
 import RecoveryModal from '@/components/RecordingSession/RecoveryModal'
@@ -14,9 +15,9 @@ import { saveRecovered, discardRecovered, exportRecovered } from '@/lib/recordin
 import type { RecoverableInfo } from '@/lib/recording/session'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-const mockSave = jest.mocked(saveRecovered)
-const mockDiscard = jest.mocked(discardRecovered)
-const mockExport = jest.mocked(exportRecovered)
+const mockSave = vi.mocked(saveRecovered)
+const mockDiscard = vi.mocked(discardRecovered)
+const mockExport = vi.mocked(exportRecovered)
 
 function makeInfo(overrides: Partial<RecoverableInfo> = {}): RecoverableInfo {
   return {
@@ -43,7 +44,7 @@ function setOnline(value: boolean) {
 
 describe('RecoveryModal', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     setOnline(true)
     mockSave.mockResolvedValue({ ok: true })
     mockDiscard.mockResolvedValue(undefined)

@@ -1,16 +1,17 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test, vi } from 'vitest'
 
 import { EventEmitter } from 'node:events'
 
-const spawnMock = jest.fn((_path: string, _args: string[]) => {
+const spawnMock = vi.fn((_path: string, _args: string[]) => {
     const proc = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), killed: false, exitCode: 0 })
     setImmediate(() => proc.emit('close', 0))
     return proc
 })
 
-jest.mock('node:child_process', () => ({ spawn: (...args: [string, string[]]) => spawnMock(...args) }))
-jest.mock('@ffmpeg-installer/ffmpeg', () => ({ path: 'ffmpeg' }))
-jest.mock('@ffprobe-installer/ffprobe', () => ({ path: 'ffprobe' }))
+vi.mock('node:child_process', () => ({ spawn: (...args: [string, string[]]) => spawnMock(...args) }))
+vi.mock('@ffmpeg-installer/ffmpeg', () => ({ default: { path: 'ffmpeg' } }))
+vi.mock('@ffprobe-installer/ffprobe', () => ({ default: { path: 'ffprobe' } }))
 
 import { prepareAudioFile } from '@/lib/audio/ffmpeg'
 

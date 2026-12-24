@@ -1,11 +1,12 @@
+import { expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useEditorPlayback } from '@/app/(app)/editor/[id]/hooks/useEditorPlayback'
 import { pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 
-jest.mock('@/lib/auth/account-bound-fetch', () => ({ pageAccountFetch: jest.fn() }))
+vi.mock('@/lib/auth/account-bound-fetch', () => ({ pageAccountFetch: vi.fn() }))
 
-const AudioPlayer = jest.requireActual<typeof import('@/components/AudioPlayer')>('@/components/AudioPlayer').default
+const AudioPlayer = (await vi.importActual<typeof import('@/components/AudioPlayer')>('@/components/AudioPlayer')).default
 
 const noop = () => undefined
 const keepExpanded = () => false
@@ -53,7 +54,7 @@ it.each([
   ['Home', 0],
 ] as const)('keeps the fallback slider %s seek when the refreshed audio loads', async (key, target) => {
   let respond!: (response: Response) => void
-  jest.mocked(pageAccountFetch).mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+  vi.mocked(pageAccountFetch).mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
   const { container } = render(<FallbackPlayer />)
   const audio = container.querySelector('audio')!
   let mediaError: MediaError | null = null

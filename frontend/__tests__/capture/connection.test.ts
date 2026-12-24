@@ -1,38 +1,39 @@
+import { afterEach, expect, test, vi } from 'vitest'
 import { withCaptureConnection } from '@/lib/capture/connection'
 
 function network(online: boolean) {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
   window.dispatchEvent(new Event(online ? 'online' : 'offline'))
 }
-afterEach(() => { network(true); jest.useRealTimers() })
+afterEach(() => { network(true); vi.useRealTimers() })
 
 test('offline settles a stalled request, aborts its transport and never resumes on online', async () => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   const pending = Promise.withResolvers<string>()
   let signal!: AbortSignal
-  const work = jest.fn((owned: AbortSignal) => { signal = owned; return pending.promise })
+  const work = vi.fn((owned: AbortSignal) => { signal = owned; return pending.promise })
   const result = withCaptureConnection(work).catch(error => error)
   await Promise.resolve(); await Promise.resolve()
   network(false)
   expect(await result).toMatchObject({ name: 'CaptureOfflineError' })
   expect(signal.aborted).toBe(true)
   network(true)
-  await jest.advanceTimersByTimeAsync(120_000)
+  await vi.advanceTimersByTimeAsync(120_000)
   pending.resolve('late'); await Promise.resolve()
   expect(work).toHaveBeenCalledTimes(1)
   expect(await withCaptureConnection(async () => 'explicit retry')).toBe('explicit retry')
 })
 test('starting offline dispatches nothing', async () => {
   network(false)
-  const work = jest.fn()
+  const work = vi.fn()
   await expect(withCaptureConnection(work)).rejects.toHaveProperty('name', 'CaptureOfflineError')
   expect(work).not.toHaveBeenCalled()
 })
 test('deadline has a distinct error and does not abort the caller', async () => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   const caller = new AbortController()
   const result = withCaptureConnection(() => new Promise(() => {}), caller.signal, 50).catch(error => error)
-  await jest.advanceTimersByTimeAsync(50)
+  await vi.advanceTimersByTimeAsync(50)
   expect(await result).toHaveProperty('name', 'CaptureTimeoutError')
   expect(caller.signal.aborted).toBe(false)
 })

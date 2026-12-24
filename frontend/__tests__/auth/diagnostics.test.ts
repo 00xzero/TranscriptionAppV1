@@ -1,9 +1,10 @@
+import { afterEach, expect, test, vi } from 'vitest'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
 
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 test('logs only recognized error metadata, never messages, payloads or arbitrary codes', () => {
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const diagnose = authDiagnostics('password')
   const secret = 'private@example.com/password/token?secret=123'
   diagnose('failed', Object.assign(new Error(secret), {
@@ -18,8 +19,8 @@ test('logs only recognized error metadata, never messages, payloads or arbitrary
 })
 
 test('keeps one correlation id through first failure, exhausted retries and recovery without flooding logs', () => {
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-  const info = jest.spyOn(console, 'info').mockImplementation(() => {})
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
   const diagnose = authDiagnostics('identity', 6)
   diagnose('recovered')
   expect(info).not.toHaveBeenCalled()

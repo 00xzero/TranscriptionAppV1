@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, type Mock, type MockInstance, test, vi } from 'vitest'
 import React, { startTransition } from 'react'
 import { act, render, renderHook, waitFor } from '@testing-library/react'
 import {
@@ -23,13 +24,13 @@ function deferred<T>() {
 
 describe('useLiveList', () => {
   beforeEach(() => {
-    jest.useRealTimers()
-    jest.clearAllMocks()
+    vi.useRealTimers()
+    vi.clearAllMocks()
   })
 
   test('retains settled data without returning to loading during a refetch', async () => {
     const refresh = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockResolvedValueOnce([{ id: 'old', title: 'Old transcript' }])
       .mockReturnValueOnce(refresh.promise)
@@ -60,7 +61,7 @@ describe('useLiveList', () => {
 
   test('a reload that finds nothing changed keeps the same list', async () => {
     const rows = () => [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }]
-    const fetchFn = jest.fn().mockImplementation(async () => rows())
+    const fetchFn = vi.fn().mockImplementation(async () => rows())
     const { result } = renderHook(() => useLiveList<Row>(fetchFn))
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     const held = result.current.data
@@ -76,10 +77,10 @@ describe('useLiveList', () => {
   })
 
   test('does not refetch an optimistic mutation before its write settles', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const preWriteFetch = deferred<Row[]>()
     const postWriteFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockResolvedValueOnce([{ id: 'row', title: 'Old title' }])
       .mockReturnValueOnce(preWriteFetch.promise)
@@ -113,7 +114,7 @@ describe('useLiveList', () => {
     expect(result.current.data).toEqual([{ id: 'row', title: 'Optimistic title' }])
 
     await act(async () => {
-      jest.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(2000)
       await Promise.resolve()
     })
     expect(fetchFn).toHaveBeenCalledTimes(2)
@@ -135,13 +136,13 @@ describe('useLiveList', () => {
       { id: 'row', title: 'Saved title' },
       { id: 'live', title: 'Added elsewhere' },
     ])
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('starts explicit refetch after the active fetch and keeps its caller pending', async () => {
     const olderFetch = deferred<Row[]>()
     const newerFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockReturnValueOnce(olderFetch.promise)
       .mockReturnValueOnce(newerFetch.promise)
@@ -181,7 +182,7 @@ describe('useLiveList', () => {
   test('coalesces explicit callers onto the same not-yet-started fetch', async () => {
     const activeFetch = deferred<Row[]>()
     const qualifyingFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockReturnValueOnce(activeFetch.promise)
       .mockReturnValueOnce(qualifyingFetch.promise)
@@ -212,7 +213,7 @@ describe('useLiveList', () => {
 
   test('rejects explicit callers on a qualifying failure without clearing settled data', async () => {
     const failure = new Error('refresh failed')
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockResolvedValueOnce([{ id: 'settled', title: 'Settled' }])
       .mockRejectedValueOnce(failure)
@@ -227,7 +228,7 @@ describe('useLiveList', () => {
   })
 
   test('does not log scope cancellation from background reconciliation', async () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
     try {
       await act(async () => {
@@ -246,7 +247,7 @@ describe('useLiveList', () => {
 
   test('exposes a fatal initial failure and clears it after an explicit recovery', async () => {
     const failure = new Error('initial failure')
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockRejectedValueOnce(failure)
       .mockResolvedValueOnce([{ id: 'recovered', title: 'Recovered' }])
@@ -266,7 +267,7 @@ describe('useLiveList', () => {
   test('rejects outstanding explicit callers with the named error on scope change', async () => {
     const pendingRefresh = deferred<Row[]>()
     const nextScopeFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockResolvedValueOnce([{ id: 'old', title: 'Old' }])
       .mockReturnValueOnce(pendingRefresh.promise)
@@ -293,7 +294,7 @@ describe('useLiveList', () => {
   test('preserves optimistic work started by a child effect in the new epoch', async () => {
     const oldScopeFetch = deferred<Row[]>()
     const newScopeFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockReturnValueOnce(oldScopeFetch.promise)
       .mockReturnValueOnce(newScopeFetch.promise)
@@ -350,7 +351,7 @@ describe('useLiveList', () => {
   })
 
   test('keeps disabled data identity stable across rerenders', () => {
-    const fetchFn = jest.fn().mockResolvedValue([])
+    const fetchFn = vi.fn().mockResolvedValue([])
     const { result, rerender } = renderHook(
       ({ renderCount }: { renderCount: number }) => {
         void renderCount
@@ -371,7 +372,7 @@ describe('useLiveList', () => {
     const firstA = deferred<Row[]>()
     const scopeB = deferred<Row[]>()
     const secondA = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockReturnValueOnce(firstA.promise)
       .mockReturnValueOnce(scopeB.promise)
@@ -415,7 +416,7 @@ describe('useLiveList', () => {
   })
 
   test('resolves current disabled refetches but rejects callbacks from the previous epoch', async () => {
-    const fetchFn = jest.fn().mockResolvedValue([])
+    const fetchFn = vi.fn().mockResolvedValue([])
     const { result, rerender } = renderHook(
       ({ enabled }: { enabled: boolean }) =>
         useLiveList<Row>(fetchFn, {
@@ -433,7 +434,7 @@ describe('useLiveList', () => {
   })
 
   test('invalidates epoch callbacks on unmount and restores them in Strict Mode', async () => {
-    const fetchFn = jest.fn().mockResolvedValue([])
+    const fetchFn = vi.fn().mockResolvedValue([])
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <React.StrictMode>{children}</React.StrictMode>
     )
@@ -450,7 +451,7 @@ describe('useLiveList', () => {
   })
 
   test('does not advance the committed epoch for an abandoned transition render', async () => {
-    const fetchFn = jest.fn().mockResolvedValue([])
+    const fetchFn = vi.fn().mockResolvedValue([])
     const never = new Promise<void>(() => undefined)
     let setUser!: React.Dispatch<React.SetStateAction<string>>
     let committedResult!: ReturnType<typeof useLiveList<Row>>
@@ -489,8 +490,8 @@ describe('useLiveList', () => {
   })
 
   test('does no work and exposes empty settled data when fully disabled', async () => {
-    jest.useFakeTimers()
-    const fetchFn = jest.fn().mockResolvedValue([{ id: 'old', title: 'Old transcript' }])
+    vi.useFakeTimers()
+    const fetchFn = vi.fn().mockResolvedValue([{ id: 'old', title: 'Old transcript' }])
 
     const { result } = renderHook(() =>
       useLiveList<Row>(fetchFn, {
@@ -504,16 +505,16 @@ describe('useLiveList', () => {
     expect(fetchFn).not.toHaveBeenCalled()
 
     await act(async () => {
-      jest.advanceTimersByTime(100)
+      vi.advanceTimersByTime(100)
       await Promise.resolve()
     })
     expect(fetchFn).not.toHaveBeenCalled()
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('changing fetchFn alone preserves data while using the latest callback', async () => {
-    const firstFetch = jest.fn().mockResolvedValue([{ id: 'first', title: 'First' }])
-    const latestFetch = jest.fn().mockResolvedValue([{ id: 'latest', title: 'Latest' }])
+    const firstFetch = vi.fn().mockResolvedValue([{ id: 'first', title: 'First' }])
+    const latestFetch = vi.fn().mockResolvedValue([{ id: 'latest', title: 'Latest' }])
     const { result, rerender } = renderHook(
       ({ currentFetch }: { currentFetch: () => Promise<Row[]> }) =>
         useLiveList<Row>(currentFetch),
@@ -534,9 +535,9 @@ describe('useLiveList', () => {
   })
 
   test('uses the latest callback when scope and callback change in the same commit', async () => {
-    const firstFetch = jest.fn().mockResolvedValue([{ id: 'first', title: 'First' }])
+    const firstFetch = vi.fn().mockResolvedValue([{ id: 'first', title: 'First' }])
     const secondRequest = deferred<Row[]>()
-    const secondFetch = jest.fn().mockReturnValue(secondRequest.promise)
+    const secondFetch = vi.fn().mockReturnValue(secondRequest.promise)
     const { result, rerender } = renderHook(
       ({ user, currentFetch }: { user: string; currentFetch: () => Promise<Row[]> }) =>
         useLiveList<Row>(currentFetch, {
@@ -566,7 +567,7 @@ describe('useLiveList', () => {
   test('invalidates an in-flight fetch and starts clean after re-enabling', async () => {
     const staleFetch = deferred<Row[]>()
     const freshFetch = deferred<Row[]>()
-    const fetchFn = jest
+    const fetchFn = vi
       .fn()
       .mockReturnValueOnce(staleFetch.promise)
       .mockReturnValueOnce(freshFetch.promise)
@@ -608,14 +609,14 @@ describe('useLiveList', () => {
 
   describe('reload requests', () => {
     const flush = () => act(async () => { await Promise.resolve() })
-    const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
-    beforeEach(() => jest.useFakeTimers())
-    afterEach(() => jest.useRealTimers())
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => vi.useRealTimers())
 
     test('a signal reloads after a quiet moment, and a read already under way is shown meanwhile', async () => {
       const early = deferred<Row[]>()
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockReturnValueOnce(early.promise)
         .mockResolvedValueOnce([{ id: 'row', title: 'After the change' }])
@@ -639,7 +640,7 @@ describe('useLiveList', () => {
 
     test('a list loads and keeps up while signals arrive faster than its reads finish', async () => {
       let version = 0
-      const fetchFn = jest.fn(async () => {
+      const fetchFn = vi.fn(async () => {
         const title = String(version)
         await new Promise((resolve) => setTimeout(resolve, 300))
         return [{ id: 'row', title }]
@@ -660,7 +661,7 @@ describe('useLiveList', () => {
     })
 
     test('continuous signals wait at most two seconds', async () => {
-      const fetchFn = jest.fn().mockResolvedValue([])
+      const fetchFn = vi.fn().mockResolvedValue([])
       const { result } = renderHook(() => useLiveList<Row>(fetchFn))
       await flush()
 
@@ -677,7 +678,7 @@ describe('useLiveList', () => {
     test('the first read is shown when the channel connects meanwhile, and a catch-up follows', async () => {
       const first = deferred<Row[]>()
       const catchUp = deferred<Row[]>()
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockReturnValueOnce(first.promise)
         .mockReturnValueOnce(catchUp.promise)
@@ -703,7 +704,7 @@ describe('useLiveList', () => {
     test('after a failed first read, connecting during a poll reads again as soon as it ends', async () => {
       const poll = deferred<Row[]>()
       const catchUp = deferred<Row[]>()
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockRejectedValueOnce(new Error('offline'))
         .mockReturnValueOnce(poll.promise)
@@ -733,7 +734,7 @@ describe('useLiveList', () => {
       const poll = deferred<Row[]>()
       const reconnectFetch = deferred<Row[]>()
       const explicitFetch = deferred<Row[]>()
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockResolvedValueOnce([{ id: 'initial', title: 'Initial' }])
         .mockReturnValueOnce(poll.promise)
@@ -774,10 +775,10 @@ describe('useLiveList', () => {
     })
 
     test('a failed reload is retried fast, then slowly, until one succeeds without a new signal', async () => {
-      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
       try {
         const failure = new Error('offline')
-        const fetchFn = jest
+        const fetchFn = vi
           .fn()
           .mockResolvedValueOnce([{ id: 'row', title: 'Old name' }])
           .mockRejectedValue(failure)
@@ -811,11 +812,11 @@ describe('useLiveList', () => {
     })
 
     describe('once the fast retries have failed', () => {
-      let errorSpy: jest.SpyInstance
-      beforeEach(() => { errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined) })
+      let errorSpy: MockInstance
+      beforeEach(() => { errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined) })
       afterEach(() => errorSpy.mockRestore())
 
-      const failFastRetries = async (fetchFn: jest.Mock) => {
+      const failFastRetries = async (fetchFn: Mock) => {
         const hook = renderHook(() => useLiveList<Row>(fetchFn))
         await flush()
         act(() => hook.result.current.reloads.requestReload('signal'))
@@ -825,7 +826,7 @@ describe('useLiveList', () => {
       }
 
       test('new signals neither bring the next try forward nor put it off', async () => {
-        const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+        const fetchFn = vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
         const { result } = await failFastRetries(fetchFn)
 
         for (let index = 0; index < 4; index += 1) {
@@ -842,7 +843,7 @@ describe('useLiveList', () => {
 
       test('a try that fails after a signal overtook it still counts', async () => {
         const slow = deferred<Row[]>()
-        const fetchFn = jest.fn().mockResolvedValueOnce([])
+        const fetchFn = vi.fn().mockResolvedValueOnce([])
         for (let index = 0; index < 4; index += 1) fetchFn.mockRejectedValueOnce(new Error('offline'))
         fetchFn.mockReturnValueOnce(slow.promise).mockResolvedValue([{ id: 'row', title: 'Current' }])
         const { result } = await failFastRetries(fetchFn)
@@ -861,7 +862,7 @@ describe('useLiveList', () => {
       })
 
       test('connecting reads at once', async () => {
-        const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+        const fetchFn = vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
         const { result } = await failFastRetries(fetchFn)
         fetchFn.mockResolvedValue([{ id: 'row', title: 'Current' }])
         act(() => result.current.reloads.requestReload('connected'))
@@ -871,7 +872,7 @@ describe('useLiveList', () => {
     })
 
     test('new signals leave the quick retries where they are', async () => {
-      const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+      const fetchFn = vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
       const { result } = renderHook(() => useLiveList<Row>(fetchFn))
       await flush()
       act(() => result.current.reloads.requestReload('signal'))
@@ -891,7 +892,7 @@ describe('useLiveList', () => {
     test('a read that never answers is given up after 30 s, and the list recovers', async () => {
       const stalled = deferred<Row[]>()
       const signals: AbortSignal[] = []
-      const fetchFn = jest.fn((signal: AbortSignal) => {
+      const fetchFn = vi.fn((signal: AbortSignal) => {
         signals.push(signal)
         if (signals.length === 1) return Promise.resolve([{ id: 'row', title: 'Old name' }])
         if (signals.length === 2) return stalled.promise
@@ -922,7 +923,7 @@ describe('useLiveList', () => {
     })
 
     test('a first read that never answers ends in an error, and trying again recovers', async () => {
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockReturnValueOnce(new Promise(() => undefined))
         .mockResolvedValue([{ id: 'row', title: 'Loaded' }])
@@ -943,7 +944,7 @@ describe('useLiveList', () => {
     test('a signal and its retry wait for a slow write, and the old value never returns', async () => {
       const beforeWrite = deferred<Row[]>()
       const shown: string[] = []
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockResolvedValueOnce([{ id: 'row', title: 'Old name' }])
         .mockRejectedValueOnce(new Error('offline'))
@@ -982,7 +983,7 @@ describe('useLiveList', () => {
 
     test('a signal survives being overtaken by an ordinary refetch that fails', async () => {
       const signalled = deferred<Row[]>()
-      const fetchFn = jest
+      const fetchFn = vi
         .fn()
         .mockResolvedValueOnce([{ id: 'row', title: 'Old name' }])
         .mockReturnValueOnce(signalled.promise)
@@ -1012,7 +1013,7 @@ describe('useLiveList', () => {
       ['the page goes away', true],
     ])('a read under way is cancelled, with its time limit, when %s', async (_, leaves) => {
       const signals: AbortSignal[] = []
-      const fetchFn = jest.fn((signal: AbortSignal) => {
+      const fetchFn = vi.fn((signal: AbortSignal) => {
         signals.push(signal)
         return signals.length === 1
           ? new Promise<Row[]>(() => undefined)
@@ -1023,13 +1024,13 @@ describe('useLiveList', () => {
         { initialProps: { scopeKey: 'user-a' } }
       )
       await advance(0)
-      expect(jest.getTimerCount()).toBe(1)
+      expect(vi.getTimerCount()).toBe(1)
 
       if (leaves) unmount()
       else rerender({ scopeKey: 'user-b' })
       await advance(0)
       expect(signals[0].aborted).toBe(true)
-      expect(jest.getTimerCount()).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
       if (!leaves) {
         expect(signals[1].aborted).toBe(false)
         expect(result.current.data).toEqual([{ id: 'row', title: 'Second account' }])
@@ -1038,7 +1039,7 @@ describe('useLiveList', () => {
     })
 
     test('retries stop on unmount', async () => {
-      const fetchFn = jest.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
+      const fetchFn = vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error('offline'))
       const { result, unmount } = renderHook(() => useLiveList<Row>(fetchFn))
       await flush()
       act(() => result.current.reloads.requestReload('signal'))

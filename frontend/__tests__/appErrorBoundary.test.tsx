@@ -1,12 +1,13 @@
+import { expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import AppPageError from '@/app/(app)/error'
 
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 
 test('a crashed page offers to load it again, and a way back', async () => {
-  const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
-  const retry = jest.fn()
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const retry = vi.fn()
   render(<AppPageError error={Object.assign(new Error('boom'), { digest: 'abc123' })} retry={retry} />)
 
   expect(screen.getByRole('alert')).toHaveTextContent('Reference: abc123')

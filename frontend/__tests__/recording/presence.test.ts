@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   BroadcastChannelPresence,
   FakePresenceBus,
@@ -42,7 +43,7 @@ describe('FakeRecordingPresence', () => {
     const owner = new FakeRecordingPresence(bus)
     const observer = new FakeRecordingPresence(bus)
 
-    const listener = jest.fn()
+    const listener = vi.fn()
     const unsubscribe = observer.subscribe(listener)
 
     owner.publish(makePresence())
@@ -66,7 +67,7 @@ describe('BroadcastChannelPresence', () => {
 
   test('same-tab subscribers are notified on local publish and clear', () => {
     const channel = new BroadcastChannelPresence()
-    const listener = jest.fn()
+    const listener = vi.fn()
     const unsubscribe = channel.subscribe(listener)
 
     channel.publish(makePresence())

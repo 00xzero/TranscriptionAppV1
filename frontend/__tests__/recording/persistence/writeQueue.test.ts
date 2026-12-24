@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import { SessionWriteQueue } from '@/lib/recording/persistence/writeQueue'
 import { InMemorySessionPersistence } from '@/lib/recording/persistence/inMemory'
 import type {
@@ -191,7 +192,7 @@ describe('SessionWriteQueue downgrade', () => {
   test('onDowngrade fires once on a chunk write failure', async () => {
     const fake = new LoggingPersistence()
     fake.failPutChunk = true
-    const onDowngrade = jest.fn()
+    const onDowngrade = vi.fn()
     const queue = new SessionWriteQueue(fake, SESSION_ID, onDowngrade)
 
     queue.enqueueSession(makeRecord())
@@ -210,7 +211,7 @@ describe('SessionWriteQueue downgrade', () => {
   test('onDowngrade fires when the first putSession fails (early open failure)', async () => {
     const fake = new LoggingPersistence()
     fake.failPutSession = true
-    const onDowngrade = jest.fn()
+    const onDowngrade = vi.fn()
     const queue = new SessionWriteQueue(fake, SESSION_ID, onDowngrade)
 
     queue.enqueueSession(makeRecord())
@@ -304,7 +305,7 @@ test('foreground readiness does not redefine full queue settlement', async () =>
   const store = new InMemorySessionPersistence()
   const first = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
-  jest.spyOn(store, 'deleteSession').mockReturnValue(finish.promise)
+  vi.spyOn(store, 'deleteSession').mockReturnValue(finish.promise)
   Object.assign(store, { deletionReady: () => first.promise })
   const queue = new SessionWriteQueue(store, SESSION_ID)
   queue.enqueueSession(makeRecord())

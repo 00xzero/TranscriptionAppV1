@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import { runCaptureUpload } from '@/lib/capture/upload'
 import {
@@ -18,7 +19,7 @@ import {
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-const mockRunCaptureUpload = jest.mocked(runCaptureUpload)
+const mockRunCaptureUpload = vi.mocked(runCaptureUpload)
 const CODEC = { mime: 'audio/webm', extension: 'webm' as const }
 
 async function attach(stream: MediaStream): Promise<void> {
@@ -56,7 +57,7 @@ describe('recorder-failure salvage policy', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('track end above the empty floor auto-submits with a banner', async () => {
@@ -65,7 +66,7 @@ describe('recorder-failure salvage policy', () => {
       transcriptId: 'p1',
       outcome: 'started',
     })
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(1_000_000)
 
     const stream = createFakeStream()
@@ -84,7 +85,7 @@ describe('recorder-failure salvage policy', () => {
   })
 
   test('track end below the empty floor discards with a banner', async () => {
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(2_000_000)
 
     const stream = createFakeStream()
@@ -105,7 +106,7 @@ describe('recorder-failure salvage policy', () => {
       transcriptId: 'p-recorder-error',
       outcome: 'started',
     })
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(2_500_000)
 
     const stream = createFakeStream()
@@ -132,27 +133,27 @@ describe('recorder-failure salvage policy', () => {
       transcriptId: 'p2',
       outcome: 'started',
     })
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(3_000_000)
 
     const stream = createFakeStream()
     await attach(stream)
 
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       recordChunk(new Blob([new Uint8Array(8192)])) // >= 4 KB
       now.mockReturnValue(3_003_000) // >= 2 s active
 
       getFakeTrack(stream).dispatchEvent(new Event('mute'))
       // The controller debounces sustained mute (3 s) before reporting it.
-      jest.advanceTimersByTime(3_000)
+      vi.advanceTimersByTime(3_000)
 
       expect(getSnapshot().microphoneMuted).toBe(true)
       expect(getSnapshot().salvageMessage).toBeNull()
       expect(getSnapshot().state).toBe('recording')
       expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })

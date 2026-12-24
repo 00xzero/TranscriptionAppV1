@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 /**
  * Soniox returns pieces of words. The fixtures are made up, shaped like the

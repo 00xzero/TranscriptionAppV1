@@ -1,18 +1,19 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import http from 'node:http'
 import { runCaptureUpload } from '@/lib/capture/upload'
 import { createCaptureSubmission, abandonCaptureSubmission } from '@/lib/capture/submission'
 import { CAPTURE_TRANSFER_FAILED_MESSAGE } from '@/lib/capture/storageTransfer'
 
 // Real installed TUS/Node HTTP client. Only app APIs, row reads and auth are fixtures.
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'fixture-token'), notifyAccountChanged: jest.fn() }))
-const deleteRequest = jest.fn(async (_id: string, _user: string) => {})
-jest.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (id: string, user: string) => deleteRequest(id, user) }))
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'fixture-token'), notifyAccountChanged: vi.fn() }))
+const deleteRequest = vi.fn(async (_id: string, _user: string) => {})
+vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (id: string, user: string) => deleteRequest(id, user) }))
 let row: { id: string; user_id: string; upload_intent_id: string; source_object_key: string | null; project_id: null; title: string } | null
 let reads = 0
 let readFailures = 0
 let objectBytes = 0
-jest.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
+vi.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
   from: () => ({
     select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: async () => {
       reads++
@@ -27,7 +28,7 @@ jest.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
 }) }))
 
 const CHUNK = 6 * 1024 * 1024
-jest.setTimeout(20_000)
+vi.setConfig({ testTimeout: 20_000 })
 const oldUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
 const oldKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 const originalFetch = global.fetch
@@ -53,7 +54,7 @@ beforeEach(async () => {
   Object.assign(buffer, { size: buffer.length, name: 'rec.webm', type: 'audio/webm' })
   file = buffer as unknown as File
   context = createCaptureSubmission('u', 'intent', file, 'recording')
-  global.fetch = jest.fn(async (url) => {
+  global.fetch = vi.fn(async (url) => {
     if (url === '/api/transcripts') { creates++; return new Response(JSON.stringify({ transcript: { id: 't' }, storagePath: 'u/t/rec.webm' })) }
     starts++; return new Response('{}')
   }) as typeof fetch

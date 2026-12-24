@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { createClient } from '@/infra/supabase/server'
 import { fetchExportData, type ExportData } from '@/lib/supabase/export-data'
@@ -10,11 +11,11 @@ import { GET as txt } from '@/app/api/transcripts/[id]/export/txt/route'
 import { GET as vtt } from '@/app/api/transcripts/[id]/export/vtt/route'
 import { makeTranscript } from '../projects/fixtures'
 
-jest.mock('@/infra/supabase/server', () => ({ createClient: jest.fn() }))
-jest.mock('@/lib/supabase/export-data', () => ({ fetchExportData: jest.fn() }))
-jest.mock('@/core/exports', () => ({
-  ...jest.requireActual('@/core/exports'),
-  generateDocx: jest.fn(), generateMarkdown: jest.fn(), generateTxt: jest.fn(), generateVtt: jest.fn(),
+vi.mock('@/infra/supabase/server', () => ({ createClient: vi.fn() }))
+vi.mock('@/lib/supabase/export-data', () => ({ fetchExportData: vi.fn() }))
+vi.mock('@/core/exports', async () => ({
+  ...(await vi.importActual('@/core/exports')),
+  generateDocx: vi.fn(), generateMarkdown: vi.fn(), generateTxt: vi.fn(), generateVtt: vi.fn(),
 }))
 
 const routes = [
@@ -33,13 +34,13 @@ const request = new Request('http://localhost/api/transcripts/p1/export/md') as 
 const context = { params: Promise.resolve({ id: 'p1' }) }
 
 beforeEach(() => {
-  jest.clearAllMocks()
-  jest.mocked(createClient).mockResolvedValue(supabase as never)
-  jest.mocked(fetchExportData).mockResolvedValue({ success: true, data })
-  jest.mocked(generateDocx).mockResolvedValue(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
-  jest.mocked(generateMarkdown).mockReturnValue('markdown output')
-  jest.mocked(generateTxt).mockReturnValue('text output')
-  jest.mocked(generateVtt).mockReturnValue('WEBVTT output')
+  vi.clearAllMocks()
+  vi.mocked(createClient).mockResolvedValue(supabase as never)
+  vi.mocked(fetchExportData).mockResolvedValue({ success: true, data })
+  vi.mocked(generateDocx).mockResolvedValue(Buffer.from([0x50, 0x4b, 0x03, 0x04]))
+  vi.mocked(generateMarkdown).mockReturnValue('markdown output')
+  vi.mocked(generateTxt).mockReturnValue('text output')
+  vi.mocked(generateVtt).mockReturnValue('WEBVTT output')
 })
 
 describe.each(routes)('$format export route', ({ format, GET, render, type }) => {
@@ -70,7 +71,7 @@ describe.each(routes)('$format export route', ({ format, GET, render, type }) =>
   })
 
   test.each([401, 404, 500])('preserves %s errors without rendering', async (status) => {
-    jest.mocked(fetchExportData).mockResolvedValue({ success: false, error: { status, error: 'Export unavailable' } })
+    vi.mocked(fetchExportData).mockResolvedValue({ success: false, error: { status, error: 'Export unavailable' } })
     const response = await GET(request, context)
     expect(response.status).toBe(status)
     expect(await response.json()).toEqual({ error: 'Export unavailable' })
@@ -87,7 +88,7 @@ test.each([
   ['a'.repeat(101), 'a'.repeat(100), 'a'.repeat(100)],
   ['../notes\\today', 'notestoday', 'notestoday'],
 ])('exports the Unicode name with an ASCII fallback for %s', async (title, preferred, fallback) => {
-  jest.mocked(fetchExportData).mockResolvedValue({ success: true, data: {
+  vi.mocked(fetchExportData).mockResolvedValue({ success: true, data: {
     ...data, transcript: { ...data.transcript, title },
   } })
   const response = await md(request, context)

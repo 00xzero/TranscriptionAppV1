@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { useEffect, useMemo, useState } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useEditorWriteQueue } from '@/app/(app)/editor/[id]/hooks/useEditorWriteQueue'
@@ -13,16 +14,16 @@ import { RESEND_DELAYS_MS, createSender, type Send } from '@/lib/editor/untilAns
 import type { RejoinSegmentsRequest, SplitSegmentRequest } from '@/lib/supabase/queries'
 import type { SegmentTextEdit } from '@/contracts/db'
 
-jest.mock('@/lib/supabase/queries', () => ({
-  setSegmentTexts: jest.fn(),
-  fetchEditorSegmentSnapshot: jest.fn(),
-  fetchSegmentWordSets: jest.fn(),
-  splitSegment: jest.fn(),
-  rejoinSegments: jest.fn(),
+vi.mock('@/lib/supabase/queries', () => ({
+  setSegmentTexts: vi.fn(),
+  fetchEditorSegmentSnapshot: vi.fn(),
+  fetchSegmentWordSets: vi.fn(),
+  splitSegment: vi.fn(),
+  rejoinSegments: vi.fn(),
 }))
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
-const queries = jest.requireMock('@/lib/supabase/queries')
-const { toast } = jest.requireMock('@/components/ui/toaster')
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
+const queries = (await import('@/lib/supabase/queries')) as unknown as Record<string, Mock>
+const toast = (await import('@/components/ui/toaster')).toast as unknown as Mock
 
 // Word rows are validated as uuids when the editor reloads them.
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -150,7 +151,7 @@ type Hook = ReturnType<typeof setup>['result']
 const ids = (result: Hook) => result.current.segments.map((s) => s.id)
 const texts = (result: Hook) => result.current.segments.map((s) => s.text)
 const wordIds = (result: Hook, id: string) => (result.current.words.get(id) ?? []).map((w) => w.id)
-const splitRequests = (): SplitSegmentRequest[] => queries.splitSegment.mock.calls.map(([req]: [SplitSegmentRequest]) => req)
+const splitRequests = (): SplitSegmentRequest[] => queries.splitSegment.mock.calls.map(([req]: SplitSegmentRequest[]) => req)
 
 /** Split A at the caret, from its open editor, as Enter does. */
 function split(result: Hook, text = TEXT, caret = CARET) {
@@ -159,7 +160,7 @@ function split(result: Hook, text = TEXT, caret = CARET) {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   fake = createDb()
   calls = []
   queries.setSegmentTexts.mockImplementation(async (edits: SegmentTextEdit[]) => {
@@ -250,7 +251,7 @@ describe('following the split', () => {
   })
 
   it('also stays put when the split is found on a resend', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       let attempts = 0
       queries.splitSegment.mockImplementation(async (req: SplitSegmentRequest) => {
@@ -264,12 +265,12 @@ describe('following the split', () => {
       await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve() })
       expect(attempts).toBe(1)
       act(() => result.current.editing.setEditingId(BEFORE))
-      await act(async () => { await jest.advanceTimersByTimeAsync(RESEND_DELAYS_MS[0]) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(RESEND_DELAYS_MS[0]) })
       expect(attempts).toBe(2)
       expect(ids(result)).toHaveLength(3)
       expect(result.current.editing.editingId).toBe(BEFORE)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })
@@ -378,7 +379,7 @@ describe('undo and redo', () => {
   })
 
   it('a split committed, then edited elsewhere, then resent is refused and the history cleared', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       let attempts = 0
       queries.splitSegment.mockImplementation(async (req: SplitSegmentRequest) => {
@@ -394,14 +395,14 @@ describe('undo and redo', () => {
       const { result } = setup({ resend: true })
       act(() => result.current.history.record({ label: 'earlier', touches: [], run: async () => {}, target: () => ({}) }))
       split(result)
-      await act(async () => { await jest.advanceTimersByTimeAsync(RESEND_DELAYS_MS[0]) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(RESEND_DELAYS_MS[0]) })
       await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve() })
       expect(attempts).toBe(2)
       expect(calls).toContain('reload')
       expect(texts(result)).toEqual(['Before.', 'One two, edited elsewhere.', 'Three four.'])
       expect(result.current.history.canUndo).toBe(false)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })

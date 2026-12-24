@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { validateProjectName } from '@/core/projects/validate'
 
 describe('validateProjectName', () => {

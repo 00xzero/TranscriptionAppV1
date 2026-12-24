@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import {
   UNKNOWN_SPEAKER_LABEL,

@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, it, test } from 'vitest'
 /**
  * Unit tests for export utilities.
  *

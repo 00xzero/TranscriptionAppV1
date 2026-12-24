@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 /** The job that deletes queued copies at Soniox and AssemblyAI: an entry goes only once its copy has. */
 
@@ -6,11 +7,13 @@ import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockForget = { soniox: jest.fn(), assemblyai: jest.fn() }
+const mockForget = { soniox: vi.fn(), assemblyai: vi.fn() }
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/soniox', () => ({ deleteSonioxTranscription: (...a: unknown[]) => mockForget.soniox(...a) }))
-jest.mock('@/infra/assemblyai', () => ({ deleteAssemblyAITranscript: (...a: unknown[]) => mockForget.assemblyai(...a) }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/soniox', () => ({
+  startSonioxTranscription: vi.fn(), fetchSonioxTranscription: vi.fn(), fetchSonioxTranscript: vi.fn(), deleteSonioxTranscription: (...a: unknown[]) => mockForget.soniox(...a) }))
+vi.mock('@/infra/assemblyai', () => ({
+  startAssemblyAITranscription: vi.fn(), fetchAssemblyAITranscript: vi.fn(), deleteAssemblyAITranscript: (...a: unknown[]) => mockForget.assemblyai(...a) }))
 
 import { deleteEngineCopies } from '@/lib/inngest/functions/delete-engine-copies'
 
@@ -23,11 +26,11 @@ const run = () => new InngestTestEngine({ function: deleteEngineCopies }).execut
 })
 
 beforeEach(() => {
-  jest.resetAllMocks()
-  jest.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.resetAllMocks()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   mockAdmin.db = new FakeAdmin()
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 test('deletes every copy that is due at its own engine, a few at a time, and then its entry', async () => {
   const ids = Array.from({ length: 12 }, (_, i) => `s-${i}`)
@@ -78,7 +81,7 @@ test('an entry that cannot be updated makes the run fail rather than go round fo
 test('starts no new batch once the time is up', async () => {
   mockAdmin.db.tables.engine_copies_to_delete = Array.from({ length: 6 }, (_, i) => copy('soniox', `s-${i}`))
   const start = Date.now()
-  const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
   mockForget.soniox.mockImplementation(async () => { clock.mockReturnValue(start + 201_000) })
 
   await run()

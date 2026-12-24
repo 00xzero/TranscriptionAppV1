@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 /**
  * AssemblyAI results → our words and segments. The fixtures are real

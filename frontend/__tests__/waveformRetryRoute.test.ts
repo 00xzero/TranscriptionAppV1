@@ -1,16 +1,17 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 /** Asking again, by hand, for a waveform that failed or never came. */
 
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockUser = jest.fn()
-const mockSend = jest.fn()
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/supabase/server', () => ({ createClient: async () => ({}) }))
-jest.mock('@/lib/auth/current-user.server', () => ({ getCurrentUser: () => mockUser() }))
-jest.mock('@/infra/inngest/client', () => ({ sendInngestEvent: (event: unknown) => mockSend(event) }))
+const mockUser = vi.fn()
+const mockSend = vi.fn()
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/server', () => ({ createClient: async () => ({}) }))
+vi.mock('@/lib/auth/current-user.server', () => ({ getCurrentUser: () => mockUser() }))
+vi.mock('@/infra/inngest/client', () => ({ sendInngestEvent: (event: unknown) => mockSend(event) }))
 
 import { NextRequest } from 'next/server'
 import { EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
@@ -106,7 +107,7 @@ describe('one that is ready', () => {
   })
 
   test('is left alone when Storage cannot say whether the file is there', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     ready()
     mockAdmin.db.infoError = { message: 'fetch failed' }
     expect((await post()).status).toBe(500)
@@ -132,7 +133,7 @@ test('one lost on its way gets a new id when pressed, but not on opening', async
 
 // Inngest may have taken it all the same: only the same id makes a resend safe.
 test('a request whose send failed is sent again as the same one', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   given()
   mockSend.mockRejectedValueOnce(new Error('Inngest is down'))
   expect((await post()).status).toBe(500)

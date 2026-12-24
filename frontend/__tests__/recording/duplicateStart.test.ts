@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import {
   __resetForTesting,
@@ -34,7 +35,7 @@ describe('duplicate-start blocking via the global owner lock', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('throws RemoteRecordingActiveError when another tab owns the recording', async () => {

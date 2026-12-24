@@ -1,8 +1,9 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, test, vi } from 'vitest'
 import { StorageClient } from '@supabase/storage-js'
 import { transferToStorage } from '@/lib/capture/storageTransfer'
 
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'fixture-token') }))
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'fixture-token') }))
 
 /** Uploads through the installed Storage library, which takes the type from the File, not its options. */
 async function sentFile(name: string, reportedType: string, contentType: string) {

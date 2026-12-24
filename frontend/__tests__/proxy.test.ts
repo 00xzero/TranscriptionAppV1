@@ -1,11 +1,12 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { NextRequest } from 'next/server'
 import { authkit } from '@workos-inc/authkit-nextjs'
 import { SESSION_OVER_MESSAGE } from '../contracts/auth'
 import { config, proxy } from '../proxy'
 
-const authkitMock = authkit as unknown as jest.Mock
+const authkitMock = authkit as unknown as Mock
 
 function request(path: string) {
   return new NextRequest(`http://localhost:3000${path}`)
@@ -111,13 +112,12 @@ describe('proxy', () => {
     ['true', '/storage/v1/object/media/u/t/a.m4a', false],
     ['false', '/storage/v1/object/sign/media/u/t/a.m4a?token=x', false],
   ])('with the tunnel %s, %s passes without a session: %s', async (tunnel, path, passes) => {
-    jest.replaceProperty(process, 'env', { ...process.env, DEEPGRAM_USE_PROXY: tunnel })
+    vi.stubEnv('DEEPGRAM_USE_PROXY', tunnel)
 
     const response = await proxy(request(path))
 
     expect(authkitMock).toHaveBeenCalledTimes(passes ? 0 : 1)
     expect(response.headers.get('location') === null).toBe(passes)
-    jest.restoreAllMocks()
   })
 
   test.each([
@@ -279,7 +279,7 @@ describe('proxy during a WorkOS outage', () => {
     })
   }
 
-  beforeEach(() => authkitMock.mockReset())
+  beforeEach(() => { authkitMock.mockReset() })
 
   test('a page load waits on a page that tries again, instead of going to sign-in', async () => {
     answer({ deleted: false })
@@ -349,7 +349,7 @@ describe('proxy during a WorkOS outage', () => {
 
   describe('when WorkOS does not answer', () => {
     beforeEach(() => {
-      jest.useFakeTimers()
+      vi.useFakeTimers()
       // A renewal hangs; with no session there is nothing to renew.
       authkitMock.mockImplementation((asked: NextRequest) =>
         asked.cookies.has('wos-session')
@@ -357,7 +357,7 @@ describe('proxy during a WorkOS outage', () => {
           : Promise.resolve({ session: { user: null }, headers: new Headers() })
       )
     })
-    afterEach(() => jest.useRealTimers())
+    afterEach(() => vi.useRealTimers())
 
     test.each([
       ['a page load', '/editor/abc', {}, 503],
@@ -369,9 +369,9 @@ describe('proxy during a WorkOS outage', () => {
       let response: Awaited<ReturnType<typeof proxy>> | undefined
       const answered = proxy(withCookie(path, init)).then((value) => { response = value })
 
-      await jest.advanceTimersByTimeAsync(7_900)
+      await vi.advanceTimersByTimeAsync(7_900)
       expect(response).toBeUndefined()
-      await jest.advanceTimersByTimeAsync(100)
+      await vi.advanceTimersByTimeAsync(100)
       await answered
 
       expect(response?.status).toBe(status)
@@ -384,11 +384,11 @@ describe('proxy during a WorkOS outage', () => {
         setTimeout(() => resolve({ session: { user: { id: 'user_01' } }, headers: new Headers() }), 7_900)
       }))
       const answered = proxy(withCookie('/projects'))
-      await jest.advanceTimersByTimeAsync(7_900)
+      await vi.advanceTimersByTimeAsync(7_900)
 
       expect((await answered).status).toBe(200)
       expect(authkitMock).toHaveBeenCalledTimes(1)
-      expect(jest.getTimerCount()).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
     })
   })
 
@@ -431,7 +431,7 @@ describe('the account cookie lives as long as the session', () => {
     return response.headers.getSetCookie().find((cookie) => cookie.startsWith('olivetti-account='))
   }
 
-  beforeEach(() => authkitMock.mockReset())
+  beforeEach(() => { authkitMock.mockReset() })
 
   test('renewed with the same account, its lifetime started again, when AuthKit renews the session', async () => {
     answer(RENEWED_SESSION)
@@ -467,7 +467,7 @@ describe('the account cookie lives as long as the session', () => {
   })
 
   test('kept for as long as browsers allow, even when the session cookie is set to last less', async () => {
-    jest.replaceProperty(process, 'env', { ...process.env, WORKOS_COOKIE_MAX_AGE: '3600' })
+    vi.stubEnv('WORKOS_COOKIE_MAX_AGE', '3600')
     answer('wos-session=renewed; Path=/; HttpOnly; Max-Age=3600')
 
     const response = await proxy(withCookies('/editor/abc', 'app-user-a'))

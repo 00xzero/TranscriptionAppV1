@@ -1,16 +1,17 @@
+import { afterEach, beforeEach, expect, type Mock, test, vi } from 'vitest'
 import { Upload } from 'tus-js-client'
 import { transferToStorage, TUS_INACTIVITY_MS } from '@/lib/capture/storageTransfer'
 import { createCaptureSubmission } from '@/lib/capture/submission'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { getAccessToken } from '@/infra/workos/access-token'
 
-jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'owner-token') }))
-jest.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: jest.fn() }))
+vi.mock('tus-js-client', () => ({ Upload: vi.fn() }))
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'owner-token') }))
+vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: vi.fn() }))
 type Options = NonNullable<ConstructorParameters<typeof Upload>[1]>
-const clients: Array<{ options: Options; url: string; abort: jest.Mock }> = []
-const behavior = jest.fn()
-const info = jest.fn()
+const clients: Array<{ options: Options; url: string; abort: Mock }> = []
+const behavior = vi.fn()
+const info = vi.fn()
 const supabase = { storage: { from: () => ({ info }) } } as never
 let location: string
 let file: File
@@ -19,7 +20,7 @@ const path = 'u/t/recording.webm'
 function response(status = 200, offset = file.size, length = file.size) {
   return { getStatus: () => status, getHeader: (key: string) => key === 'Upload-Offset' ? String(offset) : String(length) } as never
 }
-function request(method: string) { return { getMethod: () => method, setHeader: jest.fn() } as never }
+function request(method: string) { return { getMethod: () => method, setHeader: vi.fn() } as never }
 function succeed(index: number, method = 'PATCH') {
   const client = clients[index]
   client.options.onAfterResponse?.(request(method), response())
@@ -32,15 +33,15 @@ async function flush() { for (let i = 0; i < 40; i++) await Promise.resolve() }
 function run(extra = {}) { return transferToStorage(supabase, path, file, { userId: 'u', contentType: 'audio/webm', upsert: true, context, ...extra }) }
 
 beforeEach(() => {
-  jest.useFakeTimers(); clients.length = 0; behavior.mockReset()
+  vi.useFakeTimers(); clients.length = 0; behavior.mockReset()
   location = 'http://localhost:54321/storage/v1/upload/resumable/url-0'
   file = new File([new Uint8Array(7 * 1024 * 1024)], 'recording.webm', { type: 'audio/webm' })
   context = createCaptureSubmission('u', 'intent', file, 'recording')
   info.mockReset().mockResolvedValue({ data: { size: file.size }, error: null })
-  jest.mocked(getAccessToken).mockReset().mockResolvedValue('owner-token')
-  jest.mocked(Upload).mockImplementation(((_file: File, options: Options) => {
+  vi.mocked(getAccessToken).mockReset().mockResolvedValue('owner-token')
+  vi.mocked(Upload).mockImplementation((function (_file: File, options: Options) {
     const index = clients.length
-    const client = { options, url: location, abort: jest.fn(async () => {}) }
+    const client = { options, url: location, abort: vi.fn(async () => {}) }
     clients.push(client)
     return Object.assign(client, { start: () => {
       options.onUploadUrlAvailable?.()
@@ -50,7 +51,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
 })
-afterEach(() => jest.useRealTimers())
+afterEach(() => vi.useRealTimers())
 
 test('URL is memory-only and automatic retry cannot fall back to POST', async () => {
   behavior.mockImplementation(index => succeed(index))
@@ -76,7 +77,7 @@ test.each([403, 500])('HEAD %s is surfaced without fresh creation', async status
 })
 test.each([404, 410])('HEAD %s restarts only after own-row reconciliation', async status => {
   behavior.mockImplementationOnce(index => fail(index, status)).mockImplementationOnce(index => succeed(index))
-  const beforeFreshTransfer = jest.fn(async () => {})
+  const beforeFreshTransfer = vi.fn(async () => {})
   await run({ beforeFreshTransfer })
   expect(beforeFreshTransfer).toHaveBeenCalledTimes(1)
   expect(clients).toHaveLength(2); expect(clients[1].options.uploadUrl).toBeNull()
@@ -84,17 +85,17 @@ test.each([404, 410])('HEAD %s restarts only after own-row reconciliation', asyn
 test('complete HEAD without object retries visibility, then starts fresh; no premature full progress', async () => {
   info.mockResolvedValue({ data: null, error: { code: 'NoSuchKey', message: 'missing' } })
   behavior.mockImplementationOnce(index => succeed(index, 'HEAD')).mockImplementationOnce(index => succeed(index))
-  const progress = jest.fn(); const beforeFreshTransfer = jest.fn(async () => {})
+  const progress = vi.fn(); const beforeFreshTransfer = vi.fn(async () => {})
   const pending = run({ onProgress: progress, beforeFreshTransfer })
   await flush(); expect(progress).not.toHaveBeenCalled()
-  await jest.advanceTimersByTimeAsync(1750); await pending
+  await vi.advanceTimersByTimeAsync(1750); await pending
   expect(info).toHaveBeenCalledTimes(4); expect(beforeFreshTransfer).toHaveBeenCalledTimes(1)
   expect(progress).toHaveBeenLastCalledWith(file.size, file.size)
 })
 test('complete HEAD visibility delay resolves exact size without another transfer', async () => {
   info.mockResolvedValueOnce({ data: null, error: { code: 'NoSuchKey', message: 'missing' } })
   behavior.mockImplementation(index => succeed(index, 'HEAD'))
-  const pending = run(); await jest.advanceTimersByTimeAsync(250); await pending
+  const pending = run(); await vi.advanceTimersByTimeAsync(250); await pending
   expect(clients).toHaveLength(1); expect(info).toHaveBeenCalledTimes(2)
 })
 test.each(['refusal', 'size'])('complete HEAD %s cannot link/resolve transfer', async kind => {
@@ -111,7 +112,7 @@ test('a stalled object info is bounded independently', async () => {
   info.mockImplementation(() => new Promise(() => {})); behavior.mockImplementation(index => succeed(index, 'HEAD'))
   const pending = run(); const observed = pending.catch(error => error)
   // A timeout consumes retry budget rather than creating unbounded new attempts.
-  await jest.advanceTimersByTimeAsync(30_000)
+  await vi.advanceTimersByTimeAsync(30_000)
   expect(await observed).toHaveProperty('name', 'CaptureTimeoutError')
 })
 test('changed File invalidates handle even with identical filename and size', async () => {
@@ -123,7 +124,7 @@ test('changed File invalidates handle even with identical filename and size', as
   expect(clients[1].options.uploadUrl).toBeNull()
 })
 test('Cancel clears handle and ignores late complete HEAD', async () => {
-  const controller = new AbortController(); const progress = jest.fn()
+  const controller = new AbortController(); const progress = vi.fn()
   const pending = run({ signal: controller.signal, onProgress: progress }); await flush()
   controller.abort(); await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   expect(context.transfer).toBeUndefined(); expect(clients[0].abort).toHaveBeenCalledWith(true)
@@ -131,16 +132,16 @@ test('Cancel clears handle and ignores late complete HEAD', async () => {
 })
 test('TUS inactivity aborts without termination, resumes through HEAD within shared retry budget', async () => {
   behavior.mockImplementationOnce(() => {}).mockImplementationOnce(index => succeed(index, 'HEAD'))
-  const pending = run(); await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS); await pending
+  const pending = run(); await flush(); await vi.advanceTimersByTimeAsync(TUS_INACTIVITY_MS); await pending
   expect(clients[0].abort).toHaveBeenCalledWith(false)
   expect(clients[1].options.uploadUrl).toBeTruthy(); expect(info).toHaveBeenCalledTimes(1)
 })
 test('raw resent progress resets watchdog even below display high-water', async () => {
-  const progress = jest.fn(); const pending = run({ onProgress: progress }); await flush()
+  const progress = vi.fn(); const pending = run({ onProgress: progress }); await flush()
   clients[0].options.onProgress?.(500, file.size)
-  await jest.advanceTimersByTimeAsync(100_000)
+  await vi.advanceTimersByTimeAsync(100_000)
   clients[0].options.onProgress?.(100, file.size)
-  await jest.advanceTimersByTimeAsync(100_000)
+  await vi.advanceTimersByTimeAsync(100_000)
   expect(clients).toHaveLength(1); expect(progress).toHaveBeenCalledTimes(1)
   succeed(0); await pending
 })
@@ -184,7 +185,7 @@ test('watchdog and HTTP retries share the same no-progress budget', async () => 
     fail(index, 500)
   })
   const observed = run().catch(error => error)
-  await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS + 5000)
+  await flush(); await vi.advanceTimersByTimeAsync(TUS_INACTIVITY_MS + 5000)
   expect(await observed).toHaveProperty('status', 500)
   expect(clients).toHaveLength(2)
 })
@@ -204,12 +205,12 @@ test('offline suspends TUS without termination; online waits for explicit Retry 
   expect(context.transfer?.url).toBe(url)
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   window.dispatchEvent(new Event('online'))
-  await jest.advanceTimersByTimeAsync(300_000)
+  await vi.advanceTimersByTimeAsync(300_000)
   expect(clients).toHaveLength(1)
   behavior.mockImplementation(index => succeed(index, 'HEAD'))
   await run()
   expect(clients[1].options.uploadUrl).toBe(url)
-  expect(jest.mocked(Upload).mock.calls.at(-1)?.[0]).toBe(file)
+  expect(vi.mocked(Upload).mock.calls.at(-1)?.[0]).toBe(file)
 })
 
 
@@ -217,9 +218,9 @@ test('Cancel during watchdog backoff retires the URL through shared termination'
   const controller = new AbortController()
   const pending = run({ signal: controller.signal }).catch(error => error)
   await flush()
-  await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
+  await vi.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
   expect(clients).toHaveLength(2)
-  await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
+  await vi.advanceTimersByTimeAsync(TUS_INACTIVITY_MS)
   expect(clients).toHaveLength(2) // Waiting for the second retry's one-second backoff.
   controller.abort()
   expect(await pending).toHaveProperty('name', 'AbortError')
@@ -231,7 +232,7 @@ test('Cancel during watchdog backoff retires the URL through shared termination'
 test('Cancel during retained-URL token preflight terminates the old client once', async () => {
   behavior.mockImplementationOnce(index => fail(index, 503))
   await expect(run()).rejects.toThrow()
-  jest.mocked(getAccessToken).mockImplementationOnce(() => new Promise(() => {}))
+  vi.mocked(getAccessToken).mockImplementationOnce(() => new Promise(() => {}))
   const controller = new AbortController()
   const pending = run({ signal: controller.signal }).catch(error => error)
   await flush(); controller.abort()
@@ -244,7 +245,7 @@ test('Cancel during retained-URL token preflight terminates the old client once'
 
 test('offline during watchdog backoff retains the URL and waits for explicit Retry', async () => {
   const pending = run().catch(error => error)
-  await flush(); await jest.advanceTimersByTimeAsync(TUS_INACTIVITY_MS * 2)
+  await flush(); await vi.advanceTimersByTimeAsync(TUS_INACTIVITY_MS * 2)
   const url = context.transfer?.url
   try {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
@@ -254,7 +255,7 @@ test('offline during watchdog backoff retains the URL and waits for explicit Ret
     expect(clients[1].abort).not.toHaveBeenCalledWith(true)
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
     window.dispatchEvent(new Event('online'))
-    await jest.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(10_000)
     expect(clients).toHaveLength(2)
     behavior.mockImplementation(index => succeed(index, 'HEAD'))
     await run()
@@ -266,7 +267,7 @@ test('offline during watchdog backoff retains the URL and waits for explicit Ret
 test('active TUS Cancel settles while its shared termination is still pending', async () => {
   const deleted = Promise.withResolvers<void>()
   const controller = new AbortController()
-  const settled = jest.fn()
+  const settled = vi.fn()
   const pending = run({ signal: controller.signal }).catch(error => { settled(error); return error })
   await flush()
   clients[0].abort.mockImplementation(async terminate => { if (terminate) await deleted.promise })

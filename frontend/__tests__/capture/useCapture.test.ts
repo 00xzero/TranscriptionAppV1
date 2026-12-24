@@ -1,16 +1,17 @@
+import { beforeEach, describe, expect, type MockedFunction, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useCapture } from '@/lib/capture/useCapture'
 import { runCaptureUpload, type CaptureUploadOptions } from '@/lib/capture/upload'
 import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
-jest.mock('@/lib/capture/upload', () => ({
-  runCaptureUpload: jest.fn(),
-  validateFile: jest.fn(() => null),
+vi.mock('@/lib/capture/upload', () => ({
+  runCaptureUpload: vi.fn(),
+  validateFile: vi.fn(() => null),
 }))
 
-const runCaptureUploadMock = runCaptureUpload as jest.MockedFunction<typeof runCaptureUpload>
+const runCaptureUploadMock = runCaptureUpload as MockedFunction<typeof runCaptureUpload>
 
 function makeFile(size: number): File {
   const file = new File([new Uint8Array(8)], 'talk.m4a', { type: 'audio/mp4' })

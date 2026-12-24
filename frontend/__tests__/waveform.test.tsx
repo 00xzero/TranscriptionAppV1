@@ -1,10 +1,11 @@
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { pointer } from './helpers/scrubPointer'
 import Waveform from '../components/Waveform'
 
 function mockBoundingRect(el: HTMLElement, left: number, width: number) {
-    jest.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
         left,
         right: left + width,
         width,
@@ -49,8 +50,8 @@ describe('Waveform', () => {
 
     test('invokes onScrub with correct fraction on click', () => {
         const peaks = new Array(2048).fill(0.5)
-        const onScrub = jest.fn()
-        const onScrubStart = jest.fn()
+        const onScrub = vi.fn()
+        const onScrubStart = vi.fn()
         render(
             <Waveform
                 peaks={peaks}
@@ -69,7 +70,7 @@ describe('Waveform', () => {
 
     test('keyboard arrow keys seek by five seconds', () => {
         const peaks = new Array(2048).fill(0.5)
-        const onScrub = jest.fn()
+        const onScrub = vi.fn()
         render(
             <Waveform
                 peaks={peaks}

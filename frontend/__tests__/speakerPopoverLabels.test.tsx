@@ -1,3 +1,4 @@
+import { expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -40,8 +41,8 @@ function renderPopover({ speakers = [speaker], segments = [segment], ...override
     },
     labelForSpeaker: (id: string | null) => presentation.labels.get(id ?? '') ?? 'Unknown speaker',
     displayForSpeaker: buildSpeakerDisplay(speakers, presentation, people),
-    onSelectTarget: jest.fn(), onRemove: jest.fn(), onRenameLocal: jest.fn(), onRenamePerson: jest.fn(),
-    onHoldOpenChange: jest.fn(), ...overrides,
+    onSelectTarget: vi.fn(), onRemove: vi.fn(), onRenameLocal: vi.fn(), onRenamePerson: vi.fn(),
+    onHoldOpenChange: vi.fn(), ...overrides,
   }
   render(<TooltipProvider delayDuration={0}><SpeakerPopoverContent {...props} /></TooltipProvider>)
   return { ...props, user: userEvent.setup() }

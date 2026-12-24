@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { useTranscriptSearch } from '../../app/(app)/editor/[id]/hooks/useTranscriptSearch'
@@ -8,20 +9,20 @@ const defaultParams = {
     { id: 's1', start_ms: 0, end_ms: 1000, text: 'Hello world', speaker_id: 'sp1' },
     { id: 's2', start_ms: 1000, end_ms: 2000, text: 'Hello again', speaker_id: 'sp1' },
   ] as Seg[],
-  scheduleSave: jest.fn(),
-  scheduleSaves: jest.fn(),
-  setEditingId: jest.fn(),
-  scrollToSegmentIndex: jest.fn(),
-  suspendFollow: jest.fn(),
-  setSpeakerPopover: jest.fn(),
-  closeSpeakerPopover: jest.fn(),
+  scheduleSave: vi.fn(),
+  scheduleSaves: vi.fn(),
+  setEditingId: vi.fn(),
+  scrollToSegmentIndex: vi.fn(),
+  suspendFollow: vi.fn(),
+  setSpeakerPopover: vi.fn(),
+  closeSpeakerPopover: vi.fn(),
   exportModalOpen: false,
   canReplace: true,
 }
 
 describe('useTranscriptSearch', () => {
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     defaultParams.scheduleSave.mockClear()
     defaultParams.scheduleSaves.mockClear()
     defaultParams.setEditingId.mockClear()
@@ -32,7 +33,7 @@ describe('useTranscriptSearch', () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   it('finds matches for a search term', () => {
@@ -43,7 +44,7 @@ describe('useTranscriptSearch', () => {
     })
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.findTerm).toBe('Hello')
@@ -58,7 +59,7 @@ describe('useTranscriptSearch', () => {
     const { result, rerender } = renderHook((rows: Seg[]) =>
       useTranscriptSearch({ ...defaultParams, segments: rows }), { initialProps: segments })
     act(() => { result.current.setFindInput('Hello') })
-    act(() => { jest.advanceTimersByTime(800) })
+    act(() => { vi.advanceTimersByTime(800) })
     const ranges = result.current.matchRangesFor('s2')
     const match = result.current.getMatches()[1]
 
@@ -82,7 +83,7 @@ describe('useTranscriptSearch', () => {
       ...defaultParams, segments: [{ ...defaultParams.segments[0], text }],
     }))
     act(() => { result.current.setFindInput(query); result.current.setReplaceTerm('X') })
-    act(() => { jest.advanceTimersByTime(800) })
+    act(() => { vi.advanceTimersByTime(800) })
     expect(result.current.getMatches()).toEqual([{ segId: 's1', index, length }])
     act(() => { result.current.handleReplaceAll() })
     expect(defaultParams.scheduleSaves).toHaveBeenCalledWith([{ segId: 's1', before: text, after: replaced }])
@@ -102,7 +103,7 @@ describe('useTranscriptSearch', () => {
       })
     })
     act(() => { hook.result.current.setFindInput('the'); hook.result.current.setReplaceTerm(replacement) })
-    act(() => { jest.advanceTimersByTime(800) })
+    act(() => { vi.advanceTimersByTime(800) })
     return hook.result
   }
 
@@ -147,7 +148,7 @@ describe('useTranscriptSearch', () => {
     expect(result.current.isFindDirty).toBe(true)
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.findTerm).toBe('Hello')
@@ -166,7 +167,7 @@ describe('useTranscriptSearch', () => {
     })
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.findTerm).toBe('hello')
@@ -186,7 +187,7 @@ describe('useTranscriptSearch', () => {
     })
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.findTerm).toBe('Hell')
@@ -197,7 +198,7 @@ describe('useTranscriptSearch', () => {
     })
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.findTerm).toBe('Hello')
@@ -220,7 +221,7 @@ describe('useTranscriptSearch', () => {
         result.current.setFindInput('cat')
         result.current.setReplaceTerm('X')
       })
-      act(() => { jest.advanceTimersByTime(800) })
+      act(() => { vi.advanceTimersByTime(800) })
       expect(result.current.getMatches()).toEqual([{ segId: 's1', index, length: 3 }])
       act(() => { result.current.handleReplaceAll() })
       expect(defaultParams.scheduleSaves).toHaveBeenCalledWith([{ segId: 's1', before: text, after: replaced }])
@@ -248,7 +249,7 @@ describe('useTranscriptSearch', () => {
       result.current.setFindInput(query)
       result.current.setReplaceTerm('X')
     })
-    act(() => { jest.advanceTimersByTime(800) })
+    act(() => { vi.advanceTimersByTime(800) })
     expect(result.current.getMatches()).toHaveLength(count)
     defaultParams.scheduleSaves.mockClear()
     act(() => { result.current.handleReplaceAll() })
@@ -263,7 +264,7 @@ describe('useTranscriptSearch', () => {
     })
 
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
 
     expect(result.current.matchIndex).toBe(0)
@@ -306,7 +307,7 @@ describe('useTranscriptSearch', () => {
   })
 
   it('does not replace while a split or undo is pending', () => {
-    const scheduleSave = jest.fn()
+    const scheduleSave = vi.fn()
     const { result } = renderHook(() => useTranscriptSearch({ ...defaultParams, scheduleSave, canReplace: false }))
 
     act(() => {
@@ -314,7 +315,7 @@ describe('useTranscriptSearch', () => {
       result.current.setReplaceTerm('Hi')
     })
     act(() => {
-      jest.advanceTimersByTime(800)
+      vi.advanceTimersByTime(800)
     })
     expect(result.current.totalMatches).toBe(2)
 

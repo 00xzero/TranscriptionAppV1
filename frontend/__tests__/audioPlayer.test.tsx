@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { pointer } from './helpers/scrubPointer'
@@ -12,8 +13,8 @@ import Waveform from '@/components/Waveform'
 import { MiniWaveformProgress } from '@/components/CollapsibleWaveform'
 import { TooltipProvider } from '../components/ui/tooltip'
 
-jest.mock('@/app/(app)/editor/[id]/hooks/useAudioSessionRecovery', () => ({
-  useAudioSessionRecovery: jest.fn(() => ({
+vi.mock('@/app/(app)/editor/[id]/hooks/useAudioSessionRecovery', () => ({
+  useAudioSessionRecovery: vi.fn(() => ({
     toggleWhileRecovering: () => false,
     captureSeek: () => false,
     seekWhileHeld: () => false,
@@ -22,7 +23,7 @@ jest.mock('@/app/(app)/editor/[id]/hooks/useAudioSessionRecovery', () => ({
 }))
 
 function mockProgressRect(el: HTMLElement, left: number, width: number) {
-  jest.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
     left,
     right: left + width,
     width,
@@ -61,7 +62,7 @@ function setupAudioElement(audio: HTMLAudioElement, { duration = 120, paused = t
 
   Object.defineProperty(audio, 'play', {
     configurable: true,
-    value: jest.fn().mockImplementation(() => {
+    value: vi.fn().mockImplementation(() => {
       playCalls.push(currentTime)
       pausedState = false
       audio.dispatchEvent(new Event('play'))
@@ -71,7 +72,7 @@ function setupAudioElement(audio: HTMLAudioElement, { duration = 120, paused = t
 
   Object.defineProperty(audio, 'pause', {
     configurable: true,
-    value: jest.fn().mockImplementation(() => {
+    value: vi.fn().mockImplementation(() => {
       pausedState = true
       audio.dispatchEvent(new Event('pause'))
     }),
@@ -85,8 +86,8 @@ function setupAudioElement(audio: HTMLAudioElement, { duration = 120, paused = t
     setDuration: (value: number) => {
       durationValue = value
     },
-    playMock: audio.play as jest.Mock,
-    pauseMock: audio.pause as jest.Mock,
+    playMock: audio.play as Mock,
+    pauseMock: audio.pause as Mock,
     playCalls,
   }
 }
@@ -99,14 +100,14 @@ describe('AudioPlayer', () => {
 
   it('reports readiness again and applies the latest seek after reloading the same source', () => {
     const player = React.createRef<AudioPlayerRef>()
-    const onReady = jest.fn()
-    const onError = jest.fn()
+    const onReady = vi.fn()
+    const onError = vi.fn()
     const { container } = render(
       <AudioPlayer ref={player} src="test.mp3" audioEngineOnly onReady={onReady} onError={onError} />
     )
     const audio = container.querySelector('audio')!
     setupAudioElement(audio)
-    const load = jest.spyOn(audio, 'load').mockImplementation(() => { audio.currentTime = 0 })
+    const load = vi.spyOn(audio, 'load').mockImplementation(() => { audio.currentTime = 0 })
     fireEvent.canPlay(audio)
     fireEvent.error(audio)
     expect(onReady).toHaveBeenCalledTimes(1)
@@ -162,7 +163,7 @@ describe('AudioPlayer', () => {
     Object.defineProperty(window, 'requestAnimationFrame', {
       configurable: true,
       writable: true,
-      value: jest.fn().mockImplementation((cb: FrameRequestCallback) => {
+      value: vi.fn().mockImplementation((cb: FrameRequestCallback) => {
         const id = ++nextRafId
         rafCallbacks.set(id, cb)
         return id
@@ -172,14 +173,14 @@ describe('AudioPlayer', () => {
     Object.defineProperty(window, 'cancelAnimationFrame', {
       configurable: true,
       writable: true,
-      value: jest.fn().mockImplementation((id: number) => {
+      value: vi.fn().mockImplementation((id: number) => {
         rafCallbacks.delete(id)
       }),
     })
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     setNavigator(originalUserAgent, originalVendor)
   })
 
@@ -247,8 +248,8 @@ describe('AudioPlayer', () => {
   const getMiniWaveformFill = (slider: HTMLElement) => slider.firstElementChild?.firstElementChild as HTMLElement
 
   it('calls onDragStart once and onDragEnd once for built-in drag scrubbing', () => {
-    const onDragStart = jest.fn()
-    const onDragEnd = jest.fn()
+    const onDragStart = vi.fn()
+    const onDragEnd = vi.fn()
     const { slider } = renderReadyPlayer({ props: { onDragStart, onDragEnd } })
 
     pointer.down(slider, { clientX: 50 })
@@ -304,7 +305,7 @@ describe('AudioPlayer', () => {
   })
 
   it('becomes ready on canplay even when canplaythrough has not fired', () => {
-    const onReady = jest.fn()
+    const onReady = vi.fn()
     const { audio } = renderPlayer({ props: { onReady } })
 
     act(() => {
@@ -317,7 +318,7 @@ describe('AudioPlayer', () => {
 
   it('primes Safari WebM playback with a tiny seek when the audio becomes ready', () => {
     setSafariNavigator()
-    const onReady = jest.fn()
+    const onReady = vi.fn()
     const { audio, getCurrentTime } = renderPlayer({
       props: {
         src: 'https://storage.example.test/object/sign/media/user/transcript/recording.webm?token=abc',
@@ -389,7 +390,7 @@ describe('AudioPlayer', () => {
   })
 
   it('uses a longer trusted duration hint when opted in', () => {
-    const onDurationChange = jest.fn()
+    const onDurationChange = vi.fn()
     const { audio } = renderPlayer({
       duration: 67,
       props: {
@@ -434,7 +435,7 @@ describe('AudioPlayer', () => {
   })
 
   it('adopts a duration hint that arrives after media metadata', () => {
-    const onDurationChange = jest.fn()
+    const onDurationChange = vi.fn()
     const { rerender } = render(
       <AudioPlayer
         src="test.mp3"
@@ -519,7 +520,7 @@ describe('AudioPlayer', () => {
   })
 
   it('resolves a pending scrub preview when metadata arrives', () => {
-    const onScrubPreview = jest.fn()
+    const onScrubPreview = vi.fn()
     const { slider, audio, getCurrentTime, setDuration } = renderPlayer({ props: { onScrubPreview }, duration: 0 })
 
     pointer.down(slider, { clientX: 100 })
@@ -567,7 +568,7 @@ describe('AudioPlayer', () => {
   })
 
   it('exposes the imperative player handle to callback refs used by the editor', () => {
-    const callbackRef = jest.fn()
+    const callbackRef = vi.fn()
 
     render(<AudioPlayer ref={callbackRef} src="test.mp3" hideControls />)
 
@@ -579,9 +580,9 @@ describe('AudioPlayer', () => {
   })
 
   it('keeps audio events wired after switching to engine-only mode', () => {
-    const onReady = jest.fn()
-    const onPlayingChange = jest.fn()
-    const onTimeUpdate = jest.fn()
+    const onReady = vi.fn()
+    const onPlayingChange = vi.fn()
+    const onTimeUpdate = vi.fn()
 
     const { rerender } = render(
       <AudioPlayer
@@ -630,8 +631,8 @@ describe('AudioPlayer', () => {
 
   it('preserves the same audio node, readiness, rate, position and play state across both mode switches', () => {
     const playerRef = React.createRef<AudioPlayerRef>()
-    const onReady = jest.fn()
-    const onPlayingChange = jest.fn()
+    const onReady = vi.fn()
+    const onPlayingChange = vi.fn()
     const props = { ref: playerRef, src: 'test.mp3', onReady, onPlayingChange }
     const { rerender } = render(<AudioPlayer {...props} />)
     const audio = document.querySelector('audio') as HTMLAudioElement
@@ -668,10 +669,10 @@ describe('AudioPlayer', () => {
   })
 
   it.each([[true, 'drag'], [false, 'drag'], [true, 'press'], [false, 'press']] as const)('closes the editor seek and pinning when peaks arrive (initially paused: %s, gesture: %s)', (paused, gesture) => {
-    const commitSeek = jest.fn((_ms: number) => undefined)
-    const startSeek = jest.fn()
-    const noop = jest.fn()
-    const onAudioTick = jest.fn(() => undefined)
+    const commitSeek = vi.fn((_ms: number) => undefined)
+    const startSeek = vi.fn()
+    const noop = vi.fn()
+    const onAudioTick = vi.fn(() => undefined)
     function Harness({ peaks }: { peaks: boolean }) {
       const [seeking, setSeeking] = React.useState(false)
       const start = React.useCallback(() => { startSeek(); setSeeking(true) }, [])
@@ -731,7 +732,7 @@ describe('AudioPlayer', () => {
       { id: 's1', start_ms: 0, end_ms: 60000, text: 'First' },
       { id: 's2', start_ms: 60001, end_ms: 120000, text: 'Second' },
     ] as Seg[]
-    const noop = jest.fn()
+    const noop = vi.fn()
     function Harness() {
       const sync = useTranscriptSync({ segments, editingId: null, speakerPopover: null })
       const playback = useEditorPlayback({
@@ -767,10 +768,10 @@ describe('AudioPlayer', () => {
     }
     render(<Harness />)
     const scroll = screen.getByTestId('scroll')
-    jest.spyOn(scroll, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 300, height: 300, width: 200 } as DOMRect)
+    vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 300, height: 300, width: 200 } as DOMRect)
     segments.forEach((segment, index) => {
       const card = document.querySelector(`[data-segment-id="${segment.id}"]`) as HTMLElement
-      jest.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
+      vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => {
         const top = index * 1000 - scroll.scrollTop
         return { top, bottom: top + 100, height: 100, width: 200 } as DOMRect
       })
@@ -808,7 +809,7 @@ describe('AudioPlayer', () => {
   })
 
   it('does not pause/resume for a fallback click or tiny wobble', () => {
-    const onDragStart = jest.fn()
+    const onDragStart = vi.fn()
     const { slider, audio, playMock, pauseMock } = renderReadyPlayer({ paused: false, props: { onDragStart } })
     pointer.down(slider, { clientX: 50 })
     pointer.move(slider, { clientX: 51 })
@@ -820,7 +821,7 @@ describe('AudioPlayer', () => {
   })
 
   it.each(['cancel', 'lost'] as const)('flushes the latest preview and resumes once after %s', (event) => {
-    const onDragEnd = jest.fn()
+    const onDragEnd = vi.fn()
     const { slider, audio, playMock } = renderReadyPlayer({ paused: false, props: { onDragEnd } })
     pointer.down(slider, { clientX: 50 })
     pointer.move(slider, { clientX: 150 })
@@ -833,7 +834,7 @@ describe('AudioPlayer', () => {
   })
 
   it('closes a drag without resuming on source change or full unmount', () => {
-    const onDragEnd = jest.fn()
+    const onDragEnd = vi.fn()
     const props = { src: 'test.mp3', hideControls: true, onDragEnd }
     const { rerender, unmount } = render(<AudioPlayer {...props} />)
     const audio = document.querySelector('audio') as HTMLAudioElement
@@ -936,7 +937,7 @@ describe('AudioPlayer', () => {
 
   it('moves the playback clock to a paused scrub position only once the audio has moved there', () => {
     let clock: PlaybackClock | null = null
-    const noop = jest.fn()
+    const noop = vi.fn()
     function Harness() {
       const playback = useEditorPlayback({
         transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, retryAudio: noop,

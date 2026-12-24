@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import { TRANSCRIPTION_ENGINES } from '@/contracts/transcription-options'
 import {

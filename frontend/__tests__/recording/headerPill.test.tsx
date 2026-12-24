@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -13,9 +14,9 @@ import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
-const pushMock = jest.fn()
+const pushMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
 }))
 
@@ -32,7 +33,7 @@ describe('RecordingPill', () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('renders nothing when idle', () => {
@@ -92,7 +93,7 @@ describe('RecordingPill', () => {
   })
 
   test('shows a saved terminal pill briefly after submitted', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     act(() => {
       startMock()
     })
@@ -102,7 +103,7 @@ describe('RecordingPill', () => {
       markSubmitted()
     })
     act(() => {
-      jest.advanceTimersByTime(0)
+      vi.advanceTimersByTime(0)
     })
     expect(await screen.findByTestId('recording-pill-terminal')).toHaveTextContent(
       /Saved/
@@ -110,7 +111,7 @@ describe('RecordingPill', () => {
     expect(screen.queryByTestId('recording-pill')).not.toBeInTheDocument()
 
     act(() => {
-      jest.advanceTimersByTime(2_200)
+      vi.advanceTimersByTime(2_200)
     })
     await waitFor(() => {
       expect(screen.queryByTestId('recording-pill-terminal')).not.toBeInTheDocument()
@@ -118,7 +119,7 @@ describe('RecordingPill', () => {
   })
 
   test('shows a discarded terminal pill briefly after discard', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     act(() => {
       startMock()
     })
@@ -127,7 +128,7 @@ describe('RecordingPill', () => {
       discard()
     })
     act(() => {
-      jest.advanceTimersByTime(0)
+      vi.advanceTimersByTime(0)
     })
 
     expect(await screen.findByTestId('recording-pill-terminal')).toHaveTextContent(
@@ -135,7 +136,7 @@ describe('RecordingPill', () => {
     )
 
     act(() => {
-      jest.advanceTimersByTime(2_200)
+      vi.advanceTimersByTime(2_200)
     })
     await waitFor(() => {
       expect(screen.queryByTestId('recording-pill-terminal')).not.toBeInTheDocument()
@@ -355,7 +356,7 @@ describe('RecordingPill', () => {
     unmount()
 
     pushMock.mockReset()
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     act(() => {
       __resetForTesting()
       startMock({ title: 'X' })
@@ -365,7 +366,7 @@ describe('RecordingPill', () => {
       markSubmitted()
     })
     act(() => {
-      jest.advanceTimersByTime(0)
+      vi.advanceTimersByTime(0)
     })
     const terminal = await screen.findByTestId('recording-pill-terminal')
     expect(terminal.tagName).toBe('DIV')

@@ -1,14 +1,15 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { refreshSession, withAuth } from '@workos-inc/authkit-nextjs'
 import { createClient } from '@/infra/supabase/server'
 import { createCookieJar } from '../helpers/cookieJar'
 
-jest.mock('@supabase/supabase-js', () => ({ createClient: jest.fn(() => ({})) }))
+vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => ({})) }))
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
+vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar }))
 
 const USER = { id: 'user_01A', email: 'a@example.com' }
 const LIFETIME = 300
@@ -30,7 +31,7 @@ async function tokenCallback(options?: { refreshSession?: boolean }) {
 }
 
 function lastTokenCallback() {
-  const [, , clientOptions] = jest.mocked(createSupabaseClient).mock.calls.at(-1)!
+  const [, , clientOptions] = vi.mocked(createSupabaseClient).mock.calls.at(-1)!
   return clientOptions!.accessToken!
 }
 
@@ -43,11 +44,11 @@ async function openClient(options?: { refreshSession?: boolean }) {
 }
 
 function signedInWith(accessToken: string) {
-  jest.mocked(withAuth).mockResolvedValue({ user: USER, accessToken } as never)
+  vi.mocked(withAuth).mockResolvedValue({ user: USER, accessToken } as never)
 }
 
 /** Moves the clock on, firing any renewal that falls due meanwhile. */
-const pass = (seconds: number) => jest.advanceTimersByTimeAsync(seconds * 1000)
+const pass = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000)
 
 /**
  * WorkOS refresh-token rotation: each refresh token works once, and a reuse
@@ -72,16 +73,16 @@ class FakeWorkos {
 
 /** The route renews with the refresh token its request cookie carried. */
 function routeRenewsWith(workos: FakeWorkos, requestRefreshToken: string) {
-  jest.mocked(refreshSession).mockImplementation(async () => {
+  vi.mocked(refreshSession).mockImplementation(async () => {
     const { accessToken } = workos.refresh(requestRefreshToken)
     return { user: USER, accessToken } as never
   })
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockJar.clear()
-  jest.useFakeTimers({ now: NOW })
+  vi.useFakeTimers({ now: NOW })
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://supabase.test'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
 })
@@ -89,7 +90,7 @@ beforeEach(() => {
 afterEach(async () => {
   await Promise.all(open.map((client) => client[Symbol.asyncDispose]?.()))
   open = []
-  jest.useRealTimers()
+  vi.useRealTimers()
 })
 
 describe('server Supabase client token', () => {
@@ -105,7 +106,7 @@ describe('server Supabase client token', () => {
   it('renews 20 seconds before the browser would, once for parallel requests', async () => {
     signedInWith(token(USER.id, 49))
     const renewed = token(USER.id, LIFETIME)
-    jest.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: renewed } as never)
+    vi.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: renewed } as never)
     const getToken = await tokenCallback({ refreshSession: true })
 
     await expect(Promise.all([getToken(), getToken(), getToken()])).resolves.toEqual([renewed, renewed, renewed])
@@ -116,7 +117,7 @@ describe('server Supabase client token', () => {
   it('renews the account cookie with the session, so it lasts as long', async () => {
     mockJar.jar.set('olivetti-account', 'app-user-a', { maxAge: 60 })
     signedInWith(token(USER.id, 49))
-    jest.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
+    vi.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
     const getToken = await tokenCallback({ refreshSession: true })
 
     await getToken()
@@ -130,7 +131,7 @@ describe('server Supabase client token', () => {
   it('leaves a signed-out account cookie alone', async () => {
     mockJar.jar.set('olivetti-account', 'none', { maxAge: 60 })
     signedInWith(token(USER.id, 49))
-    jest.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
+    vi.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
     const getToken = await tokenCallback({ refreshSession: true })
 
     await getToken()
@@ -142,7 +143,7 @@ describe('server Supabase client token', () => {
     const exp = nowSeconds() + 75
     const hourToken = `header.${Buffer.from(JSON.stringify({ sub: USER.id, iat: exp - 3600, exp })).toString('base64url')}.signature`
     signedInWith(hourToken)
-    jest.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
+    vi.mocked(refreshSession).mockResolvedValue({ user: USER, accessToken: token(USER.id, LIFETIME) } as never)
     const getToken = await tokenCallback({ refreshSession: true })
 
     await getToken()
@@ -162,7 +163,7 @@ describe('server Supabase client token', () => {
   it("keeps the request's token when the renewal names someone else", async () => {
     const current = token(USER.id, 5)
     signedInWith(current)
-    jest.mocked(refreshSession).mockResolvedValue({
+    vi.mocked(refreshSession).mockResolvedValue({
       user: { id: 'user_01B', email: 'b@example.com' },
       accessToken: token('user_01B', LIFETIME),
     } as never)
@@ -174,8 +175,8 @@ describe('server Supabase client token', () => {
   it('stops renewing once WorkOS refuses the refresh token for good', async () => {
     const current = token(USER.id, 5)
     signedInWith(current)
-    jest.mocked(refreshSession).mockRejectedValue(Object.assign(new Error('invalid_grant'), { isTransient: false }))
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(refreshSession).mockRejectedValue(Object.assign(new Error('invalid_grant'), { isTransient: false }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const getToken = await tokenCallback({ refreshSession: true })
 
     await expect(getToken()).resolves.toBe(current)
@@ -188,11 +189,11 @@ describe('server Supabase client token', () => {
     const current = token(USER.id, 45)
     const renewed = token(USER.id, LIFETIME)
     const blip = () => Object.assign(new Error('fetch failed'), { isTransient: true })
-    jest.mocked(refreshSession)
+    vi.mocked(refreshSession)
       .mockRejectedValueOnce(blip())
       .mockRejectedValueOnce(blip())
       .mockResolvedValueOnce({ user: USER, accessToken: renewed } as never)
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const getToken = await tokenCallback({ refreshSession: true })
 
     await pass(0)
@@ -218,7 +219,7 @@ describe('server Supabase client token', () => {
   it('lets a renewal under way finish before the route does, so its cookie goes out', async () => {
     signedInWith(token(USER.id, 45))
     let finish!: () => void
-    jest.mocked(refreshSession).mockImplementation(
+    vi.mocked(refreshSession).mockImplementation(
       () => new Promise((resolve) => (finish = () => resolve({ user: USER, accessToken: 'new' } as never)))
     )
     const client = await openClient({ refreshSession: true })
@@ -236,7 +237,7 @@ describe('server Supabase client token', () => {
   })
 
   it('sends no token when signed out', async () => {
-    jest.mocked(withAuth).mockResolvedValue({ user: null } as never)
+    vi.mocked(withAuth).mockResolvedValue({ user: null } as never)
     const getToken = await tokenCallback({ refreshSession: true })
 
     await expect(getToken()).resolves.toBeNull()

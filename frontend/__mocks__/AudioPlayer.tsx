@@ -2,7 +2,7 @@ import React, { forwardRef, useImperativeHandle, useRef, useState, useEffect } f
 import type { AudioPlayerProps, AudioPlayerRef } from '../components/AudioPlayer'
 
 /**
- * Mock AudioPlayer component for Jest tests.
+ * Mock AudioPlayer component for tests.
  * Simulates the AudioPlayer behavior without actual audio playback.
  */
 const MockAudioPlayer = forwardRef<AudioPlayerRef, AudioPlayerProps>(function MockAudioPlayer({

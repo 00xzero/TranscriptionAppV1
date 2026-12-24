@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, afterEach, beforeEach, expect, type Mock, test, vi } from 'vitest'
 
 import React from 'react'
 import { JSDOM } from 'jsdom'
@@ -22,7 +23,7 @@ import { ACCOUNT_CHANGED_CODE, ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } f
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:3000' })
 Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement })
 Object.defineProperty(global, 'navigator', { configurable: true, value: dom.window.navigator })
-const { act, cleanup, renderHook, waitFor } = require('@testing-library/react/pure') as typeof import('@testing-library/react/pure')
+const { act, cleanup, renderHook, waitFor } = (await import('@testing-library/react/pure')) as typeof import('@testing-library/react/pure')
 
 const USER_A = '00000000-0000-4000-8000-00000000000a'
 const USER_B = '00000000-0000-4000-8000-00000000000b'
@@ -35,7 +36,7 @@ const inserts: Array<{ user_id: string }> = []
 const storageSubjects: Array<string | null> = []
 const startAccounts: Array<string | null> = []
 const apiResponses: Response[] = []
-const link = jest.fn()
+const link = vi.fn()
 
 /** What the browser's account cookie says (account-marker.ts). */
 function markAccount(userId: string) {
@@ -54,7 +55,7 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = String(input)
   const headers = new Headers(init?.headers)
   const subject = accessTokenSubject((headers.get('authorization') ?? '').replace(/^Bearer /, ''))
@@ -97,7 +98,7 @@ function mountCapture() {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   resetAuthKitState()
   cookieSubject = 'user_A'
   switchAfterCreate = false
@@ -113,7 +114,7 @@ beforeEach(() => {
   markAccount(USER_A)
   setAuthKitState({ user: workosUser('user_A') })
   mockGetAccessToken.mockResolvedValue(accessTokenFor('user_A'))
-  ;(withAuth as jest.Mock).mockImplementation(async () => ({ user: workosUser(cookieSubject), accessToken: accessTokenFor(cookieSubject) }))
+  ;(withAuth as Mock).mockImplementation(async () => ({ user: workosUser(cookieSubject), accessToken: accessTokenFor(cookieSubject) }))
   mockRefreshAuth.mockImplementation(async () => {
     mockGetAccessToken.mockResolvedValue(accessTokenFor(cookieSubject))
     setAuthKitState({ user: workosUser(cookieSubject) })

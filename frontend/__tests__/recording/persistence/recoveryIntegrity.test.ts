@@ -1,9 +1,10 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { z } from 'zod'
 
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 import { createFakeStream, installMediaRecorderMock } from '@/__mocks__/MediaRecorder'
@@ -90,7 +91,7 @@ async function within<T>(work: Promise<T>): Promise<T> {
 function failSecondDeleteBatch() {
   const transaction = IDBDatabase.prototype.transaction
   let batches = 0
-  return jest.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+  return vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
     if (args[0] === 'chunks' && args[1] === 'readwrite' && ++batches === 2) {
       throw new DOMException('Later delete batch failed', 'QuotaExceededError')
     }
@@ -108,7 +109,7 @@ beforeEach(() => {
 
 afterEach(() => {
   __resetForTesting()
-  jest.restoreAllMocks()
+  vi.restoreAllMocks()
 })
 
 test('a confirmed handoff fences old recovery readers before any audio deletion commits', async () => {
@@ -118,7 +119,7 @@ test('a confirmed handoff fences old recovery readers before any audio deletion 
   await persistence.putSession(session(id, { bytesSoFar: 8192, lastChunkSeq: 0 }))
   await persistence.putChunk(id, 0, audio())
   expect(olderReader.safeParse(await persistence.getSession(id)).success).toBe(true)
-  jest.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('Deletion unavailable'))
+  vi.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('Deletion unavailable'))
 
   await cleanUpConfirmedHandoff(persistence, id, USER, 'started').completion
 
@@ -140,7 +141,7 @@ test.each([
   await persistence.putChunk('unreadable', 1, audio())
   await persistence.putSession(session('next', { createdAt: Date.now() - 5000, bytesSoFar: 8192 }))
   await persistence.putChunk('next', 0, audio())
-  const remove = jest.spyOn(persistence, 'deleteSession')
+  const remove = vi.spyOn(persistence, 'deleteSession')
 
   const result = await within(probeRecoverableSessions(persistence, new FakeSessionLock(), USER))
   try {
@@ -185,9 +186,9 @@ test.each([false, true])('negative keys cannot leave recoverable audio after rea
   const failure = failSecondDeleteBatch()
   let completion: Promise<void> | undefined
   if (handoff) {
-    jest.spyOn(persistence, 'patchSession').mockRejectedValueOnce(new Error('Cleanup marker write failed'))
+    vi.spyOn(persistence, 'patchSession').mockRejectedValueOnce(new Error('Cleanup marker write failed'))
     const remove = persistence.deleteSession.bind(persistence)
-    jest.spyOn(persistence, 'deleteSession').mockImplementation((...args) => {
+    vi.spyOn(persistence, 'deleteSession').mockImplementation((...args) => {
       completion = remove(...args)
       return completion
     })

@@ -1,6 +1,7 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
+import { describe, expect, test } from 'vitest'
 import { Readable } from 'node:stream'
 import { computePeaks, buildWaveformArtifact, PEAK_COUNT } from '@/lib/audio/compute-peaks'
 

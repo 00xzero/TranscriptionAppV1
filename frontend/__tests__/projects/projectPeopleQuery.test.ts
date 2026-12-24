@@ -1,17 +1,16 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 export {}
 
-const mockRpc = jest.fn()
+const mockRpc = vi.fn()
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({ rpc: mockRpc }),
 }))
 
-// jest.setup.ts globally mocks this module, so reach past it for the real code.
-const { fetchProjectPeople } = jest.requireActual<
-  typeof import('@/lib/supabase/queries')
->('@/lib/supabase/queries')
+// vitest.setup.ts globally mocks this module, so reach past it for the real code.
+const { fetchProjectPeople } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 const PROJECT = '33333333-3333-4333-8333-333333333333'
 const PERSON = '11111111-1111-4111-8111-111111111111'
@@ -31,7 +30,7 @@ const answer = {
 }
 
 describe('fetchProjectPeople', () => {
-  beforeEach(() => jest.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks() })
 
   test('calls project_people for the project and returns the parsed answer', async () => {
     mockRpc.mockResolvedValueOnce({ data: answer, error: null })

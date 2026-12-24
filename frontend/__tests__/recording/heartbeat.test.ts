@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import {
   __resetForTesting,
@@ -40,7 +41,7 @@ function attach() {
 
 describe('presence heartbeat', () => {
   let channel: FakeRecordingPresence
-  let now: jest.SpyInstance<number, []>
+  let now: MockInstance<() => number>
 
   beforeEach(() => {
     __resetForTesting()
@@ -50,11 +51,11 @@ describe('presence heartbeat', () => {
     __setOwnerLockForTesting(new FakeOwnerLock(false))
     __setOwnerClientIdForTesting('tab-me')
     setIdentity({ userId: 'user-1', ready: true })
-    now = jest.spyOn(Date, 'now').mockReturnValue(START)
+    now = vi.spyOn(Date, 'now').mockReturnValue(START)
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     __setPresenceForTesting(null)
     __setOwnerLockForTesting(null)
   })
@@ -124,13 +125,13 @@ describe('presence heartbeat', () => {
     expect(channel.read()).not.toBeNull()
 
     const order: string[] = []
-    jest.spyOn(persistence, 'deleteSession').mockImplementation(async () => {
+    vi.spyOn(persistence, 'deleteSession').mockImplementation(async () => {
       order.push('delete')
     })
-    jest.spyOn(channel, 'clear').mockImplementation(() => {
+    vi.spyOn(channel, 'clear').mockImplementation(() => {
       order.push('clear')
     })
-    jest.spyOn(ownerLock, 'release').mockImplementation(async () => {
+    vi.spyOn(ownerLock, 'release').mockImplementation(async () => {
       order.push('release')
     })
 

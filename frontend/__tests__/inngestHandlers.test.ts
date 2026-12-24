@@ -1,14 +1,15 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type MockedFunction, test, vi } from 'vitest'
 
 import { InngestTestEngine, mockCtx } from '@inngest/test'
 
-jest.mock('@/lib/transcription/transition', () => ({
-  transitionJob: jest.fn(async () => ({ outcome: 'applied', previousStatus: 'processing' })),
-  forceJobError: jest.fn(async () => undefined),
+vi.mock('@/lib/transcription/transition', () => ({
+  transitionJob: vi.fn(async () => ({ outcome: 'applied', previousStatus: 'processing' })),
+  forceJobError: vi.fn(async () => undefined),
 }))
 
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
-  downloadTranscriptionResult: jest.fn(async () => JSON.stringify(mockDb.storedResponse)),
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
+  downloadTranscriptionResult: vi.fn(async () => JSON.stringify(mockDb.storedResponse)),
 }))
 
 type SelectRequest = {
@@ -36,10 +37,10 @@ const mockDb = {
 // success summary. Reset in beforeEach.
 const rpcResponseQueue: RpcResponse[] = []
 
-const transcriptUpdateEqMock = jest.fn(async () => ({ error: null }))
-const transcriptUpdateMock = jest.fn(() => ({ eq: transcriptUpdateEqMock }))
-const jobMaybeSingleMock = jest.fn(async (_request: SelectRequest) => ({ data: null, error: null }))
-const jobSingleMock = jest.fn(async (request: SelectRequest) => {
+const transcriptUpdateEqMock = vi.fn(async () => ({ error: null }))
+const transcriptUpdateMock = vi.fn(() => ({ eq: transcriptUpdateEqMock }))
+const jobMaybeSingleMock = vi.fn(async (_request: SelectRequest) => ({ data: null, error: null }))
+const jobSingleMock = vi.fn(async (request: SelectRequest) => {
   if (request.columns === 'result_object_key') {
     return {
       data: { result_object_key: mockDb.storedResponse === null ? null : `user-1/${request.filters.id}.json.gz` },
@@ -56,13 +57,13 @@ const jobSingleMock = jest.fn(async (request: SelectRequest) => {
 function createSelectChain(table: string, columns: string) {
   const filters: Record<string, unknown> = {}
   const chain: any = {
-    eq: jest.fn((field: string, value: unknown) => {
+    eq: vi.fn((field: string, value: unknown) => {
       filters[field] = value
       return chain
     }),
-    in: jest.fn(() => chain),
-    order: jest.fn(() => chain),
-    limit: jest.fn(() => chain),
+    in: vi.fn(() => chain),
+    order: vi.fn(() => chain),
+    limit: vi.fn(() => chain),
     maybeSingle: () => jobMaybeSingleMock({ table, columns, filters }),
     single: () => jobSingleMock({ table, columns, filters }),
   }
@@ -70,7 +71,7 @@ function createSelectChain(table: string, columns: string) {
   return chain
 }
 
-const fromMock = jest.fn((table: string) => {
+const fromMock = vi.fn((table: string) => {
   if (table === 'transcripts') {
     return {
       update: transcriptUpdateMock,
@@ -85,7 +86,7 @@ const fromMock = jest.fn((table: string) => {
   return {}
 })
 
-const rpcMock = jest.fn(async (fn: string, args: Record<string, unknown>): Promise<RpcResponse> => {
+const rpcMock = vi.fn(async (fn: string, args: Record<string, unknown>): Promise<RpcResponse> => {
   mockDb.rpcCalls.push({ fn, args })
 
   const override = rpcResponseQueue.shift()
@@ -112,7 +113,7 @@ const rpcMock = jest.fn(async (fn: string, args: Record<string, unknown>): Promi
   return { data: null, error: null }
 })
 
-jest.mock('@/infra/supabase/admin', () => {
+vi.mock('@/infra/supabase/admin', () => {
   return {
     createAdminClient: () => ({
       from: fromMock,
@@ -128,8 +129,8 @@ import {
 import { transitionJob } from '@/lib/transcription/transition'
 import { downloadTranscriptionResult } from '@/infra/supabase/transcription-results.server'
 
-const mockTransitionJob = transitionJob as jest.MockedFunction<typeof transitionJob>
-const mockDownload = downloadTranscriptionResult as jest.MockedFunction<typeof downloadTranscriptionResult>
+const mockTransitionJob = transitionJob as MockedFunction<typeof transitionJob>
+const mockDownload = downloadTranscriptionResult as MockedFunction<typeof downloadTranscriptionResult>
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
 const jobId = '22222222-2222-4222-8222-222222222222'
@@ -180,7 +181,7 @@ function getSavePayload(): {
 
 describe('Inngest handlers', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetMockDb()
     jobMaybeSingleMock.mockResolvedValue({ data: null, error: null })
     jobSingleMock.mockImplementation(async (request: SelectRequest) => {
@@ -562,7 +563,7 @@ describe('Inngest handlers', () => {
       error: { message: 'simulated rollback' },
     })
 
-    const triggerCompletedHandler = jest.fn(() => undefined)
+    const triggerCompletedHandler = vi.fn(() => undefined)
     const engine = new InngestTestEngine({ function: handleTranscriptionWebhook })
 
     const { error } = await engine.execute({

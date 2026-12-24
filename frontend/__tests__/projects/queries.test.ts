@@ -1,12 +1,13 @@
-const mockFrom = jest.fn()
-const mockGetCurrentUserId = jest.fn()
-const mockRpc = jest.fn()
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
+const mockFrom = vi.fn()
+const mockGetCurrentUserId = vi.fn()
+const mockRpc = vi.fn()
 
-jest.mock('@/lib/auth/current-user-id', () => ({
+vi.mock('@/lib/auth/current-user-id', () => ({
   getCurrentUserId: () => mockGetCurrentUserId(),
 }))
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({
     from: mockFrom,
     rpc: mockRpc,
@@ -21,9 +22,7 @@ const {
   fetchTranscriptSummaries,
   moveTranscriptToProject,
   renameProject,
-} = jest.requireActual<
-  typeof import('@/lib/supabase/queries')
->('@/lib/supabase/queries')
+} = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 import { TranscriptSummarySchema } from '@/contracts/db'
 import { makeTranscript } from './fixtures'
@@ -33,15 +32,15 @@ const summaryId = (index: number) =>
 
 function paginatedBuilder(pages: Array<Array<{ id: string } & Record<string, unknown>>>) {
   const builder: {
-    select: jest.Mock
-    order: jest.Mock
-    abortSignal: jest.Mock
-    range: jest.Mock
+    select: Mock
+    order: Mock
+    abortSignal: Mock
+    range: Mock
   } = {
-    select: jest.fn(),
-    order: jest.fn(),
-    abortSignal: jest.fn(),
-    range: jest.fn(),
+    select: vi.fn(),
+    order: vi.fn(),
+    abortSignal: vi.fn(),
+    range: vi.fn(),
   }
   builder.select.mockReturnValue(builder)
   builder.order.mockReturnValue(builder)
@@ -54,7 +53,7 @@ describe('project list queries', () => {
   const { signal } = new AbortController()
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockGetCurrentUserId.mockResolvedValue('user-a')
   })
 
@@ -127,10 +126,10 @@ describe('project list queries', () => {
 
   test('creates and renames projects and returns the selected rows', async () => {
     const created = { id: 'project-new', user_id: 'user-a', parent_id: null, name: 'New' }
-    const createBuilder: Record<string, jest.Mock> = {}
-    createBuilder.insert = jest.fn(() => createBuilder)
-    createBuilder.select = jest.fn(() => createBuilder)
-    createBuilder.single = jest.fn().mockResolvedValue({ data: created, error: null })
+    const createBuilder: Record<string, Mock> = {}
+    createBuilder.insert = vi.fn(() => createBuilder)
+    createBuilder.select = vi.fn(() => createBuilder)
+    createBuilder.single = vi.fn().mockResolvedValue({ data: created, error: null })
     mockFrom.mockReturnValueOnce(createBuilder)
 
     await expect(createProject({ name: 'New', parent_id: null })).resolves.toBe(created)
@@ -141,11 +140,11 @@ describe('project list queries', () => {
     })
 
     const renamed = { ...created, name: 'Renamed' }
-    const renameBuilder: Record<string, jest.Mock> = {}
-    renameBuilder.update = jest.fn(() => renameBuilder)
-    renameBuilder.eq = jest.fn(() => renameBuilder)
-    renameBuilder.select = jest.fn(() => renameBuilder)
-    renameBuilder.single = jest.fn().mockResolvedValue({ data: renamed, error: null })
+    const renameBuilder: Record<string, Mock> = {}
+    renameBuilder.update = vi.fn(() => renameBuilder)
+    renameBuilder.eq = vi.fn(() => renameBuilder)
+    renameBuilder.select = vi.fn(() => renameBuilder)
+    renameBuilder.single = vi.fn().mockResolvedValue({ data: renamed, error: null })
     mockFrom.mockReturnValueOnce(renameBuilder)
 
     await expect(renameProject('project-new', 'Renamed')).resolves.toBe(renamed)
@@ -154,11 +153,11 @@ describe('project list queries', () => {
   })
 
   test('moves one transcript, and adds many in one request whose ids are not in its address', async () => {
-    const moveBuilder: Record<string, jest.Mock> = {}
-    moveBuilder.update = jest.fn(() => moveBuilder)
-    moveBuilder.eq = jest.fn(() => moveBuilder)
-    moveBuilder.select = jest.fn(() => moveBuilder)
-    moveBuilder.single = jest.fn().mockResolvedValue({
+    const moveBuilder: Record<string, Mock> = {}
+    moveBuilder.update = vi.fn(() => moveBuilder)
+    moveBuilder.eq = vi.fn(() => moveBuilder)
+    moveBuilder.select = vi.fn(() => moveBuilder)
+    moveBuilder.single = vi.fn().mockResolvedValue({
       data: { id: 'transcript-a' },
       error: null,
     })
@@ -180,11 +179,11 @@ describe('project list queries', () => {
   })
 
   test('rejects a missing move and reports transcripts a batched add could not find', async () => {
-    const moveBuilder: Record<string, jest.Mock> = {}
-    moveBuilder.update = jest.fn(() => moveBuilder)
-    moveBuilder.eq = jest.fn(() => moveBuilder)
-    moveBuilder.select = jest.fn(() => moveBuilder)
-    moveBuilder.single = jest.fn().mockResolvedValue({ data: null, error: null })
+    const moveBuilder: Record<string, Mock> = {}
+    moveBuilder.update = vi.fn(() => moveBuilder)
+    moveBuilder.eq = vi.fn(() => moveBuilder)
+    moveBuilder.select = vi.fn(() => moveBuilder)
+    moveBuilder.single = vi.fn().mockResolvedValue({ data: null, error: null })
     mockFrom.mockReturnValueOnce(moveBuilder)
 
     await expect(

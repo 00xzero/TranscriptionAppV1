@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   FakeSessionLock,
   NoWebLocksSessionLock,
@@ -104,13 +105,13 @@ describe('WebLocksSessionLock', () => {
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: jest.fn((name: string, _opts: unknown, cb: LockCb) => {
+        request: vi.fn((name: string, _opts: unknown, cb: LockCb) => {
           if (!available) return Promise.resolve(cb(null))
           heldNames.push(name)
           // Granted: callback's returned promise stays pending until release.
           return Promise.resolve(cb({ name }))
         }),
-        query: jest.fn(async () => ({
+        query: vi.fn(async () => ({
           held: heldNames.map((name) => ({ name })),
           pending: [],
         })),
@@ -154,8 +155,8 @@ describe('WebLocksSessionLock', () => {
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: jest.fn(),
-        query: jest.fn(async () => {
+        request: vi.fn(),
+        query: vi.fn(async () => {
           throw new Error('query failed')
         }),
       },
@@ -169,7 +170,7 @@ describe('WebLocksSessionLock', () => {
 describe('degraded lock tolerant liveness', () => {
   test('holds a persisted row with unknown times', async () => {
     const persistence = new InMemorySessionPersistence()
-    jest.spyOn(persistence, 'getSession').mockResolvedValue({
+    vi.spyOn(persistence, 'getSession').mockResolvedValue({
       sessionId: 'unknown-times', createdAt: null, startedAt: null, lastChunkReceivedAt: null,
     } as unknown as Awaited<ReturnType<typeof persistence.getSession>>)
     expect(await new NoWebLocksSessionLock(persistence).isHeld('unknown-times')).toBe(true)
@@ -177,7 +178,7 @@ describe('degraded lock tolerant liveness', () => {
 
   test('a storage read failure remains held conservatively', async () => {
     const persistence = new InMemorySessionPersistence()
-    jest.spyOn(persistence, 'getSession').mockRejectedValue(new Error('Unavailable'))
+    vi.spyOn(persistence, 'getSession').mockRejectedValue(new Error('Unavailable'))
     const lock = new NoWebLocksSessionLock(persistence)
     expect(await lock.isHeld('unknown')).toBe(true)
   })

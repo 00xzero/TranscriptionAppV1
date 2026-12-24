@@ -1,9 +1,10 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement, useLayoutEffect } from 'react'
 import { render, renderHook, act } from '@testing-library/react'
 import { useTranscriptSync } from '@/app/(app)/editor/[id]/hooks/useTranscriptSync'
 import type { Seg } from '@/app/(app)/editor/[id]/types'
 
-jest.mock('react-virtuoso')
+vi.mock('react-virtuoso')
 
 function makeSegment(overrides: Partial<Seg> = {}): Seg {
   return {
@@ -47,14 +48,14 @@ function setup(overrides?: Partial<Parameters<typeof useTranscriptSync>[0]>) {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
-  jest.restoreAllMocks()
-  jest.useFakeTimers()
+  vi.clearAllMocks()
+  vi.restoreAllMocks()
+  vi.useFakeTimers()
 })
 
 afterEach(() => {
-  jest.runOnlyPendingTimers()
-  jest.useRealTimers()
+  vi.runOnlyPendingTimers()
+  vi.useRealTimers()
 })
 
 describe('useTranscriptSync', () => {
@@ -233,7 +234,7 @@ describe('useTranscriptSync', () => {
       const waveform = document.createElement('div')
       let measuredHeight = 320
 
-      jest.spyOn(waveform, 'getBoundingClientRect').mockImplementation(() => ({
+      vi.spyOn(waveform, 'getBoundingClientRect').mockImplementation(() => ({
         left: 0,
         right: 0,
         top: 0,
@@ -273,7 +274,7 @@ describe('useTranscriptSync', () => {
       const waveform = document.createElement('div')
       let measuredHeight = 320
 
-      jest.spyOn(waveform, 'getBoundingClientRect').mockImplementation(() => ({
+      vi.spyOn(waveform, 'getBoundingClientRect').mockImplementation(() => ({
         left: 0,
         right: 0,
         top: 0,
@@ -290,7 +291,7 @@ describe('useTranscriptSync', () => {
       })
 
       act(() => {
-        jest.advanceTimersByTime(350)
+        vi.advanceTimersByTime(350)
         result.current.expandedWaveformContainerRef(waveform)
       })
       expect(result.current.expandedWaveformHeight).toBe(320)
@@ -310,7 +311,7 @@ describe('useTranscriptSync', () => {
 
       measuredHeight = 320
       act(() => {
-        jest.advanceTimersByTime(350)
+        vi.advanceTimersByTime(350)
       })
       expect(result.current.expandedWaveformHeight).toBe(320)
     })

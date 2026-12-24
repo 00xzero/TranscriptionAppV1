@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import { warmRoutes } from '@/lib/dev/warm-routes'
 
 const ORIGIN = 'http://dev.test'
@@ -9,15 +10,15 @@ describe('warmRoutes', () => {
   const realFetch = global.fetch
   let compiled: string[]
   let requested: string[]
-  let log: jest.SpyInstance
-  let warn: jest.SpyInstance
+  let log: MockInstance
+  let warn: MockInstance
 
   beforeEach(() => {
     compiled = []
     requested = []
-    log = jest.spyOn(console, 'log').mockImplementation(() => {})
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+    log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    global.fetch = vi.fn(async (url: string, init?: RequestInit) => {
       if (!init) {
         requested.push(url.replace(ORIGIN, ''))
         return new Response('')
@@ -35,7 +36,7 @@ describe('warmRoutes', () => {
 
   afterEach(() => {
     global.fetch = realFetch
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   it('compiles the app pages only', async () => {
@@ -51,7 +52,7 @@ describe('warmRoutes', () => {
   })
 
   it('never throws when the dev server has no such tool', async () => {
-    global.fetch = jest.fn(async () => new Response('Not found', { status: 404 })) as unknown as typeof fetch
+    global.fetch = vi.fn(async () => new Response('Not found', { status: 404 })) as unknown as typeof fetch
     await expect(warmRoutes(ORIGIN)).resolves.toBeUndefined()
     expect(log).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { useEffect } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import AccountChangedScreen, { CurrentAccountOnly } from '@/components/AccountChangedScreen'
@@ -6,19 +7,19 @@ import { copyText } from '@/lib/editor/unsavedToasts'
 import { __resetToastsForTesting, retainedToastTexts, toast, Toaster } from '@/components/ui/toaster'
 import { mockSignOut, resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/lib/editor/unsavedToasts', () => ({ copyText: jest.fn(async () => true) }))
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/lib/editor/unsavedToasts', () => ({ copyText: vi.fn(async () => true) }))
 
 let mockRecordingState = 'idle'
 let mockDurable = true
 let mockMemoryFile: File | null = null
-const mockStopAndFinalize = jest.fn(async () => undefined)
-jest.mock('@/lib/recording/RecordingSessionContext', () => ({
+const mockStopAndFinalize = vi.fn(async () => undefined)
+vi.mock('@/lib/recording/RecordingSessionContext', () => ({
   useRecordingSession: () => ({ state: mockRecordingState, durable: mockDurable }),
   useRecordingActions: () => ({ stopAndFinalize: mockStopAndFinalize }),
 }))
-jest.mock('@/lib/recording/session', () => ({
-  ...jest.requireActual('@/lib/recording/session'),
+vi.mock('@/lib/recording/session', async () => ({
+  ...(await vi.importActual('@/lib/recording/session')),
   getFinalizedRecordingFile: () => mockMemoryFile,
 }))
 
@@ -45,7 +46,7 @@ describe('AccountChangedScreen', () => {
   let removeGuard: (() => void) | null = null
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetTestAuth()
     resetRecording()
   })
@@ -82,9 +83,9 @@ describe('AccountChangedScreen', () => {
   })
 
   test('a conflict toast keeps its text after time, copy, and Escape until Close', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
-      const copy = jest.fn()
+      const copy = vi.fn()
       render(<Toaster />)
       act(() => toast({
         title: '4 edits weren’t saved',
@@ -92,7 +93,7 @@ describe('AccountChangedScreen', () => {
         action: { label: 'Copy text', onClick: copy },
       }))
       expect(screen.getByText('and 1 more')).toBeInTheDocument()
-      act(() => jest.advanceTimersByTime(30000))
+      act(() => vi.advanceTimersByTime(30000))
       const button = screen.getByRole('button', { name: 'Copy text' })
       fireEvent.click(button)
       expect(copy).toHaveBeenCalledTimes(1)
@@ -101,7 +102,7 @@ describe('AccountChangedScreen', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       expect(retainedToastTexts()).toEqual([])
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -114,31 +115,31 @@ describe('AccountChangedScreen', () => {
   })
 
   test('a session that ended without its cookie changing offers Sign in, then follows a later sign-in', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       freezeAs('signed-out')
       markAccount('app-user-a')
       render(<AccountChangedScreen />)
-      act(() => jest.advanceTimersByTime(3000))
+      act(() => vi.advanceTimersByTime(3000))
       expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
 
       markAccount('app-user-b')
-      act(() => jest.advanceTimersByTime(1000))
+      act(() => vi.advanceTimersByTime(1000))
       expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed in to another account")
       expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
 
       // Back to the first account: that is a sign-in seen here, not the ended session.
       markAccount('app-user-a')
-      act(() => jest.advanceTimersByTime(1000))
+      act(() => vi.advanceTimersByTime(1000))
       expect(screen.getByRole('alertdialog')).toHaveTextContent('This tab needs a reload')
       expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('a page that never learned its account still offers the unsaved text and Sign in', () => {
-    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft text'] })
+    removeGuard = setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['Draft text'] })
     setTestAuth({ userId: null, ready: false, accountChange: 'signed-out' })
     render(<AccountChangedScreen />)
 
@@ -158,7 +159,7 @@ describe('AccountChangedScreen', () => {
   })
 
   test('follows another tab signing in after the page stopped: it offers Reload, never a sign-out', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       freezeAs('signed-out')
       render(<AccountChangedScreen />)
@@ -166,19 +167,19 @@ describe('AccountChangedScreen', () => {
 
       // B signs in elsewhere.
       markAccount('app-user-b')
-      act(() => jest.advanceTimersByTime(1000))
+      act(() => vi.advanceTimersByTime(1000))
 
       expect(screen.getByRole('alertdialog')).toHaveTextContent("You've signed in to another account")
       expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('a stale Sign in clicked after B signed in reads the cookie first and does not sign B out', () => {
     // jsdom can't reload; the point is what does not happen.
-    const navigation = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const navigation = vi.spyOn(console, 'error').mockImplementation(() => {})
     freezeAs('sign-in-again')
     render(<AccountChangedScreen />)
 
@@ -192,7 +193,7 @@ describe('AccountChangedScreen', () => {
   })
 
   test('keeps warning before leaving while it holds the editor’s unsaved text', () => {
-    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft text'] })
+    removeGuard = setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['Draft text'] })
     freezeAs('switched')
     render(<AccountChangedScreen />)
     // The editor itself is gone by now.
@@ -219,9 +220,9 @@ describe('AccountChangedScreen', () => {
     mockRecordingState = 'error'
     mockDurable = false
     mockMemoryFile = new File(['audio'], 'recording.webm', { type: 'audio/webm' })
-    const createObjectURL = jest.fn(() => 'blob:recording')
-    Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() })
-    const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const createObjectURL = vi.fn(() => 'blob:recording')
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     freezeAs('switched')
     render(<AccountChangedScreen />)
 
@@ -239,8 +240,8 @@ describe('AccountChangedScreen', () => {
     mockRecordingState = 'error'
     mockDurable = false
     mockMemoryFile = new File(['audio'], 'recording.webm')
-    const createObjectURL = jest.fn()
-    Object.assign(URL, { createObjectURL, revokeObjectURL: jest.fn() })
+    const createObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
     freezeAs('switched')
     render(<AccountChangedScreen />)
     const button = screen.getByRole('button', { name: 'Download recording' })
@@ -273,7 +274,7 @@ describe('AccountChangedScreen', () => {
 
   test('stays up after Escape and after every button', async () => {
     mockRecordingState = 'recording'
-    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft text'] })
+    removeGuard = setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['Draft text'] })
     freezeAs('signed-out')
     render(<AccountChangedScreen />)
 
@@ -289,7 +290,7 @@ describe('AccountChangedScreen', () => {
   })
 
   test('copies the editor’s unsaved text', async () => {
-    removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['First draft', 'Second draft'] })
+    removeGuard = setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['First draft', 'Second draft'] })
     freezeAs('switched')
     render(<AccountChangedScreen />)
 
@@ -319,7 +320,7 @@ describe('AccountChangedScreen', () => {
 describe('CurrentAccountOnly', () => {
   /** An editor with unsaved text: installs its leave guard while mounted. */
   function EditorWithDraft() {
-    useEffect(() => setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Typed before the switch'] }), [])
+    useEffect(() => setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['Typed before the switch'] }), [])
     return <p>Old account’s transcript</p>
   }
 
@@ -335,7 +336,7 @@ describe('CurrentAccountOnly', () => {
   }
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetTestAuth()
     resetRecording()
   })

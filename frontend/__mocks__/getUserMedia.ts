@@ -1,3 +1,4 @@
+import { type Mock, vi } from 'vitest'
 // Test helpers for `navigator.mediaDevices`, which jsdom does not implement.
 // Used by the recording entry-condition / restart tests and anything that
 // acquires a microphone.
@@ -6,7 +7,7 @@ import { createFakeStream } from './MediaRecorder'
 
 export interface GetUserMediaMockOptions {
   /** Custom getUserMedia implementation; defaults to resolving a fake stream. */
-  getUserMedia?: jest.Mock
+  getUserMedia?: Mock
   /** Custom enumerateDevices result; defaults to a single audioinput. */
   devices?: Array<Partial<MediaDeviceInfo>>
   /** Make the default getUserMedia reject with this DOMException-like error. */
@@ -14,8 +15,8 @@ export interface GetUserMediaMockOptions {
 }
 
 export interface InstalledGetUserMediaMock {
-  getUserMedia: jest.Mock
-  enumerateDevices: jest.Mock
+  getUserMedia: Mock
+  enumerateDevices: Mock
   stream: MediaStream
 }
 
@@ -36,14 +37,14 @@ export function installGetUserMediaMock(
   const getUserMedia =
     options.getUserMedia ??
     (options.rejectWith
-      ? jest.fn().mockRejectedValue(
+      ? vi.fn().mockRejectedValue(
           Object.assign(new Error(options.rejectWith.message ?? options.rejectWith.name), {
             name: options.rejectWith.name,
           })
         )
-      : jest.fn().mockResolvedValue(stream))
+      : vi.fn().mockResolvedValue(stream))
 
-  const enumerateDevices = jest
+  const enumerateDevices = vi
     .fn()
     .mockResolvedValue(options.devices ?? DEFAULT_DEVICES)
 

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 /**
  * Frozen record of what a stored Deepgram response becomes: the words,
  * segments, text, timings and speakers handed to save_transcript_segments.

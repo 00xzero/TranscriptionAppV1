@@ -1,9 +1,10 @@
+import { vi } from 'vitest'
 /**
  * Shared test double for `@/lib/auth/AuthProvider`.
  *
  * Usage in a suite:
  *
- *   jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+ *   vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
  *   import { setTestAuth, resetTestAuth } from '@/__tests__/helpers/auth'
  *
  * `useAuth()` reads the current identity on every render, so a suite can call
@@ -24,7 +25,7 @@ const DEFAULT_IDENTITY: TestAuthIdentity = { user: null, userId: null, ready: fa
 
 let currentIdentity: TestAuthIdentity = DEFAULT_IDENTITY
 
-export const mockSignOut = jest.fn(async () => undefined)
+export const mockSignOut = vi.fn(async () => undefined)
 
 export function setTestAuth(identity: TestAuthIdentity): void {
   currentIdentity = identity

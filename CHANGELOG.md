@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Vitest replaces Jest
+
+- All 3,688 tests moved to Vitest in one go, and Jest is gone. With the same faults planted under both, the same tests failed.
+- The app no longer saves faster when it notices it is being tested; the tests set that themselves.
+- Real client names and upload titles are out of the test files.
+
 ## [2026-12-24] - Browser journeys
 
 - `npm run e2e` tests the app in a real browser with a local database, Inngest and stand-ins for WorkOS and the engines: signing in, uploading, recording, crash recovery, editing, exporting, deleting, organising and restarting a failed transcription.

@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`sonioxResultToWords the made-up two-speaker result becomes these segments 1`] = `
+exports[`sonioxResultToWords > the made-up two-speaker result becomes these segments 1`] = `
 {
   "segments": [
     {

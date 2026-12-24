@@ -1,3 +1,4 @@
+import { expect, test } from 'vitest'
 import { DeleteTranscriptRequestError } from '@/lib/transcripts/delete-client'
 import { DELETE_TRANSCRIPT_ERROR_MESSAGE, deleteTranscriptErrorMessage } from '@/lib/transcripts/deleteErrors'
 

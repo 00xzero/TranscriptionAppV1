@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
 
 import React from 'react'
 import { JSDOM } from 'jsdom'
@@ -19,7 +20,7 @@ import {
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:3000' })
 Object.assign(global, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement })
 Object.defineProperty(global, 'navigator', { configurable: true, value: dom.window.navigator })
-const { act, cleanup, renderHook, waitFor } = require('@testing-library/react/pure') as typeof import('@testing-library/react/pure')
+const { act, cleanup, renderHook, waitFor } = (await import('@testing-library/react/pure')) as typeof import('@testing-library/react/pure')
 
 const USER_A = '00000000-0000-4000-8000-00000000000a'
 const USER_B = '00000000-0000-4000-8000-00000000000b'
@@ -86,8 +87,8 @@ class RealtimeServer {
   }
 }
 
-const readTranscripts = jest.fn(async (): Promise<Array<{ id: string }>> => [])
-const readProjects = jest.fn(async (): Promise<Array<{ id: string }>> => [])
+const readTranscripts = vi.fn(async (): Promise<Array<{ id: string }>> => [])
+const readProjects = vi.fn(async (): Promise<Array<{ id: string }>> => [])
 const originalWebSocket = global.WebSocket
 const originalFetch = global.fetch
 
@@ -95,7 +96,7 @@ beforeAll(() => {
   Object.defineProperty(global, 'WebSocket', { configurable: true, writable: true, value: RealtimeServer })
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
-  global.fetch = jest.fn(async (_input, init) => {
+  global.fetch = vi.fn(async (_input, init) => {
     const token = new Headers(init?.headers).get('authorization')?.replace(/^Bearer /, '') ?? ''
     return new Response(JSON.stringify(accessTokenSubject(token) === 'user_A' ? USER_A : USER_B), {
       headers: { 'Content-Type': 'application/json' },

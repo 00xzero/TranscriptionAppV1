@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import {
     MAX_ALIGNMENT_CELLS,
     alignTokens,

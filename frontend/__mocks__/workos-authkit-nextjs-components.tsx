@@ -1,6 +1,7 @@
+import { vi } from 'vitest'
 /**
  * Test double for `@workos-inc/authkit-nextjs/components`. Mapped in
- * jest.config.js. Signed out and settled by default. Suites change the
+ * vitest.config.mts. Signed out and settled by default. Suites change the
  * session with `setAuthKitState(...)`, which rerenders every `useAuth()`
  * consumer, as a real sign-in, sign-out or account switch would.
  */
@@ -45,10 +46,10 @@ export function workosUser(id: string, overrides: Partial<MockWorkosUser> = {}):
   return { id, email: '', firstName: null, lastName: null, ...overrides }
 }
 
-export const mockSignOut = jest.fn(async (_options?: { returnTo?: string }) => undefined)
-export const mockGetAccessToken = jest.fn(async (): Promise<string | undefined> => undefined)
+export const mockSignOut = vi.fn(async (_options?: { returnTo?: string }) => undefined)
+export const mockGetAccessToken = vi.fn(async (): Promise<string | undefined> => undefined)
 /** AuthKit re-reads the session's user; a suite makes it land with `setAuthKitState`. */
-export const mockRefreshAuth = jest.fn(async (): Promise<void> => undefined)
+export const mockRefreshAuth = vi.fn(async (): Promise<void> => undefined)
 
 /** A JWT-shaped access token for `sub` (unsigned: only its subject is read). */
 export function accessTokenFor(sub: string): string {

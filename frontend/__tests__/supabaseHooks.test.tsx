@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import {
   useProjectsRealtime,
@@ -6,15 +7,15 @@ import {
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import type { Project, TranscriptSummary } from '@/contracts/db'
 
-const mockFetchTranscripts = jest.fn()
-const mockDeleteTranscript = jest.fn()
-const mockMoveTranscript = jest.fn()
-const mockAddTranscripts = jest.fn()
-const mockFetchProjects = jest.fn()
-const mockCreateProject = jest.fn()
-const mockRenameProject = jest.fn()
+const mockFetchTranscripts = vi.fn()
+const mockDeleteTranscript = vi.fn()
+const mockMoveTranscript = vi.fn()
+const mockAddTranscripts = vi.fn()
+const mockFetchProjects = vi.fn()
+const mockCreateProject = vi.fn()
+const mockRenameProject = vi.fn()
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
   moveTranscriptToProject: (...args: unknown[]) => mockMoveTranscript(...args),
   addTranscriptsToProject: (...args: unknown[]) => mockAddTranscripts(...args),
@@ -23,7 +24,7 @@ jest.mock('@/lib/supabase/queries', () => ({
   renameProject: (...args: unknown[]) => mockRenameProject(...args),
 }))
 
-jest.mock('@/lib/transcripts/delete-client', () => ({
+vi.mock('@/lib/transcripts/delete-client', () => ({
   deleteTranscriptRequest: (...args: unknown[]) => mockDeleteTranscript(...args),
 }))
 
@@ -49,7 +50,7 @@ function deferred<T>() {
 
 describe('useTranscriptsRealtime', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockFetchTranscripts.mockResolvedValue([])
     mockMoveTranscript.mockResolvedValue(undefined)
     mockAddTranscripts.mockImplementation(async (ids: string[]) => ({ addedIds: ids, missingIds: [] }))
@@ -119,7 +120,7 @@ describe('useTranscriptsRealtime', () => {
     const deleteError = new Error('delete response lost')
     const reconciliationError = new Error('reconciliation unavailable')
     mockDeleteTranscript.mockRejectedValueOnce(deleteError)
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
@@ -193,7 +194,7 @@ describe('useTranscriptsRealtime', () => {
   })
 
   test('does not reconcile an optimistic move before the write settles', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const transcript = { id: 'transcript-1', project_id: 'project-a' }
     const moved = { ...transcript, project_id: 'project-b' }
     const request = deferred<void>()
@@ -216,7 +217,7 @@ describe('useTranscriptsRealtime', () => {
     expect(hook.current.transcripts).toEqual([moved])
 
     await act(async () => {
-      jest.advanceTimersByTime(2000)
+      vi.advanceTimersByTime(2000)
       await Promise.resolve()
     })
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove)
@@ -231,7 +232,7 @@ describe('useTranscriptsRealtime', () => {
       expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove + 1)
       expect(hook.current.transcripts).toEqual([moved])
     })
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('adds transcripts in one optimistic batch and keeps the update on success', async () => {
@@ -323,7 +324,7 @@ describe('useProjectsRealtime', () => {
   }
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockFetchProjects.mockResolvedValue([existing])
   })
 

@@ -1,19 +1,20 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, type MockInstance, test, vi } from 'vitest'
 
 import { InngestTestEngine, mockCtx } from '@inngest/test'
 
 const steps = {
-    loadSource: jest.fn(),
-    decide: jest.fn(),
-    convertAndUpload: jest.fn(),
-    linkPrepared: jest.fn(),
-    removeOriginal: jest.fn(),
-    settleUnlinked: jest.fn(),
-    claimWaveform: jest.fn(),
+    loadSource: vi.fn(),
+    decide: vi.fn(),
+    convertAndUpload: vi.fn(),
+    linkPrepared: vi.fn(),
+    removeOriginal: vi.fn(),
+    settleUnlinked: vi.fn(),
+    claimWaveform: vi.fn(),
 }
-const jobQueuedMock = jest.fn()
+const jobQueuedMock = vi.fn()
 
-jest.mock('@/lib/media/prepare-steps', () => ({
+vi.mock('@/lib/media/prepare-steps', () => ({
     preparedObjectKey: (userId: string, transcriptId: string, jobId: string) => `${userId}/${transcriptId}/${jobId}.m4a`,
     loadSource: (...a: unknown[]) => steps.loadSource(...a),
     decide: (...a: unknown[]) => steps.decide(...a),
@@ -23,10 +24,10 @@ jest.mock('@/lib/media/prepare-steps', () => ({
     settleUnlinked: (...a: unknown[]) => steps.settleUnlinked(...a),
     claimWaveform: (...a: unknown[]) => steps.claimWaveform(...a),
 }))
-jest.mock('@/lib/inngest/job-checks', () => ({
+vi.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),
 }))
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => ({}) }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => ({}) }))
 
 import { handleMediaPrepare } from '@/lib/inngest/functions/handle-media-prepare'
 
@@ -37,7 +38,7 @@ const sourceKey = `${userId}/${transcriptId}/call.m4a`
 const preparedKey = `${userId}/${transcriptId}/${jobId}.m4a`
 const event = {
     name: 'media/prepare-requested',
-    data: { transcriptId, jobId, userId, keyTerms: ['Dechra'] },
+    data: { transcriptId, jobId, userId, keyTerms: ['Northwind'] },
 } as const
 
 const probe = { audioStreamCount: 1, tracks: [0], hasVideo: false, attachedPictureBytes: 0, audioCodec: 'aac', audioBitRate: 130_000, channels: 2, sampleRate: 48_000, sizeBytes: 60_000_000, audioDurationSeconds: 3600 }
@@ -70,7 +71,7 @@ function execute(
         transformCtx: (rawCtx) => {
             const ctx = mockCtx(rawCtx)
             const run = ctx.step.run
-            ctx.step.run = jest.fn((id: string, ...rest: unknown[]) =>
+            ctx.step.run = vi.fn((id: string, ...rest: unknown[]) =>
                 id in failures
                     ? Promise.reject(new Error(failures[id]))
                     : (run as (...args: unknown[]) => unknown)(id, ...rest)
@@ -81,7 +82,7 @@ function execute(
 }
 
 function sentEvents(ctx: unknown) {
-    const sendEvent = (ctx as { step: { sendEvent: jest.Mock } }).step.sendEvent
+    const sendEvent = (ctx as { step: { sendEvent: Mock } }).step.sendEvent
     return sendEvent.mock.calls.map(([stepId, payload]) => ({ stepId, ...(payload as object) }))
 }
 
@@ -89,7 +90,7 @@ const transcriptionRequest = {
     stepId: 'request-transcription',
     name: 'transcription/requested',
     id: `transcription-requested:${jobId}`,
-    data: { transcriptId, jobId, userId, keyTerms: ['Dechra'] },
+    data: { transcriptId, jobId, userId, keyTerms: ['Northwind'] },
 }
 const waveformRequest = (key: string) => ({
     stepId: 'request-waveform',
@@ -99,14 +100,14 @@ const waveformRequest = (key: string) => ({
 })
 
 describe('handleMediaPrepare', () => {
-    let warn: jest.SpyInstance
-    let error: jest.SpyInstance
+    let warn: MockInstance
+    let error: MockInstance
 
     beforeEach(() => {
-        jest.clearAllMocks()
-        warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
-        error = jest.spyOn(console, 'error').mockImplementation(() => {})
-        jest.spyOn(console, 'log').mockImplementation(() => {})
+        vi.clearAllMocks()
+        warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        vi.spyOn(console, 'log').mockImplementation(() => {})
         steps.loadSource.mockResolvedValue({ proceed: true, sourceKey, skip: null })
         steps.decide.mockResolvedValue(transcode)
         steps.convertAndUpload.mockResolvedValue({ outcome: 'uploaded' })
@@ -117,7 +118,7 @@ describe('handleMediaPrepare', () => {
         jobQueuedMock.mockResolvedValue(true)
     })
 
-    afterEach(() => jest.restoreAllMocks())
+    afterEach(() => vi.restoreAllMocks())
 
     test('is keyed by job for idempotency and serialised per transcript', () => {
         expect(handleMediaPrepare.opts.idempotency).toBe('event.data.jobId')

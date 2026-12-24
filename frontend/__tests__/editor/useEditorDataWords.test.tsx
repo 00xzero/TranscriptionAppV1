@@ -1,17 +1,18 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import * as supabaseQueries from '@/lib/supabase/queries'
 import { useEditorData } from '@/app/(app)/editor/[id]/hooks/useEditorData'
 import type { EditorTranscript } from '@/contracts/editor'
 
-const mockToast = jest.fn()
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/components/ui/toaster', () => ({
+const mockToast = vi.fn()
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
-const fetchSegmentWordSets = supabaseQueries.fetchSegmentWordSets as jest.Mock
-const fetchTranscriptData = supabaseQueries.fetchTranscriptData as jest.Mock
-const fetchTranscriptById = supabaseQueries.fetchTranscriptById as jest.Mock
+const fetchSegmentWordSets = supabaseQueries.fetchSegmentWordSets as Mock
+const fetchTranscriptData = supabaseQueries.fetchTranscriptData as Mock
+const fetchTranscriptById = supabaseQueries.fetchTranscriptById as Mock
 
 const SEG = '11111111-1111-4111-8111-111111111111'
 const SEG_B = '22222222-2222-4222-8222-222222222222'
@@ -36,16 +37,16 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-let reloadContent: jest.Mock
-const refreshSpeakers = jest.fn(async () => true)
+let reloadContent: Mock
+const refreshSpeakers = vi.fn(async () => true)
 const render = (id = 't1') => renderHook(({ transcriptId }) => useEditorData(transcriptId, reloadContent, refreshSpeakers), {
   initialProps: { transcriptId: id },
 })
 
 beforeEach(() => {
-  global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'https://media.test/a.webm' }) })) as unknown as typeof fetch
+  global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'https://media.test/a.webm' }) })) as unknown as typeof fetch
   mockToast.mockClear()
-  reloadContent = jest.fn()
+  reloadContent = vi.fn()
   fetchSegmentWordSets.mockReset()
   fetchTranscriptData.mockResolvedValue({ items: [segment(SEG, 0)] })
 })
@@ -93,7 +94,7 @@ const seed: EditorTranscript = {
 }
 
 it('keeps visible seeded details when revalidation fails without offering Retry', async () => {
-  const warning = jest.spyOn(console, 'warn').mockImplementation(() => {})
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const failure = new Error('metadata read failed')
   fetchTranscriptById.mockRejectedValueOnce(failure)
   fetchSegmentWordSets.mockResolvedValue([{ id: SEG, revision: 0, words: [] }])
@@ -205,7 +206,7 @@ it('shows segments without waiting for the words', async () => {
 })
 
 it('reports a failed load, keeps the even-spacing fallback, and retries with a reload of both', async () => {
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   fetchSegmentWordSets.mockRejectedValueOnce(new Error('permission denied for table words'))
   const { result } = render()
 
@@ -221,7 +222,7 @@ it('reports a failed load, keeps the even-spacing fallback, and retries with a r
 })
 
 it('turns a synchronous throw into the same reported failure', async () => {
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   fetchSegmentWordSets.mockImplementationOnce(() => { throw new Error('boom') })
   const { result } = render()
 
@@ -249,11 +250,11 @@ it('discards words that arrive after the transcript changed', async () => {
 })
 
 describe('loading the text and the audio separately', () => {
-  let consoleError: jest.SpyInstance
-  beforeEach(() => { consoleError = jest.spyOn(console, 'error').mockImplementation(() => {}) })
-  afterEach(() => { consoleError.mockRestore(); jest.useRealTimers() })
+  let consoleError: MockInstance
+  beforeEach(() => { consoleError = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleError.mockRestore(); vi.useRealTimers() })
   const answerWith = (...answers: (() => Promise<unknown>)[]) => {
-    const fetchMock = jest.fn()
+    const fetchMock = vi.fn()
     for (const answer of answers) fetchMock.mockImplementationOnce(answer)
     global.fetch = fetchMock as unknown as typeof fetch
     return fetchMock
@@ -285,18 +286,18 @@ describe('loading the text and the audio separately', () => {
     })
 
   it('gives up on a hung link after 15 seconds', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     answerWith(() => new Promise(() => {}))
     fetchSegmentWordSets.mockResolvedValue(words)
     const { result } = render()
-    await act(async () => { await jest.advanceTimersByTimeAsync(14_999) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999) })
     expect(result.current.audioFailed).toBe(false)
-    await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(result.current.audioFailed).toBe(true)
   })
 
   it('takes its failure toast away once the audio loads, and a late press on it does nothing', async () => {
-    const dismiss = jest.fn()
+    const dismiss = vi.fn()
     mockToast.mockReturnValueOnce(dismiss)
     const fetchMock = answerWith(url(''), url('https://media.test/b.webm'))
     fetchSegmentWordSets.mockResolvedValue(words)
@@ -376,13 +377,13 @@ describe('loading the text and the audio separately', () => {
   })
 
   it('shows text that is ready without its speakers once they have stalled for 10 seconds', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fetchSegmentWordSets.mockResolvedValue(words)
-    ;(supabaseQueries.fetchSpeakers as jest.Mock).mockReturnValueOnce(new Promise(() => {}))
+    ;(supabaseQueries.fetchSpeakers as Mock).mockReturnValueOnce(new Promise(() => {}))
     const { result } = render()
-    await act(async () => { await jest.advanceTimersByTimeAsync(9_999) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_999) })
     expect(result.current.textState).toBe('loading')
-    await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(result.current.textState).toBe('shown')
     expect(result.current.segments).toHaveLength(1)
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't load speakers" }))
