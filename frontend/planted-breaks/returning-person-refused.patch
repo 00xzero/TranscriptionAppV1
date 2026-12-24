@@ -1,0 +1,20 @@
+What a person sees: someone who comes back to their account can't get in: only a first sign-in works.
+test: playwright test tests/sign-in --grep coming.back.with.Google --trace off
+fails: coming back with Google opens the same account
+at: Left here last time
+
+diff --git a/lib/auth/provision-app-user.server.ts b/lib/auth/provision-app-user.server.ts
+--- a/lib/auth/provision-app-user.server.ts
++++ b/lib/auth/provision-app-user.server.ts
+@@ -17,10 +17,7 @@
+ ): Promise<string> {
+   const { error: insertError } = await admin
+     .from('app_users')
+-    .upsert(
+-      { workos_user_id: workosUserId },
+-      { onConflict: 'workos_user_id', ignoreDuplicates: true }
+-    )
++    .insert({ workos_user_id: workosUserId })
+   if (insertError) throw insertError
+ 
+   const { data, error } = await admin

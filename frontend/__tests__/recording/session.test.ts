@@ -667,6 +667,26 @@ describe('recording session singleton', () => {
     expect(releaseSpy).not.toHaveBeenCalled()
   })
 
+  test('uploads every piece, in the order it was recorded', async () => {
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'transcript-1', outcome: 'started' })
+    await attachRecording({ title: 'X', maxBytes: 1024 * 1024 })
+    for (const piece of [1, 2, 3]) recordChunk(new Blob([new Uint8Array(4096).fill(piece)]))
+    advanceClockPastEmptyFloor()
+
+    const stopPromise = stopAndFinalize()
+    dispatchStopDrain(lastRecorder(), 512)
+    await stopPromise
+
+    const file = mockRunCaptureUpload.mock.calls[0][0]
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
+      reader.onerror = () => reject(reader.error)
+      reader.readAsArrayBuffer(file)
+    })
+    expect([bytes[0], bytes[4096], bytes[8192], bytes.length]).toEqual([1, 2, 3, 3 * 4096 + 512])
+  })
+
   test('unexpected upload rejection becomes a retryable upload error', async () => {
     mockRunCaptureUpload.mockRejectedValueOnce(new Error('network exploded'))
 

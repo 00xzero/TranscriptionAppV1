@@ -42,7 +42,7 @@ test('split, replace all, undo and redo are all stored', { tag: '@nightly' }, as
   await expect(page.getByText('Shall we start with the roadmap?')).toBeVisible()
 })
 
-test("a tab left behind never overwrites another tab's words", { tag: '@nightly' }, async ({ page, account, context }) => {
+test("a tab left behind never overwrites another tab's words", async ({ page, account, context }) => {
   const id = await openNewTranscript(page, account)
   const second = await context.newPage()
   await openTranscript(second, id)

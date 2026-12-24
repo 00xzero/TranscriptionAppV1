@@ -38,14 +38,14 @@ http.createServer(async (request, response) => {
       : JSON.parse(text)
     if (forTests[url.pathname]) return send([200, await forTests[url.pathname](body) ?? {}])
     const answer = await engines.handle(request.method, url, request.headers, body)
-      ?? await workos.handle(request.method, url, body)
+      ?? await workos.handle(request.method, url, request.headers, body)
     if (!answer) {
       console.error(`Not faked: ${request.method} ${url.pathname}`)
       return send([404, { message: 'Not faked' }])
     }
     console.log(request.method, url.pathname, answer.redirect ? 303 : answer[0])
     if (!answer.redirect) return send(answer)
-    response.writeHead(303, { location: answer.redirect })
+    response.writeHead(303, { location: answer.redirect, ...(answer.cookie && { 'set-cookie': answer.cookie }) })
     response.end()
   } catch (error) {
     console.error(request.method, url.pathname, error)

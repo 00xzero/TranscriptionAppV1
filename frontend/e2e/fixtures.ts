@@ -104,6 +104,19 @@ export async function signIn(page: Page, account: Account) {
   await expect(page.getByRole('button', { name: 'Account menu', includeHidden: true })).toContainText(account.email)
 }
 
+/**
+ * How far this account's transcriptions got, for reading after a failure: every
+ * job as stored, and as the engine saw it, with our answer to each callback.
+ */
+async function pipelineEvidence(account: Account) {
+  const { data: person } = await db.from('app_users').select('id').eq('workos_user_id', account.workosId).maybeSingle()
+  if (!person) return 'never signed in'
+  const stored = await db.from('transcripts')
+    .select('id, title, status, waveform_status, jobs(id, status, engine_request_id, created_at, started_at, finished_at, error_message, error_detail)')
+    .eq('user_id', person.id)
+  return JSON.stringify({ stored: stored.data ?? stored.error, engine: await account.engineJobs() }, null, 2)
+}
+
 interface Fixtures {
   account: Account
   /** Another person, not signed in anywhere yet. */
@@ -118,7 +131,14 @@ export const test = base.extend<Fixtures>({
     await provide(context)
     expect(uncaught.get(context), 'errors the page threw and nothing caught').toEqual([])
   },
-  account: async ({}, provide) => provide(await Account.create()),
+  account: async ({}, provide, testInfo) => {
+    const account = await Account.create()
+    await provide(account)
+    if (testInfo.status !== testInfo.expectedStatus) {
+      const body = await pipelineEvidence(account).catch((error) => `could not be read: ${error}`)
+      await testInfo.attach('transcriptions', { body, contentType: 'text/plain' })
+    }
+  },
   other: async ({}, provide) => provide(await Account.create()),
   signedOut: async ({ browser }, provide) => {
     const context = await browser.newContext()

@@ -1,7 +1,7 @@
 What a person sees: they press the retry arrow and the waveform never comes.
 test: playwright test tests/speakers --grep asked.for.again --trace off
 fails: a waveform that could not be made is made when asked for again
-at: timeout: 30_000
+at: Error: the waveform asked for again
 
 diff --git a/app/(app)/editor/[id]/components/WaveformNotice.tsx b/app/(app)/editor/[id]/components/WaveformNotice.tsx
 --- a/app/(app)/editor/[id]/components/WaveformNotice.tsx

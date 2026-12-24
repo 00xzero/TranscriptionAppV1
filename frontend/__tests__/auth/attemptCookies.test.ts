@@ -39,6 +39,20 @@ describe('sign-in attempt cookies', () => {
     await expect(oauthAttempts.read(state)).resolves.toMatchObject({ provider: 'google', signalsId: 'sig' })
   })
 
+  // Strict would keep the cookie off the way back from Google or Microsoft, over https only.
+  test('on https both kinds are Lax and Secure', async () => {
+    vi.stubEnv('NEXT_PUBLIC_WORKOS_REDIRECT_URI', 'https://app.example/auth/callback')
+    vi.resetModules()
+    const hosted = await import('@/lib/auth/attempt-cookies.server')
+    const state = newAttemptId()
+    await hosted.oauthAttempts.save({ state, provider: 'google', codeVerifier: 'v'.repeat(43), next: '/' })
+    const id = await hosted.codeAttempts.save(emailAttempt())
+
+    for (const name of [`olivetti-oauth-${state}`, `olivetti-code-${id}`]) {
+      expect(mockJar.store.get(name)!.options, name).toMatchObject({ httpOnly: true, sameSite: 'lax', secure: true })
+    }
+  })
+
   test('a code attempt keeps the pending token server-side; the page only gets its id', async () => {
     const id = (await codeAttempts.save(emailAttempt()))!
 

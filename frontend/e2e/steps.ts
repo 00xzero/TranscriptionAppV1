@@ -1,5 +1,7 @@
 /** Things a person does that many tests start with. */
+import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import ffprobe from '@ffprobe-installer/ffprobe'
 import type { Page } from '@playwright/test'
 import { wav } from './audio'
 import { db, expect, type Account } from './fixtures'
@@ -34,14 +36,14 @@ export async function upload(page: Page, title: string, file = wav(3), engine?: 
 }
 
 /** The account's transcript with this title, once it has reached `status`. */
-export async function transcriptId(account: Account, title: string, status = 'completed'): Promise<string> {
+export async function transcriptId(account: Account, title: string, status = 'completed', timeout = 30_000): Promise<string> {
   const owner = await account.id()
   let id = ''
   await expect.poll(async () => {
     const { data } = await db.from('transcripts').select('id, status').eq('user_id', owner).eq('title', title)
     id = data?.[0]?.id ?? ''
     return data?.[0]?.status
-  }, { message: `"${title}" becomes ${status}`, timeout: 30_000 }).toBe(status)
+  }, { message: `"${title}" becomes ${status}`, timeout }).toBe(status)
   return id
 }
 
@@ -82,13 +84,37 @@ export async function storedFiles(account: Account): Promise<string[]> {
   const owner = await account.id()
   const files: string[] = []
   for (const bucket of ['media', 'waveforms', 'transcription-results']) {
-    const { data: folders } = await db.storage.from(bucket).list(owner)
-    for (const folder of folders ?? []) {
-      const { data } = await db.storage.from(bucket).list(`${owner}/${folder.name}`)
-      files.push(...(data ?? []).map((file) => `${bucket}/${folder.name}/${file.name}`))
+    // A list that could not be read must never pass for an empty one.
+    const list = async (folder: string) => {
+      const { data, error } = await db.storage.from(bucket).list(folder)
+      if (error) throw error
+      return data
+    }
+    for (const folder of await list(owner)) {
+      files.push(...(await list(`${owner}/${folder.name}`)).map((file) => `${bucket}/${folder.name}/${file.name}`))
     }
   }
   return files
+}
+
+/**
+ * The sound kept for a transcript, read as a player reads it: its length, and
+ * whether every piece comes after the one before it.
+ */
+export async function storedSound(account: Account, id: string): Promise<{ seconds: number; inOrder: boolean }> {
+  const file = (await storedFiles(account)).find((name) => name.startsWith(`media/${id}/`))
+  if (!file) throw new Error('no sound is stored')
+  const { data, error } = await db.storage.from('media').download(`${await account.id()}/${file.slice('media/'.length)}`)
+  if (error) throw error
+  const read = spawnSync(ffprobe.path, [
+    '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', '-i', 'pipe:0',
+  ], { input: Buffer.from(await data.arrayBuffer()), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
+  if (read.status !== 0) throw new Error(`the stored sound can't be read: ${read.stderr}`)
+  const times = read.stdout.split('\n').map((line) => parseFloat(line)).filter(Number.isFinite)
+  return {
+    seconds: (times.at(-1) ?? 0) - (times[0] ?? 0),
+    inOrder: times.length > 1 && times.every((time, i) => i === 0 || time > times[i - 1]),
+  }
 }
 
 /** Records with the browser's fake microphone, and waits until there is enough to transcribe. */

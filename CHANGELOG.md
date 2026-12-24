@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Fixes and stronger tests from an outside review
+
+- On a busy computer, the first digits of an emailed code could be lost while typing. The boxes now take every digit, and the first is ready to type in.
+- The speaker picker, opened again straight after choosing someone, no longer closes itself.
+- New checks: one account can't read another's audio, a recording's sound is whole and in order, mixing keeps both voices, every background job is served, sign-in cookies survive the trip to Google, and media links last long enough.
+- A failed browser test now says what became of its transcriptions. Database tests that can't run in CI fail instead of being skipped.
+- Each planted break's test must pass before the break counts. Nine more breaks; one repeated test removed.
+
 ## [2026-12-24] - Fixes from exploring the app by hand
 
 - An empty file is refused as soon as it is chosen. It used to upload, then fail almost two minutes later with "Please try again".

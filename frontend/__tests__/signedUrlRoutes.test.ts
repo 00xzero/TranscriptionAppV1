@@ -44,9 +44,10 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe.each([
-  ['media', mediaUrl, media, MEDIA_KEY, 'media'],
-  ['waveform', waveformUrl, waveform, WAVEFORM_KEY, 'waveforms'],
-] as const)('%s URL', (_name, route, found, key, bucket) => {
+  // Long enough to listen through; a player asks for more of the file as it goes.
+  ['media', mediaUrl, media, MEDIA_KEY, 'media', 3600],
+  ['waveform', waveformUrl, waveform, WAVEFORM_KEY, 'waveforms', 600],
+] as const)('%s URL', (_name, route, found, key, bucket, seconds) => {
   test('signs the stored file', async () => {
     found()
 
@@ -55,7 +56,7 @@ describe.each([
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ url: 'https://storage.example/signed' })
     expect(bucketMock).toHaveBeenCalledWith(bucket)
-    expect(createSignedUrlMock).toHaveBeenCalledWith(key, expect.any(Number))
+    expect(createSignedUrlMock).toHaveBeenCalledWith(key, seconds)
   })
 
   test('refuses someone signed out before reading anything', async () => {

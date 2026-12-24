@@ -1,0 +1,16 @@
+What a person sees: one side of a call recorded on two tracks is lost for good.
+test: vitest run __tests__/prepareRealAudio.test.ts
+fails: two voices on separate tracks are both kept
+
+diff --git a/lib/audio/ffmpeg.ts b/lib/audio/ffmpeg.ts
+--- a/lib/audio/ffmpeg.ts
++++ b/lib/audio/ffmpeg.ts
+@@ -421,7 +421,7 @@
+  */
+ function mixFilter(tracks: number[], sampleRate: number): string {
+     const inputs = tracks.map((track, i) =>
+-        `[0:a:${track}]aresample=${sampleRate}:async=1:first_pts=0,aformat=channel_layouts=mono[t${i}]`)
++        `[0:a:${track}]aresample=${sampleRate}:async=1:first_pts=0,aformat=channel_layouts=mono,volume=${i ? 0 : 1}[t${i}]`)
+     const labels = tracks.map((_, i) => `[t${i}]`).join('')
+     return [
+         ...inputs,

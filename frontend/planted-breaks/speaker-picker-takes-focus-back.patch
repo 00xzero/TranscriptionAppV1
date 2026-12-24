@@ -1,0 +1,16 @@
+What a person sees: the speaker picker, opened again straight after choosing someone, closes itself and drops the name being typed.
+test: vitest run __tests__/editorSpeakerPopover.test.tsx
+fails: a picker opened again straight after a choice stays open, with the cursor in it
+
+diff --git a/app/(app)/editor/[id]/components/EditorSpeakerPopover.tsx b/app/(app)/editor/[id]/components/EditorSpeakerPopover.tsx
+--- a/app/(app)/editor/[id]/components/EditorSpeakerPopover.tsx
++++ b/app/(app)/editor/[id]/components/EditorSpeakerPopover.tsx
+@@ -73,7 +73,7 @@
+ 
+           if (shouldRestoreFocus && triggerElement?.isConnected) {
+             // Not once the picker is open again: focus leaving it closes it.
+-            window.setTimeout(() => { if (!openRef.current) triggerElement.focus() }, 0)
++            window.setTimeout(() => { triggerElement.focus() }, 0)
+           }
+ 
+           didInteractOutsidePopoverRef.current = false

@@ -22,6 +22,8 @@ export const STATE = process.env.E2E_STATE ?? path.join(homedir(), '.cache', PRO
 export const LOGS = path.join(STATE, 'logs')
 
 export const WEBHOOK_SECRET = 'e2e0'.repeat(10)
+/** One each, so a request carrying another engine's key is refused. */
+export const ENGINE_KEYS = { deepgram: 'e2e-deepgram', soniox: 'e2e-soniox', assemblyai: 'e2e-assemblyai' }
 
 /** What the app runs with. Supabase's keys are its public local-development ones. */
 export function appEnv({ anonKey, serviceKey }) {
@@ -42,13 +44,13 @@ export function appEnv({ anonKey, serviceKey }) {
     INNGEST_BASE_URL: INNGEST_URL,
     INNGEST_SERVE_ORIGIN: APP_FROM_INNGEST,
     DEEPGRAM_API_URL: `${FAKES_URL}/deepgram/v1`,
-    DEEPGRAM_API_KEY: 'e2e',
+    DEEPGRAM_API_KEY: ENGINE_KEYS.deepgram,
     DEEPGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
     SONIOX_API_URL: `${FAKES_URL}/soniox/v1`,
-    SONIOX_API_KEY: 'e2e',
+    SONIOX_API_KEY: ENGINE_KEYS.soniox,
     SONIOX_WEBHOOK_SECRET: WEBHOOK_SECRET,
     ASSEMBLYAI_API_URL: `${FAKES_URL}/assemblyai`,
-    ASSEMBLYAI_API_KEY: 'e2e',
+    ASSEMBLYAI_API_KEY: ENGINE_KEYS.assemblyai,
     ASSEMBLYAI_WEBHOOK_SECRET: WEBHOOK_SECRET,
     NEXT_TELEMETRY_DISABLED: '1',
   }

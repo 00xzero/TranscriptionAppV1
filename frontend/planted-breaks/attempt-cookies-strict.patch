@@ -1,0 +1,16 @@
+What a person sees: signing in with Google or Microsoft always fails, on https only.
+test: vitest run __tests__/auth/attemptCookies.test.ts
+fails: on https both kinds are Lax and Secure
+
+diff --git a/lib/auth/attempt-cookies.server.ts b/lib/auth/attempt-cookies.server.ts
+--- a/lib/auth/attempt-cookies.server.ts
++++ b/lib/auth/attempt-cookies.server.ts
+@@ -78,7 +78,7 @@
+ /** False when the attempt would not fit in a cookie; nothing is written then. */
+ async function write(prefix: string, id: string, value: unknown): Promise<boolean> {
+   const name = `${prefix}${id}`
+-  const options = { httpOnly: true, sameSite: 'lax' as const, secure: secureCookies(), path: PATH, maxAge: TTL_SECONDS }
++  const options = { httpOnly: true, sameSite: secureCookies() ? 'strict' as const : 'lax' as const, secure: secureCookies(), path: PATH, maxAge: TTL_SECONDS }
+   const sealed = await sealData(value, { password: password(), ttl: TTL_SECONDS })
+   const bytes = Buffer.byteLength(setCookieLine(name, sealed, options))
+   if (bytes > MAX_COOKIE_BYTES) {

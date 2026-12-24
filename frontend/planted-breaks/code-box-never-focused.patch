@@ -1,0 +1,17 @@
+What a person sees: the step for the emailed code opens without the cursor in its first box.
+test: playwright test tests/sign-in --grep emailed.code --trace off
+fails: a new account is confirmed by the emailed code
+at: toBeFocused
+
+diff --git a/components/ui/code-field.tsx b/components/ui/code-field.tsx
+--- a/components/ui/code-field.tsx
++++ b/components/ui/code-field.tsx
+@@ -29,7 +29,7 @@
+   useEffect(() => {
+     if (disabled || openedRef.current) return
+     openedRef.current = true
+-    rootRef.current?.querySelector<HTMLInputElement>(BOX)?.focus()
++    rootRef.current?.querySelector<HTMLInputElement>(BOX)
+   }, [disabled])
+ 
+   // In place of Radix's own, which puts off selecting a box that already has

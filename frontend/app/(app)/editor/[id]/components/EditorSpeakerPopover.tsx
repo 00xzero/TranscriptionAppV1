@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import SpeakerPopoverContent from '@/components/SpeakerPopoverContent'
 import { Popover, PopoverAnchor, PopoverContent, PopoverFrozenWhileClosed } from '@/components/ui/popover'
 import type { EditorPeopleContext } from '@/contracts/db'
@@ -17,6 +17,8 @@ export function EditorSpeakerPopover({ transcriptId, peopleContext, speakerHook,
   showInSpeakers: () => void
 }) {
   const open = speakerHook.speakerPopover !== null
+  const openRef = useRef(open)
+  useLayoutEffect(() => { openRef.current = open }, [open])
   const didInteractOutsidePopoverRef = useRef(false)
   // True while the popover holds a name over the length limit; an outside click
   // then leaves it open rather than discarding the typed name.
@@ -70,7 +72,8 @@ export function EditorSpeakerPopover({ transcriptId, peopleContext, speakerHook,
           const triggerElement = speakerHook.lastTriggerElementRef.current
 
           if (shouldRestoreFocus && triggerElement?.isConnected) {
-            window.setTimeout(() => triggerElement.focus(), 0)
+            // Not once the picker is open again: focus leaving it closes it.
+            window.setTimeout(() => { if (!openRef.current) triggerElement.focus() }, 0)
           }
 
           didInteractOutsidePopoverRef.current = false

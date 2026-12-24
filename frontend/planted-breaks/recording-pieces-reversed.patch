@@ -1,0 +1,16 @@
+What a person sees: a recording is scrambled, or will not play.
+test: vitest run __tests__/recording/session.test.ts
+fails: uploads every piece, in the order it was recorded
+
+diff --git a/lib/recording/sessionActions.ts b/lib/recording/sessionActions.ts
+--- a/lib/recording/sessionActions.ts
++++ b/lib/recording/sessionActions.ts
+@@ -412,7 +412,7 @@
+ export function recordChunk(blob: Blob): void {
+   if (!store.runtime.acceptingChunks) return
+   if (blob.size <= 0) return
+-  store.runtime.chunks.push(blob)
++  store.runtime.chunks.unshift(blob)
+   store.runtime.bytesSoFar += blob.size
+ 
+   // Capture-health: a chunk arrived, so audio is flowing. Refresh the freshness

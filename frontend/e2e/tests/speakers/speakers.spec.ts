@@ -72,7 +72,7 @@ test('a waveform that could not be made is made when asked for again', { tag: '@
   await openTranscript(page, id)
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Retry waveform' }).click()
-  await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('slider', { name: 'Audio waveform' }), 'the waveform asked for again').toBeVisible({ timeout: 30_000 })
   expect(await storedFiles(account)).toHaveLength(3)
   await expect(page.getByText(FIRST_LINE)).toBeVisible()
 })

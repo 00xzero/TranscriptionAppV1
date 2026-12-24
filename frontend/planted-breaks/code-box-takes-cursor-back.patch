@@ -1,0 +1,16 @@
+What a person sees: typing an emailed code on a busy computer loses its first digit, and nothing is sent.
+test: playwright test tests/sign-in --grep emailed.code --trace off
+fails: a new account is confirmed by the emailed code
+at: That code isn't right
+
+diff --git a/components/ui/code-field.tsx b/components/ui/code-field.tsx
+--- a/components/ui/code-field.tsx
++++ b/components/ui/code-field.tsx
+@@ -58,7 +58,6 @@
+       {Array.from({ length: LENGTH }, (_, index) => (
+         <OneTimePasswordField.Input
+           key={index}
+-          onPointerDown={pressBox}
+           // The press leaves a caret; selected, the next digit replaces this one.
+           onClick={(event) => {
+             if (document.activeElement === event.currentTarget) event.currentTarget.select()

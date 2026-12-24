@@ -1,0 +1,15 @@
+What a person sees: a transcription that fails says "Transcribing..." for ever.
+test: vitest run __tests__/inngestRoute.test.ts
+fails: every background job is served
+
+diff --git a/app/api/inngest/route.ts b/app/api/inngest/route.ts
+--- a/app/api/inngest/route.ts
++++ b/app/api/inngest/route.ts
+@@ -35,7 +35,6 @@
+         handleTranscriptionRequested,
+         handleTranscriptionWebhook,
+         handleTranscriptionCompleted,
+-        handleTranscriptionFailed,
+         handleTranscriptionTimeouts,
+         expireFailedEvents,
+         deleteEngineCopies,

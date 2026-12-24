@@ -12,15 +12,20 @@ async function onlyJob(id: string) {
   return data
 }
 
+/** Runs one of our background jobs now, and waits for it to end. */
+async function runJob(name: string, data: Record<string, unknown> = {}) {
+  const answer = await fetch(`${INNGEST_URL}/invoke/transcription-app-${name}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data }),
+  })
+  expect(answer.status, await answer.text()).toBe(200)
+}
+
 /** As if the job had started 46 minutes ago, one past the limit; then the check that runs every ten minutes. */
 async function runTimeoutCheckLater(id: string) {
   const { id: job } = await onlyJob(id)
   const { error } = await db.from('jobs').update({ started_at: new Date(Date.now() - 46 * 60_000).toISOString() }).eq('id', job)
   expect(error).toBeNull()
-  const answer = await fetch(`${INNGEST_URL}/invoke/transcription-app-handle-transcription-timeouts`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"data":{}}',
-  })
-  expect(answer.status).toBe(200)
+  await runJob('handle-transcription-timeouts')
 }
 
 /** Waits until the engine has the job and we have written down its id. */
@@ -60,12 +65,10 @@ test('a result sent twice makes one transcript, and never undoes an edit', async
   await expect.poll(() => storedFirstParagraph(id)).toBe('My correction.')
 
   expect(await account.repeatCallbacks()).toEqual([200])
-  // Anything the repeat set off is over by the time a whole new transcript has been made.
-  await account.engine('complete')
-  await page.goto('/')
-  await upload(page, 'Made afterwards')
-  await transcriptId(account, 'Made afterwards')
-  await page.goto(`/editor/${id}`)
+  // A repeat is normally spotted before it is processed. Should one get through, that must be harmless too.
+  const { id: jobId, engine_request_id: requestId } = await onlyJob(id)
+  await runJob('handle-transcription-webhook', { transcriptId: id, jobId, requestId })
+  await page.reload()
   await expect(page.getByText('My correction.')).toBeVisible()
   expect(await storedText(id)).toEqual(['My correction.', ...said.slice(1)])
   expect((await onlyJob(id)).status).toBe('completed')

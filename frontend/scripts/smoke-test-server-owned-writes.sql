@@ -101,6 +101,19 @@ SELECT pg_temp.assert_true(
 SET LOCAL request.jwt.claims = '{"sub":"user_f1000000000040008000000000000001","role":"authenticated"}';
 SET LOCAL ROLE authenticated;
 
+-- ------------------------------------------------------- files to read ----
+-- A sees exactly what is under A's folder, B exactly what is under B's.
+
+SELECT pg_temp.assert_true(
+  (SELECT count(*) FILTER (WHERE bucket_id = 'media') = 6 AND count(*) FILTER (WHERE bucket_id = 'waveforms') = 1
+     AND bool_and(starts_with(name, 'f1000000-0000-4000-8000-000000000001/')) FROM storage.objects),
+  'an owner reads their own media and waveforms, and nobody else''s');
+SET LOCAL request.jwt.claims = '{"sub":"user_f1000000000040008000000000000002","role":"authenticated"}';
+SELECT pg_temp.assert_true(
+  (SELECT count(*) = 1 AND bool_and(starts_with(name, 'f1000000-0000-4000-8000-000000000002/')) FROM storage.objects),
+  'another account reads none of them');
+SET LOCAL request.jwt.claims = '{"sub":"user_f1000000000040008000000000000001","role":"authenticated"}';
+
 -- ------------------------------------------------- forged writes refused ----
 
 SELECT pg_temp.assert_sqlstate($sql$UPDATE public.transcripts SET status = 'created'
