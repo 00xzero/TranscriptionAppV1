@@ -77,6 +77,8 @@ const SLIDE = 'min-w-0 snap-start shrink-0 basis-(--slide-basis)'
 type RecentProjectsCarouselProps = {
   cards: RecentProjectCardViewData[]
   loading: boolean
+  /** Given when the projects couldn't be loaded: says so, and offers Try again. */
+  onRetry?: () => void
   onCreate: () => void
   /** Keeps the carousel unaware of dialogs and provider state, as ProjectRow is. */
   renderCardActions?: (project: Project) => ReactNode
@@ -84,10 +86,12 @@ type RecentProjectsCarouselProps = {
 
 export function RecentProjectsCarousel({
   cards,
-  loading,
+  loading: listsLoading,
+  onRetry,
   onCreate,
   renderCardActions,
 }: RecentProjectsCarouselProps) {
+  const loading = listsLoading && !onRetry
   const trackRef = useRef<HTMLDivElement | null>(null)
   const [boundaries, setBoundaries] = useState<CarouselBoundaries>({
     atStart: true,
@@ -132,7 +136,7 @@ export function RecentProjectsCarousel({
 
   const slideCount = (loading ? 3 : cards.length) + 1
   const isEmpty = !loading && cards.length === 0
-  const showControls = !loading && !isEmpty && !boundaries.fits
+  const showControls = !onRetry && !loading && !isEmpty && !boundaries.fits
 
   return (
     <section aria-labelledby="recent-projects-heading">
@@ -184,7 +188,14 @@ export function RecentProjectsCarousel({
         <LoadingStatus message="Loading recent projects…" className="sr-only" />
       )}
 
-      {isEmpty ? (
+      {onRetry ? (
+        <p role="alert" className="py-5 text-sm text-muted">
+          Couldn&apos;t load your projects.{' '}
+          <button type="button" className="text-trust-blue hover:underline" onClick={onRetry}>
+            Try again
+          </button>
+        </p>
+      ) : isEmpty ? (
         // As tall as the card row it replaces, so the sections below hold still
         // when loading ends with no projects.
         <div className="flex min-h-52 items-center">

@@ -12,7 +12,7 @@ Navigation uses links (`GuardedLink`), not buttons with a router push, so Next h
 
 ## When a list can't be read
 
-A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, Transcripts and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. The Library needs both lists for its cards, so either failing is enough, even while the other is still loading (`useProjectsLoadState`).
+A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, Transcripts and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. On the Library, whose cards count transcripts, a failed transcript list is a full-page error, even while the projects are still loading. If only the projects fail, just their section says so and the transcripts stay.
 
 ## Long lists
 

@@ -17,7 +17,7 @@ import { RecentProjectsCarousel } from '@/components/Projects/RecentProjectsCaro
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { selectRecentProjects } from '@/core/projects/activity'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
-import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
+import { useProjectsLoadState, useRetry } from '@/lib/projects/useProjectsLoadState'
 import {
   transcriptRevision,
   useProjectSpeakerSummaries,
@@ -48,9 +48,10 @@ function Greeting({ name }: { name: string }) {
 
 export default function LibraryView() {
   const { user } = useAuth()
-  const { tree, projectsLoading } = useProjectsData()
-  const { transcripts, transcriptsLoading: isLoading } = useTranscriptsData()
-  const { loadError, retry } = useProjectsLoadState()
+  const { tree, projectsLoading, projectError, refetchProjects } = useProjectsData()
+  const { transcripts, transcriptsLoading: isLoading, transcriptError } = useTranscriptsData()
+  const { retry } = useProjectsLoadState()
+  const retryProjects = useRetry(refetchProjects)
   const projectActions = useProjectActions()
   const { openCaptureModal } = useModal()
   const transcriptActions = useTranscriptActions()
@@ -100,9 +101,10 @@ export default function LibraryView() {
 
   return (
     <>
-      {/* The first failure decides, even while the other list still loads: the
-          cards are built from both, and an unloaded list isn't an empty one. */}
-      {loadError ? (
+      {/* A list that never loaded isn't an empty one. Without the transcripts
+          nothing here is right, since the cards count them; without the
+          projects, the transcripts still are. */}
+      {transcriptError ? (
         <ErrorFallback
           title="We couldn't load your library"
           description="Your projects and transcripts are temporarily unavailable. Try loading them again."
@@ -117,6 +119,7 @@ export default function LibraryView() {
       <RecentProjectsCarousel
         cards={recentProjectCardsWithSpeakers}
         loading={projectsAreLoading}
+        onRetry={projectError ? retryProjects : undefined}
         onCreate={() => projectActions.openCreate(null)}
         renderCardActions={(project) => (
           <ProjectActionsMenu

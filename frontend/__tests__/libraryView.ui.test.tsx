@@ -171,7 +171,6 @@ describe('LibraryView', () => {
   test.each([
     ['transcripts', { transcriptError: new Error('offline') }, {}],
     ['transcripts, with projects still loading', { transcriptError: new Error('offline') }, { projectsLoading: true }],
-    ['projects', {}, { projectError: new Error('offline') }],
   ])('says so when the first read of %s fails, instead of looking empty', async (_name, transcripts, projects) => {
     const user = userEventLib.setup()
     const lists = { projects: projectProviderData([]), transcripts: transcriptProviderData([]) }
@@ -187,6 +186,23 @@ describe('LibraryView', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(lists.projects.refetchProjects).toHaveBeenCalledTimes(1)
     expect(lists.transcripts.refetchTranscripts).toHaveBeenCalledTimes(1)
+  })
+
+  test('keeps the transcripts when only the projects fail to load', async () => {
+    const user = userEventLib.setup()
+    const projects = projectProviderData([])
+    const transcripts = transcriptProviderData([makeTranscript()])
+    mockUseProjectsData.mockReturnValue({ ...projects, projectError: new Error('offline') })
+    mockUseTranscriptsData.mockReturnValue(transcripts)
+    renderLibraryView()
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your projects")
+    expect(screen.queryByText('Room for a project')).not.toBeInTheDocument()
+    expect(screen.getByText('Transcript Alpha')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View All', description: 'View all transcripts' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(projects.refetchProjects).toHaveBeenCalledTimes(1)
+    expect(transcripts.refetchTranscripts).not.toHaveBeenCalled()
   })
 
   test('shows the empty states once both lists have loaded with nothing in them', () => {
@@ -210,7 +226,7 @@ describe('LibraryView', () => {
 
     mockUseProjectsData.mockReturnValue({ ...projectProviderData([]), projectError: new Error('offline') })
     rerender(view())
-    expect(screen.getByText("We couldn't load your library")).toBeInTheDocument()
+    expect(screen.getByText(/Couldn't load your projects/)).toBeInTheDocument()
     expect(screen.getByRole('alertdialog')).toBe(dialog)
   })
 
