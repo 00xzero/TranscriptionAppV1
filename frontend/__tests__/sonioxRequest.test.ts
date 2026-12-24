@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
@@ -15,22 +15,13 @@ const jobId = '33333333-3333-4333-8333-333333333333'
 const soniox: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox', keep_filler_words: false }
 
 const fetchMock = vi.fn()
-const ENV = { ...process.env }
-
 beforeEach(() => {
   fetchMock.mockReset()
   global.fetch = fetchMock as unknown as typeof fetch
-  process.env = {
-    ...ENV,
-    SONIOX_API_KEY: 'test-key',
-    SONIOX_WEBHOOK_SECRET: 'test-secret',
-    DEEPGRAM_CALLBACK_URL: 'https://janiya-slinkier-cursorily.ngrok-free.dev/api/webhooks/deepgram',
-  }
-  delete process.env.SONIOX_MODEL
-})
-
-afterAll(() => {
-  process.env = ENV
+  vi.stubEnv('SONIOX_API_KEY', 'test-key')
+  vi.stubEnv('SONIOX_WEBHOOK_SECRET', 'test-secret')
+  vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'https://tunnel.example/api/webhooks/deepgram')
+  vi.stubEnv('SONIOX_MODEL', undefined)
 })
 
 function body(options: Partial<TranscriptionOptions> = {}, keyTerms?: string[]) {
@@ -82,7 +73,7 @@ describe('buildSonioxRequest', () => {
   })
 
   test('SONIOX_MODEL overrides the model', () => {
-    process.env.SONIOX_MODEL = 'stt-async-v6'
+    vi.stubEnv('SONIOX_MODEL', 'stt-async-v6')
     expect(body()).toEqual(expect.objectContaining({ model: 'stt-async-v6' }))
   })
 })
@@ -90,13 +81,13 @@ describe('buildSonioxRequest', () => {
 describe('getSonioxCallbackUrl', () => {
   test('names the exact attempt on the tunnel, within Soniox\'s 256 characters', () => {
     const url = getSonioxCallbackUrl({ transcriptId, jobId })
-    expect(url).toBe(`https://janiya-slinkier-cursorily.ngrok-free.dev/api/webhooks/soniox?transcript_id=${transcriptId}&job_id=${jobId}`)
+    expect(url).toBe(`https://tunnel.example/api/webhooks/soniox?transcript_id=${transcriptId}&job_id=${jobId}`)
     expect(url.length).toBeLessThanOrEqual(256)
   })
 
   test('falls back to the app URL', () => {
-    delete process.env.DEEPGRAM_CALLBACK_URL
-    process.env.NEXT_PUBLIC_APP_URL = 'https://app.test/'
+    vi.stubEnv('DEEPGRAM_CALLBACK_URL', undefined)
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.test/')
     expect(getSonioxCallbackUrl({ transcriptId, jobId })).toMatch(/^https:\/\/app\.test\/api\/webhooks\/soniox\?/)
   })
 })
@@ -132,9 +123,9 @@ describe('startSonioxTranscription', () => {
   })
 
   test('refuses to start without its settings', async () => {
-    delete process.env.SONIOX_WEBHOOK_SECRET
+    vi.stubEnv('SONIOX_WEBHOOK_SECRET', undefined)
     await expect(start()).resolves.toEqual({ requestId: null, error: 'SONIOX_WEBHOOK_SECRET is not configured' })
-    delete process.env.SONIOX_API_KEY
+    vi.stubEnv('SONIOX_API_KEY', undefined)
     await expect(start()).resolves.toEqual({ requestId: null, error: 'SONIOX_API_KEY is not configured' })
     expect(fetchMock).not.toHaveBeenCalled()
   })

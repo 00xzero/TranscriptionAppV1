@@ -53,8 +53,8 @@ describe('POST /auth/sign-out', () => {
     },
   ])('$name', ({ publicUri, serverUri, origin }) => {
     beforeEach(() => {
-      if (publicUri) process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI = publicUri
-      if (serverUri) process.env.WORKOS_REDIRECT_URI = serverUri
+      if (publicUri) vi.stubEnv('NEXT_PUBLIC_WORKOS_REDIRECT_URI', publicUri)
+      if (serverUri) vi.stubEnv('WORKOS_REDIRECT_URI', serverUri)
     })
 
     test('answers AuthKit’s redirect with a 303, so the browser follows it with a GET', async () => {

@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { afterAll, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
 import { NextRequest } from 'next/server'
 
@@ -9,22 +9,14 @@ vi.mock('@/infra/supabase/admin', () => ({
 
 import { GET } from '@/app/api/webhooks/deepgram/health/route'
 
-const ENV = { ...process.env }
 const URL = 'http://localhost:3000/api/webhooks/deepgram/health'
 
 beforeEach(() => {
-  process.env = {
-    ...ENV,
-    WEBHOOK_HEALTHCHECK_SECRET: 'health-secret',
-    DEEPGRAM_API_KEY: 'key',
-    INNGEST_EVENT_KEY: 'key',
-    NEXT_PUBLIC_APP_URL: 'https://app.example',
-  }
-  delete process.env.DEEPGRAM_CALLBACK_URL
-})
-
-afterAll(() => {
-  process.env = ENV
+  vi.stubEnv('WEBHOOK_HEALTHCHECK_SECRET', 'health-secret')
+  vi.stubEnv('DEEPGRAM_API_KEY', 'key')
+  vi.stubEnv('INNGEST_EVENT_KEY', 'key')
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example')
+  vi.stubEnv('DEEPGRAM_CALLBACK_URL', undefined)
 })
 
 test('is healthy with the public address alone, as in production', async () => {

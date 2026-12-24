@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import {
@@ -15,22 +15,13 @@ const jobId = '33333333-3333-4333-8333-333333333333'
 const assemblyai: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'assemblyai' }
 
 const fetchMock = vi.fn()
-const ENV = { ...process.env }
-
 beforeEach(() => {
   fetchMock.mockReset()
   global.fetch = fetchMock as unknown as typeof fetch
-  process.env = {
-    ...ENV,
-    ASSEMBLYAI_API_KEY: 'test-key',
-    ASSEMBLYAI_WEBHOOK_SECRET: 'test-secret',
-    DEEPGRAM_CALLBACK_URL: 'https://janiya-slinkier-cursorily.ngrok-free.dev/api/webhooks/deepgram',
-  }
-  delete process.env.ASSEMBLYAI_API_URL
-})
-
-afterAll(() => {
-  process.env = ENV
+  vi.stubEnv('ASSEMBLYAI_API_KEY', 'test-key')
+  vi.stubEnv('ASSEMBLYAI_WEBHOOK_SECRET', 'test-secret')
+  vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'https://tunnel.example/api/webhooks/deepgram')
+  vi.stubEnv('ASSEMBLYAI_API_URL', undefined)
 })
 
 function body(options: Partial<TranscriptionOptions> = {}, keyTerms?: string[]) {
@@ -93,13 +84,13 @@ describe('buildAssemblyAIRequest', () => {
 describe('getAssemblyAICallbackUrl', () => {
   test('names the exact attempt on the tunnel', () => {
     expect(getAssemblyAICallbackUrl({ transcriptId, jobId })).toBe(
-      `https://janiya-slinkier-cursorily.ngrok-free.dev/api/webhooks/assemblyai?transcript_id=${transcriptId}&job_id=${jobId}`
+      `https://tunnel.example/api/webhooks/assemblyai?transcript_id=${transcriptId}&job_id=${jobId}`
     )
   })
 
   test('falls back to the app URL', () => {
-    delete process.env.DEEPGRAM_CALLBACK_URL
-    process.env.NEXT_PUBLIC_APP_URL = 'https://app.test/'
+    vi.stubEnv('DEEPGRAM_CALLBACK_URL', undefined)
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.test/')
     expect(getAssemblyAICallbackUrl({ transcriptId, jobId })).toMatch(/^https:\/\/app\.test\/api\/webhooks\/assemblyai\?/)
   })
 })
@@ -120,7 +111,7 @@ describe('startAssemblyAITranscription', () => {
   })
 
   test('ASSEMBLYAI_API_URL picks another region', async () => {
-    process.env.ASSEMBLYAI_API_URL = 'https://api.assemblyai.com/'
+    vi.stubEnv('ASSEMBLYAI_API_URL', 'https://api.assemblyai.com/')
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ id: 'aai-transcript-1' }), { status: 200 }))
 
     await start()
@@ -134,9 +125,9 @@ describe('startAssemblyAITranscription', () => {
   })
 
   test('refuses to start without its settings', async () => {
-    delete process.env.ASSEMBLYAI_WEBHOOK_SECRET
+    vi.stubEnv('ASSEMBLYAI_WEBHOOK_SECRET', undefined)
     await expect(start()).resolves.toEqual({ requestId: null, error: 'ASSEMBLYAI_WEBHOOK_SECRET is not configured' })
-    delete process.env.ASSEMBLYAI_API_KEY
+    vi.stubEnv('ASSEMBLYAI_API_KEY', undefined)
     await expect(start()).resolves.toEqual({ requestId: null, error: 'ASSEMBLYAI_API_KEY is not configured' })
     expect(fetchMock).not.toHaveBeenCalled()
   })

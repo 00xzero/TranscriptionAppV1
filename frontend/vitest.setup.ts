@@ -1,9 +1,18 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
-import { afterEach, beforeEach, type Mock, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, type Mock, vi } from 'vitest'
 
 // Testing Library cleans up by itself only where test functions are global.
 afterEach(() => cleanup())
+
+// Files that share a worker share its settings, so each puts back what it found.
+// Nothing may swap the whole object: `vi.stubEnv` would go on changing the old one.
+Object.defineProperty(process, 'env', { value: process.env, writable: false, enumerable: true, configurable: true })
+const settings = { ...process.env }
+afterAll(() => {
+  for (const name of Object.keys(process.env)) if (!(name in settings)) delete process.env[name]
+  Object.assign(process.env, settings)
+})
 
 process.env.NEXT_PUBLIC_RECORDING_DEV_CONTROLS = 'true'
 

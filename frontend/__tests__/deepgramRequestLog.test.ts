@@ -10,7 +10,6 @@ const logged = (over: Record<string, unknown> = {}) => ({
   response: { code: 200, completed: '2026-12-24T01:25:21Z' }, callback: { attempts: 10, code: 500 }, ...over,
 })
 
-const ENV = { ...process.env }
 const realFetch = global.fetch
 const mockFetch = vi.fn()
 /** Answers `/projects`, then each later call with the next of `answers`. */
@@ -20,11 +19,10 @@ function serve(...answers: unknown[]) {
 }
 
 beforeEach(() => {
-  process.env = { ...ENV, DEEPGRAM_LOGS_API_KEY: 'logs-key' }
+  vi.stubEnv('DEEPGRAM_LOGS_API_KEY', 'logs-key')
   global.fetch = mockFetch as unknown as typeof fetch
 })
 afterAll(() => {
-  process.env = ENV
   global.fetch = realFetch
 })
 
@@ -64,6 +62,6 @@ test('a missing or refused key is an error, never "no record"', async () => {
   mockFetch.mockReset()
   mockFetch.mockResolvedValueOnce(new Response('{}', { status: 403 }))
   await expect(findLoggedRequest('req-1')).rejects.toThrow('403')
-  delete process.env.DEEPGRAM_LOGS_API_KEY
+  vi.stubEnv('DEEPGRAM_LOGS_API_KEY', undefined)
   await expect(findLoggedRequest('req-1')).rejects.toThrow('DEEPGRAM_LOGS_API_KEY')
 })
