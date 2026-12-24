@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
+import { ErrorFallback } from '@/components/ErrorFallback'
 import { useClockText } from '@/lib/clock'
 import { useModal } from '@/lib/ModalContext'
 import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
@@ -16,6 +17,7 @@ import { RecentProjectsCarousel } from '@/components/Projects/RecentProjectsCaro
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { selectRecentProjects } from '@/core/projects/activity'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
+import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import {
   transcriptRevision,
   useProjectSpeakerSummaries,
@@ -48,6 +50,7 @@ export default function LibraryView() {
   const { user } = useAuth()
   const { tree, projectsLoading } = useProjectsData()
   const { transcripts, transcriptsLoading: isLoading } = useTranscriptsData()
+  const { loadError, retry } = useProjectsLoadState()
   const projectActions = useProjectActions()
   const { openCaptureModal } = useModal()
   const transcriptActions = useTranscriptActions()
@@ -97,8 +100,17 @@ export default function LibraryView() {
 
   return (
     <>
+      {/* The first failure decides, even while the other list still loads: the
+          cards are built from both, and an unloaded list isn't an empty one. */}
+      {loadError ? (
+        <ErrorFallback
+          title="We couldn't load your library"
+          description="Your projects and transcripts are temporarily unavailable. Try loading them again."
+          primary={{ kind: 'button', label: 'Try again', onClick: retry }}
+        />
+      ) : (
       <div className="pt-[80px] px-6 pb-6 md:pt-[80px] md:px-10 md:pb-10 space-y-10 scroll-smooth">
-      <h2 className="font-serif text-3xl text-ink dark:text-paper mb-6">
+      <h2 className="font-serif text-3xl text-foreground mb-6">
         <Greeting name={getUserFirstName()} />
       </h2>
 
@@ -118,7 +130,7 @@ export default function LibraryView() {
       {/* Recent Transcripts Section - Using Real Data */}
       <section className="mt-8">
         <div className="flex items-center justify-between mb-4 border-b border-(--border) pb-2">
-          <h3 className="font-serif text-xl text-ink dark:text-paper">Recent Transcripts</h3>
+          <h3 className="font-serif text-xl text-foreground">Recent Transcripts</h3>
           <Link href="/transcripts" title="View all transcripts" className="text-xs font-mono text-trust-blue hover:underline uppercase tracking-wide">
             View All
           </Link>
@@ -158,6 +170,7 @@ export default function LibraryView() {
         )}
       </section>
       </div>
+      )}
       <ProjectActionDialogs actions={projectActions} />
       <TranscriptActionDialogs actions={transcriptActions} />
     </>

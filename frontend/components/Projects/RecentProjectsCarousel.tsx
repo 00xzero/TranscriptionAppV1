@@ -139,7 +139,7 @@ export function RecentProjectsCarousel({
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-(--border) pb-2">
         <h3
           id="recent-projects-heading"
-          className="font-serif text-xl text-ink dark:text-paper"
+          className="font-serif text-xl text-foreground"
         >
           Recent Projects
         </h3>

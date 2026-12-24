@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import Sidebar from '../components/Sidebar'
@@ -114,6 +115,31 @@ describe('Sidebar', () => {
     expect(library).toHaveAttribute('href', '/')
     expect(projects).toHaveAttribute('href', '/projects')
     expect(people).toHaveAttribute('href', '/people')
+  })
+
+  it.each([
+    ['/', 'Library', 'page'],
+    ['/transcripts', 'Library', 'true'],
+    ['/projects', 'Projects', 'page'],
+    ['/projects/project-a', 'Projects', 'true'],
+    ['/people/person-a', 'People', 'true'],
+  ])('at %s says the reader is in %s', async (path, label, current) => {
+    usePathnameMock.mockReturnValue(path)
+    await renderSidebar()
+
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', current)
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
+  it('is prerendered with the right row marked and nothing to click', () => {
+    usePathnameMock.mockReturnValue('/projects/project-a')
+    const shell = document.createElement('div')
+    shell.innerHTML = renderToString(<Sidebar />)
+
+    expect(shell.querySelector('nav')).toHaveAttribute('aria-hidden', 'true')
+    expect(shell.querySelectorAll('a, button')).toHaveLength(0)
+    const marked = [...shell.querySelectorAll('nav .border')].map((row) => row.textContent)
+    expect(marked).toEqual(['Projects'])
   })
 
   it('does not mark a route that merely starts with "people" active', async () => {
