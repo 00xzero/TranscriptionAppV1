@@ -68,11 +68,11 @@ const SESSION_LIMIT_MS = 8_000
  * AuthKit's answer or, once the limit is up, what it answers when a renewal
  * fails for a moment: no user, and the session cookie kept. Asking it about the
  * same request without its session gives exactly that, with the headers
- * `withAuth()` needs, and without calling WorkOS.
+ * `withAuth()` needs, and without calling WorkOS as this app is set up.
  *
  * The renewal left behind can't be cancelled; its answer is dropped. That
- * doesn't cost the session: WorkOS gives a server with an API key the same
- * refresh token back, so the next request renews with it again.
+ * doesn't cost the session: by default WorkOS gives a server with an API
+ * key the same refresh token back, so the next request renews with it again.
  */
 async function readSession(request: NextRequest): ReturnType<typeof authkit> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -206,7 +206,8 @@ export async function proxy(request: NextRequest) {
   // Not the sign-in form's own Server Actions: a second sign-in tab still open
   // after another one signed in would get the Library's page as its answer, and
   // report a lost connection. It signs in as usual instead.
-  if (isAuthRoute && session.user && !request.headers.has('next-action')) {
+  const isFormAction = request.method === 'POST' && request.headers.has('next-action')
+  if (isAuthRoute && session.user && !isFormAction) {
     return handleAuthkitHeaders(request, headers, { redirect: '/' })
   }
 

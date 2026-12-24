@@ -58,6 +58,6 @@ stalled = true
 results.stalledLoad = await visit()
 results.stalledFinish = await visit({}, '/auth/finish?to=%2Fprojects')
 stalled = false
-results.recovered = await visit()
+results.recovered = await visit({}, '/auth/finish?to=%2Fprojects')
 // The renewals left behind would keep this process alive.
 process.stdout.write(JSON.stringify(results), () => process.exit(0))

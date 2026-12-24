@@ -4,9 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [2026-12-24] - Sign-in fixes
 
-- When the sign-in provider is slow to answer, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.
+- When the sign-in provider is slow to confirm an open session, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.
 - A second sign-in tab works after signing in on another one, where it used to say it couldn't reach the server.
-- A password reset email that WorkOS refuses to send is logged, and the message no longer claims it was sent.
+- A password reset email that WorkOS refuses to send is logged (unless the address has no account), and the message no longer claims it was sent.
 - Limits: signing in, codes and password resets still wait as long as WorkOS takes.
 
 ## [2026-12-24] - Editor and recording fixes

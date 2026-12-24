@@ -243,7 +243,7 @@ describe('proxy', () => {
   test('a signed-in Server Action on the sign-in page runs, though loading the page goes to the Library', async () => {
     sessionFor({ id: 'user_01' })
     const action = await proxy(new NextRequest('http://localhost:3000/auth', { method: 'POST', headers: { 'next-action': 'abc123' } }))
-    const load = await proxy(request('/auth'))
+    const load = await proxy(new NextRequest('http://localhost:3000/auth', { headers: { 'next-action': 'abc123' } }))
 
     expect(action.status).toBe(200)
     expect(action.headers.get('location')).toBeNull()
