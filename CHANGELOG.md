@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Engineering setup
+
+- The guide for copying hosted data to a local database copies only the app's own tables, keeps the dump where Git ignores it, undoes a failed import and ends by deleting the file. Git also ignores the transcripts a test script writes.
+- The local start script suggests applying migrations, not resetting the database.
+- In tests, a database query nobody stubbed is refused with an error that names it, instead of being missing.
+- The Docker image installs exactly the locked packages, and `.nvmrc` and the Node types match Node 24.
+- `PRD.md` holds product requirements only, and matches what is built.
+
 ## [2026-12-24] - Transcription follow-ups
 
 - A result now survives an outage of about 40 minutes on our side. Trying a failed transcript again uses the result we, Soniox or AssemblyAI already have, instead of paying for a new one.
