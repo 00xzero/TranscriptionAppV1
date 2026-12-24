@@ -20,8 +20,14 @@ export async function chooseFile(page: Page, title: string, file = wav(3)) {
   return dialog
 }
 
-export async function upload(page: Page, title: string, file = wav(3)) {
+/** `engine` is its name in the capture dialog; Deepgram when left out. */
+export async function upload(page: Page, title: string, file = wav(3), engine?: string) {
   const dialog = await chooseFile(page, title, file)
+  if (engine) {
+    await dialog.getByRole('button', { name: /^Advanced/ }).click()
+    await dialog.getByLabel('Engine').click()
+    await page.getByRole('option', { name: engine }).click()
+  }
   await dialog.getByRole('button', { name: 'Begin Transcription' }).click()
   await expect(dialog).toBeHidden()
 }

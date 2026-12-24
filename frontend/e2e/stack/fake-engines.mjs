@@ -7,6 +7,8 @@
 //   long      complete, with half an hour of speech (Deepgram only)
 //   hold      take the job and say nothing until released
 //   fail      call back saying the audio could not be transcribed
+//   early     call back before answering the request that started the job
+//   lose      finish the job, but the callback never gets out
 //   refuse    turn the job down when it is asked for
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -54,17 +56,22 @@ export function fakeEngines() {
   /** Our media links name the owner's folder, the only thing every engine is told. */
   const ownerOf = (mediaUrl) => new URL(mediaUrl).pathname.match(/\/media\/([^/]+)\//)?.[1] ?? 'unknown'
 
+  /** Calls back once, and says how the app answered. */
+  async function callOnce(job) {
+    const url = new URL(job.callback.url)
+    const headers = { 'content-type': 'application/json', ...job.callback.headers }
+    if (url.username) {
+      headers.authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`
+      url.username = url.password = ''
+    }
+    const answer = await fetch(url, { method: 'POST', headers, body: JSON.stringify(job.callback.body()) }).catch(() => null)
+    job.callbacks.push(answer?.status ?? 0)
+    return answer?.status ?? 0
+  }
+
   async function callBack(job) {
     for (let tries = 0; tries < CALLBACK_TRIES; tries++) {
-      const url = new URL(job.callback.url)
-      const headers = { 'content-type': 'application/json', ...job.callback.headers }
-      if (url.username) {
-        headers.authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`
-        url.username = url.password = ''
-      }
-      const answer = await fetch(url, { method: 'POST', headers, body: JSON.stringify(job.callback.body()) }).catch(() => null)
-      job.callbacks.push(answer?.status ?? 0)
-      if (answer?.ok) return
+      if (await callOnce(job) === 200) return
       await new Promise((resolve) => setTimeout(resolve, CALLBACK_WAIT_MS))
     }
   }
@@ -85,7 +92,9 @@ export function fakeEngines() {
     job.audioBytes = (await audio.arrayBuffer()).byteLength
     if (!audio.ok || job.audioBytes === 0) return null
     job.callback = makeCallback(job)
-    if (plan !== 'hold') settle(job, plan)
+    if (plan === 'lose') job.status = 'completed'
+    else if (plan !== 'hold') settle(job, plan)
+    while (plan === 'early' && job.callbacks.length === 0) await new Promise((resolve) => setTimeout(resolve, 20))
     return job
   }
 
@@ -154,6 +163,9 @@ export function fakeEngines() {
       held.forEach((job) => settle(job, plan))
       return held.length
     },
+    /** Sends every finished job's callback again, as an engine does when our answer to the first was lost. */
+    repeat: (owner) => Promise.all([...jobs.values()]
+      .filter((job) => job.owner === owner && job.status !== 'processing').map(callOnce)),
     jobs: (owner) => [...jobs.values()].filter((job) => job.owner === owner)
       .map(({ callback, ...job }) => job),
   }

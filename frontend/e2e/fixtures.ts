@@ -24,7 +24,7 @@ export const db: SupabaseClient<Database> = createClient<Database>(SUPABASE_URL,
   auth: { persistSession: false },
 })
 
-export type Plan = 'complete' | 'long' | 'hold' | 'fail' | 'refuse'
+export type Plan = 'complete' | 'long' | 'hold' | 'fail' | 'early' | 'lose' | 'refuse'
 export interface EngineJob { id: string; engine: string; plan: Plan; status: string; callbacks: number[]; audioBytes: number; deleted?: boolean }
 
 export class Account {
@@ -57,6 +57,11 @@ export class Account {
   /** Lets the engine answer the jobs it was holding. */
   async releaseEngine(plan: 'complete' | 'fail' = 'complete') {
     await fakes('engine/release', { owner: await this.id(), plan })
+  }
+
+  /** Sends the callbacks of the finished jobs once more; how the app answered each. */
+  async repeatCallbacks(): Promise<number[]> {
+    return fakes('engine/repeat', { owner: await this.id() })
   }
 
   async engineJobs(): Promise<EngineJob[]> {

@@ -1,0 +1,17 @@
+What a person sees: now and then a transcript stays on Transcribing until it times out.
+test: playwright test tests/transcription/callbacks --grep before.we.know --trace off
+fails: a result that arrives before we know the job is asked for again
+at: "Early answer" becomes completed
+
+diff --git a/lib/transcription/engine-results.server.ts b/lib/transcription/engine-results.server.ts
+--- a/lib/transcription/engine-results.server.ts
++++ b/lib/transcription/engine-results.server.ts
+@@ -44,7 +44,7 @@
+     const resultKey = getTranscriptionResultPath(userId, transcriptId, jobId)
+ 
+     const { state: before } = await readAttempt(supabase, callback)
+-    if (before === 'not_ready') return 'not_ready'
++    if (before === 'not_ready') return 'ignored'
+     if (before === 'gone') {
+         // An earlier delivery may have uploaded before the delete and failed
+         // to clean up; removing a file that is not there is fine.

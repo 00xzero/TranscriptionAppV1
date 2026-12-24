@@ -1,0 +1,17 @@
+What a person sees: anyone on the internet can fail their transcription.
+test: playwright test tests/transcription/callbacks --grep wrong.secret --trace off
+fails: a callback with the wrong secret changes nothing
+at: expect(await send('deepgram', undefined, failed)).toBe(401)
+
+diff --git a/app/api/webhooks/deepgram/route.ts b/app/api/webhooks/deepgram/route.ts
+--- a/app/api/webhooks/deepgram/route.ts
++++ b/app/api/webhooks/deepgram/route.ts
+@@ -90,7 +90,7 @@
+       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
+     }
+ 
+-    if (!credentialsMatch(request.headers.get("authorization"), secret)) {
++    if (!credentialsMatch(request.headers.get("authorization"), secret) && !secret) {
+       // The header's value is never logged: it carries the secret.
+       console.warn("[deepgram-webhook] Missing or wrong credentials");
+       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

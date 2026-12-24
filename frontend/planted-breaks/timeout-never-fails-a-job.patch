@@ -1,0 +1,17 @@
+What a person sees: a transcript whose engine never answered says Transcribing forever.
+test: playwright test tests/transcription/callbacks --grep never.answers --trace off
+fails: an engine that never answers is given up on, and the person can start again
+at: "No answer" becomes error
+
+diff --git a/lib/inngest/functions/handle-transcription-timeouts.ts b/lib/inngest/functions/handle-transcription-timeouts.ts
+--- a/lib/inngest/functions/handle-transcription-timeouts.ts
++++ b/lib/inngest/functions/handle-transcription-timeouts.ts
+@@ -86,7 +86,7 @@
+         }
+ 
+         const timedOut = staleJobs.filter((job) => decisionOf.get(job.id)?.action === "fail");
+-        if (timedOut.length === 0) {
++        if (timedOut.length >= 0) {
+             return { timedOutJobs: 0, recoveredJobs: events.length, timeoutMinutes };
+         }
+ 

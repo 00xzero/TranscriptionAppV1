@@ -11,7 +11,8 @@
 //   test: <runner> <arguments>   the command that should catch it (run with npx)
 //   fails: <text>                the name of the test that has to fail
 //   at: <code>                   browser tests only: the line it has to fail on, so
-//                                a stack that is down doesn't pass for a catch
+//                                a stack that is down doesn't pass for a catch; or the
+//                                message of that check, when it sits in a shared helper
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,10 +41,10 @@ function reportsFailure(output, name) {
   return output.split('\n').some((line) => /^\s*(✘|×|FAIL)/.test(line) && line.includes(name))
 }
 
-/** Whether Playwright's report on this test points at this line of code. */
+/** Whether Playwright's report on this test points at this line of code, or opens with this message. */
 function failedAt(output, name, code) {
   const report = output.split(/^(?=\s+\d+\) \[)/m).find((part) => /^\s+\d+\) \[/.test(part) && part.split('\n')[0].includes(name))
-  return report?.split('\n').some((line) => /^\s*>\s*\d+ \|/.test(line) && line.includes(code)) ?? false
+  return report?.split('\n').some((line) => /^\s*(>\s*\d+ \||Error: )/.test(line) && line.includes(code)) ?? false
 }
 
 const quick = process.argv.includes('--quick')
