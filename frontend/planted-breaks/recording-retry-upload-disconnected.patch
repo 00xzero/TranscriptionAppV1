@@ -1,0 +1,17 @@
+What a person sees: they press Retry upload and nothing happens.
+test: playwright test tests/recording --grep fails --trace off
+fails: an upload that fails after stopping can be sent again
+at: .toBe(status)
+
+diff --git a/app/(app)/recording/new/page.tsx b/app/(app)/recording/new/page.tsx
+--- a/app/(app)/recording/new/page.tsx
++++ b/app/(app)/recording/new/page.tsx
+@@ -314,7 +314,7 @@
+               <Button
+                 type="button"
+                 variant="destructive"
+-                onClick={handleRetryUpload}
++                onClick={() => {}}
+                 disabled={retryingUpload || downloading || !online}
+                 className="hover:shadow-md disabled:opacity-60"
+               >
