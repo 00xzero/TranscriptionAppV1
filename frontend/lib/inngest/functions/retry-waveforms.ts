@@ -6,11 +6,9 @@
 import { cron } from "inngest";
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
-import { waveformRequestedEvent } from "@/lib/inngest/waveform-event";
+import { WAVEFORM_RETRY_AFTER_MS, waveformRequestedEvent } from "@/lib/inngest/waveform-event";
 
 const HOUR_MS = 60 * 60_000;
-/** How long after the last change retry 1, 2 and 3 come. After those the file itself is the trouble. */
-const RETRY_AFTER_MS = [1 * HOUR_MS, 6 * HOUR_MS, 24 * HOUR_MS];
 const MAX_ROWS = 100;
 
 export const retryWaveforms = inngest.createFunction(
@@ -29,7 +27,7 @@ export const retryWaveforms = inngest.createFunction(
             // Asked for separately, so that rows not due yet take no other's place.
             const [unsent, ...failed] = (await Promise.all([
                 waiting(HOUR_MS).eq("waveform_status", "pending"),
-                ...RETRY_AFTER_MS.map((wait, retries) =>
+                ...WAVEFORM_RETRY_AFTER_MS.map((wait, retries) =>
                     waiting(wait).in("waveform_status", ["error", "processing"]).eq("waveform_retries", retries)),
             ])).map(({ data, error }) => {
                 if (error) throw new Error(`Failed to load missing waveforms: ${error.message}`);

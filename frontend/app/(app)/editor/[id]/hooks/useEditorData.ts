@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
-import { pageAccountFetch } from '@/lib/auth/account-bound-fetch'
+import { accountBoundFetch, pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 import {
   fetchEditorPeopleContext,
   fetchSegmentWordSets,
@@ -16,7 +16,9 @@ import {
 } from '@/contracts/db'
 import { EditorTranscriptSchema, EditorSpeakerSchema, type EditorTranscript } from '@/contracts/editor'
 import { WAVEFORM_ARTIFACT_VERSION } from '@/lib/audio/compute-peaks'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { isAccountChangedError } from '@/lib/auth/account-boundary'
+import { WaveformRetryResponseSchema } from '@/contracts/api'
 import { toast, type ToastOptions } from '@/components/ui/toaster'
 import type { Seg, Speaker, WordsBySegment } from '../types'
 import { groupEmbeddedWords, revisionsMatch } from '../utils'
@@ -31,11 +33,24 @@ const WaveformArtifactSchema = z.object({
 })
 
 const WAVEFORM_POLL_INTERVAL_MS = 3000
-const WAVEFORM_POLL_TIMEOUT_MS = 2 * 60 * 1000
+/** After this the reads slow down: a long recording, or one tried again after a failure, takes minutes. */
+const WAVEFORM_POLL_SLOWS_AFTER_MS = 2 * 60 * 1000
+const WAVEFORM_SLOW_POLL_INTERVAL_MS = 15_000
+const WAVEFORM_POLL_TIMEOUT_MS = 15 * 60 * 1000
+const WAVEFORM_REQUEST_TIMEOUT_MS = 30_000
 const WAVEFORM_POLLABLE_STATUSES = new Set<WaveformStatus>(['pending', 'processing'])
+/** Why there is no waveform: it wasn't made, its file won't load, or it is still being made after a long wait. */
+export type WaveformProblem = 'failed' | 'unloaded' | 'late'
 /** How long text that is ready waits for its speakers before showing without them. */
 const SPEAKERS_WAIT_MS = 10_000
 const NO_WORDS: WordsBySegment = new Map()
+
+/** The answer, or the signal's reason if it gives up first: for steps that take no signal. */
+function beforeAbort<T>(signal: AbortSignal, answer: Promise<T>): Promise<T> {
+  return Promise.race([answer, new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })])
+}
 
 /** Word timings could not be loaded; Retry reloads segments and words. */
 export const wordTimingsFailedToast = (retry: () => void): ToastOptions => ({
@@ -65,6 +80,14 @@ export function chooseEditorDuration(
  */
 export function useEditorData(transcriptId: string, reloadContent: () => void, refreshSpeakers: () => Promise<boolean>, initialMetadata: EditorTranscript | null = null) {
   const [metadataSeed] = useState(initialMetadata)
+  // The page's account, settled a moment after the page opens and the same from
+  // then on. Until it is, a write in its name is refused, so one waits for it.
+  const { userId } = useAuth()
+  const [account] = useState(() => {
+    let known!: (userId: string) => void
+    return { id: new Promise<string>((resolve) => { known = resolve }), known }
+  })
+  useEffect(() => { if (userId) account.known(userId) }, [userId, account])
   const [audioSrc, setAudioSrc] = useState<string | null>(null)
   // The link to the audio could not be had. Retry asks for it again.
   const [audioFailed, setAudioFailed] = useState(false)
@@ -89,6 +112,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   const [waveformDurationSecs, setWaveformDurationSecs] = useState<number | null>(null)
   const [peaks, setPeaks] = useState<number[] | null>(null)
   const [waveformStatus, setWaveformStatus] = useState<WaveformStatus>(initialMetadata?.waveform_status ?? 'skipped')
+  const [waveformProblem, setWaveformProblem] = useState<WaveformProblem | null>(null)
   // Set once the first load has shown this transcript's segments. Until then it
   // holds the freshest data, and anything loaded alongside it could be overwritten
   // by its rows, read a moment earlier.
@@ -98,6 +122,8 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   // toast still fading, say) can't replace audio or text that has since loaded.
   const retryAudioRef = useRef<() => void>(() => {})
   const retryAudio = useCallback(() => retryAudioRef.current(), [])
+  const retryWaveformRef = useRef<() => void>(() => {})
+  const retryWaveform = useCallback(() => retryWaveformRef.current(), [])
   const retryTextRef = useRef<() => void>(() => {})
   const retryText = useCallback(() => retryTextRef.current(), [])
 
@@ -106,6 +132,8 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     loadedRef.current = false
     let waveformPollId: ReturnType<typeof setInterval> | null = null
     let waveformPollStartedAt = 0
+    let waveformReadAt = 0
+    let waveformProblemShown: WaveformProblem | null = null
     let waveformReading = false
     let waveformVersion = 0
     let lastWaveformStatus = metadataSeed?.waveform_status
@@ -114,7 +142,13 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     setPeaks(null)
     setWaveformDurationSecs(null)
     setWaveformStatus('skipped')
+    setWaveformProblem(null)
     setWordsBySegment(NO_WORDS)
+
+    const showWaveformProblem = (problem: WaveformProblem | null) => {
+      waveformProblemShown = problem
+      setWaveformProblem(problem)
+    }
 
     const stopWaveformPolling = () => {
       if (waveformPollId) {
@@ -124,10 +158,11 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     }
 
     const loadWaveformPeaks = async () => {
-      const urlRes = await pageAccountFetch(`/api/transcripts/${transcriptId}/waveform-url`)
+      const signal = AbortSignal.timeout(WAVEFORM_REQUEST_TIMEOUT_MS)
+      const urlRes = await pageAccountFetch(`/api/transcripts/${transcriptId}/waveform-url`, { signal })
       if (!urlRes.ok) return false
       const { url } = await urlRes.json()
-      const peaksRes = await fetch(url)
+      const peaksRes = await fetch(url, { signal })
       if (!peaksRes.ok) return false
       const json = await peaksRes.json()
       const artifact = WaveformArtifactSchema.safeParse(json)
@@ -143,7 +178,9 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
 
     const showWaveform = async (wfStatus: WaveformStatus) => {
       if (cancelled) return
+      const version = waveformVersion
       setWaveformStatus(wfStatus)
+      showWaveformProblem(null)
       if (wfStatus === 'ready') {
         try {
           const loaded = await loadWaveformPeaks()
@@ -154,31 +191,96 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
         } catch (err) {
           console.warn('[useEditorData] failed to load waveform peaks (non-fatal):', err)
         }
+        // Given up on, or asked for again, while the file was loading.
+        if (version !== waveformVersion) return
       }
       if (wfStatus === 'ready' || WAVEFORM_POLLABLE_STATUSES.has(wfStatus)) {
         if (!cancelled) startWaveformPolling()
-      } else stopWaveformPolling()
+      } else {
+        stopWaveformPolling()
+        showWaveformProblem('failed')
+      }
     }
 
     const startWaveformPolling = () => {
       if (waveformPollId) return
       waveformPollStartedAt = Date.now()
       waveformPollId = setInterval(async () => {
-        if (Date.now() - waveformPollStartedAt >= WAVEFORM_POLL_TIMEOUT_MS) {
+        const waited = Date.now() - waveformPollStartedAt
+        // A file that is there but won't load is not worth the long wait.
+        const unloaded = lastWaveformStatus === 'ready'
+        if (waited >= (unloaded ? WAVEFORM_POLL_SLOWS_AFTER_MS : WAVEFORM_POLL_TIMEOUT_MS)) {
           console.warn(`[useEditorData] stopped waveform polling for transcript ${transcriptId} after timeout`)
           stopWaveformPolling()
-          setWaveformStatus('skipped')
+          // A read still out must not undo this.
+          waveformVersion++
+          waveformReading = false
+          showWaveformProblem(unloaded ? 'unloaded' : 'late')
           return
         }
         if (waveformReading) return
+        if (waited >= WAVEFORM_POLL_SLOWS_AFTER_MS && Date.now() - waveformReadAt < WAVEFORM_SLOW_POLL_INTERVAL_MS) return
         waveformReading = true
-        waveformVersion++
+        waveformReadAt = Date.now()
+        const version = ++waveformVersion
         try {
-          lastWaveformStatus = await fetchTranscriptWaveformStatus(transcriptId)
-          await showWaveform(lastWaveformStatus)
+          const status = await fetchTranscriptWaveformStatus(transcriptId)
+          // Given up on, or asked for again, while this read was out.
+          if (version !== waveformVersion) return
+          // Loading the file gets its own two minutes, however long making it took.
+          if (status === 'ready' && lastWaveformStatus !== 'ready') waveformPollStartedAt = Date.now()
+          lastWaveformStatus = status
+          await showWaveform(status)
         } catch { /* Poll again until it answers or times out. */ }
-        finally { waveformReading = false }
+        finally { if (version === waveformVersion) waveformReading = false }
       }, WAVEFORM_POLL_INTERVAL_MS)
+    }
+
+    // The server decides what a retry does: it asks for a new waveform, or says
+    // that one is on its way or ready. Either way the answer is shown as any other.
+    // `onOpen` is the editor asking by itself, for a row with that status:
+    // quietly, and only as often as the server allows.
+    const askForWaveform = async (onOpen?: WaveformStatus) => {
+      const problem = waveformProblemShown
+      if (cancelled || (!problem && !onOpen)) return
+      waveformReading = true
+      const version = ++waveformVersion
+      setWaveformStatus('pending')
+      showWaveformProblem(null)
+      try {
+        const signal = AbortSignal.timeout(WAVEFORM_REQUEST_TIMEOUT_MS)
+        // One limit for the account, its token and the request.
+        const response = await beforeAbort(signal, account.id.then((userId) =>
+          accountBoundFetch(`/api/transcripts/${transcriptId}/waveform-retry${onOpen ? '?on=open' : ''}`, { method: 'POST', signal }, userId)))
+        if (!response.ok) throw new Error(`The waveform retry answered ${response.status}`)
+        lastWaveformStatus = WaveformRetryResponseSchema.parse(await response.json()).status
+        await showWaveform(lastWaveformStatus)
+      } catch (error) {
+        if (cancelled) return
+        if (onOpen) {
+          console.warn('[useEditorData] failed to ask for the waveform on opening (non-fatal):', error)
+          // It may have moved on since the page was made.
+          lastWaveformStatus = await beforeAbort(
+            AbortSignal.timeout(WAVEFORM_REQUEST_TIMEOUT_MS), fetchTranscriptWaveformStatus(transcriptId)
+          ).catch(() => onOpen)
+          await showWaveform(lastWaveformStatus)
+          return
+        }
+        showWaveformProblem(problem)
+        if (isAccountChangedError(error)) return
+        console.error(`[useEditorData] failed to ask for the waveform of transcript ${transcriptId}:`, error)
+        toast({ title: "Couldn't retry the waveform", description: 'Check your connection and try again.', variant: 'error' })
+      } finally {
+        if (version === waveformVersion) waveformReading = false
+      }
+    }
+
+    /** The status the row had when it was read: unless it is ready, it is asked for again, once per visit. */
+    let askedOnOpen = false
+    const openWaveform = (status: WaveformStatus) => {
+      if (askedOnOpen || status === 'ready') return showWaveform(status)
+      askedOnOpen = true
+      return askForWaveform(status)
     }
 
     const loadTranscriptMetadata = async () => {
@@ -210,7 +312,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
         read('waveform_status', (status) => {
           if (status !== lastWaveformStatus && waveformVersion === expectedWaveformVersion && !waveformReading) {
             lastWaveformStatus = status
-            void showWaveform(status)
+            void openWaveform(status)
           }
         })
         if (invalid.length) console.warn('[useEditorData] invalid transcript metadata fields', invalid)
@@ -367,13 +469,14 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     }
 
     retryAudioRef.current = () => { if (!cancelled && audioLinkFailed) void loadAudio() }
+    retryWaveformRef.current = () => { void askForWaveform() }
     retryTextRef.current = () => { if (!cancelled && textFailed) void loadText() }
 
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) void loadTranscriptMetadata()
     }
     window.addEventListener('pageshow', onPageShow)
-    if (metadataSeed) void showWaveform(metadataSeed.waveform_status)
+    if (metadataSeed) void openWaveform(metadataSeed.waveform_status)
     void loadTranscriptMetadata()
     void loadText()
     void loadAudio()
@@ -384,7 +487,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       window.removeEventListener('pageshow', onPageShow)
       stopWaveformPolling()
     }
-  }, [transcriptId, reloadContent, refreshSpeakers, metadataSeed, retryAudio])
+  }, [transcriptId, reloadContent, refreshSpeakers, metadataSeed, retryAudio, account])
 
   return {
     audioSrc, setAudioSrc,
@@ -403,6 +506,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     waveformDurationSecs,
     peaks,
     waveformStatus,
+    waveformProblem, retryWaveform,
     isLoaded,
   }
 }

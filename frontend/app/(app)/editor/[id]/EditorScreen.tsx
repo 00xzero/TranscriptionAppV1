@@ -44,6 +44,7 @@ import { useEditorHistory, type HistoryTarget, type RepairResult } from './hooks
 import { useTextHistory } from './hooks/useTextHistory'
 import { useLeaveEditor } from './hooks/useLeaveEditor'
 import LeaveEditorDialog from './components/LeaveEditorDialog'
+import WaveformNotice from './components/WaveformNotice'
 import { SendClosed, useUntilAnswered } from '@/lib/editor/untilAnswered'
 import { publishUndoControls } from '@/lib/editor/undoControls'
 import { fetchTranscriptById } from '@/lib/supabase/queries'
@@ -394,7 +395,8 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     (!!sync.activeIds.segId || sync.hasUserScrolled) &&
     !speakerHook.speakerPopover &&
     !editing.editingId
-  const waveformExpected = data.waveformStatus !== 'skipped' && data.waveformStatus !== 'error'
+  // The status starts as `skipped` until the row is read; a problem is known only after.
+  const waveformPlaceKept = data.waveformProblem !== null || (data.waveformStatus !== 'skipped' && data.waveformStatus !== 'error')
   const waveformCollapsed = sync.waveformCollapsed && !playback.expandedPlayerScrubbing
   const { attachExpanded, attachMini, trackExpandedFocus, trackMiniFocus, trackBlur } = useScrubberFocus(waveformCollapsed, data.peaks !== null)
   const { expandedWaveformContainerRef } = sync
@@ -469,9 +471,10 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
               expandedHeight={sync.expandedWaveformHeight}
               pinned={playback.expandedPlayerScrubbing}
             >
-              {/* As tall as the waveform from the start when one is coming, so the
-                  text below, often shown first, doesn't move when it arrives. */}
-              <div className={`flex flex-col justify-center ${waveformExpected ? 'min-h-50' : ''}`}>
+              {/* As tall as the waveform from the start when one is coming or can be
+                  asked for, so the text below, often shown first, doesn't move
+                  when it arrives. */}
+              <div className={`flex flex-col justify-center ${waveformPlaceKept ? 'min-h-50' : ''}`}>
                 {data.audioSrc ? (
                   <>
                     <AudioPlayer
@@ -510,7 +513,9 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
                         onScrubStart={playback.handleExpandedScrubStart}
                         onScrubEnd={playback.handleExpandedScrubEnd}
                       />
-                    ) : null}
+                    ) : (
+                      <WaveformNotice status={data.waveformStatus} problem={data.waveformProblem} onRetry={data.retryWaveform} />
+                    )}
                   </>
                 ) : data.audioFailed ? (
                   <div className="flex h-12 items-center justify-center gap-3 text-sm leading-normal text-muted">
