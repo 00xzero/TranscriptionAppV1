@@ -1,12 +1,8 @@
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import RecordingWaveform from '@/components/RecordingSession/RecordingWaveform'
-import {
-  __resetForTesting,
-  attachAndStart,
-  forceState,
-  startMock,
-} from '@/lib/recording/session'
+import { __resetForTesting, attachAndStart } from '@/lib/recording/session'
+import { forceState, startMock } from '@/lib/recording/sessionDev'
 import {
   createFakeStream,
   installMediaRecorderMock,

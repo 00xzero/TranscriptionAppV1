@@ -11,7 +11,6 @@ import {
 } from './sessionRuntime'
 import {
   clearIntervalIfRunning,
-  clearMockLifecycleTimeouts,
   notify,
   setSnapshot,
   setTickObserver,
@@ -158,7 +157,6 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
     throw new Error('Recording recovery is taking longer than expected. Try again in a moment.')
   }
 
-  clearMockLifecycleTimeouts()
   clearFinalizedRecording(store)
 
   const persistence = getPersistence()
@@ -549,7 +547,6 @@ export function __resetForTesting(): void {
   void store.runtime.sessionClaim?.release()
   void store.runtime.recoveryClaim?.release()
   clearIntervalIfRunning()
-  clearMockLifecycleTimeouts()
   abortUpload(store)
   disposeController(store)
   store.runtime = createRuntime()

@@ -4,12 +4,8 @@ import userEventLib from '@testing-library/user-event'
 import CaptureModal from '../components/CaptureModal'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
-import {
-  __resetForTesting,
-  __setSnapshotForTesting,
-  getSnapshot,
-  startMock,
-} from '@/lib/recording/session'
+import { __resetForTesting, __setSnapshotForTesting, getSnapshot } from '@/lib/recording/session'
+import { startMock } from '@/lib/recording/sessionDev'
 import { startIntervalIfNeeded, clearIntervalIfRunning } from '@/lib/recording/sessionStore'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import { setTestAuth } from '@/__tests__/helpers/auth'

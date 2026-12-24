@@ -6,8 +6,6 @@ import {
 } from './sessionRuntime'
 import {
   clearIntervalIfRunning,
-  clearMockLifecycleTimeouts,
-  clearSessionActivity,
   setSnapshot,
   startIntervalIfNeeded,
   store,
@@ -19,7 +17,6 @@ import {
 } from './sessionTypes'
 
 export function startMock(metadata: StartMockMetadata = {}): void {
-  clearMockLifecycleTimeouts()
   const now = Date.now()
   const title = metadata.title ?? null
   const keyTerms = metadata.keyTerms ?? []
@@ -44,12 +41,11 @@ export function forceState(target: RecordingState): void {
 
   switch (target) {
     case 'idle': {
-      void clearTerminalSessionRuntime(store, clearSessionActivity)
+      void clearTerminalSessionRuntime(store, clearIntervalIfRunning)
       setSnapshot({ ...IDLE_SNAPSHOT })
       return
     }
     case 'recording': {
-      clearMockLifecycleTimeouts()
       const startedAt = snap.startedAt ?? now
       setSnapshot({
         ...snap,
@@ -90,7 +86,7 @@ export function forceState(target: RecordingState): void {
     }
     case 'submitted':
     case 'discarded': {
-      void clearTerminalSessionRuntime(store, clearSessionActivity)
+      void clearTerminalSessionRuntime(store, clearIntervalIfRunning)
       setSnapshot({
         ...snap,
         state: target,
@@ -99,7 +95,7 @@ export function forceState(target: RecordingState): void {
       return
     }
     case 'interrupted': {
-      clearInterruptedSessionRuntime(store, clearSessionActivity)
+      clearInterruptedSessionRuntime(store, clearIntervalIfRunning)
       setSnapshot({
         ...snap,
         state: target,
@@ -109,7 +105,7 @@ export function forceState(target: RecordingState): void {
     }
     case 'recoverable': {
       // Dev-only: preview the recovery modal with a mock orphan payload.
-      clearInterruptedSessionRuntime(store, clearSessionActivity)
+      clearInterruptedSessionRuntime(store, clearIntervalIfRunning)
       setSnapshot({
         ...IDLE_SNAPSHOT,
         state: 'recoverable',
@@ -139,7 +135,6 @@ export function forceState(target: RecordingState): void {
     }
     case 'error': {
       clearIntervalIfRunning()
-      clearMockLifecycleTimeouts()
       disposeController(store)
       setSnapshot({
         ...snap,

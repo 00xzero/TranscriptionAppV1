@@ -13,7 +13,6 @@ import {
   discardRecovered,
   finalize,
   exportRecovered,
-  forceState,
   getFinalizedRecordingFile,
   exportFinalizedRecording,
   getElapsedActiveMs,
@@ -32,10 +31,10 @@ import {
   runRecoveryProbe,
   saveRecovered,
   stopAndFinalize,
-  startMock,
   subscribe,
   type AttachAndStartParams,
 } from '@/lib/recording/session'
+import { forceState, startMock } from '@/lib/recording/sessionDev'
 import { RecoveryPendingError } from '@/lib/recording/sessionActions'
 import { store } from '@/lib/recording/sessionStore'
 import { setIdentity } from '@/lib/recording/sessionIdentity'

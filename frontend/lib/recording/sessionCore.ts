@@ -22,7 +22,7 @@ import {
   getLiveRecorderFromStore,
 } from './sessionRuntime'
 import {
-  clearSessionActivity,
+  clearIntervalIfRunning,
   setSnapshot,
   setTickObserver,
   startIntervalIfNeeded,
@@ -137,7 +137,7 @@ export function waitForTerminalCleanup(): Promise<boolean> | undefined {
 function finalizeTerminalCleanup(canDelete?: () => boolean): Promise<void> {
   if (terminalCleanup) return terminalCleanup
   const claim = store.runtime.sessionClaim
-  terminalCleanup = clearTerminalSessionRuntime(store, clearSessionActivity, canDelete)
+  terminalCleanup = clearTerminalSessionRuntime(store, clearIntervalIfRunning, canDelete)
     .then(() => releaseLiveOwnership(claim))
     .finally(() => { terminalCleanup = null })
   return terminalCleanup
@@ -251,7 +251,7 @@ const disposeLiveController: TransitionEffect = () => {
   disposeController(store)
 }
 const beginInterruptedTeardown: TransitionEffect = () => {
-  clearInterruptedSessionRuntime(store, clearSessionActivity)
+  clearInterruptedSessionRuntime(store, clearIntervalIfRunning)
 }
 
 // Ordered side effects per transition, split around `setSnapshot`. `satisfies`
@@ -286,7 +286,7 @@ const TRANSITION_EFFECTS = {
   discard: { before: [beginDiscardCleanup], after: [publishPresence] },
   markError: {
     before: [
-      clearSessionActivity,
+      clearIntervalIfRunning,
       releaseOwnershipIfNonRetryable,
       disposeLiveController,
     ],

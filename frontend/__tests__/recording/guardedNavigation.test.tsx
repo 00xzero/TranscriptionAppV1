@@ -4,12 +4,8 @@ import {
   GuardedLink,
   useGuardedNavigate,
 } from '@/lib/recording/guardedNavigation'
-import {
-  __resetForTesting,
-  forceState,
-  getSnapshot,
-  startMock,
-} from '@/lib/recording/session'
+import { __resetForTesting, getSnapshot } from '@/lib/recording/session'
+import { forceState, startMock } from '@/lib/recording/sessionDev'
 
 const pushMock = jest.fn()
 const replaceMock = jest.fn()

@@ -3,12 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Sidebar from '@/components/Sidebar'
-import {
-  __resetForTesting,
-  forceState,
-  hasUnresolvedRecordingArtifact,
-  startMock,
-} from '@/lib/recording/session'
+import { __resetForTesting, hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
+import { forceState, startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider, type RemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
 import { mockSignOut, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
 

@@ -7,8 +7,8 @@ import {
   __setSnapshotForTesting,
   discard,
   markSubmitted,
-  startMock,
 } from '@/lib/recording/session'
+import { startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider } from '@/lib/recording/RemotePresenceContext'
 import { mockRecordingSession } from '@/__mocks__/recording-session'
 import { TooltipProvider } from '@/components/ui/tooltip'
