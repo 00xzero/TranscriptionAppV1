@@ -21,6 +21,7 @@ const mockToast = jest.fn()
 const mockUseProjectsData = jest.fn()
 const mockUseTranscriptsData = jest.fn()
 
+jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 jest.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),

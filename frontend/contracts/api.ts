@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { TEXT_LIMITS } from './limits'
 import { UuidSchema } from './primitives'
+import { WaveformStatusSchema } from './db'
 import { SavedTranscriptionOptionsSchema } from './transcription-options'
 
 export const MAX_KEY_TERMS = 100
@@ -68,9 +69,14 @@ export const DeleteTranscriptErrorSchema = z.object({
   gone: z.literal(true).optional(),
 })
 
+// Where the waveform stands once a retry was asked for: `pending` when it was
+// sent, or already on its way.
+export const WaveformRetryResponseSchema = z.object({ status: WaveformStatusSchema })
+
 export type CreateTranscriptBody = z.infer<typeof CreateTranscriptBodySchema>
 export type CreateTranscriptWarning = z.infer<typeof CreateTranscriptWarningSchema>
 export type DeleteProjectResponse = z.infer<typeof DeleteProjectResponseSchema>
 export type DeleteProjectError = z.infer<typeof DeleteProjectErrorSchema>
 export type DeleteTranscriptResponse = z.infer<typeof DeleteTranscriptResponseSchema>
 export type DeleteTranscriptError = z.infer<typeof DeleteTranscriptErrorSchema>
+export type WaveformRetryResponse = z.infer<typeof WaveformRetryResponseSchema>

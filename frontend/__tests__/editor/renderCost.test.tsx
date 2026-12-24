@@ -16,6 +16,7 @@ import { LONG_TRANSCRIPT_ID, makeLongTranscript } from '../helpers/longTranscrip
 
 // The real list, not the render-everything mock: virtualisation is what keeps
 // a long transcript cheap, so the count must go through it.
+jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 jest.mock('react-virtuoso', () => jest.requireActual('../../node_modules/react-virtuoso/dist/index.cjs'))
 
 const mockCounts = { cards: 0, screen: 0, speakersPanel: 0, byStartMs: new Map<number, number>() }

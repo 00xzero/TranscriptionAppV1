@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Retry for waveforms
+
+- Opening a transcript whose waveform failed, or whose waveform file is gone, tries it again. A retry arrow above the audio bar spins meanwhile and turns red if it fails; press it to try again. It used to show only a grey bar. Retrying never runs or pays for a new transcription.
+- The editor waits up to 15 minutes for a waveform instead of 2.
+- Limit: opening shares the three automatic retries with the hourly ones, and a press of the arrow counts as one too. After three, only the arrow tries again.
+
 ## [2026-12-24] - Engineering setup
 
 - The guide for copying hosted data to a local database copies only the app's own tables, keeps the dump where Git ignores it, undoes a failed import and ends by deleting the file. Git also ignores the transcripts a test script writes.

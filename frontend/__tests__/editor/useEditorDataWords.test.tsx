@@ -4,6 +4,7 @@ import { useEditorData } from '@/app/(app)/editor/[id]/hooks/useEditorData'
 import type { EditorTranscript } from '@/contracts/editor'
 
 const mockToast = jest.fn()
+jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
 jest.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
