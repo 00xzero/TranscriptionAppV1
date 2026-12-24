@@ -3,6 +3,7 @@ import React from 'react'
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import EditorScreen from '../app/(app)/editor/[id]/EditorScreen'
+import type { Transcript } from '@/contracts/db'
 import * as supabaseQueries from '../lib/supabase/queries'
 import { scrollToIndexMock, rangeChangedMock } from '../__mocks__/react-virtuoso'
 import { TooltipProvider } from '../components/ui/tooltip'
@@ -102,10 +103,10 @@ const mockFetch = () => {
 }
 
 describe('EditorPage - Phase 7 UI regressions', () => {
-  const renderEditorScreen = () =>
+  const renderEditorScreen = (initialMetadata: Transcript | null = null) =>
     render(
       <TooltipProvider delayDuration={0}>
-        <EditorScreen transcriptId="p1" />
+        <EditorScreen transcriptId="p1" initialMetadata={initialMetadata} />
       </TooltipProvider>
     )
 
@@ -166,8 +167,12 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     mockFetch()
     jest.clearAllMocks()
     const initialRows = async () => {
-      await Promise.resolve()
-      return (await (supabaseQueries.fetchTranscriptData as jest.Mock).mock.results.at(-1)?.value)?.items ?? []
+      // The text is read once the transcript is known to be finished.
+      const read = supabaseQueries.fetchTranscriptData as jest.Mock
+      let turns = 0
+      do await Promise.resolve()
+      while (!read.mock.results.length && ++turns < 10)
+      return (await read.mock.results.at(-1)?.value)?.items ?? []
     }
     ;(supabaseQueries.fetchSegmentWordSets as jest.Mock).mockImplementation(async () =>
       (await initialRows()).map(({ id, revision = 0 }: { id: string; revision?: number }) => ({ id, revision, words: [] })))
@@ -488,31 +493,53 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     })
   })
 
-  test('sets audio source but renders no segments when transcript fetch fails', async () => {
+  test('offers Retry when the text fails, even once the audio is ready, and shows it with its words', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
     ;(supabaseQueries.fetchTranscriptData as jest.Mock).mockRejectedValueOnce(new Error('DB timeout'))
+    renderEditorScreen(makeTranscript({ id: 'p1', title: 'Test Transcript', status: 'completed' }))
 
-    renderEditorScreen()
-
-    await waitFor(() => {
-      expect(screen.getByTestId('audio-player')).toHaveAttribute('data-src', 'http://example.com/audio.mp3')
-    })
-    await act(async () => {})
+    expect(await screen.findByTestId('audio-player')).toHaveAttribute('data-src', 'http://example.com/audio.mp3')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the transcript")
     expect(screen.queryByTestId('segment-card')).not.toBeInTheDocument()
+    expect(screen.queryByText(/DB timeout/)).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect((await screen.findAllByTestId('segment-card')).length).toBeGreaterThanOrEqual(2)
+    expect(supabaseQueries.fetchSegmentWordSets).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText("Couldn't load the transcript")).not.toBeInTheDocument()
+    expect(mockToast).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalled()
   })
 
-  test('shows error status when media URL fetch fails and does not render segments', async () => {
-    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : (input as Request).url
-      if (url.includes('/media-url')) return makeJsonResponse({}, 500)
-      return makeJsonResponse('Not found', 404)
-    }) as jest.Mock
-
+  test('shows the text when the audio link fails, and Retry brings the player', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    const answer = global.fetch as jest.Mock
+    answer.mockImplementationOnce(async () => makeJsonResponse({}, 500))
     renderEditorScreen()
 
-    await waitFor(() => {
-      expect(screen.getByText(/Error: Failed to fetch media URL: 500/)).toBeInTheDocument()
-    })
-    expect(screen.queryByTestId('segment-card')).not.toBeInTheDocument()
+    expect((await screen.findAllByTestId('segment-card')).length).toBeGreaterThanOrEqual(2)
+    expect(await screen.findByText("Couldn't load the audio")).toBeInTheDocument()
+    expect(screen.queryByTestId('audio-player')).not.toBeInTheDocument()
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Couldn't load the audio" }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByTestId('audio-player')).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't load the audio")).not.toBeInTheDocument()
+  })
+
+  test('the floating Play retries a failed audio link and starts at the segment clicked meanwhile', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    ;(global.fetch as jest.Mock).mockImplementationOnce(async () => makeJsonResponse({}, 500))
+    renderEditorScreen()
+    await screen.findByText("Couldn't load the audio")
+
+    const cards = await screen.findAllByTestId('segment-card')
+    fireEvent.click(cards[1])
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    expect(await screen.findByTestId('audio-player')).toBeInTheDocument()
+    const pause = await screen.findByRole('button', { name: 'Pause' })
+    expect(pause.closest('.absolute')).toHaveTextContent('00:00:02 / 00:01:00')
   })
 
   test('renders segments normally when speakers fetch fails silently', async () => {

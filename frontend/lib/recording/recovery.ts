@@ -7,13 +7,13 @@ import { startSessionDeletion } from './persistence/deletion'
  * is authoritative: a candidate is recoverable only if it passes structural
  * validation, meets the estimated bytes floor, is not owned by a live
  * tab, and can be claimed via the session lock (so two tabs can't both recover
- * the same session). Below-floor / structurally-invalid orphans are silently
+ * the same session). The person's own audio is offered however old it is.
+ * Below-floor / structurally-invalid orphans are silently
  * deleted; sessions owned/claimed elsewhere are left alone.
  */
 
 import {
   meetsRecoveryFloor,
-  SESSION_MAX_AGE_MS,
   sweepExpiredSessions,
   validateChunkStream,
   type PersistedSessionRead,
@@ -111,7 +111,7 @@ export async function probeRecoverableSessions(
   let rows: PersistedSessionRead[]
   try {
     const listed = await persistence.listSessions()
-    rows = (await sweepExpiredSessions(persistence, lock, listed, now, canProceed)).survivors
+    rows = (await sweepExpiredSessions(persistence, lock, listed, userId, now, canProceed)).survivors
   } catch {
     return null
   }
@@ -122,8 +122,7 @@ export async function probeRecoverableSessions(
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
   const valid: string[] = []
   const isEligible = (row: PersistedSessionRead | null): row is PersistedSessionRead =>
-    row !== null && row.userId === userId &&
-    (row.createdAt === null || now - row.createdAt < SESSION_MAX_AGE_MS)
+    row !== null && row.userId === userId
   const cleanupOnly = (row: PersistedSessionRead) =>
     row.phase === 'cleanup' || Boolean(row.cleanupOnly && row.cleanupOnly !== 'unrecognised') ||
     hasConfirmedHandoffInPage(row.sessionId, userId)

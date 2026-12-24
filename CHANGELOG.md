@@ -11,6 +11,15 @@ All notable changes to this project will be documented in this file.
 - The database tests fail if a table has no row security or can be reached without signing in.
 - Limit: nothing caps how much one account can store yet (issue #177).
 
+## [2026-12-24] - Editor and recording fixes
+
+- An unsaved recording kept on the device is offered however old it is. It used to be deleted after 7 days without a word.
+- The transcript's text shows even when its audio can't be loaded. Each has its own message and Retry, and Play works as soon as the audio arrives.
+- Opening a transcript that was deleted, or isn't yours, says "Transcript not found".
+- A failed upload no longer shows browser or server error text.
+- An open Speakers panel no longer redraws all through playback, and the speaker picker explains how to split a segment.
+- Limits: not tried in Safari or on iPhone, or with a recording of several hours.
+
 ## [2026-12-23] - Development tools tidy-up
 
 - `./dev.sh stop` and `restart` no longer force-kill Docker or a browser with the app open. If the Docker stack is running they leave it alone, and `start` and `restart` say to stop it first.

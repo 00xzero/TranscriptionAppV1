@@ -1,3 +1,4 @@
+import { CaptureError } from './captureError'
 import { CaptureOfflineError, isCaptureOffline, throwIfCaptureOffline, withCaptureConnection } from './connection'
 import { Upload, type HttpRequest, type HttpResponse } from 'tus-js-client'
 import type { createClient } from '@/infra/supabase/client'
@@ -38,7 +39,7 @@ export interface TransferOptions {
 }
 
 /** A confirmed destination refusal must bypass TUS's network retry policy. */
-export class TransferDestinationError extends Error {
+export class TransferDestinationError extends CaptureError {
   constructor(readonly reason: 'gone' | 'linked' | 'changed') {
     super(reason === 'gone' ? 'The transcript was removed.' : reason === 'linked'
       ? 'This transcript already has saved media. No audio was overwritten.'
@@ -56,8 +57,8 @@ function destinationRefusal(error: unknown): TransferDestinationError | undefine
   }
 }
 
-class TransferError extends Error {
-  constructor(message: string, readonly status?: number) { super(message) }
+class TransferError extends CaptureError {
+  constructor(message: string, readonly status?: number, cause?: unknown) { super(message); this.cause = cause }
 }
 
 function wait(milliseconds: number, signal?: AbortSignal): Promise<void> {
@@ -97,7 +98,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
       const status = error && typeof error === 'object'
         ? 'status' in error ? Number(error.status) : 'statusCode' in error ? Number(error.statusCode) : undefined
         : undefined
-      throw new TransferError(status === 413 ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status)
+      throw new TransferError(status === 413 ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status, error)
     }
     if (!options.signal?.aborted) options.onProgress?.(file.size, file.size)
     return
@@ -192,7 +193,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         return
       }
       if (isAccountChangedError(error)) throw new AccountChangedError()
-      if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.')
+      if (!isMissingStorageObjectError(error)) throw new TransferError('Could not confirm the saved audio. Your audio is kept. Retry the upload.', undefined, error)
     }
     // TUS can report complete after onUploadFinish failed to commit Storage metadata.
     throw new TransferError('The completed upload has no saved object.', 404)
@@ -295,7 +296,7 @@ export async function transferToStorage(supabase: BrowserSupabaseClient, storage
         onError: error => {
           const status = ('originalResponse' in error ? error.originalResponse?.getStatus() : undefined)
           finish(destinationRefusal(error) ?? (isAccountChangedError(error) ? new AccountChangedError() : isCaptureOffline() ? new CaptureOfflineError() : new TransferError(status === 413
-            ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status)))
+            ? STORAGE_LIMIT_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE, status, error)))
         },
         onSuccess: () => {
           if (settled || verifying) return

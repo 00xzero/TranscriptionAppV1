@@ -18,13 +18,24 @@ import { LONG_TRANSCRIPT_ID, makeLongTranscript } from '../helpers/longTranscrip
 // a long transcript cheap, so the count must go through it.
 jest.mock('react-virtuoso', () => jest.requireActual('../../node_modules/react-virtuoso/dist/index.cjs'))
 
-const mockCounts = { cards: 0, screen: 0, byStartMs: new Map<number, number>() }
+const mockCounts = { cards: 0, screen: 0, speakersPanel: 0, byStartMs: new Map<number, number>() }
 jest.mock('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts', () => {
   const actual = jest.requireActual<typeof import('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')>('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')
   return {
     useEditorKeyboardShortcuts: (args: Parameters<typeof actual.useEditorKeyboardShortcuts>[0]) => {
       mockCounts.screen++
       return actual.useEditorKeyboardShortcuts(args)
+    },
+  }
+})
+// The Speakers panel hands its accordion fresh children on every render.
+jest.mock('@/components/ui/accordion', () => {
+  const actual = jest.requireActual<typeof import('@/components/ui/accordion')>('@/components/ui/accordion')
+  return {
+    ...actual,
+    Accordion: (props: React.ComponentProps<typeof actual.Accordion>) => {
+      mockCounts.speakersPanel++
+      return <actual.Accordion {...props} />
     },
   }
 })
@@ -203,6 +214,27 @@ describe('editor render cost on a 10-hour transcript', () => {
     report['playback ' + ticks + ' Hz: React render ms'] = round(second.reactMs)
     report['playback ' + ticks + ' Hz: subtree commits'] = second.commits
     report['playback ' + ticks + ' Hz: EditorScreen calls'] = second.screen
+  })
+
+  test('playback leaves an open Speakers panel alone, within a segment and into the next', async () => {
+    await renderLongEditor()
+    fireEvent.click(screen.getByRole('button', { name: /^Speakers:/ }))
+    const panel = screen.getByRole('complementary', { name: 'Speakers' })
+    fireEvent.click(within(panel).getAllByRole('button', { name: /of talk time/ })[0])
+    expect(within(panel).getByTestId('turn-timeline')).toBeInTheDocument()
+
+    act(() => { mockAudio.props!.onPlayingChange(true) })
+    const tick = (seconds: number) => act(() => {
+      mockAudio.time = seconds
+      mockAudio.props!.onTimeUpdate(seconds)
+    })
+    // The first position settles what is active before counting starts.
+    tick(30)
+    mockCounts.speakersPanel = 0
+    const played = await measure(() => { for (const seconds of [30.5, 31, 35, 37, 44]) tick(seconds) })
+    act(() => { mockAudio.props!.onPlayingChange(false) })
+    expect(played.screen).toBeGreaterThan(0)
+    expect(mockCounts.speakersPanel).toBe(0)
   })
 
   test('scrubbing', async () => {

@@ -16,9 +16,11 @@ import {
 } from '@/contracts/db'
 import { EditorTranscriptSchema, EditorSpeakerSchema, type EditorTranscript } from '@/contracts/editor'
 import { WAVEFORM_ARTIFACT_VERSION } from '@/lib/audio/compute-peaks'
+import { isAccountChangedError } from '@/lib/auth/account-boundary'
 import { toast, type ToastOptions } from '@/components/ui/toaster'
 import type { Seg, Speaker, WordsBySegment } from '../types'
 import { groupEmbeddedWords, revisionsMatch } from '../utils'
+import { audioFailedToast, fetchAudioUrl } from './useAudioSessionRecovery'
 import type { TranscriptionEngine } from '@/contracts/transcription-options'
 
 const WaveformArtifactSchema = z.object({
@@ -31,6 +33,8 @@ const WaveformArtifactSchema = z.object({
 const WAVEFORM_POLL_INTERVAL_MS = 3000
 const WAVEFORM_POLL_TIMEOUT_MS = 2 * 60 * 1000
 const WAVEFORM_POLLABLE_STATUSES = new Set<WaveformStatus>(['pending', 'processing'])
+/** How long text that is ready waits for its speakers before showing without them. */
+const SPEAKERS_WAIT_MS = 10_000
 const NO_WORDS: WordsBySegment = new Map()
 
 /** Word timings could not be loaded; Retry reloads segments and words. */
@@ -62,7 +66,9 @@ export function chooseEditorDuration(
 export function useEditorData(transcriptId: string, reloadContent: () => void, refreshSpeakers: () => Promise<boolean>, initialMetadata: EditorTranscript | null = null) {
   const [metadataSeed] = useState(initialMetadata)
   const [audioSrc, setAudioSrc] = useState<string | null>(null)
-  const [status, setStatus] = useState('Loading media...')
+  // The link to the audio could not be had. Retry asks for it again.
+  const [audioFailed, setAudioFailed] = useState(false)
+  const [textState, setTextState] = useState<'loading' | 'shown' | 'failed'>('loading')
   const [segments, setSegments] = useState<Seg[]>([])
   // The engine's words per segment: the fixed timing record edited text aligns to.
   const [wordsBySegment, setWordsBySegment] = useState<WordsBySegment>(NO_WORDS)
@@ -82,12 +88,18 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   }, [])
   const [waveformDurationSecs, setWaveformDurationSecs] = useState<number | null>(null)
   const [peaks, setPeaks] = useState<number[] | null>(null)
-  const [waveformStatus, setWaveformStatus] = useState<WaveformStatus>('skipped')
-  // Set once init has shown this transcript's segments. Until then init holds
-  // the freshest data, and anything loaded alongside it could be overwritten
+  const [waveformStatus, setWaveformStatus] = useState<WaveformStatus>(initialMetadata?.waveform_status ?? 'skipped')
+  // Set once the first load has shown this transcript's segments. Until then it
+  // holds the freshest data, and anything loaded alongside it could be overwritten
   // by its rows, read a moment earlier.
   const loadedRef = useRef(false)
   const isLoaded = useCallback(() => loadedRef.current, [])
+  // Each works only while its failure is showing, so a Retry pressed late (on a
+  // toast still fading, say) can't replace audio or text that has since loaded.
+  const retryAudioRef = useRef<() => void>(() => {})
+  const retryAudio = useCallback(() => retryAudioRef.current(), [])
+  const retryTextRef = useRef<() => void>(() => {})
+  const retryText = useCallback(() => retryTextRef.current(), [])
 
   useEffect(() => {
     let cancelled = false
@@ -241,109 +253,143 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       })
     }
 
-    // The segments init shows, once it shows them; null if it never does.
-    let resolveSegmentsShown!: (rows: Seg[] | null) => void
-    const segmentsShown = new Promise<Seg[] | null>((resolve) => { resolveSegmentsShown = resolve })
-
-    // Words load beside the segments and never hold them up. Until they arrive,
-    // or if they fail, cards show no playing-word highlight and clicks aim at an
-    // even spread across the segment, as before word timings existed. Each
-    // segment's words arrive with its revision: if a split or rejoin elsewhere
-    // has moved any segment on from the one shown, the words are not used, and
-    // segments and words reload together instead.
-    // Async so even a synchronous throw lands in reportWordLoadFailure.
-    const loadWords = async () => fetchSegmentWordSets(transcriptId)
-    const showWords = async (sets: Awaited<ReturnType<typeof fetchSegmentWordSets>>) => {
-      const shown = await segmentsShown
-      if (cancelled || !shown) return
-      if (shown.length !== sets.length || !revisionsMatch(shown, sets)) {
-        reloadContent()
-        return
-      }
-      // A reload, or a split here, may have stored newer words while these
-      // were in flight; those already match the segments, so keep them.
-      const grouped = groupEmbeddedWords(sets)
-      setWordsBySegment((current) => (current === NO_WORDS ? grouped : current))
-    }
-    const reportWordLoadFailure = (error: unknown) => {
-      if (cancelled) return
-      console.error(`[useEditorData] failed to load word timings for transcript ${transcriptId}:`, error)
-      toast(wordTimingsFailedToast(reloadContent))
-    }
-
-    const init = async () => {
+    // The audio link loads by itself: the text never waits for it, and shows
+    // whether or not it can be had.
+    let audioRequest: AbortController | null = null
+    let audioLinkFailed = false
+    let dismissAudioFailure: (() => void) | undefined
+    const loadAudio = async () => {
+      if (audioRequest) return
+      const request = audioRequest = new AbortController()
+      audioLinkFailed = false
+      setAudioFailed(false)
+      dismissAudioFailure?.()
       try {
-        setStatus('Loading media...')
+        const url = await fetchAudioUrl(transcriptId, request)
+        if (!cancelled) setAudioSrc(url)
+      } catch (error) {
+        if (cancelled || isAccountChangedError(error)) return
+        console.error(`[useEditorData] failed to load the audio link for transcript ${transcriptId}:`, error)
+        audioLinkFailed = true
+        setAudioFailed(true)
+        dismissAudioFailure = toast(audioFailedToast(retryAudio))
+      } finally {
+        audioRequest = null
+      }
+    }
 
-        if (metadataSeed) void showWaveform(metadataSeed.waveform_status)
-        void loadTranscriptMetadata()
-        void loadWords().then(showWords).catch(reportWordLoadFailure)
+    // Segments, their speakers and their words are three reads made together.
+    // Retry makes all three again; only the latest attempt shows anything.
+    let textAttempt = 0
+    let textFailed = false
+    const loadText = async () => {
+      const attempt = ++textAttempt
+      const superseded = () => cancelled || attempt !== textAttempt
+      textFailed = false
+      setTextState('loading')
 
-        const transcriptDataPromise = fetchTranscriptData(transcriptId).then(
-          (data) => ({ data, error: null as unknown }),
-          (error) => ({ data: null, error })
-        )
-        const speakersPromise = loadSpeakers().then(
-          (data) => ({ data, error: null as unknown }),
-          (error) => ({ data: null, error })
-        )
+      // The segments this attempt shows, once it shows them; null if it never does.
+      let resolveSegmentsShown!: (rows: Seg[] | null) => void
+      const segmentsShown = new Promise<Seg[] | null>((resolve) => { resolveSegmentsShown = resolve })
 
-        const mediaUrl = await pageAccountFetch(`/api/transcripts/${transcriptId}/media-url`).then(async (res) => {
-          if (!res.ok) throw new Error(`Failed to fetch media URL: ${res.status}`)
-          const j = await res.json()
-          return j.url as string
-        })
+      // Words load beside the segments and never hold them up. Until they arrive,
+      // or if they fail, cards show no playing-word highlight and clicks aim at an
+      // even spread across the segment, as before word timings existed. Each
+      // segment's words arrive with its revision: if a split or rejoin elsewhere
+      // has moved any segment on from the one shown, the words are not used, and
+      // segments and words reload together instead.
+      // Async so even a synchronous throw lands in reportWordLoadFailure.
+      const loadWords = async () => fetchSegmentWordSets(transcriptId)
+      const showWords = async (sets: Awaited<ReturnType<typeof fetchSegmentWordSets>>) => {
+        const shown = await segmentsShown
+        if (superseded() || !shown) return
+        if (shown.length !== sets.length || !revisionsMatch(shown, sets)) {
+          reloadContent()
+          return
+        }
+        // A reload, or a split here, may have stored newer words while these
+        // were in flight; those already match the segments, so keep them.
+        const grouped = groupEmbeddedWords(sets)
+        setWordsBySegment((current) => (current === NO_WORDS ? grouped : current))
+      }
+      const reportWordLoadFailure = async (error: unknown) => {
+        console.error(`[useEditorData] failed to load word timings for transcript ${transcriptId}:`, error)
+        // Without the text there is nothing to highlight, and its own Retry reads the words again.
+        if (!(await segmentsShown) || superseded()) return
+        toast(wordTimingsFailedToast(reloadContent))
+      }
 
-        if (cancelled) return
-
-        setAudioSrc(mediaUrl)
-
-        const transcriptResult = await transcriptDataPromise
-        if (transcriptResult.error) throw transcriptResult.error
-        if (cancelled || !transcriptResult.data) return
-
-        // Validate raw items before normalization
-        const rawItems = transcriptResult.data.items
-        const ItemsSchema = z.array(SegmentSchema)
-        const itemsParsed = ItemsSchema.safeParse(rawItems)
+      void loadWords().then(showWords).catch(reportWordLoadFailure)
+      const speakersPromise = loadSpeakers().then(
+        (data) => ({ data, error: null as unknown }),
+        (error) => ({ data: null, error })
+      )
+      try {
+        // The page opens only finished transcripts, but lets one through when it
+        // couldn't read the row. Its text must not open for editing unchecked.
+        if (!metadataSeed) {
+          const transcript = await fetchTranscriptById(transcriptId)
+          if (transcript?.status !== 'completed') throw new Error('The transcript is not finished')
+        }
+        const { items } = await fetchTranscriptData(transcriptId)
+        const itemsParsed = z.array(SegmentSchema).safeParse(items)
         if (!itemsParsed.success) {
           console.warn('[useEditorData] transcript schema mismatch', itemsParsed.error.issues)
         }
 
         // Segments and their speakers render in the same pass.
-        const speakersResult = await speakersPromise
-        if (cancelled) return
-        setSegments(transcriptResult.data.items)
+        let speakersDeadline!: ReturnType<typeof setTimeout>
+        const speakersResult = await Promise.race([
+          speakersPromise,
+          new Promise<{ data: null; error: unknown }>((resolve) => {
+            speakersDeadline = setTimeout(() => resolve({ data: null, error: new Error('Speakers timed out') }), SPEAKERS_WAIT_MS)
+          }),
+        ])
+        clearTimeout(speakersDeadline)
+        if (superseded()) return
+        setSegments(items)
+        setTextState('shown')
         loadedRef.current = true
-        resolveSegmentsShown(transcriptResult.data.items)
+        resolveSegmentsShown(items)
         if (speakersResult.data) showSpeakers(speakersResult.data)
         else {
           console.error(`[useEditorData] failed to load speakers for transcript ${transcriptId}:`, speakersResult.error)
           reportSpeakerLoadFailure()
         }
-
-      } catch (e: any) {
-        console.error(e)
-        if (!cancelled) setStatus(`Error: ${e.message || e}`)
+      } catch (error) {
+        if (superseded()) return
+        console.error(`[useEditorData] failed to load the text of transcript ${transcriptId}:`, error)
+        textFailed = true
+        setTextState('failed')
       } finally {
         resolveSegmentsShown(null)
       }
     }
+
+    retryAudioRef.current = () => { if (!cancelled && audioLinkFailed) void loadAudio() }
+    retryTextRef.current = () => { if (!cancelled && textFailed) void loadText() }
+
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) void loadTranscriptMetadata()
     }
     window.addEventListener('pageshow', onPageShow)
-    void init()
+    if (metadataSeed) void showWaveform(metadataSeed.waveform_status)
+    void loadTranscriptMetadata()
+    void loadText()
+    void loadAudio()
     return () => {
       cancelled = true
+      audioRequest?.abort()
+      dismissAudioFailure?.()
       window.removeEventListener('pageshow', onPageShow)
       stopWaveformPolling()
     }
-  }, [transcriptId, reloadContent, refreshSpeakers, metadataSeed])
+  }, [transcriptId, reloadContent, refreshSpeakers, metadataSeed, retryAudio])
 
   return {
     audioSrc, setAudioSrc,
-    status, setStatus,
+    audioFailed, retryAudio,
+    textState, retryText,
     segments, setSegments,
     wordsBySegment, setWordsBySegment,
     speakers, setSpeakers,

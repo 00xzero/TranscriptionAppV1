@@ -63,7 +63,7 @@ test('a named voice applies to this segment by default and offers Remove and oth
     segments: [segment, { ...segment, id: 'seg2', speaker_id: 's2', start_ms: 3000 }] })
   expect(screen.getByRole('tab', { name: 'This segment' })).toHaveAttribute('aria-selected', 'true')
   await user.hover(screen.getByRole('tab', { name: 'This segment' }))
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(/Splitting isn.t available yet/)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(/Split it first.*press Enter/)
   await user.click(screen.getByRole('option', { name: 'Speaker 1' }))
   expect(onSelectTarget).toHaveBeenLastCalledWith({ kind: 'speaker', id: 's2' }, 'segment')
   screen.getByRole('tab', { name: 'This segment' }).focus()

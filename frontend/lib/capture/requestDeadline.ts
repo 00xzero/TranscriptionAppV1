@@ -1,5 +1,7 @@
+import { CaptureError } from './captureError'
+
 /** Deadlines abort only their own transport, never the caller's Cancel signal. */
-export class CaptureTimeoutError extends Error {
+export class CaptureTimeoutError extends CaptureError {
   constructor() {
     super('The upload request timed out. Try again.')
     this.name = 'CaptureTimeoutError'

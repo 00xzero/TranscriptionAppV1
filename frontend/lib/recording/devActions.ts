@@ -1,11 +1,6 @@
-import {
-  forceState,
-  markError,
-  markInterrupted,
-  startMock,
-  type RecordingState,
-  type StartMockMetadata,
-} from './session'
+import { markError, markInterrupted, type RecordingState } from './session'
+import { forceState, startMock } from './sessionDev'
+import type { StartMockMetadata } from './sessionTypes'
 import { RECORDING_DEV_CONTROLS_ENABLED } from './devMode'
 
 export const MOCK_STATES: RecordingState[] = [

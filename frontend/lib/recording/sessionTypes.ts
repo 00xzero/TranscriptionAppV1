@@ -150,7 +150,6 @@ export interface Store {
   snapshot: SessionSnapshot
   listeners: Set<() => void>
   intervalId: number | null
-  mockLifecycleTimeoutIds: number[]
   runtime: Runtime
 }
 

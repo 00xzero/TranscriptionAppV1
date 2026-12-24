@@ -1,11 +1,8 @@
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import RecordingNewPage from '@/app/(app)/recording/new/page'
-import {
-  __resetForTesting,
-  attachAndStart,
-  forceState,
-} from '@/lib/recording/session'
+import { __resetForTesting, attachAndStart } from '@/lib/recording/session'
+import { forceState } from '@/lib/recording/sessionDev'
 import {
   createFakeStream,
   installMediaRecorderMock,

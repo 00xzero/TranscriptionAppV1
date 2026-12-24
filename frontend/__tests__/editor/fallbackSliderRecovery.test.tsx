@@ -23,7 +23,7 @@ function FallbackPlayer() {
     transcriptId: 'transcript',
     audioSrc,
     setAudioSrc,
-    setStatus: noop,
+    retryAudio: noop,
     onAudioTick: noop,
     startSeek: noop,
     previewSeek: noop,

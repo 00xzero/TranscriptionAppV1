@@ -48,7 +48,13 @@ export function useKeepReadingPosition({ scrollRef, virtuosoRef, segments, activ
   const pendingRef = useRef<ReadingAnchor | null>(null)
   const stopHoldRef = useRef<(() => void) | null>(null)
   const segmentsRef = useRef(segments)
-  useLayoutEffect(() => { segmentsRef.current = segments }, [segments])
+  // Read through a ref, so what this hook returns stays the same as playback
+  // moves on, and the Speakers panel isn't drawn again for it.
+  const activeSegIdRef = useRef(activeSegId)
+  useLayoutEffect(() => {
+    segmentsRef.current = segments
+    activeSegIdRef.current = activeSegId
+  }, [segments, activeSegId])
 
   const capture = useCallback((): ReadingAnchor | null => {
     const container = scrollRef.current
@@ -57,11 +63,11 @@ export function useKeepReadingPosition({ scrollRef, virtuosoRef, segments, activ
     const box = container.getBoundingClientRect()
     const cards = [...container.querySelectorAll<HTMLElement>('[data-segment-id]')]
     const onScreen = (rect: DOMRect) => rect.bottom > box.top && rect.top < box.bottom
-    const card = cards.find((candidate) => candidate.dataset.segmentId === activeSegId && onScreen(candidate.getBoundingClientRect()))
+    const card = cards.find((candidate) => candidate.dataset.segmentId === activeSegIdRef.current && onScreen(candidate.getBoundingClientRect()))
       ?? cards.find((candidate) => candidate.getBoundingClientRect().bottom > box.top)
     if (!card?.dataset.segmentId) return null
     return { segmentId: card.dataset.segmentId, delta: card.getBoundingClientRect().top - box.top }
-  }, [scrollRef, activeSegId])
+  }, [scrollRef])
 
   /** Runs `change` (a state update) and keeps the reader's place across the render it causes. */
   const keepReadingPosition = useCallback((change: () => void) => {

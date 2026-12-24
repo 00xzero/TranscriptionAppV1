@@ -8,6 +8,7 @@ import FindReplaceModal from '@/components/FindReplaceModal'
 import CollapsibleWaveform, { MiniWaveformProgress } from '@/components/CollapsibleWaveform'
 import FloatingPlayerDeck from '@/components/FloatingPlayerDeck'
 import Waveform from '@/components/Waveform'
+import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { toast } from '@/components/ui/toaster'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
@@ -15,6 +16,7 @@ import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { transcriptActionTarget } from '@/lib/transcripts/actions'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 import TranscriptList from './components/TranscriptList'
+import { TranscriptTextStatus } from './components/TranscriptTextStatus'
 import SyncToAudioButton from './components/SyncToAudioButton'
 import EditorHeader from './components/EditorHeader'
 import { EditorSpeakerPopover } from './components/EditorSpeakerPopover'
@@ -257,7 +259,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     transcriptId,
     audioSrc: data.audioSrc,
     setAudioSrc: data.setAudioSrc,
-    setStatus: data.setStatus,
+    retryAudio: data.retryAudio,
     onAudioTick: sync.onAudioTick,
     startSeek: sync.startSeek,
     previewSeek: sync.previewSeek,
@@ -371,7 +373,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   // A jump from the sidebar: one scroll (the machine's), and the audio moves
   // there with play or pause unchanged. An open edit or popover closes first.
   const jumpToSegment = useCallback((segmentId: string) => {
-    const segment = data.segments.find((candidate) => candidate.id === segmentId)
+    const segment = segmentsStore.get().find((candidate) => candidate.id === segmentId)
     if (!segment) return
     // A jump inside the settling window after the sidebar opens or closes must
     // not be scrolled back to the old reading place.
@@ -380,16 +382,19 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     setEditingId(null)
     onSegmentJump(segmentId)
     seekToMs(segment.start_ms)
-  }, [data.segments, releaseReadingPosition, closeSpeakerPopover, setEditingId, onSegmentJump, seekToMs])
+  }, [segmentsStore, releaseReadingPosition, closeSpeakerPopover, setEditingId, onSegmentJump, seekToMs])
 
   // Derived values
 
+  // A transcript with no speech has no segments either, but its text has loaded.
+  const textMissing = data.textState !== 'shown' && data.segments.length === 0
   const syncButtonVisible =
     sync.mode !== 'seeking' &&
     !sync.isFollowMode &&
     (!!sync.activeIds.segId || sync.hasUserScrolled) &&
     !speakerHook.speakerPopover &&
     !editing.editingId
+  const waveformExpected = data.waveformStatus !== 'skipped' && data.waveformStatus !== 'error'
   const waveformCollapsed = sync.waveformCollapsed && !playback.expandedPlayerScrubbing
   const { attachExpanded, attachMini, trackExpandedFocus, trackMiniFocus, trackBlur } = useScrubberFocus(waveformCollapsed, data.peaks !== null)
   const { expandedWaveformContainerRef } = sync
@@ -464,52 +469,60 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
               expandedHeight={sync.expandedWaveformHeight}
               pinned={playback.expandedPlayerScrubbing}
             >
-              {data.audioSrc ? (
-                <>
-                  <AudioPlayer
-                    ref={playback.handleAudioPlayerRef}
-                    src={data.audioSrc}
-                    onReady={playback.handleAudioReady}
-                    onError={playback.handleAudioError}
-                    onPlayingChange={playback.handlePlayingChange}
-                    onTimeUpdate={playback.handleTimeUpdate}
-                    onSeeked={playback.handleSeeked}
-                    onDurationChange={playback.handleAudioDurationChange}
-                    onScrubPreview={playback.handleScrubPreview}
-                    onScrubPreviewFraction={playback.handleScrubPreviewFraction}
-                    onSeekStart={handleExpandedSeekStart}
-                    onSeekEnd={handleMiniSeekEnd}
-                    onKeyboardSeek={handleFallbackKeyboardSeek}
-                    onDragStart={playback.handlePlayerDragStart}
-                    onDragEnd={playback.handlePlayerDragEnd}
-                    initialPlaybackRate={playback.playbackRate}
-                    durationHint={data.transcriptDurationSecs}
-                    preferLargerDurationHint={data.waveformDurationSecs !== null}
-                    hideControls
-                    audioEngineOnly={data.peaks !== null}
-                    interactive={!waveformCollapsed}
-                  />
-                  {data.peaks ? (
-                    <Waveform
-                      peaks={data.peaks}
-                      currentTime={playback.audioCurrentTime}
-                      duration={playback.audioDuration}
-                      sourceKey={data.audioSrc}
-                      interactive={!waveformCollapsed}
-                      onSeek={playback.handleMiniSeek}
+              {/* As tall as the waveform from the start when one is coming, so the
+                  text below, often shown first, doesn't move when it arrives. */}
+              <div className={`flex flex-col justify-center ${waveformExpected ? 'min-h-50' : ''}`}>
+                {data.audioSrc ? (
+                  <>
+                    <AudioPlayer
+                      ref={playback.handleAudioPlayerRef}
+                      src={data.audioSrc}
+                      onReady={playback.handleAudioReady}
+                      onPlayingChange={playback.handlePlayingChange}
+                      onTimeUpdate={playback.handleTimeUpdate}
+                      onSeeked={playback.handleSeeked}
+                      onDurationChange={playback.handleAudioDurationChange}
+                      onScrubPreview={playback.handleScrubPreview}
+                      onScrubPreviewFraction={playback.handleScrubPreviewFraction}
                       onSeekStart={handleExpandedSeekStart}
                       onSeekEnd={handleMiniSeekEnd}
-                      onScrub={playback.handleMiniScrub}
-                      onScrubStart={playback.handleExpandedScrubStart}
-                      onScrubEnd={playback.handleExpandedScrubEnd}
+                      onKeyboardSeek={handleFallbackKeyboardSeek}
+                      onDragStart={playback.handlePlayerDragStart}
+                      onDragEnd={playback.handlePlayerDragEnd}
+                      initialPlaybackRate={playback.playbackRate}
+                      durationHint={data.transcriptDurationSecs}
+                      preferLargerDurationHint={data.waveformDurationSecs !== null}
+                      hideControls
+                      audioEngineOnly={data.peaks !== null}
+                      interactive={!waveformCollapsed}
                     />
-                  ) : null}
-                </>
-              ) : (
-                <LoadingStatus message="Loading audio..." className="h-12 flex items-center justify-center text-muted">
-                  <span aria-hidden="true">Loading audio...</span>
-                </LoadingStatus>
-              )}
+                    {data.peaks ? (
+                      <Waveform
+                        peaks={data.peaks}
+                        currentTime={playback.audioCurrentTime}
+                        duration={playback.audioDuration}
+                        sourceKey={data.audioSrc}
+                        interactive={!waveformCollapsed}
+                        onSeek={playback.handleMiniSeek}
+                        onSeekStart={handleExpandedSeekStart}
+                        onSeekEnd={handleMiniSeekEnd}
+                        onScrub={playback.handleMiniScrub}
+                        onScrubStart={playback.handleExpandedScrubStart}
+                        onScrubEnd={playback.handleExpandedScrubEnd}
+                      />
+                    ) : null}
+                  </>
+                ) : data.audioFailed ? (
+                  <div className="flex h-12 items-center justify-center gap-3 text-sm leading-normal text-muted">
+                    <span>Couldn&apos;t load the audio</span>
+                    <Button size="sm" variant="secondary" onClick={data.retryAudio}>Retry</Button>
+                  </div>
+                ) : (
+                  <LoadingStatus message="Loading audio..." className="h-12 flex items-center justify-center text-muted">
+                    <span aria-hidden="true">Loading audio...</span>
+                  </LoadingStatus>
+                )}
+              </div>
             </CollapsibleWaveform>
 
             <EditorHeader
@@ -526,7 +539,6 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
             onToggle={toggleSpeakers}
           />
         ) : undefined}
-              status={data.status}
               editingTitle={title.editingTitle}
               titleBusy={holds.locked.has('title')}
               titleInput={title.titleInput}
@@ -552,36 +564,40 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
               )}
             />
 
-            <TranscriptList
-              segments={data.segments}
-              wordsBySegment={data.wordsBySegment}
-              busy={holds.busy}
-              isLocked={holds.isLocked}
-              playbackClock={playbackClock}
-              scrollParent={sync.scrollParent}
-              virtuosoRef={sync.virtuosoRef}
-              onRangeChanged={sync.handleRangeChanged}
-              activeSegId={currentSegId}
-              matchRangesFor={search.matchRangesFor}
-              matchIndex={search.currentLocalMatchIndex}
-              currentMatchSegId={search.currentMatch?.segId}
-              displayForSpeaker={speakerHook.displayForSpeaker}
-              editingId={editing.editingId}
-              saveStatus={editing.saveStatus}
-              onSegmentClick={playback.onSegmentClick}
-              onWordClick={playback.onWordClick}
-              onSpeakerClick={speakerHook.handleAvatarClick}
-              setEditingId={editing.setEditingId}
-              getCurrentSegment={editing.getCurrentSegment}
-              scheduleSave={editing.scheduleSave}
-              onSplit={splitting.split}
-              caretHint={editing.caretHint}
-              flashing={flashing}
-              onTextInput={textHistory.onTextInput}
-              sealTyping={textHistory.seal}
-              endDrag={textHistory.endDrag}
-              onHistory={history.press}
-            />
+            {textMissing ? (
+              <TranscriptTextStatus failed={data.textState === 'failed'} onRetry={data.retryText} />
+            ) : (
+              <TranscriptList
+                segments={data.segments}
+                wordsBySegment={data.wordsBySegment}
+                busy={holds.busy}
+                isLocked={holds.isLocked}
+                playbackClock={playbackClock}
+                scrollParent={sync.scrollParent}
+                virtuosoRef={sync.virtuosoRef}
+                onRangeChanged={sync.handleRangeChanged}
+                activeSegId={currentSegId}
+                matchRangesFor={search.matchRangesFor}
+                matchIndex={search.currentLocalMatchIndex}
+                currentMatchSegId={search.currentMatch?.segId}
+                displayForSpeaker={speakerHook.displayForSpeaker}
+                editingId={editing.editingId}
+                saveStatus={editing.saveStatus}
+                onSegmentClick={playback.onSegmentClick}
+                onWordClick={playback.onWordClick}
+                onSpeakerClick={speakerHook.handleAvatarClick}
+                setEditingId={editing.setEditingId}
+                getCurrentSegment={editing.getCurrentSegment}
+                scheduleSave={editing.scheduleSave}
+                onSplit={splitting.split}
+                caretHint={editing.caretHint}
+                flashing={flashing}
+                onTextInput={textHistory.onTextInput}
+                sealTyping={textHistory.seal}
+                endDrag={textHistory.endDrag}
+                onHistory={history.press}
+              />
+            )}
           </div>
 
           <SyncToAudioButton

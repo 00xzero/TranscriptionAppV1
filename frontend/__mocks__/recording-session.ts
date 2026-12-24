@@ -1,9 +1,9 @@
 import {
   __setSnapshotForTesting,
-  forceState,
   type RecordingState,
   type SessionSnapshot,
 } from '@/lib/recording/session'
+import { forceState } from '@/lib/recording/sessionDev'
 
 interface MockOptions {
   state: RecordingState
