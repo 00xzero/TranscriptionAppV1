@@ -1,3 +1,4 @@
+import { CaptureError } from './captureError'
 import { CaptureOfflineError, isCaptureOffline, throwIfCaptureOffline, withCaptureConnection } from './connection'
 import { Upload, type HttpRequest, type HttpResponse } from 'tus-js-client'
 import type { createClient } from '@/infra/supabase/client'
@@ -38,7 +39,7 @@ export interface TransferOptions {
 }
 
 /** A confirmed destination refusal must bypass TUS's network retry policy. */
-export class TransferDestinationError extends Error {
+export class TransferDestinationError extends CaptureError {
   constructor(readonly reason: 'gone' | 'linked' | 'changed') {
     super(reason === 'gone' ? 'The transcript was removed.' : reason === 'linked'
       ? 'This transcript already has saved media. No audio was overwritten.'
@@ -56,7 +57,7 @@ function destinationRefusal(error: unknown): TransferDestinationError | undefine
   }
 }
 
-class TransferError extends Error {
+class TransferError extends CaptureError {
   constructor(message: string, readonly status?: number) { super(message) }
 }
 

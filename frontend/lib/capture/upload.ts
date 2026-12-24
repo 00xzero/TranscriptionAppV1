@@ -1,10 +1,12 @@
 import { randomUuid } from '@/lib/ids'
+import { CaptureError } from './captureError'
 import { CaptureOfflineError, withCaptureConnection, throwIfCaptureOffline } from './connection'
 import { createClientForUser } from '@/infra/supabase/client'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import {
     ACCOUNT_CHANGED_MESSAGE,
     AccountChangedError,
+    SIGN_IN_UNCONFIRMED_MESSAGE,
     isAccountChangedError,
 } from '@/lib/auth/account-boundary'
 import {
@@ -22,7 +24,7 @@ import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { getMediaPath } from '@/infra/supabase/storage'
-import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage, TransferDestinationError } from './storageTransfer'
+import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage, CAPTURE_TRANSFER_FAILED_MESSAGE, TransferDestinationError } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import type { CaptureUploadOutcome } from '@/contracts/capture'
@@ -183,7 +185,15 @@ function validateFile(file: File): string | null {
 const TRANSCRIPT_REMOVED_MESSAGE =
     'The transcript was removed. Retry explicitly to create a new transcript; your audio has been kept.'
 const CHECK_TRANSCRIPT_MESSAGE = 'Could not check the transcript. Try again; your audio has been kept.'
+const TOO_MANY_STARTS_MESSAGE = 'Too many transcriptions were started. Try again later.'
+const START_FAILED_MESSAGE = "Couldn't start transcription."
 const LINK_UNCONFIRMED_MESSAGE = 'The media link could not be confirmed. Retry to check the same transcript.'
+
+/** Null when the error isn't ours to show: its text is a browser's or a server's. */
+function messageForPerson(error: unknown): string | null {
+    if (error instanceof CaptureError) return error.message
+    return error instanceof Error && error.message === SIGN_IN_UNCONFIRMED_MESSAGE ? error.message : null
+}
 
 /** The server may replace the original with its job's prepared M4A. */
 function isOwnLinkedMedia(key: string, originalPath: string, userId: string, transcriptId: string): boolean {
@@ -280,7 +290,7 @@ export async function runCaptureUpload(
         try { await withCaptureDeadline(() => deleteTranscriptRequest(transcriptId!, userId)) }
         catch { swept = false }
         clearCanonical()
-        throw new Error(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
+        throw new CaptureError(TRANSCRIPT_REMOVED_MESSAGE + (swept ? '' : ' Uploaded media cleanup could not be confirmed.'))
     }
     const observeLink = (key: string | null) => {
         if (key) {
@@ -342,10 +352,10 @@ export async function runCaptureUpload(
                     // definite pre-write refusals unlock submitted metadata,
                     // and cannot disprove an earlier ambiguous insert.
                     if (!earlierCreateMayExist && [400, 401, 403, 404, 413, 422].includes(response.status)) context.createMayExist = false
-                    throw new Error(data?.error || `Failed to create transcript (${response.status})`)
+                    throw new Error(`Create answered ${response.status}: ${data?.error ?? 'no message'}`)
                 }
                 if (!data?.transcript?.id || !data?.storagePath) {
-                    throw new Error(`Failed to create transcript (${response.status})`)
+                    throw new Error(`Create answered ${response.status} without a transcript`)
                 }
                 return data
             }, createController.signal, 60_000, false).finally(() => {
@@ -367,7 +377,7 @@ export async function runCaptureUpload(
         // Also recheck immediately before first transfer: another action may have linked it.
         if (!linkedKey) {
             const { data: row, error } = await readCanonical(transcriptId)
-            if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new Error(CHECK_TRANSCRIPT_MESSAGE) }
+            if (error) { if (isAccountChangedError(error)) throw new AccountChangedError(); throw new CaptureError(CHECK_TRANSCRIPT_MESSAGE) }
             if (!row) return await sweepGoneCanonical()
             if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId ||
                 storagePath !== getMediaPath(userId, transcriptId, file.name)) throw new AccountChangedError()
@@ -375,7 +385,7 @@ export async function runCaptureUpload(
             canonicalTitle = row.title
             if (metadata.projectId && row.project_id === null) context.warning = 'project_missing'
         }
-        if (linkedKey && !isOwnLinkedMedia(linkedKey, storagePath, userId, transcriptId)) throw new Error('This transcript already has different media. No audio was overwritten.')
+        if (linkedKey && !isOwnLinkedMedia(linkedKey, storagePath, userId, transcriptId)) throw new CaptureError('This transcript already has different media. No audio was overwritten.')
         if (linkedKey) {
             didLinkMediaToTranscript = true
             check() // Accepted Cancel during create must not dispatch start.
@@ -390,7 +400,7 @@ export async function runCaptureUpload(
                 // Fresh TUS after expired/missing completion also rechecks the row.
                 beforeFreshTransfer: async () => {
                     const { data: row, error } = await readCanonical(transcriptId!)
-                    if (error) throw new Error(CHECK_TRANSCRIPT_MESSAGE)
+                    if (error) throw new CaptureError(CHECK_TRANSCRIPT_MESSAGE)
                     if (!row) throw new TransferDestinationError('gone')
                     observeLink(row.source_object_key)
                     if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId) {
@@ -419,15 +429,15 @@ export async function runCaptureUpload(
             if (linkError) {
                 if (isAccountChangedError(linkError)) throw new AccountChangedError()
                 const rejection = classifyProjectLinkWriteRejection(linkError)
-                if (rejection === 'deleting') throw new Error(mapProjectWriteError(linkError))
+                if (rejection === 'deleting') throw new CaptureError(mapProjectWriteError(linkError))
                 const { data: reconciled, error } = await readCanonical(transcriptId)
-                if (error) throw new Error(linkError instanceof CaptureTimeoutError
+                if (error) throw new CaptureError(linkError instanceof CaptureTimeoutError
                     ? `${linkError.message} ${LINK_UNCONFIRMED_MESSAGE}` : LINK_UNCONFIRMED_MESSAGE)
                 if (!reconciled) return await sweepGoneCanonical()
                 observeLink(reconciled.source_object_key)
                 if (!reconciled.source_object_key ||
                     !isOwnLinkedMedia(reconciled.source_object_key, storagePath, userId, transcriptId)) {
-                    throw new Error(linkError instanceof CaptureTimeoutError
+                    throw new CaptureError(linkError instanceof CaptureTimeoutError
                         ? `${linkError.message} ${LINK_UNCONFIRMED_MESSAGE}` : LINK_UNCONFIRMED_MESSAGE)
                 }
             }
@@ -442,7 +452,8 @@ export async function runCaptureUpload(
             // Success is established by the HTTP status; its body is not needed.
             if (!response.ok) {
                 const data = await response.json().catch(() => ({}))
-                throw new Error(data?.error || `Failed to start transcription (${response.status})`)
+                console.error('[capture] Start refused:', response.status, data?.error)
+                throw new CaptureError(response.status === 429 ? TOO_MANY_STARTS_MESSAGE : START_FAILED_MESSAGE)
             }
         })
         options.onProgress?.('done')
@@ -452,8 +463,9 @@ export async function runCaptureUpload(
         const accountChanged = isAccountChangedError(error)
         const canceled = !(error instanceof CaptureTimeoutError) &&
             (signal?.aborted || (error as { name?: string })?.name === 'AbortError')
-        const message = accountChanged ? ACCOUNT_CHANGED_MESSAGE : canceled ? 'Upload canceled.' :
-            error instanceof Error ? error.message : 'Could not upload the audio.'
+        const ownMessage = accountChanged ? ACCOUNT_CHANGED_MESSAGE : canceled ? 'Upload canceled.' : messageForPerson(error)
+        if (ownMessage === null) console.error('[capture] Upload failed:', error)
+        const message = ownMessage ?? (didLinkMediaToTranscript ? START_FAILED_MESSAGE : CAPTURE_TRANSFER_FAILED_MESSAGE)
         if (transcriptId && didLinkMediaToTranscript) {
             const outcome = didDispatchStartRequest && (!didReceiveStartResponse || error instanceof CaptureTimeoutError)
                 ? 'saved_status_unknown' : 'saved_needs_retry'

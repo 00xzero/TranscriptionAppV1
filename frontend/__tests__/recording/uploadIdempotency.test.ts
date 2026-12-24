@@ -9,7 +9,8 @@ import { Upload } from 'tus-js-client'
 jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
 import { runCaptureUpload } from '@/lib/capture/upload'
 import { createCaptureSubmission, abandonCaptureSubmission } from '@/lib/capture/submission'
-import { AccountChangedError } from '@/lib/auth/account-boundary'
+import { AccountChangedError, SIGN_IN_UNCONFIRMED_MESSAGE } from '@/lib/auth/account-boundary'
+import { CAPTURE_TRANSFER_FAILED_MESSAGE } from '@/lib/capture/storageTransfer'
 import { getAccessToken } from '@/infra/workos/access-token'
 
 jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'token'), notifyAccountChanged: jest.fn() }))
@@ -278,13 +279,47 @@ test('a post-link absence read failure retains canonical media and does not swee
   expect(context.canonical).toBeDefined(); expect(context.linkingBegan).toBe(true)
   expect(deleteRequest).not.toHaveBeenCalled()
 })
-test.each([502, 400])('non-JSON create %s has a status-based message', async status => {
-  fetchMock.mockReset().mockResolvedValueOnce({ ok: false, status, json: async () => { throw new SyntaxError("Unexpected token '<'") }, clone() { return this } })
-  expect(await run()).toMatchObject({ kind: 'failure', message: `Failed to create transcript (${status})` })
-})
-test('non-JSON start refusal has a status-based saved outcome', async () => {
-  fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError("Unexpected token '<'") }, clone() { return this } })
-  expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_needs_retry', message: expect.stringContaining('Failed to start transcription (502)') })
+const notJson = (status: number) => ({ ok: false, status, json: async () => { throw new SyntaxError("Unexpected token '<'") }, clone() { return this } })
+const START_FAILED = "Couldn't start transcription. Your audio was saved. Retry transcription from the Transcripts page."
+
+describe("only our own sentences reach the person", () => {
+  let logged: jest.SpyInstance
+  beforeEach(() => { logged = jest.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => logged.mockRestore())
+
+  test.each([
+    ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a server error', async () => response(500, { error: 'duplicate key value violates unique constraint' })],
+    ['a refusal', async () => response(400, { error: 'Invalid input: expected string' })],
+    ['a page that is not JSON', async () => notJson(502)],
+    ['an answer without a transcript', async () => response(200, {})],
+  ])('create: %s', async (_case, answer) => {
+    fetchMock.mockReset().mockImplementationOnce(answer)
+    expect(await run()).toEqual({ kind: 'failure', message: CAPTURE_TRANSFER_FAILED_MESSAGE })
+    expect(logged).toHaveBeenCalled()
+  })
+
+  test.each([
+    ['a server error', async () => response(500, { error: 'relation "jobs" does not exist' }), START_FAILED],
+    ['a page that is not JSON', async () => notJson(502), START_FAILED],
+    ['too many starts', async () => response(429, { unexpected: ['shape'] }),
+      'Too many transcriptions were started. Try again later. Your audio was saved. Retry transcription from the Transcripts page.'],
+  ])('start: %s', async (_case, answer, message) => {
+    fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockImplementationOnce(answer)
+    expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_needs_retry', message })
+    expect(logged).toHaveBeenCalled()
+  })
+
+  test('start: a dropped connection leaves the status unknown', async () => {
+    fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_status_unknown',
+      message: "Couldn't start transcription. Your audio was saved. Transcription status is unknown; check Transcripts before retrying." })
+  })
+
+  test('an unconfirmed sign-in is explained', async () => {
+    jest.mocked(getAccessToken).mockRejectedValueOnce(new Error(SIGN_IN_UNCONFIRMED_MESSAGE))
+    expect(await run()).toEqual({ kind: 'failure', message: SIGN_IN_UNCONFIRMED_MESSAGE })
+  })
 })
 test.each(['known', 'create'] as const)('server-prepared M4A on %s identity skips bytes and replays original start key', async mode => {
   const prepared = 'u/p1/11111111-2222-4333-8444-555555555555.m4a'
@@ -444,7 +479,7 @@ test.each(['single_transfer', 'linking'] as const)('real pipeline refuses creati
 test.each([false, true])('token preflight failure sends nothing and preserves prior ambiguity: %s', async ambiguous => {
   context.createMayExist = ambiguous
   jest.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
-  expect(await run()).toMatchObject({ kind: 'failure', message: 'Token unavailable' })
+  expect(await run()).toMatchObject({ kind: 'failure', message: CAPTURE_TRANSFER_FAILED_MESSAGE })
   expect(fetchMock).not.toHaveBeenCalled()
   expect(context.createMayExist).toBe(ambiguous)
   expect(Boolean(context.metadata)).toBe(ambiguous)
@@ -508,7 +543,7 @@ test('real hook keeps fields editable after token preflight refuses without disp
   const { result } = renderHook(() => useCapture())
   await act(async () => { expect(await result.current.upload(file, 'Title', [])).toBeNull() })
   expect(fetchMock).not.toHaveBeenCalled()
-  expect(result.current).toMatchObject({ fieldsLocked: false, hasRetry: true, error: 'Token unavailable' })
+  expect(result.current).toMatchObject({ fieldsLocked: false, hasRetry: true, error: CAPTURE_TRANSFER_FAILED_MESSAGE })
 })
 
 

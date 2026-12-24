@@ -1,7 +1,8 @@
+import { CaptureError } from './captureError'
 import { withCaptureDeadline } from './requestDeadline'
 
 export const CAPTURE_OFFLINE_MESSAGE = "You're offline. Reconnect, then retry the upload."
-export class CaptureOfflineError extends Error {
+export class CaptureOfflineError extends CaptureError {
   constructor() { super(CAPTURE_OFFLINE_MESSAGE); this.name = 'CaptureOfflineError' }
 }
 export function isCaptureOffline(): boolean {

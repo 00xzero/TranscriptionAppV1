@@ -25,7 +25,7 @@ import {
   setAccessTokenGetter,
 } from '@/infra/workos/access-token'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
-import { AccountChangedError } from '@/lib/auth/account-boundary'
+import { AccountChangedError, SIGN_IN_UNCONFIRMED_MESSAGE } from '@/lib/auth/account-boundary'
 import { readAccountMarker } from '@/lib/auth/account-marker'
 import { authDiagnostics, type AuthStage } from '@/lib/auth/diagnostics'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
@@ -127,13 +127,6 @@ function useRetryWhileFailing(attempt: number, retry: () => void) {
     }
   }, [attempt, retry])
 }
-
-/**
- * A request made while the page cannot confirm who is signed in fails with
- * this, rather than going out signed out and reading as an empty library.
- */
-export const SIGN_IN_UNCONFIRMED_MESSAGE =
-  'Could not confirm you are signed in. Check your connection and try again.'
 
 /**
  * How long a request waits for AuthKit before failing, and a page for its
