@@ -81,6 +81,37 @@ function setUp() {
     })
 }
 
+const { fn, opts } = handleTranscriptionRequested as unknown as {
+    fn: (ctx: unknown) => Promise<unknown>
+    opts: { retries: number }
+}
+/**
+ * Runs the handler as Inngest does, which the test engine doesn't: each
+ * step is saved, a saved step isn't run again, and the attempts of a step
+ * are counted for that step alone.
+ */
+async function runToTheEnd({ attempt = 0, ...extra }: { attempt?: number; [data: string]: unknown } = {}): Promise<{ result?: unknown; error?: Error; steps: string[] }> {
+    const saved = new Map<string, unknown>()
+    const stepSaved = Symbol('step saved')
+    const save = async (id: string, work: () => unknown) => {
+        if (saved.has(id)) return saved.get(id)
+        saved.set(id, await work())
+        throw stepSaved
+    }
+    const step = { run: save, sleep: (id: string) => save(id, () => null), sendEvent: jest.fn() }
+    const event = { data: { transcriptId, jobId, userId, keyTerms: ['Dechra'], ...extra } }
+    for (;;) {
+        try {
+            return { result: await fn({ event, step, attempt }), steps: [...saved.keys()] }
+        } catch (thrown) {
+            if (thrown === stepSaved) { attempt = 0; continue }
+            const error = thrown as Error
+            if (error.name === 'NonRetriableError' || attempt >= opts.retries) return { error, steps: [...saved.keys()] }
+            attempt += 1
+        }
+    }
+}
+
 describe('handleTranscriptionRequested', () => {
     beforeEach(setUp)
 
@@ -105,7 +136,7 @@ describe('handleTranscriptionRequested', () => {
     ])('does not send %s to Deepgram', async (_name, row) => {
         Object.assign(transcript(), row)
 
-        const { error } = await execute()
+        const { error } = await runToTheEnd()
 
         expect(getMediaUrlForEngineMock).not.toHaveBeenCalled()
         expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
@@ -156,24 +187,65 @@ describe('how often the engine may be started', () => {
     beforeEach(setUp)
     afterEach(() => jest.restoreAllMocks())
 
-    /** The test engine always runs attempt 0, so the handler is called itself. */
-    async function runAttempt(attempt: number): Promise<Error> {
-        const { fn } = handleTranscriptionRequested as unknown as { fn: (ctx: unknown) => Promise<unknown> }
-        const step = { run: (_id: string, work: () => unknown) => work(), sendEvent: jest.fn() }
-        return fn({ event: { data: { transcriptId, jobId, userId, keyTerms: ['Dechra'] } }, step, attempt })
-            .then(() => { throw new Error('it did not fail') }, (error) => error)
-    }
+    const signed = { url: 'https://storage.test/prepared', error: null }
+    const storageDown = { url: null, error: 'storage down' }
+    const answerLost = { requestId: null, error: 'answer lost' }
 
-    test.each([[0, false], [1, false], [2, true]])('a start the engine fails on attempt %i is the last one: %s', async (attempt, last) => {
-        startAsyncTranscriptionMock.mockResolvedValue({ requestId: null, error: 'answer lost' })
-        const error = await runAttempt(attempt)
-        expect(error.message).toBe('answer lost')
-        expect(error.name === 'NonRetriableError').toBe(last)
+    test('checks that failed before the engine was asked use up none of its starts', async () => {
+        for (let i = 0; i < 3; i++) getMediaUrlForEngineMock.mockResolvedValueOnce(storageDown)
+
+        const { result, steps } = await runToTheEnd()
+
+        expect(result).toMatchObject({ status: 'processing', requestId: 'dg-1' })
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(1)
+        // The id a run caught mid-deploy has saved its start under.
+        expect(steps[0]).toBe('call-deepgram-async')
     })
 
-    test.each([3, 4])('attempt %i never starts it, whatever became of the ones before', async (attempt) => {
-        const error = await runAttempt(attempt)
-        expect(error.name).toBe('NonRetriableError')
+    test('checks that never pass fail the job with their own reason, and start nothing', async () => {
+        getMediaUrlForEngineMock.mockResolvedValue(storageDown)
+        const { error } = await runToTheEnd()
+        expect(error?.message).toBe('storage down')
+        expect(getMediaUrlForEngineMock).toHaveBeenCalledTimes(5)
+        expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
+    })
+
+    test.each([
+        ['one after another', [signed]],
+        ['with failed checks between them', [signed, storageDown, signed, storageDown, storageDown, signed]],
+    ])('three starts whose answer was lost are the most there are, %s', async (_case, checks) => {
+        checks.forEach((check) => getMediaUrlForEngineMock.mockResolvedValueOnce(check))
+        startAsyncTranscriptionMock.mockResolvedValue(answerLost)
+        const { error } = await runToTheEnd()
+        expect(error?.message).toBe('answer lost')
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(3)
+    })
+
+    test('a start that throws counts as one that may have reached the engine', async () => {
+        startAsyncTranscriptionMock.mockRejectedValue(new Error('connection cut'))
+        const { error } = await runToTheEnd()
+        expect(error?.message).toContain('connection cut')
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(3)
+    })
+
+    test.each([3, 4])('attempt %i never starts it: the ones before were cut off, perhaps after a start', async (attempt) => {
+        const { error } = await runToTheEnd({ attempt })
+        expect(error?.name).toBe('NonRetriableError')
+        expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
+    })
+
+    test('a run on its third attempt has one start left, also after a failed check', async () => {
+        getMediaUrlForEngineMock.mockResolvedValueOnce(storageDown)
+        startAsyncTranscriptionMock.mockResolvedValue(answerLost)
+        const { error } = await runToTheEnd({ attempt: 2 })
+        expect(error?.message).toBe('answer lost')
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(1)
+    })
+
+    test('a job that stopped waiting between two checks is not started', async () => {
+        getMediaUrlForEngineMock.mockImplementationOnce(async () => { job().status = 'error'; return storageDown })
+        const { result } = await runToTheEnd()
+        expect(result).toMatchObject({ status: 'skipped' })
         expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
     })
 })
@@ -293,7 +365,7 @@ describe('a failed transcript started again', () => {
     ])('never pays while it is unknown: %s', async (_case, breakIt) => {
         failed({ id: 'a' })
         breakIt()
-        const { error } = await execute(sonioxOptions)
+        const { error } = await runToTheEnd(sonioxOptions)
         expect(message(error)).toMatch(/503|storage down/)
         expect(started()).toBe(0)
     })
@@ -323,15 +395,15 @@ describe('a failed transcript started again', () => {
         expect(mockAdmin.db.files).toEqual(files)
     })
 
-    test('a copy that could not be removed is removed when the step runs again', async () => {
+    test('a copy that could not be removed is removed when it is checked again', async () => {
         mockAdmin.db.tables.transcripts = []
         mockAdmin.db.tables.jobs = []
         mockAdmin.db.files = [resultKey(jobId)]
         mockFiles.remove.mockRejectedValueOnce(new Error('storage down'))
 
-        expect(message((await execute()).error)).toContain('storage down')
-        const { result } = await execute()
+        const { result, steps } = await runToTheEnd()
 
+        expect(steps).toContain('wait-to-check-again-1')
         expect(result).toMatchObject({ status: 'skipped' })
         expect(mockAdmin.db.files).toEqual([])
     })

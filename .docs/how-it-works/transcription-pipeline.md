@@ -23,8 +23,8 @@ Each transcript is made by one **engine** (`transcripts.engine`, chosen with the
 
 A failed transcript started again gets a new job, but the engine is not paid twice for a result that already exists (`lib/transcription/reuse-result.server.ts`). The start step looks at the transcript's failed jobs, newest first: a result file in our Storage, or else one Soniox or AssemblyAI still holds. It copies that to the new job's own key, and the job runs under the request id `reused:<jobId>`, which no engine knows, skipping the engine and its callback. The transcript's options never change, so the result is always the right one.
 
-- **Not knowing is never a reason to pay.** If Storage or the engine can't be read, the step throws and is retried. It starts afresh only when there is no result, the engine says its job failed, is still running or is gone, or three reuses in a row have failed.
-- Only the first three attempts of the step may start the engine: a start whose answer was lost may be running, and paid for. Looking for a result, which costs nothing, gets five.
+- **Not knowing is never a reason to pay.** If Storage or the engine can't be read, nothing is started and the checks are made again. It starts afresh only when there is no result, the engine says its job failed, is still running or is gone, or three reuses in a row have failed.
+- The engine is asked to start at most three times: a start whose answer was lost may be running, and paid for. The checks before it cost nothing and get five failures of their own, over about four minutes. To keep the two counts apart, a failed check doesn't throw: the step saves it as a result, with the number of starts so far, and the next check is a new step (`call-deepgram-async-2` and on). So the step's own attempts count only starts, or runs cut off partway, which might have been one.
 - Whether the job is still `queued` is asked again just before the paid call, since looking can take minutes. A copy made while its transcript was being deleted is removed.
 - If the job is gone or runs another request by the time the engine's id is saved, that new engine job is queued for deletion.
 

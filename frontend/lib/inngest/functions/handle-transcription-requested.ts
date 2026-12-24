@@ -31,12 +31,21 @@ import { writeTranscriptionFailureFallback } from "./_shared";
 // Configurable concurrency limit for engine API calls
 const DEEPGRAM_CONCURRENCY = readPositiveIntEnv("DEEPGRAM_CONCURRENCY_LIMIT", 5);
 
+/** How often the engine may be asked to start: one whose answer was lost may be running, and paid for. */
+const MAX_STARTS = 3;
+
 /**
- * The last attempt that may start the engine, counted from 0. A start whose
- * answer was lost may still be running, and paid for, so it gets fewer tries
- * than looking for an earlier result.
+ * The waits after checks that failed before the engine was asked. Those cost
+ * nothing, so they use up none of its starts. Together they stay well under
+ * the 45 minutes after which a waiting job times out.
  */
-const LAST_START_ATTEMPT = 2;
+const CHECK_WAITS = ["15s", "30s", "1m", "2m"] as const;
+
+type StartResult =
+    | { skipped: true }
+    | { skipped: false; requestId: string }
+    /** A check failed. `starts` is how many starts may have reached the engine so far. */
+    | { notReady: string; starts: number };
 
 export const handleTranscriptionRequested = inngest.createFunction(
     {
@@ -100,19 +109,15 @@ export const handleTranscriptionRequested = inngest.createFunction(
 
         console.log(`[inngest] Transcription requested for transcript: ${transcriptId}`);
 
-        // Step 1: Start the engine's job, for the file the row points at now
-        // (preparation may have replaced the upload), and only while this job
-        // is still the transcript's waiting job. The step keeps the id it had
-        // when Deepgram was the only engine: a new id would let a run caught
-        // mid-deploy start the engine twice.
-        const result = await step.run("call-deepgram-async", async () => {
+        /** What to send the engine, or why it need not be asked. Costs nothing, so it may be repeated. */
+        const checkBeforeStart = async (): Promise<{ mediaUrl: string } | Exclude<StartResult, { notReady: string }>> => {
             const supabase = createAdminClient();
             const stillQueued = async () => {
                 if (await jobQueued(supabase, { transcriptId, jobId })) return true;
                 await removeResultOfDeletedTranscript(supabase, { userId, transcriptId, jobId });
                 return false;
             };
-            if (!(await stillQueued())) return { skipped: true as const };
+            if (!(await stillQueued())) return { skipped: true };
             // The same check media preparation makes: only this user's own
             // file, inside the transcript's folder, goes to the engine.
             const row = await readSourceRow(supabase, transcriptId);
@@ -122,34 +127,69 @@ export const handleTranscriptionRequested = inngest.createFunction(
             }
             const reusedId = await reuseEarlierResult(supabase, { engine, userId, transcriptId, jobId });
             if (reusedId) {
-                if (!(await stillQueued())) return { skipped: true as const };
-                return { skipped: false as const, requestId: reusedId };
+                if (!(await stillQueued())) return { skipped: true };
+                return { skipped: false, requestId: reusedId };
             }
             const mediaUrlResult = await getMediaUrlForEngine(supabase, sourceKey);
             if (mediaUrlResult.error || !mediaUrlResult.url) {
                 throw new Error(mediaUrlResult.error ?? "Failed to generate media URL");
             }
             // Asked again: looking for an earlier result can take minutes.
-            if (!(await stillQueued())) return { skipped: true as const };
-            if (attempt > LAST_START_ATTEMPT) {
-                throw new NonRetriableError(`Not starting ${engine} again for job ${jobId} on attempt ${attempt}`);
-            }
-            const response = await getEngine(engine).start({
-                mediaUrl: mediaUrlResult.url,
-                transcriptId,
-                jobId,
-                userId,
-                keyTerms,
-                options: transcription,
-            });
+            if (!(await stillQueued())) return { skipped: true };
+            return { mediaUrl: mediaUrlResult.url };
+        };
 
-            if (response.requestId === null) {
-                if (attempt >= LAST_START_ATTEMPT) throw new NonRetriableError(response.error);
-                throw new Error(response.error);
+        // Step 1: Start the engine's job, for the file the row points at now
+        // (preparation may have replaced the upload), and only while this job
+        // is still the transcript's waiting job.
+        //
+        // The step fails only over a start, so its attempts count the starts
+        // that may have reached the engine (one cut off counts too, since
+        // nobody knows how far it got). A failed check is saved as a result
+        // instead, with that count, and the next step carries on from it.
+        const tryStart = (id: string, startsBefore: number) => step.run(id, async (): Promise<StartResult> => {
+            const starts = startsBefore + attempt;
+            let ready;
+            try {
+                ready = await checkBeforeStart();
+            } catch (error) {
+                const reason = error instanceof Error ? error.message : String(error);
+                console.error(`[inngest] Job ${jobId} can't start ${engine} yet:`, reason);
+                return { notReady: reason, starts };
             }
+            if (!("mediaUrl" in ready)) return ready;
 
-            return { skipped: false as const, requestId: response.requestId };
+            if (starts >= MAX_STARTS) {
+                throw new NonRetriableError(`Not starting ${engine} again for job ${jobId} after ${starts} tries`);
+            }
+            let failure: string;
+            try {
+                const response = await getEngine(engine).start({
+                    mediaUrl: ready.mediaUrl,
+                    transcriptId,
+                    jobId,
+                    userId,
+                    keyTerms,
+                    options: transcription,
+                });
+                if (response.requestId !== null) return { skipped: false, requestId: response.requestId };
+                failure = response.error;
+            } catch (error) {
+                failure = error instanceof Error ? error.message : String(error);
+            }
+            if (starts + 1 >= MAX_STARTS) throw new NonRetriableError(failure);
+            throw new Error(failure);
         });
+
+        // The first step keeps the id it had when Deepgram was the only
+        // engine: a new id would let a run caught mid-deploy start it twice.
+        let result = await tryStart("call-deepgram-async", 0);
+        for (const [i, wait] of CHECK_WAITS.entries()) {
+            if (!("notReady" in result)) break;
+            await step.sleep(`wait-to-check-again-${i + 1}`, wait);
+            result = await tryStart(`call-deepgram-async-${i + 2}`, result.starts);
+        }
+        if ("notReady" in result) throw new NonRetriableError(result.notReady);
 
         if (result.skipped) {
             console.log(`[inngest] Job ${jobId} is no longer queued; not starting ${engine}`);
