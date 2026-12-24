@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-24] - Library and speaker journeys
+
+- Renaming a project, or moving a transcript, that another tab has deleted now says it no longer exists. It used to say "Something went wrong. Please try again."
+- A project delete whose answer is lost is tested to finish on a second try. Each night, browser tests also check that open lists follow another tab, that a named speaker reaches every export and transcript, and playback and waveform retry.
+- Six more planted breaks.
+
 ## [2026-12-24] - Exports dated where you are, and sign-in journeys
 
 - Dates in an export and its file name are now in the person's own time zone. They were in the server's, so a late meeting could carry the wrong day.

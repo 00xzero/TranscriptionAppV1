@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { mapProjectWriteError } from '@/lib/supabase/project-errors'
+import { mapProjectWriteError, TRANSCRIPT_MISSING_MESSAGE } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { ProjectNameDialog } from './ProjectNameDialog'
@@ -44,7 +44,7 @@ export function MoveTranscriptDialog({
         onClose()
         return
       }
-      setError(mapProjectWriteError(caught))
+      setError(mapProjectWriteError(caught, TRANSCRIPT_MISSING_MESSAGE))
     } finally {
       setPending(false)
     }

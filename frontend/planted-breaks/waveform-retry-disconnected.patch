@@ -1,0 +1,17 @@
+What a person sees: they press the retry arrow and the waveform never comes.
+test: playwright test tests/speakers --grep asked.for.again --trace off
+fails: a waveform that could not be made is made when asked for again
+at: timeout: 30_000
+
+diff --git a/app/(app)/editor/[id]/components/WaveformNotice.tsx b/app/(app)/editor/[id]/components/WaveformNotice.tsx
+--- a/app/(app)/editor/[id]/components/WaveformNotice.tsx
++++ b/app/(app)/editor/[id]/components/WaveformNotice.tsx
+@@ -41,7 +41,7 @@
+         label={problem ? `${text}. Try again` : text}
+         ariaLabel="Retry waveform"
+         aria-disabled={making}
+-        onClick={making ? undefined : onRetry}
++        onClick={undefined}
+         className={cn(
+           'h-9 w-9 rounded-full',
+           making && 'text-accent aria-disabled:cursor-default aria-disabled:opacity-100 hover:text-accent',

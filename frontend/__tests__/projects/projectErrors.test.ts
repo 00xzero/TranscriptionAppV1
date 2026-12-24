@@ -27,6 +27,12 @@ describe('project write errors', () => {
     expect(mapProjectWriteError({ code })).toBe(message)
   })
 
+  test('names what is gone when the row being changed is, and never says the wrong thing is', () => {
+    expect(mapProjectWriteError({ code: 'PGRST116' }, 'That transcript no longer exists.')).toBe('That transcript no longer exists.')
+    expect(mapProjectWriteError({ code: 'PGRST116' })).toBe('Something went wrong. Please try again.')
+    expect(mapProjectWriteError({ code: '23503' }, 'That transcript no longer exists.')).toBe('That project no longer exists.')
+  })
+
   test('recognizes every database code that means the chosen project is gone', () => {
     expect(isProjectGoneError({ code: 'PJ001' })).toBe(true)
     expect(isProjectGoneError({ code: 'PJ002' })).toBe(true)

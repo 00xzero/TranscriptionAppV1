@@ -1,0 +1,17 @@
+What a person sees: a transcript added in one tab doesn't show in another until it is reloaded.
+test: playwright test tests/library --grep left.open --trace off
+fails: a list left open follows what another tab adds, renames and deletes
+at: hasText: 'Draft name'
+
+diff --git a/lib/supabase/realtime/subscription.ts b/lib/supabase/realtime/subscription.ts
+--- a/lib/supabase/realtime/subscription.ts
++++ b/lib/supabase/realtime/subscription.ts
+@@ -117,7 +117,7 @@
+                 const opened = supabase.channel(topic, { config: { private: true } })
+                 channel = opened
+                 opened
+-                    .on('broadcast', { event: 'changed' }, (message: SignalMessage) => {
++                    .on('broadcast', { event: 'unchanged' }, (message: SignalMessage) => {
+                         if (!active || channel !== opened) return
+                         const table = message.payload?.table
+                         if (table === 'projects' || table === 'transcripts') {

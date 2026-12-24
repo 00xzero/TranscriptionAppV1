@@ -20,6 +20,14 @@ async function moveTo(page: Page, title: string, project: string) {
   await expect(dialog).toBeHidden()
 }
 
+async function deleteFromList(page: Page, title: string) {
+  await page.goto('/transcripts')
+  await page.getByRole('button', { name: `More options for ${title}` }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog', { name: `Delete "${title}"?` }).getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toHaveCount(0)
+}
+
 test('deleting a transcript removes it and its files', async ({ page, account }) => {
   await upload(page, 'Old notes')
   await upload(page, 'Kept notes')
@@ -27,12 +35,7 @@ test('deleting a transcript removes it and its files', async ({ page, account })
   await transcriptId(account, 'Kept notes')
   await expect.poll(() => storedFiles(account)).toHaveLength(6)
 
-  await page.goto('/transcripts')
-  await page.getByRole('button', { name: 'More options for Old notes' }).click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await page.getByRole('alertdialog', { name: 'Delete "Old notes"?' }).getByRole('button', { name: 'Delete' }).click()
-
-  await expect(page.getByRole('listitem').filter({ hasText: 'Old notes' })).toHaveCount(0)
+  await deleteFromList(page, 'Old notes')
   await expect(page.getByRole('listitem').filter({ hasText: 'Kept notes' })).toBeVisible()
   const files = await storedFiles(account)
   expect(files).toHaveLength(3)
@@ -91,4 +94,85 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   await second.getByRole('group', { name: 'Tags' }).getByRole('button', { name: /^follow-up/ }).click()
   await expect(second.getByRole('listitem').filter({ hasText: 'Interview one' })).toBeVisible()
   await expect(second.getByRole('listitem').filter({ hasText: 'Interview two' })).toHaveCount(0)
+})
+
+test('changing something another tab has deleted says what is gone', { tag: '@nightly' }, async ({ page, account, context }) => {
+  await createProject(page, 'Short lived')
+  await page.goto('/')
+  await upload(page, 'Old call')
+  await transcriptId(account, 'Old call')
+
+  const renaming = await context.newPage()
+  await renaming.goto('/projects')
+  await renaming.getByRole('button', { name: 'More options for Short lived' }).click()
+  await renaming.getByRole('menuitem', { name: 'Rename' }).click()
+  const rename = renaming.getByRole('dialog', { name: 'Rename Project' })
+  await rename.getByRole('textbox', { name: 'Project name' }).fill('Longer lived')
+
+  const moving = await context.newPage()
+  await moving.goto('/transcripts')
+  await moving.getByRole('button', { name: 'More options for Old call' }).click()
+  await moving.getByRole('menuitem', { name: 'Move to Project…' }).click()
+  const move = moving.getByRole('dialog', { name: 'Move “Old call”' })
+  await move.getByRole('treeitem', { name: 'Short lived' }).click()
+
+  await deleteFromList(page, 'Old call')
+  await move.getByRole('button', { name: 'Move', exact: true }).click()
+  await expect(move.getByText('That transcript no longer exists.')).toBeVisible()
+
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'More options for Short lived' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete Project' }).click()
+  await expect(page.getByText('Short lived', { exact: true })).toHaveCount(0)
+  await rename.getByRole('button', { name: 'Rename' }).click()
+  await expect(rename.getByText('That project no longer exists.')).toBeVisible()
+})
+
+test('a list left open follows what another tab adds, renames and deletes', { tag: '@nightly' }, async ({ page, account, context }) => {
+  const second = await context.newPage()
+  await second.goto('/transcripts')
+  await upload(page, 'Draft name')
+  await expect(second.getByRole('listitem').filter({ hasText: 'Draft name' })).toBeVisible()
+  const id = await transcriptId(account, 'Draft name')
+
+  await page.goto(`/editor/${id}`)
+  await page.getByRole('button', { name: 'Draft name', exact: true }).last().click()
+  const title = page.getByRole('textbox', { name: /title/i })
+  await title.fill('Final name')
+  await title.press('Enter')
+  await expect(second.getByRole('listitem').filter({ hasText: 'Final name' })).toBeVisible()
+  await expect(second.getByText('Draft name')).toHaveCount(0)
+
+  await deleteFromList(page, 'Final name')
+  await expect(second.getByText('Final name')).toHaveCount(0)
+})
+
+test('a project delete whose answer is lost can be finished by trying again', async ({ page, account }) => {
+  await createProject(page, 'Half gone')
+  await page.goto('/')
+  await upload(page, 'Inside it')
+  await transcriptId(account, 'Inside it')
+  await expect.poll(() => storedFiles(account)).toHaveLength(3)
+  await page.goto('/transcripts')
+  await moveTo(page, 'Inside it', 'Half gone')
+
+  // The server does the work, and the connection drops before it can say so.
+  const DELETE = '**/api/projects/*/delete'
+  await page.route(DELETE, async (route) => {
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'More options for Half gone' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Delete “Half gone”?' })
+  await dialog.getByRole('button', { name: 'Delete Project' }).click()
+  await expect(dialog.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
+
+  await page.unroute(DELETE)
+  await dialog.getByRole('button', { name: 'Retry Delete' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Half gone')).toHaveCount(0)
+  expect(await storedFiles(account)).toEqual([])
 })
