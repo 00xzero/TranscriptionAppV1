@@ -381,6 +381,33 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     expect(screen.queryByPlaceholderText(/Replacement/i)).not.toBeInTheDocument()
   })
 
+  test('Match Case leaves out words written the other way', async () => {
+    const user = userEventLib.setup()
+    renderEditorScreen()
+    await waitForEditorContent()
+    await openFindReplaceModalWithShortcut()
+    await user.type(screen.getByPlaceholderText(/Search text/i), 'hello')
+    await waitForMatchSummary(/1 of 3 matches/i)
+
+    await user.click(screen.getByRole('button', { name: /Match Case/i }))
+    await waitForMatchSummary(/1 of 2 matches/i)
+  })
+
+  test('Space plays and pauses, except while typing', async () => {
+    renderEditorScreen()
+    await waitForEditorContent()
+    const play = await screen.findByRole('button', { name: 'Play' })
+
+    fireEvent.keyDown(document.body, { key: ' ' })
+    await waitFor(() => expect(play).toHaveAccessibleName('Pause'))
+    fireEvent.keyDown(document.body, { key: ' ' })
+    await waitFor(() => expect(play).toHaveAccessibleName('Play'))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /^Edit transcript text/ })[0])
+    fireEvent.keyDown(await screen.findByRole('textbox', { name: /^Transcript text/ }), { key: ' ' })
+    expect(play).toHaveAccessibleName('Play')
+  })
+
   test('treats accented letters as word characters in whole-word mode', async () => {
     const user = userEventLib.setup()
     ;(supabaseQueries.fetchTranscriptData as Mock).mockResolvedValueOnce({

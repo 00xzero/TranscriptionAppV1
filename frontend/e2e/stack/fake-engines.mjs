@@ -4,6 +4,7 @@
 //
 // A test says what its account's next jobs do:
 //   complete  call back with the result (the default)
+//   long      complete, with half an hour of speech (Deepgram only)
 //   hold      take the job and say nothing until released
 //   fail      call back saying the audio could not be transcribed
 //   refuse    turn the job down when it is asked for
@@ -16,9 +17,35 @@ const RESULTS = {
   soniox: fixture('soniox/two-speakers.json'),
   assemblyai: fixture('assemblyai/two-speakers.json'),
 }
+/** The captured result said twenty times over. Each time opens with "Part 1", "Part 2" and so on. */
+function long({ metadata, results }) {
+  const TIMES = 20
+  const [{ alternatives: [said] }] = results.channels
+  const parts = Array.from({ length: TIMES }, (_, i) => {
+    const shift = (value) => JSON.parse(JSON.stringify(value), (key, inner) =>
+      key === 'start' || key === 'end' ? inner + i * metadata.duration : inner)
+    const words = shift(said.words)
+    const paragraphs = shift(said.paragraphs.paragraphs)
+    words[0].punctuated_word = `Part ${i + 1}.`
+    paragraphs[0].sentences[0].text = paragraphs[0].sentences[0].text.replace(/^\S+/, `Part ${i + 1}.`)
+    return { words, paragraphs, transcript: said.transcript.replace(/^\S+/, `Part ${i + 1}.`) }
+  })
+  const transcript = parts.map((part) => part.transcript).join(' ')
+  return {
+    metadata: { ...metadata, duration: metadata.duration * TIMES },
+    results: { channels: [{ alternatives: [{
+      ...said, transcript,
+      words: parts.flatMap((part) => part.words),
+      paragraphs: { transcript, paragraphs: parts.flatMap((part) => part.paragraphs) },
+    }] }] },
+  }
+}
+const LONG = long(RESULTS.deepgram)
 /** The real ones keep trying a callback that isn't accepted; quicker here. */
 const CALLBACK_TRIES = 20
 const CALLBACK_WAIT_MS = 500
+
+const withIds = (result, ids) => ({ ...result, metadata: { ...result.metadata, ...ids } })
 
 export function fakeEngines() {
   const jobs = new Map()
@@ -70,7 +97,7 @@ export function fakeEngines() {
       headers: {},
       body: () => made.status === 'error'
         ? { err_code: 'Bad Request', err_msg: 'Bad Request: failed to process audio: corrupt or unsupported data', request_id: made.id }
-        : { ...RESULTS.deepgram, metadata: { ...RESULTS.deepgram.metadata, request_id: made.id, extra } },
+        : withIds(made.plan === 'long' ? LONG : RESULTS.deepgram, { request_id: made.id, extra }),
     }))
     return job ? [200, { request_id: job.id }] : [400, { err_code: 'Bad Request', err_msg: 'Bad Request', request_id: randomUUID() }]
   }

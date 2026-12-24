@@ -24,7 +24,7 @@ export const db: SupabaseClient<Database> = createClient<Database>(SUPABASE_URL,
   auth: { persistSession: false },
 })
 
-export type Plan = 'complete' | 'hold' | 'fail' | 'refuse'
+export type Plan = 'complete' | 'long' | 'hold' | 'fail' | 'refuse'
 export interface EngineJob { id: string; engine: string; plan: Plan; status: string; callbacks: number[]; audioBytes: number; deleted?: boolean }
 
 export class Account {

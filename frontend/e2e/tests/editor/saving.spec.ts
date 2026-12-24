@@ -35,7 +35,8 @@ test('a save whose answer is lost is neither lost nor refused', async ({ page, a
   await expect(page).toHaveURL('/')
 })
 
-test('leaving while a save fails offers to stay or leave', async ({ page, account }) => {
+test('leaving while a save fails offers to stay, copy the text or leave', async ({ page, account, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const id = await openNewTranscript(page, account)
   const before = await storedFirstParagraph(id)
   await page.route(SAVE_TEXT, (route) => route.fulfill({ status: 400, json: { code: '22023', message: 'refused by the test' } }))
@@ -49,6 +50,8 @@ test('leaving while a save fails offers to stay or leave', async ({ page, accoun
   await expect(page.getByText('Not saved yet.').first()).toBeVisible()
 
   await page.getByRole('link', { name: 'Library' }).click()
+  await dialog.getByRole('button', { name: 'Copy text' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Not saved yet.')
   await dialog.getByRole('button', { name: 'Leave without saving' }).click()
   await expect(page).toHaveURL('/')
   expect(await storedFirstParagraph(id)).toBe(before)

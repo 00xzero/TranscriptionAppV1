@@ -25,6 +25,8 @@ export default defineConfig({
     // default takes. A worker that grows past the limit is replaced.
     pool: 'vmThreads',
     vmMemoryLimit: '1GB',
+    // Longer than one wait for something on the page (vitest.setup.ts).
+    testTimeout: 20_000,
     // `vi.stubEnv` lasts for one test.
     unstubEnvs: true,
     // Values are written out in full in test names and failures.
