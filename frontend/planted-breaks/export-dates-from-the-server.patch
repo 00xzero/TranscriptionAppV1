@@ -1,0 +1,15 @@
+What a person sees: a meeting just after midnight is dated the day before in the exported file.
+test: vitest run __tests__/exports.test.ts
+fails: are in the time zone asked for, in every document
+
+diff --git a/core/exports/index.ts b/core/exports/index.ts
+--- a/core/exports/index.ts
++++ b/core/exports/index.ts
+@@ -156,7 +156,6 @@
+     timeZone = 'UTC'
+ ): string {
+     const dateStr = date.toLocaleDateString('en-US', {
+-        timeZone,
+         year: 'numeric',
+         month: 'long',
+         day: 'numeric',

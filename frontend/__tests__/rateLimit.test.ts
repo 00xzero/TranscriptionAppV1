@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 /**
  * Tests for Rate Limiting Utility
  */
@@ -10,6 +10,10 @@ describe('Rate Limiting', () => {
         maxRequests: 3,
         windowMs: 1000, // 1 second window for fast tests
     };
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
 
     describe('checkRateLimit', () => {
         it('should allow requests within the limit', () => {
@@ -61,6 +65,16 @@ describe('Rate Limiting', () => {
             const key2Result = checkRateLimit(key2, testConfig);
             expect(key2Result.allowed).toBe(true);
             expect(key2Result.current).toBe(1);
+        });
+
+        it('should let them in again once the window is over, with a full allowance', () => {
+            vi.useFakeTimers();
+            const tries = () => Array.from({ length: 4 }, () => checkRateLimit('test-window', testConfig).allowed);
+            expect(tries()).toEqual([true, true, true, false]);
+            vi.advanceTimersByTime(999);
+            expect(checkRateLimit('test-window', testConfig).allowed).toBe(false);
+            vi.advanceTimersByTime(2);
+            expect(tries()).toEqual([true, true, true, false]);
         });
 
         it('should return resetInMs correctly', () => {

@@ -1,0 +1,17 @@
+What a person sees: they ask for a new code and none is sent.
+test: playwright test tests/sign-in/ways-in --grep newest.one --trace off
+fails: a new account is confirmed by the emailed code, and only the newest one
+at: We've sent a new code.
+
+diff --git a/components/auth/SignInForm.tsx b/components/auth/SignInForm.tsx
+--- a/components/auth/SignInForm.tsx
++++ b/components/auth/SignInForm.tsx
+@@ -325,7 +325,7 @@
+         fieldError={fieldError}
+         shakeRef={shakeRef}
+         verifyAction={verifyAction}
+-        resendAction={resendAction}
++        resendAction={() => {}}
+         onStartAgain={() => switchMode(mode)}
+         onChangeEmail={() => go('start')}
+       />

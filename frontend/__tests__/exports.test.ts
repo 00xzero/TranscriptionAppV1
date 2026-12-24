@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { describe, expect, it, test } from 'vitest'
+import { describe, expect, it, test, vi } from 'vitest'
 /**
  * Unit tests for export utilities.
  *
@@ -336,6 +336,26 @@ test('DOCX keeps the line breaks typed in a segment, inside its own paragraph', 
     const paragraph = xml.match(/<w:p>.*?<\/w:p>/gs)!.find((block) => block.includes('One'))!
     const pieces = [...paragraph.matchAll(/<w:br\/>|<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1] ?? 'BREAK').filter(Boolean)
     expect(pieces).toEqual(['One', 'BREAK', 'Two', 'BREAK', 'Three', 'BREAK', 'BREAK', 'Four'])
+})
+
+describe('dates', () => {
+    // Half past midnight in London, still the evening before in UTC.
+    const summerNight = new Date('2026-07-04T23:30:00Z')
+    const params = { transcriptTitle: 'Review', transcriptionDate: summerNight, segments: [],
+        speakers: { labels: new Map(), identityKeys: new Map(), participants: [] } }
+
+    it('are in the time zone asked for, in every document', async () => {
+        const timeZone = 'Europe/London'
+        expect(generateTxt({ ...params, timeZone })).toContain('July 5, 2026')
+        expect(generateMarkdown({ ...params, timeZone })).toContain('July 5, 2026')
+        const zip = await JSZip.loadAsync(await generateDocx({ ...params, timeZone }))
+        expect(await zip.file('word/document.xml')!.async('string')).toMatch(/July 5, 2026 at 12:30\sAM/)
+    })
+
+    it('are in UTC when none is, whatever the server runs in', () => {
+        vi.stubEnv('TZ', 'Asia/Tokyo')
+        expect(generateTxt(params)).toContain('July 4, 2026')
+    })
 })
 
 describe('buildExportMetaLine', () => {

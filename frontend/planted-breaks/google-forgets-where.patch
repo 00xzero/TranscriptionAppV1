@@ -1,0 +1,17 @@
+What a person sees: they open a link, sign in with Google, and land on the Library instead.
+test: playwright test tests/sign-in/ways-in --grep Google --trace off
+fails: signing in with Google lands on the page first asked for
+at: toHaveURL('/projects')
+
+diff --git a/app/auth/callback/route.ts b/app/auth/callback/route.ts
+--- a/app/auth/callback/route.ts
++++ b/app/auth/callback/route.ts
+@@ -48,7 +48,7 @@
+   })
+ 
+   if (outcome.kind === 'signed-in') {
+-    const finish = await completeSignIn(outcome.auth, attempt.next)
++    const finish = await completeSignIn(outcome.auth, '/')
+     return noStore(
+       NextResponse.redirect(finish ?? authUrl({ error: 'not_finished', next: attempt.next }, request))
+     )

@@ -5,13 +5,30 @@ import { createClient } from '@/infra/supabase/server'
 import { fetchExportData, type ExportData } from '@/lib/supabase/export-data'
 import { normalizeDownloadTitle } from './filename'
 
-function documentOptions({ transcript, exportSegments, speakers }: ExportData) {
+/** The person's time zone, sent by the export dialog; UTC when it is missing or no such place. */
+function requestedTimeZone(request: NextRequest): string {
+  const timeZone = request.nextUrl.searchParams.get('time_zone')
+  if (!timeZone) return 'UTC'
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone
+  } catch {
+    return 'UTC'
+  }
+}
+
+/** YYYY-MM-DD, as Swedish writes dates. */
+const isoDate = (createdAt: string, timeZone: string) => new Date(createdAt).toLocaleDateString('sv-SE', { timeZone })
+
+interface RenderOptions { transcriptId: string; timeZone: string }
+
+function documentOptions({ transcript, exportSegments, speakers }: ExportData, { timeZone }: RenderOptions) {
   return {
     transcriptTitle: transcript.title || 'Transcript',
     segments: exportSegments,
     speakers,
     transcriptionDate: new Date(transcript.created_at),
     durationSeconds: transcript.duration_seconds,
+    timeZone,
   }
 }
 
@@ -19,22 +36,22 @@ const formats = {
   docx: {
     label: 'DOCX',
     contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    render: async (data: ExportData) => new Uint8Array(await generateDocx(documentOptions(data))),
+    render: async (data: ExportData, options: RenderOptions) => new Uint8Array(await generateDocx(documentOptions(data, options))),
   },
   md: {
     label: 'MD',
     contentType: 'text/markdown; charset=utf-8',
-    render: (data: ExportData) => generateMarkdown(documentOptions(data)),
+    render: (data: ExportData, options: RenderOptions) => generateMarkdown(documentOptions(data, options)),
   },
   txt: {
     label: 'TXT',
     contentType: 'text/plain; charset=utf-8',
-    render: (data: ExportData) => generateTxt(documentOptions(data)),
+    render: (data: ExportData, options: RenderOptions) => generateTxt(documentOptions(data, options)),
   },
   vtt: {
     label: 'VTT',
     contentType: 'text/vtt; charset=utf-8',
-    render: (data: ExportData, transcriptId: string) => generateVtt({
+    render: (data: ExportData, { transcriptId }: RenderOptions) => generateVtt({
       segments: data.exportSegments,
       speakers: data.speakers,
       transcriptId,
@@ -46,7 +63,7 @@ const formats = {
 export function createExportHandler(format: keyof typeof formats) {
   const config = formats[format]
   return async function GET(
-    _request: NextRequest,
+    request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
   ) {
     const { id: transcriptId } = await params
@@ -57,11 +74,12 @@ export function createExportHandler(format: keyof typeof formats) {
     }
 
     const title = result.data.transcript.title || 'Transcript'
-    const date = new Date(result.data.transcript.created_at).toISOString().split('T')[0]
+    const timeZone = requestedTimeZone(request)
+    const date = isoDate(result.data.transcript.created_at, timeZone)
     const suffix = `_${config.label}_${date}.${format}`
     const fallback = `${normalizeFilename(title) || 'Transcript'}${suffix}`
     const filename = `${normalizeDownloadTitle(title)}${suffix}`
-    const content = await config.render(result.data, transcriptId)
+    const content = await config.render(result.data, { transcriptId, timeZone })
     return new NextResponse(content, {
       headers: {
         'Content-Type': config.contentType,

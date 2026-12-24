@@ -1,0 +1,17 @@
+What a person sees: every export is dated in UTC, wherever they are.
+test: playwright test tests/export/formats --grep every.format --trace off
+fails: every format opens, holds every word, and is dated where the person is
+at: expect(word.name).toBe(
+
+diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
+--- a/components/ExportModal.tsx
++++ b/components/ExportModal.tsx
+@@ -50,7 +50,7 @@
+       // Use new Next.js API routes (session cookie handles auth)
+       // Dates in the file are the person's own, which only the browser knows.
+       const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+-      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}?time_zone=${timeZone}`
++      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}`
+ 
+       const response = await pageAccountFetch(endpoint)
+ 

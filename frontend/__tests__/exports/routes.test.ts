@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { NextRequest } from 'next/server'
 import { createClient } from '@/infra/supabase/server'
 import { fetchExportData, type ExportData } from '@/lib/supabase/export-data'
 import { generateDocx, generateMarkdown, generateTxt, generateVtt } from '@/core/exports'
@@ -30,7 +31,7 @@ const data: ExportData = {
   exportSegments: [{ speaker_id: 's1', start_ms: 0, end_ms: 1000, text: 'Hello' }],
   speakers: { labels: new Map([['s1', 'Alice']]), identityKeys: new Map([['s1', 's1']]), identities: [], usedSpeakerIds: ['s1'], participants: [] },
 }
-const request = new Request('http://localhost/api/transcripts/p1/export/md') as Parameters<typeof md>[0]
+const request = new NextRequest('http://localhost/api/transcripts/p1/export/md')
 const context = { params: Promise.resolve({ id: 'p1' }) }
 
 beforeEach(() => {
@@ -59,7 +60,7 @@ describe.each(routes)('$format export route', ({ format, GET, render, type }) =>
       segments: data.exportSegments, speakers: data.speakers, transcriptId: 'p1',
     } : {
       transcriptTitle: 'Team notes', segments: data.exportSegments, speakers: data.speakers,
-      transcriptionDate: new Date(data.transcript.created_at), durationSeconds: 65,
+      transcriptionDate: new Date(data.transcript.created_at), durationSeconds: 65, timeZone: 'UTC',
     })
     for (const route of routes) if (route.format !== format) expect(route.render).not.toHaveBeenCalled()
     if (format === 'docx') {
@@ -95,4 +96,17 @@ test.each([
   const disposition = response.headers.get('Content-Disposition')!
   expect(disposition).toContain(`filename="${fallback}_MD_2026-10-11.md"`)
   expect(getDownloadFilename(disposition)).toBe(`${preferred}_MD_2026-10-11.md`)
+})
+
+test.each([
+  ['Asia/Tokyo', 'Asia/Tokyo', '2026-10-12'],
+  ['America/New_York', 'America/New_York', '2026-10-11'],
+  ['Not/A_Place', 'UTC', '2026-10-11'],
+])('dates the file in the time zone asked for, %s', async (asked, used, date) => {
+  vi.mocked(fetchExportData).mockResolvedValue({ success: true, data: {
+    ...data, transcript: { ...data.transcript, created_at: '2026-10-11T23:30:00Z' },
+  } })
+  const response = await txt(new NextRequest(`${request.url}?time_zone=${encodeURIComponent(asked)}`), context)
+  expect(getDownloadFilename(response.headers.get('Content-Disposition'))).toBe(`Team_notes_TXT_${date}.txt`)
+  expect(generateTxt).toHaveBeenCalledWith(expect.objectContaining({ timeZone: used }))
 })
