@@ -13,7 +13,7 @@ type Result = { data: unknown; error: { message: string; code?: string } | null 
 
 export class FakeAdmin {
     tables: Record<string, Row[]> = { jobs: [], transcripts: [], failed_events: [] }
-    /** Updates of these tables fail without committing. */
+    /** Updates and deletes of these tables fail without committing. */
     failingUpdates = new Set<string>()
     /** Reads of these tables fail. */
     failingReads = new Set<string>()
@@ -38,6 +38,7 @@ class FakeQuery implements PromiseLike<Result> {
     private filters: Filter[] = []
     private patch: Row | null = null
     private inserted: Row | null = null
+    private deleting = false
     private returning = false
     private cardinality: 'one' | 'maybe' | null = null
 
@@ -53,6 +54,10 @@ class FakeQuery implements PromiseLike<Result> {
     }
     update(patch: Row) {
         this.patch = patch
+        return this
+    }
+    delete() {
+        this.deleting = true
         return this
     }
     eq(column: string, value: unknown) {
@@ -121,6 +126,12 @@ class FakeQuery implements PromiseLike<Result> {
             const rows = this.matches()
             for (const row of rows) Object.assign(row, this.patch)
             return this.returning ? this.answer(rows) : { data: null, error: null }
+        }
+        if (this.deleting) {
+            if (this.db.failingUpdates.has(this.table)) return { data: null, error: { message: 'write failed' } }
+            const gone = new Set(this.matches())
+            this.db.tables[this.table] = this.db.rows(this.table).filter((row) => !gone.has(row))
+            return { data: null, error: null }
         }
         if (this.db.failingReads.has(this.table)) return { data: null, error: { message: 'read failed' } }
         return this.answer(this.matches())

@@ -60,7 +60,7 @@ async function main() {
         console.log(`  cause: ${job.error_detail ?? '(not recorded)'}`)
     }
 
-    console.log(`\nPipeline trouble (failed_events), last ${days} days: ${events.data.length}${events.data.length === MAX_ROWS ? ' or more' : ''}`)
+    console.log(`\nPipeline trouble (failed_events), last ${days} days (kept for 30): ${events.data.length}${events.data.length === MAX_ROWS ? ' or more' : ''}`)
     for (const event of events.data) {
         console.log(`\n${event.failed_at}  ${event.event_name}`)
         console.log(`  transcript ${event.transcript_id ?? '(gone)'}  job ${event.job_id ?? '(gone)'}`)
