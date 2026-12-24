@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 import { isAccountChangedError } from '@/lib/auth/account-boundary'
+import type { ToastOptions } from '@/components/ui/toaster'
 
 const URL_STALE_THRESHOLD_MS = 50 * 60 * 1000
 const STABLE_SOURCE_MS = 60_000
@@ -35,7 +36,15 @@ type Recovery = {
   removeSourceListeners?: () => void
 }
 
-async function fetchAudioUrl(transcriptId: string, attempt: AbortController): Promise<string> {
+/** Shown however the audio failed to load: its link, or the file behind it. */
+export const audioFailedToast = (retry: () => void): ToastOptions => ({
+  title: "Couldn't load the audio",
+  variant: 'error',
+  action: { label: 'Retry', onClick: retry },
+})
+
+/** Asks for a signed link to the audio. It never hangs: it gives up after 15 seconds. */
+export async function fetchAudioUrl(transcriptId: string, attempt: AbortController): Promise<string> {
   const { signal } = attempt
   let onAbort!: () => void
   const aborted = new Promise<never>((_, reject) => {
@@ -49,8 +58,9 @@ async function fetchAudioUrl(transcriptId: string, attempt: AbortController): Pr
   try {
     const request = pageAccountFetch(`/api/transcripts/${transcriptId}/media-url`, { signal }).then(async (response) => {
       signal.throwIfAborted()
-      if (!response.ok) throw new Error(`Failed to refresh media URL: ${response.status}`)
+      if (!response.ok) throw new Error(`Failed to fetch media URL: ${response.status}`)
       const { url } = await response.json()
+      if (typeof url !== 'string' || !url) throw new Error('The media URL response has no URL')
       return url
     })
     // Token acquisition and response parsing can outlive the fetch signal.

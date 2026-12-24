@@ -3,13 +3,13 @@ import type { ScrubEndReason } from '@/lib/audio/useScrubGesture'
 import type { AudioPlayerRef } from '@/components/AudioPlayer'
 import { createPlaybackClock } from '../playbackClock'
 import { toast } from '@/components/ui/toaster'
-import { useAudioSessionRecovery } from './useAudioSessionRecovery'
+import { audioFailedToast, useAudioSessionRecovery } from './useAudioSessionRecovery'
 
 export function useEditorPlayback({
   transcriptId,
   audioSrc,
   setAudioSrc,
-  setStatus,
+  retryAudio,
   onAudioTick,
   startSeek,
   previewSeek,
@@ -22,7 +22,8 @@ export function useEditorPlayback({
   transcriptId: string
   audioSrc: string | null
   setAudioSrc: (src: string | null) => void
-  setStatus: (status: string) => void
+  /** Asks again for an audio link that could not be had. */
+  retryAudio: () => void
   onAudioTick: (tMs: number) => string | undefined
   startSeek: () => void
   previewSeek: (tMs: number) => string | undefined
@@ -45,22 +46,28 @@ export function useEditorPlayback({
   const [playbackRate, setPlaybackRate] = useState(1.0)
   const [expandedPlayerScrubbing, setExpandedPlayerScrubbing] = useState(false)
   const readyRef = useRef(false)
+  // Asked for before the audio could answer, and done once it is ready.
   const pendingSeekRef = useRef<number | null>(null)
+  const pendingPlayRef = useRef(false)
   const [playbackClock] = useState(createPlaybackClock)
   const holdingPosition = useRef(false)
   const setPositionHold = useCallback((hold: boolean) => {
     holdingPosition.current = hold
-    // Recovery owns any seek that was queued before the player became ready.
-    if (hold) pendingSeekRef.current = null
+    // Recovery takes over a seek or Play queued before the player became ready:
+    // it has already read both, through lastPosition and wasPlaying.
+    if (hold) {
+      pendingSeekRef.current = null
+      pendingPlayRef.current = false
+    }
     if (!hold && playbackClock.getMs() !== null) playbackClock.refresh()
   }, [playbackClock])
   const lastPosition = useCallback(() => {
-    const ms = playbackClock.getMs()
+    const ms = pendingSeekRef.current ?? playbackClock.getMs()
     return ms === null ? undefined : ms / 1000
   }, [playbackClock])
   const reportRecoveryFailure = useCallback((retry: () => void) => {
     setPlaying(false)
-    toast({ title: "Couldn't load the audio", variant: 'error', action: { label: 'Retry', onClick: retry } })
+    toast(audioFailedToast(retry))
   }, [])
 
   // While playing, the clock follows the audio every frame. When playback
@@ -96,15 +103,14 @@ export function useEditorPlayback({
     onRecoveryError: reportRecoveryFailure,
     onPositionHold: setPositionHold,
     lastPosition,
-    wasPlaying: () => playing,
+    wasPlaying: () => playing || pendingPlayRef.current,
     onResumeRejected: () => setPlaying(false),
   })
 
   const seekToMs = useCallback((targetMs: number) => {
     const player = audioPlayerRef.current
-    if (!player) return
-    if (captureSeek(targetMs / 1000)) return
-    if (!readyRef.current) {
+    if (player && captureSeek(targetMs / 1000)) return
+    if (!player || !readyRef.current) {
       pendingSeekRef.current = targetMs
       return
     }
@@ -113,7 +119,6 @@ export function useEditorPlayback({
 
   const handleAudioReady = useCallback(() => {
     readyRef.current = true
-    setStatus('Ready')
     if (holdingPosition.current || audioElement?.error) return
     const player = audioPlayerRef.current
     const currentTime = player?.getCurrentTime?.() ?? 0
@@ -126,11 +131,11 @@ export function useEditorPlayback({
       pendingSeekRef.current = null
       seekToMs(pendingSeekMs)
     }
-  }, [seekToMs, setStatus, audioElement])
-
-  const handleAudioError = useCallback((error: string) => {
-    setStatus(`Error: ${error}`)
-  }, [setStatus])
+    const playNow = pendingPlayRef.current
+    pendingPlayRef.current = false
+    // The player's own toggle leaves the control paused if the browser refuses.
+    if (playNow && player && !player.isPlaying()) player.togglePlay()
+  }, [seekToMs, audioElement])
 
   const handlePlayingChange = useCallback((isPlaying: boolean) => {
     setPlaying(isPlaying)
@@ -186,13 +191,19 @@ export function useEditorPlayback({
 
   const togglePlay = useCallback(() => {
     const player = audioPlayerRef.current
-    if (!player) return
+    if (!player) {
+      pendingPlayRef.current = true
+      retryAudio()
+      return
+    }
+    // From here the press answers for itself.
+    pendingPlayRef.current = false
     if (toggleWhileRecovering(playing)) {
       if (playing) setPlaying(false)
     } else {
       player.togglePlay()
     }
-  }, [playing, toggleWhileRecovering])
+  }, [playing, toggleWhileRecovering, retryAudio])
 
   const seekRelative = useCallback((sec: number) => {
     const player = audioPlayerRef.current
@@ -325,7 +336,6 @@ export function useEditorPlayback({
     expandedPlayerScrubbing,
     playbackClock,
     handleAudioReady,
-    handleAudioError,
     handlePlayingChange,
     handleTimeUpdate,
     handleSeeked,

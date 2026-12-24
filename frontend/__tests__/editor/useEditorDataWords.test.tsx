@@ -224,7 +224,7 @@ it('turns a synchronous throw into the same reported failure', async () => {
 
   await waitFor(() => expect(mockToast).toHaveBeenCalled())
   await waitFor(() => expect(result.current.segments).toHaveLength(1))
-  expect(result.current.status).not.toMatch(/^Error/)
+  expect(result.current.textState).toBe('shown')
   error.mockRestore()
 })
 
@@ -243,4 +243,109 @@ it('discards words that arrive after the transcript changed', async () => {
 
   await act(async () => { second.resolve([{ id: SEG, revision: 0, words: [word(0, 'fresh', 0, 100)] }]) })
   await waitFor(() => expect(result.current.wordsBySegment.get(SEG)).toMatchObject([{ text: 'fresh', startMs: 0, endMs: 100 }]))
+})
+
+describe('loading the text and the audio separately', () => {
+  let consoleError: jest.SpyInstance
+  beforeEach(() => { consoleError = jest.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { consoleError.mockRestore(); jest.useRealTimers() })
+  const answerWith = (...answers: (() => Promise<unknown>)[]) => {
+    const fetchMock = jest.fn()
+    for (const answer of answers) fetchMock.mockImplementationOnce(answer)
+    global.fetch = fetchMock as unknown as typeof fetch
+    return fetchMock
+  }
+  const url = (value: unknown) => async () => ({ ok: true, json: async () => ({ url: value }) })
+  const words = [{ id: SEG, revision: 0, words: [word(0, 'hello', 0, 300)] }]
+
+  it('shows the text while the audio link is stalled', async () => {
+    answerWith(() => new Promise(() => {}))
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result } = render()
+    await waitFor(() => expect(result.current.textState).toBe('shown'))
+    expect(result.current.audioSrc).toBeNull()
+    expect(result.current.audioFailed).toBe(false)
+  })
+
+  it.each([['no url', url(undefined)], ['an empty url', url('')], ['an error', async () => ({ ok: false, status: 500 })]])(
+    'reports a link answer with %s, and Retry loads the audio', async (_case, bad) => {
+      const fetchMock = answerWith(bad, url('https://media.test/b.webm'))
+      fetchSegmentWordSets.mockResolvedValue(words)
+      const { result } = render()
+      await waitFor(() => expect(result.current.audioFailed).toBe(true))
+      expect(result.current.audioSrc).toBeNull()
+
+      await act(async () => { result.current.retryAudio(); result.current.retryAudio() })
+      expect(result.current.audioSrc).toBe('https://media.test/b.webm')
+      expect(result.current.audioFailed).toBe(false)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+
+  it('gives up on a hung link after 15 seconds', async () => {
+    jest.useFakeTimers()
+    answerWith(() => new Promise(() => {}))
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result } = render()
+    await act(async () => { await jest.advanceTimersByTimeAsync(14_999) })
+    expect(result.current.audioFailed).toBe(false)
+    await act(async () => { await jest.advanceTimersByTimeAsync(1) })
+    expect(result.current.audioFailed).toBe(true)
+  })
+
+  it('takes its failure toast away once the audio loads, and a late press on it does nothing', async () => {
+    const dismiss = jest.fn()
+    mockToast.mockReturnValueOnce(dismiss)
+    const fetchMock = answerWith(url(''), url('https://media.test/b.webm'))
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result } = render()
+    await waitFor(() => expect(result.current.audioFailed).toBe(true))
+    const { action } = mockToast.mock.calls[0][0]
+
+    await act(async () => { result.current.retryAudio() })
+    expect(dismiss).toHaveBeenCalled()
+    await act(async () => { action.onClick() })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.audioSrc).toBe('https://media.test/b.webm')
+  })
+
+  it('aborts the link request on leaving, without reporting it', async () => {
+    const fetchMock = answerWith(() => new Promise(() => {}))
+    fetchSegmentWordSets.mockResolvedValue(words)
+    const { result, unmount } = render()
+    await waitFor(() => expect(result.current.textState).toBe('shown'))
+    unmount()
+    await act(async () => {})
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true)
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it('retries the text as a whole, and a late answer from the first attempt changes nothing', async () => {
+    const lateWords = deferred<unknown[]>()
+    fetchTranscriptData.mockRejectedValueOnce(new Error('DB timeout'))
+    fetchSegmentWordSets.mockReturnValueOnce(lateWords.promise).mockResolvedValueOnce(words)
+    const { result } = render()
+    await waitFor(() => expect(result.current.textState).toBe('failed'))
+    expect(result.current.isLoaded()).toBe(false)
+
+    await act(async () => { result.current.retryText() })
+    await waitFor(() => expect(result.current.wordsBySegment.get(SEG)).toHaveLength(1))
+    expect(result.current.textState).toBe('shown')
+    expect(result.current.isLoaded()).toBe(true)
+
+    await act(async () => { lateWords.resolve([{ id: SEG, revision: 4, words: [] }]) })
+    expect(reloadContent).not.toHaveBeenCalled()
+    expect(result.current.wordsBySegment.get(SEG)).toHaveLength(1)
+    // Shown text can't be loaded over by a late press.
+    act(() => result.current.retryText())
+    expect(fetchSegmentWordSets).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing about word timings when the text itself failed', async () => {
+    fetchTranscriptData.mockRejectedValueOnce(new Error('DB timeout'))
+    fetchSegmentWordSets.mockRejectedValueOnce(new Error('DB timeout'))
+    const { result } = render()
+    await waitFor(() => expect(result.current.textState).toBe('failed'))
+    await act(async () => {})
+    expect(mockToast).not.toHaveBeenCalled()
+  })
 })

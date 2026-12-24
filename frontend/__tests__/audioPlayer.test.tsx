@@ -677,7 +677,7 @@ describe('AudioPlayer', () => {
       const start = React.useCallback(() => { startSeek(); setSeeking(true) }, [])
       const commit = React.useCallback((ms: number) => { commitSeek(ms); setSeeking(false); return undefined }, [])
       const playback = useEditorPlayback({
-        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, setStatus: noop,
+        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, retryAudio: noop,
         onAudioTick, startSeek: start, previewSeek: onAudioTick, commitSeek: commit,
         onWordSeek: noop, onSegmentSeek: noop, setWaveformCollapsed: noop, shouldCollapseWaveform: () => false,
       })
@@ -735,7 +735,7 @@ describe('AudioPlayer', () => {
     function Harness() {
       const sync = useTranscriptSync({ segments, editingId: null, speakerPopover: null })
       const playback = useEditorPlayback({
-        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, setStatus: noop,
+        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, retryAudio: noop,
         onAudioTick: sync.onAudioTick, startSeek: sync.startSeek, previewSeek: sync.previewSeek, commitSeek: sync.commitSeek,
         onWordSeek: sync.onWordSeek, onSegmentSeek: sync.onSegmentSeek,
         setWaveformCollapsed: sync.setWaveformCollapsed, shouldCollapseWaveform: sync.shouldCollapseForCurrentScroll,
@@ -939,7 +939,7 @@ describe('AudioPlayer', () => {
     const noop = jest.fn()
     function Harness() {
       const playback = useEditorPlayback({
-        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, setStatus: noop,
+        transcriptId: 'test', audioSrc: 'test.mp3', setAudioSrc: noop, retryAudio: noop,
         onAudioTick: () => undefined, startSeek: noop, previewSeek: () => undefined, commitSeek: () => undefined,
         onWordSeek: noop, onSegmentSeek: noop, setWaveformCollapsed: noop, shouldCollapseWaveform: () => false,
       })
