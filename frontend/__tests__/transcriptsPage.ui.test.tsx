@@ -351,4 +351,31 @@ describe('TranscriptsPage', () => {
     expect(screen.queryByText('Transcript Alpha')).not.toBeInTheDocument()
     expect(screen.getByText('Transcript Beta')).toBeInTheDocument()
   })
+
+  test('says so when the list could not be loaded, instead of looking empty', async () => {
+    const user = userEventLib.setup()
+    mockRefetch.mockResolvedValue(undefined)
+    const data = {
+      transcripts: [],
+      transcriptsLoading: false,
+      transcriptError: new Error('offline'),
+      transcriptConnectionStatus: 'connecting',
+      deleteTranscript: mockDeleteTranscript,
+      refetchTranscripts: mockRefetch,
+    }
+    mockUseProjectsData.mockReturnValue(data)
+    const { unmount } = renderTranscriptsPage()
+
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your transcripts")
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(mockRefetch).toHaveBeenCalledTimes(1)
+    unmount()
+
+    mockUseProjectsData.mockReturnValue({ ...data, transcriptError: null })
+    renderTranscriptsPage()
+    expect(screen.getByText('A page waiting for a voice')).toBeInTheDocument()
+  })
 })

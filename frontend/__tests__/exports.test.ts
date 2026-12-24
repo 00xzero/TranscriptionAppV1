@@ -327,6 +327,16 @@ test('DOCX, TXT and Markdown include participants; VTT keeps only voice labels',
     expect(vtt).toContain('<v Unknown speaker>Who?</v>')
 })
 
+test('DOCX keeps the line breaks typed in a segment, inside its own paragraph', async () => {
+    const zip = await JSZip.loadAsync(await generateDocx({ transcriptTitle: 'Review', transcriptionDate: sampleDate,
+        durationSeconds: 312, speakers: speakersOf(new Map()),
+        segments: [{ speaker_id: null, start_ms: 0, end_ms: 1000, text: 'One\r\nTwo\rThree\n\nFour' }] }))
+    const xml = await zip.file('word/document.xml')!.async('string')
+    const paragraph = xml.match(/<w:p>.*?<\/w:p>/gs)!.find((block) => block.includes('One'))!
+    const pieces = [...paragraph.matchAll(/<w:br\/>|<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1] ?? 'BREAK').filter(Boolean)
+    expect(pieces).toEqual(['One', 'BREAK', 'Two', 'BREAK', 'Three', 'BREAK', 'BREAK', 'Four'])
+})
+
 describe('buildExportMetaLine', () => {
     it('appends duration with a middle dot when provided', () => {
         const line = buildExportMetaLine(sampleDate, 312)

@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type CSSProperties } from 'react'
 import { usePathname } from 'next/navigation'
-import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
+import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
+import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
 import { isRemoteRecordingBlocking, useRemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
@@ -21,13 +21,113 @@ import {
   systemPrefersDark,
 } from '@/lib/theme'
 import type { AppTheme } from '@/types/theme'
+import { cn } from '@/lib/utils'
+
+/** `at` says where the reader is: on the item's own page, or on one beneath it. */
+type NavItem = { label: string; icon: LucideIcon } & (
+  | { href: string; at: (pathname: string) => 'page' | 'beneath' | null }
+  // Coming soon: shown, but it goes nowhere yet.
+  | { href?: undefined }
+)
+
+const section = (href: string) => (pathname: string) =>
+  pathname === href ? 'page' : pathname.startsWith(`${href}/`) ? 'beneath' : null
+
+const NAV_ITEMS: NavItem[] = [
+  {
+    label: 'Library',
+    icon: Library,
+    href: '/',
+    at: (pathname) => (pathname === '/' ? 'page' : pathname === '/transcripts' ? 'beneath' : null),
+  },
+  { label: 'Projects', icon: FolderOpen, href: '/projects', at: section('/projects') },
+  { label: 'People', icon: Contact, href: '/people', at: section('/people') },
+  { label: 'Drafts', icon: PenLine },
+  { label: 'Shared', icon: Users },
+]
+
+const NAV_ROW = 'w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap'
+const NAV_ROW_ACTIVE = 'bg-field/50 dark:bg-subtle shadow-xs border border-border text-foreground'
+
+/** An item's icon and words, the same in the placeholder and the real sidebar. */
+function NavRowContent({ item, hidden, labelClass, labelStyle }: {
+  item: NavItem
+  hidden?: boolean
+  labelClass?: string
+  labelStyle?: CSSProperties
+}) {
+  const Icon = item.icon
+  return (
+    <>
+      <span className="w-10 flex items-center justify-center shrink-0">
+        <Icon className="w-[18px] h-[18px] opacity-60" strokeWidth={1.75} />
+      </span>
+      <span
+        aria-hidden={hidden}
+        className={cn('hidden md:block pr-3 font-medium text-sm', labelClass)}
+        style={labelStyle}
+      >
+        {item.label}
+        {item.href === undefined && (
+          <> <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span></>
+        )}
+      </span>
+    </>
+  )
+}
+
+/** One item of the real sidebar; its tooltip stands in for the words while collapsed. */
+function NavRow({ item, pathname, isCollapsed, labelClass }: {
+  item: NavItem
+  pathname: string
+  isCollapsed: boolean
+  labelClass: string
+}) {
+  const content = <NavRowContent item={item} hidden={isCollapsed} labelClass={labelClass} />
+  const at = item.href === undefined ? null : item.at(pathname)
+  return (
+    <Tooltip disabled={!isCollapsed}>
+      <TooltipTrigger asChild>
+        {item.href === undefined ? (
+          // `aria-disabled` keeps the real button focusable, so keyboard users
+          // can still discover the explanatory tooltip.
+          <button
+            type="button"
+            aria-disabled="true"
+            aria-label={`${item.label} (coming soon)`}
+            className={cn(NAV_ROW, 'cursor-not-allowed hover:bg-subtle text-foreground/70 transition-colors duration-150 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50')}
+          >
+            {content}
+          </button>
+        ) : (
+          // A link, not a button, so Next has the page ready before the click.
+          <GuardedLink
+            href={item.href}
+            aria-label={item.label}
+            aria-current={at === 'page' ? 'page' : at === 'beneath' ? 'true' : undefined}
+            className={cn(
+              NAV_ROW,
+              'transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]',
+              at ? NAV_ROW_ACTIVE : 'hover:bg-subtle text-foreground/70'
+            )}
+          >
+            {content}
+          </GuardedLink>
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="right" align="center" sideOffset={10}>
+        {item.href === undefined ? `${item.label} — coming soon` : item.label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
 
 interface SidebarProps {
   className?: string
 }
 
 export default function Sidebar({ className = '' }: SidebarProps) {
-  const pathname = usePathname()
+  const pathname = usePathname() ?? ''
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [theme, setTheme] = useState<AppTheme>('light')
   const [supportsSystemTheme, setSupportsSystemTheme] = useState(false)
@@ -87,8 +187,6 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     return () => mql.removeEventListener('change', handler)
   }, [theme, mounted, supportsSystemTheme])
 
-  const guardedNav = useGuardedNavigate()
-
   const handleSignOut = () => {
     // Auth-boundary guard (Phase 3): a recording artifact must be resolved before
     // leaving the user/context it belongs to. Block sign-out and tell the user to
@@ -117,10 +215,6 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     void signOut()
   }
 
-  const navigateTo = (path: string) => {
-    guardedNav.push(path)
-  }
-
   // SSR placeholder
   if (!mounted) {
     return (
@@ -133,88 +227,41 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             <div className="flex min-w-0 items-center">
               <span className="flex w-10 shrink-0 items-center justify-center">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-6 w-1 rounded-full bg-ink dark:bg-paper" />
+                  <span className="h-6 w-1 rounded-full bg-foreground" />
                   <span className="h-2 w-2 rounded-xs bg-ember-red" />
                 </span>
               </span>
               <span
-                className="hidden whitespace-nowrap font-serif text-2xl italic tracking-tight text-ink md:block dark:text-paper"
+                className="hidden whitespace-nowrap font-serif text-2xl italic tracking-tight text-foreground md:block"
                 style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
               >
                 olivetti
               </span>
             </div>
             <PanelLeftClose
-              className="hidden h-[18px] w-[18px] shrink-0 text-ink/40 md:block dark:text-paper/40"
+              className="hidden h-[18px] w-[18px] shrink-0 text-foreground/40 md:block"
               style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
               strokeWidth={1.75}
             />
           </div>
 
           <div className="sidebar-initial-inline-padding space-y-1 pt-3 pb-6">
-            <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md border border-border bg-field/50 py-2.5 text-foreground shadow-xs dark:bg-subtle">
-              <span className="flex w-10 shrink-0 items-center justify-center">
-                <Library className="h-[18px] w-[18px] opacity-60" strokeWidth={1.75} />
-              </span>
-              <span
-                className="hidden pr-3 text-sm font-medium md:block"
-                style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
+            {NAV_ITEMS.map((item) => (
+              <div
+                key={item.label}
+                className={cn(NAV_ROW, item.href !== undefined && item.at(pathname) ? NAV_ROW_ACTIVE : 'text-foreground/70')}
               >
-                Library
-              </span>
-            </div>
-            <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md py-2.5 text-ink/70 dark:text-paper/70">
-              <span className="flex w-10 shrink-0 items-center justify-center">
-                <FolderOpen className="h-[18px] w-[18px] opacity-60" strokeWidth={1.75} />
-              </span>
-              <span
-                className="hidden pr-3 text-sm font-medium md:block"
-                style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
-              >
-                Projects
-              </span>
-            </div>
-            <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md py-2.5 text-ink/70 dark:text-paper/70">
-              <span className="flex w-10 shrink-0 items-center justify-center">
-                <Contact className="h-[18px] w-[18px] opacity-60" strokeWidth={1.75} />
-              </span>
-              <span
-                className="hidden pr-3 text-sm font-medium md:block"
-                style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
-              >
-                People
-              </span>
-            </div>
-            <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md py-2.5 text-ink/70 dark:text-paper/70">
-              <span className="flex w-10 shrink-0 items-center justify-center">
-                <PenLine className="h-[18px] w-[18px] opacity-60" strokeWidth={1.75} />
-              </span>
-              <span
-                className="hidden pr-3 text-sm font-medium md:block"
-                style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
-              >
-                Drafts <span className="ml-1 font-mono text-[11px] font-normal opacity-50">(coming soon)</span>
-              </span>
-            </div>
-            <div className="flex items-center overflow-hidden whitespace-nowrap rounded-md py-2.5 text-ink/70 dark:text-paper/70">
-              <span className="flex w-10 shrink-0 items-center justify-center">
-                <Users className="h-[18px] w-[18px] opacity-60" strokeWidth={1.75} />
-              </span>
-              <span
-                className="hidden pr-3 text-sm font-medium md:block"
-                style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
-              >
-                Shared <span className="ml-1 font-mono text-[11px] font-normal opacity-50">(coming soon)</span>
-              </span>
-            </div>
+                <NavRowContent item={item} labelStyle={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }} />
+              </div>
+            ))}
           </div>
         </div>
 
         <div className="sidebar-initial-account-padding border-t border-(--border)">
           <div className="flex items-center gap-3 overflow-hidden rounded-md p-2">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-xs text-paper dark:bg-paper dark:text-ink">?</div>
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground font-mono text-xs text-paper dark:text-ink">?</div>
             <span
-              className="hidden whitespace-nowrap text-xs font-bold text-ink md:block dark:text-paper"
+              className="hidden whitespace-nowrap text-xs font-bold text-foreground md:block"
               style={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }}
             >
               Account
@@ -224,10 +271,6 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       </nav>
     )
   }
-
-  const isLibraryActive = pathname === '/' || pathname === '/transcripts'
-  const isProjectsActive = pathname?.startsWith('/projects') ?? false
-  const isPeopleActive = pathname === '/people' || (pathname?.startsWith('/people/') ?? false)
 
   // Motion is gated behind `motionReady` (armed one rAF after mount) so the
   // very first real-DOM paint lands at the persisted width with no transition
@@ -253,6 +296,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
 
   return (
     <nav
+      aria-label="Main"
       data-state={isCollapsed ? 'collapsed' : 'expanded'}
       className={`
         group/sidebar flex flex-col justify-between shrink-0 z-20 overflow-hidden
@@ -267,17 +311,16 @@ export default function Sidebar({ className = '' }: SidebarProps) {
         <div className={`h-[var(--header-height)] gap-2 flex items-center justify-between overflow-hidden ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
           {isCollapsed ? (
             <>
-              <button
-                type="button"
+              <GuardedLink
+                href="/"
                 aria-label="Go to home"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50 md:hidden"
-                onClick={() => navigateTo('/')}
               >
                 <span className="flex items-center gap-1.5" aria-hidden="true">
-                  <span className="h-6 w-1 rounded-full bg-ink dark:bg-paper" />
+                  <span className="h-6 w-1 rounded-full bg-foreground" />
                   <span className="h-2 w-2 rounded-xs bg-ember-red" />
                 </span>
-              </button>
+              </GuardedLink>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -288,12 +331,12 @@ export default function Sidebar({ className = '' }: SidebarProps) {
                   >
                     <span className="absolute inset-0 flex items-center justify-center transition-[opacity,scale] duration-150 ease-out group-hover/header-toggle:scale-90 group-hover/header-toggle:opacity-0 group-focus-visible/header-toggle:scale-90 group-focus-visible/header-toggle:opacity-0 motion-reduce:transition-none">
                       <span className="flex items-center gap-1.5" aria-hidden="true">
-                        <span className="h-6 w-1 rounded-full bg-ink dark:bg-paper" />
+                        <span className="h-6 w-1 rounded-full bg-foreground" />
                         <span className="h-2 w-2 rounded-xs bg-ember-red" />
                       </span>
                     </span>
                     <PanelLeftOpen
-                      className="h-[18px] w-[18px] scale-90 text-ink/50 opacity-0 transition-[opacity,scale] duration-150 ease-out group-hover/header-toggle:scale-100 group-hover/header-toggle:opacity-100 group-focus-visible/header-toggle:scale-100 group-focus-visible/header-toggle:opacity-100 motion-reduce:transition-none dark:text-paper/50"
+                      className="h-[18px] w-[18px] scale-90 text-foreground/50 opacity-0 transition-[opacity,scale] duration-150 ease-out group-hover/header-toggle:scale-100 group-hover/header-toggle:opacity-100 group-focus-visible/header-toggle:scale-100 group-focus-visible/header-toggle:opacity-100 motion-reduce:transition-none"
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
@@ -306,22 +349,21 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             <>
               <Tooltip open={false}>
                 <TooltipTrigger asChild>
-                  <button
-                    type="button"
+                  <GuardedLink
+                    href="/"
                     aria-label="Go to home"
                     className="flex min-w-0 items-center overflow-hidden rounded-sm border-0 bg-transparent p-0 text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
-                    onClick={() => navigateTo('/')}
                   >
                     <span className="flex w-10 shrink-0 items-center justify-center" aria-hidden="true">
                       <span className="flex items-center gap-1.5">
-                        <span className="h-6 w-1 rounded-full bg-ink dark:bg-paper" />
+                        <span className="h-6 w-1 rounded-full bg-foreground" />
                         <span className="h-2 w-2 rounded-xs bg-ember-red" />
                       </span>
                     </span>
-                    <h1 className={`hidden whitespace-nowrap font-serif text-2xl italic tracking-tight text-ink md:block dark:text-paper ${labelTransitionClass} ${labelStateClass}`}>
+                    <span className={`hidden whitespace-nowrap font-serif text-2xl italic tracking-tight text-foreground md:block ${labelTransitionClass} ${labelStateClass}`}>
                       olivetti
-                    </h1>
-                  </button>
+                    </span>
+                  </GuardedLink>
                 </TooltipTrigger>
                 <TooltipContent>Home</TooltipContent>
               </Tooltip>
@@ -346,141 +388,16 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           )}
         </div>
 
-        {/* Primary Nav: links, not buttons, so Next has each page ready before the click. */}
         <div className={`flex-1 pt-3 pb-6 space-y-1 ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
-          {/* Library */}
-          <Tooltip disabled={!isCollapsed}>
-            <TooltipTrigger asChild>
-              <GuardedLink
-                href="/"
-                aria-label="Library"
-                className={`
-                  w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
-                  transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]
-                  ${isLibraryActive
-                    ? 'bg-field/50 dark:bg-subtle shadow-xs border border-border text-foreground'
-                    : 'hover:bg-subtle text-foreground/70'
-                  }
-                `}
-              >
-                <span className="w-10 flex items-center justify-center shrink-0">
-                  <Library className="w-[18px] h-[18px] opacity-60 group-hover:opacity-100" strokeWidth={1.75} />
-                </span>
-                <span
-                  aria-hidden={isCollapsed}
-                  className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
-                >
-                  Library
-                </span>
-              </GuardedLink>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={10}>Library</TooltipContent>
-          </Tooltip>
-
-          {/* Projects */}
-          <Tooltip disabled={!isCollapsed}>
-            <TooltipTrigger asChild>
-              <GuardedLink
-                href="/projects"
-                aria-label="Projects"
-                className={`
-                  w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
-                  transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]
-                  ${isProjectsActive
-                    ? 'bg-field/50 dark:bg-subtle shadow-xs border border-border text-foreground'
-                    : 'hover:bg-subtle text-foreground/70'
-                  }
-                `}
-              >
-                <span className="w-10 flex items-center justify-center shrink-0">
-                  <FolderOpen className="w-[18px] h-[18px] opacity-60 group-hover:opacity-100" strokeWidth={1.75} />
-                </span>
-                <span
-                  aria-hidden={isCollapsed}
-                  className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
-                >
-                  Projects
-                </span>
-              </GuardedLink>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={10}>Projects</TooltipContent>
-          </Tooltip>
-
-          {/* People */}
-          <Tooltip disabled={!isCollapsed}>
-            <TooltipTrigger asChild>
-              <GuardedLink
-                href="/people"
-                aria-label="People"
-                className={`
-                  w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap
-                  transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]
-                  ${isPeopleActive
-                    ? 'bg-field/50 dark:bg-subtle shadow-xs border border-border text-foreground'
-                    : 'hover:bg-subtle text-foreground/70'
-                  }
-                `}
-              >
-                <span className="w-10 flex items-center justify-center shrink-0">
-                  <Contact className="w-[18px] h-[18px] opacity-60 group-hover:opacity-100" strokeWidth={1.75} />
-                </span>
-                <span
-                  aria-hidden={isCollapsed}
-                  className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
-                >
-                  People
-                </span>
-              </GuardedLink>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={10}>People</TooltipContent>
-          </Tooltip>
-
-          {/* Drafts - Coming Soon. `aria-disabled` keeps the real button focusable so
-              keyboard users can still discover the explanatory tooltip. */}
-          <Tooltip disabled={!isCollapsed}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-disabled="true"
-                aria-label="Drafts (coming soon)"
-                className="w-full flex items-center py-2.5 rounded-md cursor-not-allowed hover:bg-subtle text-foreground/70 overflow-hidden whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
-              >
-                <span className="w-10 flex items-center justify-center shrink-0">
-                  <PenLine className="w-[18px] h-[18px] opacity-60" strokeWidth={1.75} />
-                </span>
-                <span
-                  aria-hidden={isCollapsed}
-                  className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
-                >
-                  Drafts <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
-                </span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={10}>Drafts — coming soon</TooltipContent>
-          </Tooltip>
-
-          {/* Shared - Coming Soon (same disabled-trigger pattern as Drafts). */}
-          <Tooltip disabled={!isCollapsed}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-disabled="true"
-                aria-label="Shared (coming soon)"
-                className="w-full flex items-center py-2.5 rounded-md cursor-not-allowed hover:bg-subtle text-foreground/70 overflow-hidden whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
-              >
-                <span className="w-10 flex items-center justify-center shrink-0">
-                  <Users className="w-[18px] h-[18px] opacity-60" strokeWidth={1.75} />
-                </span>
-                <span
-                  aria-hidden={isCollapsed}
-                  className={`hidden md:block pr-3 font-medium text-sm ${labelTransitionClass} ${labelStateClass}`}
-                >
-                  Shared <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span>
-                </span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" align="center" sideOffset={10}>Shared — coming soon</TooltipContent>
-          </Tooltip>
+          {NAV_ITEMS.map((item) => (
+            <NavRow
+              key={item.label}
+              item={item}
+              pathname={pathname}
+              isCollapsed={isCollapsed}
+              labelClass={`${labelTransitionClass} ${labelStateClass}`}
+            />
+          ))}
         </div>
       </TooltipProvider>
 

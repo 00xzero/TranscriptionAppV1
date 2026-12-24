@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,32 @@ import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 
 const dateFormat = new Intl.DateTimeFormat()
+
+/** Memoised, with a stable `onToggle`, so ticking one box draws one row. */
+const CandidateRow = memo(function CandidateRow({ id, title, detail, checked, disabled, onToggle }: {
+  id: string
+  title: string
+  detail: string
+  checked: boolean
+  disabled: boolean
+  onToggle: (id: string, checked: boolean) => void
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3 px-3 py-3 hover:bg-subtle">
+      <input
+        type="checkbox"
+        className="mt-1 accent-trust-blue"
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onToggle(id, event.target.checked)}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-foreground">{title}</span>
+        <span className="block text-xs text-muted">{detail}</span>
+      </span>
+    </label>
+  )
+})
 
 export function AddTranscriptsDialog({
   projectId,
@@ -53,6 +79,15 @@ export function AddTranscriptsDialog({
     ? rows.filter((row) => row.title.toLowerCase().includes(normalizedQuery))
     : rows
 
+  const toggle = useCallback((id: string, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+
   const handleAdd = async () => {
     setPending(true)
     setError(null)
@@ -81,24 +116,13 @@ export function AddTranscriptsDialog({
           <Input aria-label="Search transcripts" placeholder="Search transcripts…" value={query} onChange={(event) => setQuery(event.target.value)} />
           <div className="max-h-72 divide-y divide-border overflow-y-auto rounded-sm border border-border bg-field/30">
             {candidates.map((row) => (
-              <label key={row.id} className="flex cursor-pointer items-start gap-3 px-3 py-3 hover:bg-subtle">
-                <input
-                  type="checkbox"
-                  className="mt-1 accent-trust-blue"
-                  checked={selected.has(row.id)}
-                  disabled={pending}
-                  onChange={(event) => setSelected((current) => {
-                    const next = new Set(current)
-                    if (event.target.checked) next.add(row.id)
-                    else next.delete(row.id)
-                    return next
-                  })}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">{row.title}</span>
-                  <span className="block text-xs text-muted">{row.detail}</span>
-                </span>
-              </label>
+              <CandidateRow
+                key={row.id}
+                {...row}
+                checked={selected.has(row.id)}
+                disabled={pending}
+                onToggle={toggle}
+              />
             ))}
             {candidates.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">No transcripts available.</p>}
           </div>

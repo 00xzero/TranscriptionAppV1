@@ -1,0 +1,25 @@
+# App shell
+
+What surrounds every signed-in page: the sidebar, header, providers and response headers. The rules to follow are in `AGENTS.md`.
+
+`app/(app)/layout.tsx` holds the providers, sidebar, header and capture window. `app/(app)/error.tsx` sits inside it, so a page that crashes keeps all of them, and a recording keeps its controls.
+
+## Sidebar
+
+`NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Transcripts is beneath Library).
+
+The header's search box is a placeholder until it is decided what it should do (#196).
+
+## Security headers
+
+`next.config.mjs` sends them on every route. The content security policy only blocks plugins, a changed base address and framing. Don't add `form-action`: sign-in with Google or Microsoft, and sign-out, start as forms that redirect off-site, and Chrome blocks those. Script and connection rules need a report-only trial first (#195).
+
+## Colours
+
+`text-foreground` is ink in the light theme and paper in the dark one, so it replaces `text-ink dark:text-paper` exactly. Many older components still use the pair: change them when you are editing them anyway. Where the two themes use different strengths, the pair is a choice, not a leftover. Status colours have no roles yet (#197).
+
+## Chosen, not missing
+
+- **The capture window loads with the shell.** Loading it on demand saved about 22 KB of 459 KB, measured in December 2026.
+- **Fonts are not preloaded.** Nobody has reported a visible effect. Measure one before changing it.
+- **Each tooltip has its own page listeners.** They dismiss it and decide when it may open again. The editor draws only the cards near the screen, which keeps their number down.

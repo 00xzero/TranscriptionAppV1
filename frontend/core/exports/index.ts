@@ -350,12 +350,12 @@ export async function generateDocx({
             )
             children.push(
                 new Paragraph({
-                    children: [
-                        new TextRun({
-                            text: segment.text,
-                            size: 22, // 11pt
-                        }),
-                    ],
+                    // Word shows a newline inside a run as a space, so each line is its own.
+                    children: segment.text.split(/\r\n|\r|\n/).map((line, index) => new TextRun({
+                        text: line,
+                        size: 22, // 11pt
+                        break: index > 0 ? 1 : undefined,
+                    })),
                     spacing: { after: 100 },
                 })
             )
