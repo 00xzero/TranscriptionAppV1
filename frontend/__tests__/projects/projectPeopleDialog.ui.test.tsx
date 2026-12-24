@@ -497,14 +497,23 @@ describe('ProjectPeopleDialog', () => {
       // A browser that swallows the step: no popstate ever comes.
       const go = jest.spyOn(window.history, 'go').mockImplementation(() => {})
       const back = screen.getByRole('button', { name: 'People in Dechra' })
-      act(() => back.click())
-      act(() => back.click())
-      expect(go).toHaveBeenCalledTimes(1)
+      jest.useFakeTimers()
+      try {
+        act(() => back.click())
+        act(() => back.click())
+        expect(go).toHaveBeenCalledTimes(1)
 
-      await act(() => new Promise((resolve) => setTimeout(resolve, 1100)))
-      act(() => back.click())
-      expect(go).toHaveBeenCalledTimes(2)
-      go.mockRestore()
+        act(() => jest.advanceTimersByTime(999))
+        act(() => back.click())
+        expect(go).toHaveBeenCalledTimes(1)
+
+        act(() => jest.advanceTimersByTime(1))
+        act(() => back.click())
+        expect(go).toHaveBeenCalledTimes(2)
+      } finally {
+        jest.useRealTimers()
+        go.mockRestore()
+      }
     })
 
     test('holding the left arrow steps back once, not once per repeat', async () => {
