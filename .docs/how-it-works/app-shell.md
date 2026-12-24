@@ -8,13 +8,15 @@ What surrounds every signed-in page: the sidebar, header, providers and response
 
 `NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Transcripts is beneath Library).
 
+The header's search box is a placeholder until it is decided what it should do (#196).
+
 ## Security headers
 
-`next.config.mjs` sends them on every route. The content security policy only blocks plugins, a changed base address and framing. Don't add `form-action`: sign-in with Google or Microsoft, and sign-out, start as forms that redirect off-site, and Chrome blocks those. Script and connection rules need a report-only trial first.
+`next.config.mjs` sends them on every route. The content security policy only blocks plugins, a changed base address and framing. Don't add `form-action`: sign-in with Google or Microsoft, and sign-out, start as forms that redirect off-site, and Chrome blocks those. Script and connection rules need a report-only trial first (#195).
 
 ## Colours
 
-`text-foreground` is ink in the light theme and paper in the dark one, so it replaces `text-ink dark:text-paper` exactly. Many older components still use the pair: change them when you are editing them anyway. Where the two themes use different strengths, the pair is a choice, not a leftover.
+`text-foreground` is ink in the light theme and paper in the dark one, so it replaces `text-ink dark:text-paper` exactly. Many older components still use the pair: change them when you are editing them anyway. Where the two themes use different strengths, the pair is a choice, not a leftover. Status colours have no roles yet (#197).
 
 ## Chosen, not missing
 

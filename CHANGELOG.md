@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 - The sidebar tells screen readers which page you are on, the Library has a main heading, and the sidebar shows the right row while the page loads.
 - Ticking a box in Add Transcripts redraws one row, not the whole list.
 - The browser is told never to run plugins or let another site frame the app (a first, small content security policy).
-- Limits: the full security policy, the header search box and the remaining colour clean-up have issues of their own.
+- Left for later: the full security policy (#195), the header search box (#196), the rest of the colour clean-up (#197, #198) and focus after dialogs close (#199).
 
 ## [2026-12-24] - Editor and recording fixes
 
