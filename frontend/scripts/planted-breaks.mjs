@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { copyApp, FRONTEND } from './app-copy.mjs'
 
 const PATCHES = path.join(FRONTEND, 'planted-breaks')
@@ -25,7 +26,7 @@ function run(command, args, cwd) {
   const env = { ...process.env, E2E_INFRA: path.join(FRONTEND, '..', 'infra', 'supabase') }
   const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   if (result.error) throw result.error
-  return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` }
+  return { ok: result.status === 0, output: stripVTControlCharacters(`${result.stdout}${result.stderr}`) }
 }
 
 function header(text, key) {
