@@ -14,6 +14,7 @@ import { AssemblyAICallbackSchema } from "@/contracts/assemblyai";
 import { UuidSchema } from "@/contracts/primitives";
 import { sendInngestEvent } from "@/infra/inngest/client";
 import { ASSEMBLYAI_WEBHOOK_AUTH_HEADER } from "@/infra/assemblyai";
+import { recordCallbackTrouble } from "@/lib/transcription/callback-trouble.server";
 
 function secretMatches(received: string | null, secret: string): boolean {
   if (!received) return false;
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
+    await recordCallbackTrouble("assemblyai", { transcriptId: transcriptId.data, jobId: jobId.data }, "The callback's body is not JSON");
     return NextResponse.json({ error: "Invalid payload structure" }, { status: 400 });
   }
   const callback = AssemblyAICallbackSchema.safeParse(body);
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest) {
       jobId: jobId.success,
       body: callback.success,
     });
+    await recordCallbackTrouble("assemblyai", { transcriptId: transcriptId.data, jobId: jobId.data }, "The callback's address or body is not one we know");
     return NextResponse.json({ error: "Invalid payload structure" }, { status: 400 });
   }
 
@@ -65,6 +68,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     // AssemblyAI retries a callback that is not acknowledged.
     console.error("[assemblyai-webhook] Failed to pass the callback on:", error instanceof Error ? error.message : error);
+    await recordCallbackTrouble("assemblyai", { transcriptId: transcriptId.data, jobId: jobId.data, requestId }, error);
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 

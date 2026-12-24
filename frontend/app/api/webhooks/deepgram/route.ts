@@ -31,6 +31,7 @@ import { DeepgramErrorCallbackSchema, DeepgramWebhookPayloadSchema } from "@/con
 import { UuidSchema } from "@/contracts/primitives";
 import { engineFailureMessage, TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { failRequest, recordFailedEvent, stageDeepgramResult } from "@/lib/transcription/engine-results.server";
+import { recordCallbackTrouble, type NamedCallback } from "@/lib/transcription/callback-trouble.server";
 import { DEEPGRAM_WEBHOOK_USER } from "@/infra/deepgram";
 
 // Tell Vercel the maximum execution time: a long recording's result is uploaded
@@ -77,6 +78,9 @@ async function giveUpOn(rawPayload: unknown, requestId: string | undefined, deta
 
 export async function POST(request: NextRequest) {
   console.log("[deepgram-webhook] Received callback request");
+  // Set once the credentials are right: what the callback names, for saving
+  // why it failed.
+  let named: NamedCallback | null = null;
 
   try {
     // Step 1: Verify the Basic Auth credentials our callback URL carries
@@ -92,6 +96,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    named = {};
     console.log("[deepgram-webhook] Step 1 complete: Credentials verified");
 
     // Step 2: Parse and validate JSON payload
@@ -104,6 +109,7 @@ export async function POST(request: NextRequest) {
     } catch {
       // A retry cannot fix a body that is not JSON, and it names no job to fail.
       console.warn("[deepgram-webhook] Body is not JSON");
+      await recordCallbackTrouble("deepgram", named, "The callback's body is not JSON");
       return NextResponse.json({ error: 'Invalid payload structure' }, { status: 400 });
     }
 
@@ -113,6 +119,7 @@ export async function POST(request: NextRequest) {
     const errorCallback = DeepgramErrorCallbackSchema.safeParse(rawPayload);
     if (errorCallback.success) {
       const { request_id: requestId, err_code: errCode, err_msg: errMsg } = errorCallback.data;
+      named = { requestId };
       console.warn("[deepgram-webhook] Deepgram could not transcribe:", { requestId, errCode });
       const outcome = await failRequest({
         supabase: createAdminClient(),
@@ -147,6 +154,7 @@ export async function POST(request: NextRequest) {
     const transcriptId = extra?.transcript_id;
     const jobId = extra?.job_id;
     const userId = extra?.user_id;
+    named = { transcriptId, jobId, requestId };
 
     console.log("[deepgram-webhook] Step 2 complete:", { requestId, transcriptId, jobId });
 
@@ -176,6 +184,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[deepgram-webhook] ERROR:", error instanceof Error ? error.message : String(error));
+    if (named) await recordCallbackTrouble("deepgram", named, error);
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 }

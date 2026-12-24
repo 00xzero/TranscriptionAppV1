@@ -8,6 +8,12 @@ All notable changes to this project will be documented in this file.
 - New tests cover releasing the recording lock, saving audio every second, and the warning before closing the tab. `npm run test:breaks` breaks each of those on purpose to prove its test notices.
 - Four test files that could not catch anything are gone.
 
+## [2026-12-24] - Finding out why a transcription never came back
+
+- `scripts/why-transcription.ts` puts a job beside what Deepgram, Soniox or AssemblyAI says of it, including whether its callback reached us, and gives the reason in one line. It works on the local and the hosted database, and only reads.
+- When a callback fails in our own code, the reason is saved with the other failures instead of only being in the server's log.
+- Limits: Deepgram's side needs a key with `usage:read`. AssemblyAI says what we answered only once it has given up on a callback. When the database is what failed, only the server's log has the reason.
+
 ## [2026-12-24] - Safer return after sign-in
 
 - The page someone returns to after signing in is checked again once its path is resolved, so it is always a page of this app.
