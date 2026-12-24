@@ -327,7 +327,7 @@ describe('loading the text and the audio separately', () => {
     await waitFor(() => expect(result.current.audioFailed && result.current.textState === 'failed').toBe(true))
     const textReads = fetchTranscriptData.mock.calls.length
     unmount()
-    act(() => { result.current.retryAudio(); result.current.retryText() })
+    await act(async () => { result.current.retryAudio(); result.current.retryText() })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchTranscriptData).toHaveBeenCalledTimes(textReads)
   })
