@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { resolveSpeakerPresentation } from '@/core/speakers/labels'
 import { buildSpeakerDisplay } from '@/lib/speakers/display'
-import { SpeakersSidebar, type SpeakersSidebarHandle } from '@/app/(app)/editor/[id]/components/SpeakersSidebar'
+import { SpeakersSidebar, SpeakersSidebarText, type SpeakersSidebarHandle } from '@/app/(app)/editor/[id]/components/SpeakersSidebar'
 import { useSpeakerOverview } from '@/app/(app)/editor/[id]/hooks/useSpeakerOverview'
 import type { Seg, Speaker } from '@/app/(app)/editor/[id]/types'
 
@@ -43,7 +43,9 @@ function renderSidebar(overview = overviewFor(baseSpeakers, baseSegments)) {
   const onClose = jest.fn()
   const ui = (value: typeof overview) => (
     <TooltipProvider>
-      <SpeakersSidebar id="speakers" open overview={value} onJump={onJump} onClose={onClose} />
+      <SpeakersSidebarText value={baseSegments}>
+        <SpeakersSidebar id="speakers" open overview={value} onJump={onJump} onClose={onClose} />
+      </SpeakersSidebarText>
     </TooltipProvider>
   )
   const view = render(ui(overview))

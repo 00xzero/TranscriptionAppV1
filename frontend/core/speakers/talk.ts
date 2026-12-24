@@ -11,7 +11,6 @@ export type TalkSegment = {
   speaker_id: string | null
   start_ms: number
   end_ms: number
-  text: string
 }
 
 /** A run of consecutive segments under one identity: what the editor shows under one header. */
@@ -20,8 +19,6 @@ export type SpeakerTurn = {
   segmentId: string
   segmentIds: readonly string[]
   startMs: number
-  /** The turn's opening words, for a preview. */
-  excerpt: string
 }
 
 export type SpeakerTalk = {
@@ -47,7 +44,7 @@ export function summariseSpeakers(
   segments: readonly TalkSegment[],
   presentation: Pick<SpeakerPresentation, 'identityKeys'>
 ): TalkSummary {
-  type BuildingTurn = { segmentId: string; segmentIds: string[]; startMs: number; excerpt: string }
+  type BuildingTurn = { segmentId: string; segmentIds: string[]; startMs: number }
   type Building = { key: string; speakerIds: (string | null)[]; speakingMs: number; turns: BuildingTurn[]; order: number }
   const byKey = new Map<string, Building>()
   let totalMs = 0
@@ -69,14 +66,10 @@ export function summariseSpeakers(
     totalMs += length
 
     if (key !== previousKey || !turn) {
-      turn = { segmentId: segment.id, segmentIds: [], startMs: segment.start_ms, excerpt: '' }
+      turn = { segmentId: segment.id, segmentIds: [], startMs: segment.start_ms }
       entry.turns.push(turn)
     }
     turn.segmentIds.push(segment.id)
-    const text = segment.text.trim()
-    if (text && turn.excerpt.length < EXCERPT_CHARS) {
-      turn.excerpt = (turn.excerpt ? `${turn.excerpt} ${text}` : text).slice(0, EXCERPT_CHARS)
-    }
     previousKey = key
   }
 
@@ -91,4 +84,19 @@ export function summariseSpeakers(
       turns,
     }))
   return { totalMs, identities }
+}
+
+/** The turn's opening words, for a preview. `segments` is the whole transcript, in order. */
+export function turnExcerpt(
+  segments: readonly { id: string; text: string }[],
+  turn: Pick<SpeakerTurn, 'segmentId' | 'segmentIds'>
+): string {
+  const first = segments.findIndex((segment) => segment.id === turn.segmentId)
+  if (first < 0) return ''
+  let excerpt = ''
+  for (let i = first; i < first + turn.segmentIds.length && excerpt.length < EXCERPT_CHARS; i++) {
+    const text = segments[i]?.text.trim()
+    if (text) excerpt = excerpt ? `${excerpt} ${text}` : text
+  }
+  return excerpt.slice(0, EXCERPT_CHARS)
 }

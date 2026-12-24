@@ -21,7 +21,7 @@ import SyncToAudioButton from './components/SyncToAudioButton'
 import EditorHeader from './components/EditorHeader'
 import { EditorSpeakerPopover } from './components/EditorSpeakerPopover'
 import { SpeakerSummaryButton } from './components/SpeakerSummaryButton'
-import { SpeakersSidebar, type SpeakersSidebarHandle } from './components/SpeakersSidebar'
+import { SpeakersSidebar, SpeakersSidebarText, type SpeakersSidebarHandle } from './components/SpeakersSidebar'
 import { useEditorData, wordTimingsFailedToast } from './hooks/useEditorData'
 import { useTranscriptTitleEditing } from './hooks/useTranscriptTitleEditing'
 import { useTranscriptTags } from './hooks/useTranscriptTags'
@@ -333,7 +333,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   // 7. Speakers sidebar
   const [speakersOpen, setSpeakersOpen] = useState(false)
   const speakerOverview = useSpeakerOverview({
-    segments: speakersOpen ? data.segments : segmentLayout,
+    segments: segmentLayout,
     speakers: data.speakers,
     presentation: speakerHook.presentation,
     displayForSpeaker: speakerHook.displayForSpeaker,
@@ -626,14 +626,16 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
           />
         </div>
 
-        <SpeakersSidebar
-          ref={speakersSidebarRef}
-          id={speakersSidebarId}
-          open={speakersOpen}
-          overview={speakerOverview}
-          onJump={jumpToSegment}
-          onClose={closeSpeakers}
-        />
+        <SpeakersSidebarText value={speakersOpen ? data.segments : segmentLayout}>
+          <SpeakersSidebar
+            ref={speakersSidebarRef}
+            id={speakersSidebarId}
+            open={speakersOpen}
+            overview={speakerOverview}
+            onJump={jumpToSegment}
+            onClose={closeSpeakers}
+          />
+        </SpeakersSidebarText>
       </div>
 
       {exportModalOpen && (

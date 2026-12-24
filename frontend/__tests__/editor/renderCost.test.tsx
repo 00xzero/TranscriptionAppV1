@@ -238,6 +238,25 @@ describe('editor render cost on a 10-hour transcript', () => {
     expect(mockCounts.speakersPanel).toBe(0)
   })
 
+  test('typing with the Speakers panel open redraws only the excerpt on show', async () => {
+    await renderLongEditor()
+    fireEvent.click(screen.getByRole('button', { name: /^Speakers:/ }))
+    const panel = screen.getByRole('complementary', { name: 'Speakers' })
+    const first = screen.getAllByTestId('segment-card')[0]
+    // Open the row of whoever speaks first: its first turn holds the card typed in.
+    for (const row of within(panel).getAllByRole('button', { name: /of talk time/ })) {
+      fireEvent.click(row)
+      if (within(panel).queryByRole('button', { name: /^Go to turn 1 at [0:]+: / })) break
+    }
+    fireEvent.click(within(first).getByRole('button', { name: /Edit transcript text/ }))
+    const field = await within(first).findByRole('textbox')
+
+    mockCounts.speakersPanel = 0
+    for (const value of ['T', 'Ty', 'Typed']) fireEvent.change(field, { target: { value } })
+    expect(mockCounts.speakersPanel).toBe(0)
+    expect(within(panel).getByRole('button', { name: /^Go to turn 1 at [0:]+: Typed/ })).toBeInTheDocument()
+  })
+
   test('scrubbing', async () => {
     await renderLongEditor()
     act(() => { mockAudio.props!.onSeekStart?.() })
