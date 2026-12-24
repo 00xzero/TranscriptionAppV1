@@ -1,0 +1,17 @@
+What a person sees: they name every speaker, and the export still says Speaker 1.
+test: playwright test tests/speakers --grep given.a.name --trace off
+fails: a speaker given a name has it everywhere, exports and other transcripts included
+at: toMatch(/^Robin Example$/m)
+
+diff --git a/lib/supabase/export-data.ts b/lib/supabase/export-data.ts
+--- a/lib/supabase/export-data.ts
++++ b/lib/supabase/export-data.ts
+@@ -111,7 +111,7 @@
+     }
+ 
+     const speakers: ExportSpeakerRow[] = data ?? []
+-    const people: LabelledPerson[] = speakers.flatMap(({ person }) => person
++    const people: LabelledPerson[] = speakers.flatMap(({ person }) => person && person.id === ''
+         ? [{ id: person.id, name: person.name, organisation_name: person.organisation?.name ?? null }]
+         : [])
+ 

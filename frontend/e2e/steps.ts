@@ -1,4 +1,5 @@
 /** Things a person does that many tests start with. */
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { wav } from './audio'
 import { db, expect, type Account } from './fixtures'
@@ -97,6 +98,18 @@ export async function startRecording(page: Page, title: string) {
   await dialog.getByRole('button', { name: 'Start Recording' }).click()
   await expect(page).toHaveURL(/\/recording\/new/)
   await expect(page.getByRole('button', { name: 'Stop & transcribe' })).toBeVisible()
+}
+
+/** Opens the export dialog and downloads the transcript as `format`. */
+export async function download(page: Page, format: string) {
+  await page.getByRole('button', { name: 'Export' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Export Transcript' })
+  await dialog.getByRole('radio', { name: format }).click()
+  const downloading = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Export' }).click()
+  const file = await downloading
+  await expect(dialog).toBeHidden()
+  return { name: file.suggestedFilename(), content: await readFile(await file.path()) }
 }
 
 /** The request that saves edited text, for a test that slows, loses or refuses it. */

@@ -1,0 +1,17 @@
+What a person sees: the connection drops while a project is deleted, and Retry Delete fails every time.
+test: playwright test tests/library --grep answer.is.lost --trace off
+fails: a project delete whose answer is lost can be finished by trying again
+at: expect(dialog).toBeHidden()
+
+diff --git a/lib/projects/ProjectsProvider.tsx b/lib/projects/ProjectsProvider.tsx
+--- a/lib/projects/ProjectsProvider.tsx
++++ b/lib/projects/ProjectsProvider.tsx
+@@ -43,7 +43,7 @@
+       try {
+         await deleteProjectRequest(project.id, project.user_id)
+       } catch (error) {
+-        if (!(error instanceof DeleteProjectRequestError && error.gone)) throw error
++        if (!(error instanceof DeleteProjectRequestError && !error.gone)) throw error
+       }
+       mutateProjects((current) => current.filter((item) => !deletedIds.has(item.id)))
+       mutateTranscripts((current) =>

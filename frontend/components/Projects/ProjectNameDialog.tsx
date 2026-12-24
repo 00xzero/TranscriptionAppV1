@@ -5,7 +5,7 @@ import { TEXT_LIMITS } from '@/contracts/limits'
 import { siblingNameTaken } from '@/core/projects/tree'
 import { validateProjectName } from '@/core/projects/validate'
 import { NameDialog } from '@/components/NameDialog'
-import { mapProjectWriteError } from '@/lib/supabase/project-errors'
+import { mapProjectWriteError, PROJECT_MISSING_MESSAGE } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
 
@@ -60,7 +60,7 @@ export function ProjectNameDialog({
       maxLength={TEXT_LIMITS.projectName}
       lengthOf={(name) => name.trim().length}
       check={check}
-      errorText={mapProjectWriteError}
+      errorText={(error) => mapProjectWriteError(error, PROJECT_MISSING_MESSAGE)}
       submitLabel={() => (isRename ? 'Rename' : 'Create')}
       pendingLabel={isRename ? 'Renaming…' : 'Creating…'}
       onSubmit={submit}

@@ -1,0 +1,17 @@
+What a person sees: they click a turn and the audio stays where it was.
+test: playwright test tests/speakers --grep jumps.to --trace off
+fails: the audio plays, and jumps to the words clicked
+at: 00:01:1[5-9]
+
+diff --git a/app/(app)/editor/[id]/EditorScreen.tsx b/app/(app)/editor/[id]/EditorScreen.tsx
+--- a/app/(app)/editor/[id]/EditorScreen.tsx
++++ b/app/(app)/editor/[id]/EditorScreen.tsx
+@@ -591,7 +591,7 @@
+                 displayForSpeaker={speakerHook.displayForSpeaker}
+                 editingId={editing.editingId}
+                 saveStatus={editing.saveStatus}
+-                onSegmentClick={playback.onSegmentClick}
++                onSegmentClick={() => {}}
+                 onWordClick={playback.onWordClick}
+                 onSpeakerClick={speakerHook.handleAvatarClick}
+                 setEditingId={editing.setEditingId}

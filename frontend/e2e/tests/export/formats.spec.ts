@@ -1,22 +1,9 @@
 import { readFile } from 'node:fs/promises'
-import type { Page } from '@playwright/test'
 import JSZip from 'jszip'
 import { db, expect, test } from '../../fixtures'
-import { openNewTranscript, SAVE_TEXT, storedText, typeInFirstParagraph } from '../../steps'
+import { download, openNewTranscript, SAVE_TEXT, storedText, typeInFirstParagraph } from '../../steps'
 
 test.use({ timezoneId: 'Pacific/Auckland' })
-
-/** Opens the export dialog and downloads the transcript as `format`. */
-async function download(page: Page, format: string) {
-  await page.getByRole('button', { name: 'Export' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Export Transcript' })
-  await dialog.getByRole('radio', { name: format }).click()
-  const downloading = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Export' }).click()
-  const file = await downloading
-  await expect(dialog).toBeHidden()
-  return { name: file.suggestedFilename(), content: await readFile(await file.path()) }
-}
 
 test('every format opens, holds every word, and is dated where the person is', async ({ page, account }) => {
   const id = await openNewTranscript(page, account)

@@ -1,0 +1,17 @@
+What a person sees: they rename a project deleted in another tab, and are told to try again for ever.
+test: playwright test tests/library --grep what.is.gone --trace off
+fails: changing something another tab has deleted says what is gone
+at: That project no longer exists.
+
+diff --git a/components/Projects/ProjectNameDialog.tsx b/components/Projects/ProjectNameDialog.tsx
+--- a/components/Projects/ProjectNameDialog.tsx
++++ b/components/Projects/ProjectNameDialog.tsx
+@@ -60,7 +60,7 @@
+       maxLength={TEXT_LIMITS.projectName}
+       lengthOf={(name) => name.trim().length}
+       check={check}
+-      errorText={(error) => mapProjectWriteError(error, PROJECT_MISSING_MESSAGE)}
++      errorText={(error) => mapProjectWriteError(error)}
+       submitLabel={() => (isRename ? 'Rename' : 'Create')}
+       pendingLabel={isRename ? 'Renaming…' : 'Creating…'}
+       onSubmit={submit}
