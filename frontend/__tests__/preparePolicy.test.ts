@@ -7,6 +7,9 @@ import {
     decidePreparation,
     durationTolerance,
     MAX_OUTPUT_BYTES,
+    pickAudioTracks,
+    type AudioTrack,
+    type TrackChoice,
     type SourceProbe,
 } from '@/core/media/prepare-policy'
 
@@ -16,6 +19,8 @@ function audio(overrides: Partial<SourceProbe> & { kbps?: number; minutes?: numb
     const { kbps = 128, minutes = 30, mb = 30, ...rest } = overrides
     return {
         audioStreamCount: 1,
+        tracks: [0],
+        trackRule: 'only_track',
         hasVideo: false,
         attachedPictureBytes: 0,
         audioCodec: 'aac',
@@ -59,12 +64,37 @@ describe('decidePreparation on the last ten real uploads', () => {
     })
 })
 
+describe('pickAudioTracks', () => {
+    const track = (overrides: Partial<AudioTrack> = {}): AudioTrack => ({ codec: 'aac', language: 'und', isDefault: false, ...overrides })
+    const unreadable = track({ codec: 'unknown' })
+
+    test.each<[string, AudioTrack[], number[], TrackChoice['trackRule']]>([
+        ['one track is used', [track()], [0], 'only_track'],
+        ["a track ffmpeg can't read is ignored, wherever it is", [unreadable, track()], [1], 'unreadable_ignored'],
+        ['nothing readable', [unreadable, track({ codec: null })], [], 'none_readable'],
+        ['readable tracks are all mixed', [track(), track({ codec: 'opus' }), unreadable], [0, 1], 'mixed'],
+        ['one language is mixed, labelled on every track or not', [track({ language: 'eng' }), track({ language: 'eng' }), track({ language: null })], [0, 1, 2], 'mixed'],
+        ['different languages use the default track', [track({ language: 'fra' }), track({ language: 'eng', isDefault: true })], [1], 'main_language'],
+        ['different languages without a default use the first', [track({ language: 'fra' }), track({ language: 'eng' })], [0], 'main_language'],
+        ["an unreadable track's language does not count", [track({ language: 'eng' }), track({ language: 'eng' }), { ...unreadable, language: 'fra' }], [0, 1], 'mixed'],
+    ])('%s', (_name, all, tracks, trackRule) => {
+        expect(pickAudioTracks(all)).toEqual({ tracks, trackRule })
+    })
+})
+
 describe('decidePreparation rules', () => {
-    test('multiple sound tracks are kept, ahead of every other rule', () => {
-        expect(decidePreparation(audio({ audioStreamCount: 2, audioCodec: 'pcm_s16le', kbps: 1411 })))
-            .toEqual({ action: 'keep', reason: 'multiple_audio_tracks' })
-        expect(decidePreparation(audio({ audioStreamCount: 2, hasVideo: true, kbps: 64, mb: 400 })))
-            .toEqual({ action: 'keep', reason: 'multiple_audio_tracks' })
+    test('several sound tracks become one, however small the file', () => {
+        expect(decidePreparation(audio({ audioStreamCount: 2, tracks: [0, 1], kbps: 32, minutes: 1, mb: 0.5 })))
+            .toMatchObject({ action: 'transcode' })
+        expect(decidePreparation(audio({ audioStreamCount: 2, tracks: [0], kbps: 185, minutes: 90, mb: 375 })))
+            .toMatchObject({ action: 'transcode' })
+    })
+
+    test('several tracks are kept when none can be read, or one would be over budget', () => {
+        expect(decidePreparation(audio({ audioStreamCount: 2, tracks: [] })))
+            .toEqual({ action: 'keep', reason: 'unreadable' })
+        expect(decidePreparation(audio({ audioStreamCount: 2, tracks: [0, 1], minutes: 450, mb: 480 })))
+            .toEqual({ action: 'keep', reason: 'over_budget' })
     })
 
     test('WAV and FLAC are repacked', () => {
@@ -187,6 +217,8 @@ describe('acceptPrepared', () => {
         expect(acceptPrepared(source, { sizeBytes: 57 * MB * 0.75, audioDurationSeconds: sixtyMinutes })).toEqual({ ok: true })
         expect(acceptPrepared(source, { sizeBytes: 57 * MB * 0.75 + 1, audioDurationSeconds: sixtyMinutes }))
             .toEqual({ ok: false, reason: 'not_worth_it' })
+        // Several tracks made into one are worth having at any size.
+        expect(acceptPrepared({ ...source, audioStreamCount: 2 }, { sizeBytes: 60 * MB, audioDurationSeconds: sixtyMinutes })).toEqual({ ok: true })
     })
 
     test('anything near the ceiling may have been cut off', () => {

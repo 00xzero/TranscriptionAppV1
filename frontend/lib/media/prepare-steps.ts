@@ -55,11 +55,12 @@ async function removeMediaObject(admin: DbClient, key: string): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /**
- * Why the upload is kept without looking at it: `waveform_busy`, a waveform
- * job may be reading the file, so it must not be replaced; `waited_too_long`,
- * the job spent PREPARE_START_LIMIT_MS in line already.
+ * Why the upload is kept without looking at it: `already_used`, an earlier job
+ * went on with this file (it asked for its waveform), so a waveform job may be
+ * reading it, and its waveform and any result left to use again are of this
+ * file; `waited_too_long`, the job spent PREPARE_START_LIMIT_MS in line already.
  */
-export type SkipReason = 'waveform_busy' | 'waited_too_long'
+export type SkipReason = 'already_used' | 'waited_too_long'
 
 /**
  * `invalid_source`: the row belongs to another user than the event names, or
@@ -79,11 +80,10 @@ export async function loadSource(
     if (!row) return { proceed: false, reason: 'transcript_gone' }
     const sourceKey = ownedSourceKey(row, ids)
     if (!sourceKey) return { proceed: false, reason: 'invalid_source' }
-    const waveformBusy = row.waveform_status === 'pending' || row.waveform_status === 'processing'
     return {
         proceed: true,
         sourceKey,
-        skip: waveformBusy ? 'waveform_busy' : waitedMs > PREPARE_START_LIMIT_MS ? 'waited_too_long' : null,
+        skip: row.waveform_status !== 'skipped' ? 'already_used' : waitedMs > PREPARE_START_LIMIT_MS ? 'waited_too_long' : null,
     }
 }
 
@@ -144,7 +144,7 @@ export async function convertAndUpload(
         // a conversion that stopped early is still caught.
         const sourceSeconds: Promise<number | null> = input.probe.audioDurationSeconds !== null
             ? Promise.resolve(input.probe.audioDurationSeconds)
-            : scanAudioDuration(signed.url, { timeoutMs: convertMs, signal: scanController.signal }).catch((err) => {
+            : scanAudioDuration(signed.url, { tracks: input.probe.tracks, timeoutMs: convertMs, signal: scanController.signal }).catch((err) => {
                 if (!scanController.signal.aborted) {
                     console.warn(`[media-prepare] Could not measure ${input.transcriptId}'s sound:`, err instanceof Error ? err.message : err)
                 }
@@ -157,7 +157,7 @@ export async function convertAndUpload(
                 input.decision.action === 'copy-audio'
                     ? { kind: 'copy-audio' }
                     : { kind: 'transcode', sampleRate: input.decision.sampleRate },
-                { timeoutMs: convertMs, maxBytes: MAX_OUTPUT_BYTES }
+                { tracks: input.probe.tracks, timeoutMs: convertMs, maxBytes: MAX_OUTPUT_BYTES }
             )
         } catch (err) {
             const reason = err instanceof ProcessTimeoutError ? 'convert_timeout' : 'convert_failed'

@@ -60,6 +60,8 @@ describe('probeSourceMedia', () => {
 
         expect(await probeSourceMedia('/tmp/call.m4a')).toEqual({
             audioStreamCount: 1,
+            tracks: [0],
+            trackRule: 'only_track',
             hasVideo: false,
             attachedPictureBytes: 0,
             audioCodec: 'aac',
@@ -137,15 +139,33 @@ describe('probeSourceMedia', () => {
     test("scanAudioDuration takes the last packet's end", async () => {
         packetCsv = '0.000000,0.021333\n59.978667,0.021333\n'
 
-        await expect(scanAudioDuration('/tmp/recording.webm', { timeoutMs: 1000 })).resolves.toBeCloseTo(60)
+        await expect(scanAudioDuration('/tmp/recording.webm', { tracks: [0], timeoutMs: 1000 })).resolves.toBeCloseTo(60)
     })
 
     test('scanAudioDuration stops when aborted', async () => {
         const controller = new AbortController()
         controller.abort()
 
-        await expect(scanAudioDuration('/tmp/recording.webm', { timeoutMs: 1000, signal: controller.signal })).rejects.toThrow('aborted')
+        await expect(scanAudioDuration('/tmp/recording.webm', { tracks: [0], timeoutMs: 1000, signal: controller.signal })).rejects.toThrow('aborted')
         expect(callsWith('-show_packets')).toBe(0)
+    })
+
+    test('several tracks: the facts are those of the ones used, and the length runs to the end of the last', async () => {
+        const spatial = { ...aacTrack, codec_name: 'unknown', bit_rate: '384000', channels: 4 }
+        probeJson = { streams: [spatial, aacTrack], format: { size: '390000000', duration: '1900' } }
+        expect(await probeSourceMedia('/tmp/spatial.m4a')).toMatchObject({
+            audioStreamCount: 2, tracks: [1], audioCodec: 'aac', audioBitRate: 128_000, audioDurationSeconds: 1800.5,
+        })
+
+        const late = { ...aacTrack, start_time: '101.4', duration: '1750' }
+        probeJson = { streams: [{ ...aacTrack, start_time: '1.4' }, late], format: { size: '60000000', start_time: '1.4' } }
+        expect(await probeSourceMedia('/tmp/call.ts')).toMatchObject({ tracks: [0, 1], audioDurationSeconds: 1850 })
+    })
+
+    test("a container's length is not used when a track is left out", async () => {
+        const noLength = { ...aacTrack, duration: undefined }
+        probeJson = { streams: [noLength, { ...noLength, codec_name: 'unknown' }], format: { size: '1000', duration: '1900' } }
+        expect(await probeSourceMedia('/tmp/spatial.m4a')).toMatchObject({ tracks: [0], audioDurationSeconds: null })
     })
 
     test('a file with no sound has no track facts, and an unknown size is 0', async () => {
@@ -153,6 +173,8 @@ describe('probeSourceMedia', () => {
 
         expect(await probeSourceMedia('/tmp/silent.mp4')).toEqual({
             audioStreamCount: 0,
+            tracks: [],
+            trackRule: 'only_track',
             hasVideo: true,
             attachedPictureBytes: 0,
             audioCodec: null,

@@ -181,14 +181,14 @@ function keyOf(db: FakeAdmin) {
 }
 
 describe('loadSource', () => {
-    test('a settled waveform leaves the file free to prepare', async () => {
-        const db = setup({ waveformStatus: 'ready' })
+    test('a file no job has used is free to prepare', async () => {
+        const db = setup({ waveformStatus: 'skipped' })
         await expect(loadSource(db.asClient(), { ...ids, userId })).resolves.toEqual({ proceed: true, sourceKey, skip: null })
     })
 
-    test.each(['pending', 'processing'])('a %s waveform marks the file busy', async (waveformStatus) => {
+    test.each(['pending', 'processing', 'ready', 'error'])('a %s waveform means an earlier job used the file', async (waveformStatus) => {
         const db = setup({ waveformStatus })
-        await expect(loadSource(db.asClient(), { ...ids, userId })).resolves.toEqual({ proceed: true, sourceKey, skip: 'waveform_busy' })
+        await expect(loadSource(db.asClient(), { ...ids, userId })).resolves.toEqual({ proceed: true, sourceKey, skip: 'already_used' })
     })
 
     test('a job that waited in line past the limit keeps its upload as it is', async () => {
@@ -355,6 +355,8 @@ describe('convertAndUpload', () => {
     const MB = 1024 * 1024
     const probe: SourceProbe = {
         audioStreamCount: 1,
+        tracks: [0],
+        trackRule: 'only_track',
         hasVideo: false,
         attachedPictureBytes: 0,
         audioCodec: 'aac',
@@ -395,7 +397,7 @@ describe('convertAndUpload', () => {
             'https://storage.test/source',
             expect.stringMatching(/media-prepare-.*prepared\.m4a$/),
             { kind: 'transcode', sampleRate: 48_000 },
-            { timeoutMs: 150_000, maxBytes: MAX_OUTPUT_BYTES }
+            { tracks: [0], timeoutMs: 150_000, maxBytes: MAX_OUTPUT_BYTES }
         )
         expect(uploadMock).toHaveBeenCalledWith(preparedKey, expect.any(ReadStream), { contentType: 'audio/mp4', upsert: true })
         expect(outDir && existsSync(outDir)).toBe(false)
@@ -449,7 +451,7 @@ describe('convertAndUpload', () => {
         test("the source's sound is measured alongside the conversion and checked against", async () => {
             scanAudioDurationMock.mockResolvedValue(3600)
             await expect(runUnsized(setup())).resolves.toEqual({ outcome: 'uploaded' })
-            expect(scanAudioDurationMock).toHaveBeenCalledWith('https://storage.test/source', { timeoutMs: 150_000, signal: expect.any(AbortSignal) })
+            expect(scanAudioDurationMock).toHaveBeenCalledWith('https://storage.test/source', { tracks: [0], timeoutMs: 150_000, signal: expect.any(AbortSignal) })
 
             // A conversion that stopped at 3500 s of 3600 is caught.
             probeSourceMediaMock.mockResolvedValue({ ...probe, audioDurationSeconds: 3500 })
