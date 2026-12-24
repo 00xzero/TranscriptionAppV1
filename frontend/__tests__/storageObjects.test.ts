@@ -1,12 +1,13 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, type Mock, test, vi } from 'vitest'
 
 import { removeStorageObjectsBatched } from '@/infra/supabase/storage'
 import { isMissingStorageObjectError } from '@/infra/supabase/storage-files'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-function buildClient(remove: jest.Mock, info = jest.fn()) {
+function buildClient(remove: Mock, info = vi.fn()) {
   return {
-    storage: { from: jest.fn(() => ({ info, remove })) },
+    storage: { from: vi.fn(() => ({ info, remove })) },
   } as unknown as SupabaseClient
 }
 
@@ -24,7 +25,7 @@ describe('storage object helpers', () => {
   })
 
   test('removes unique keys in bounded batches', async () => {
-    const remove = jest.fn().mockImplementation(async (keys: string[]) => ({
+    const remove = vi.fn().mockImplementation(async (keys: string[]) => ({
       data: keys.map((name) => ({ name })),
       error: null,
     }))
@@ -32,7 +33,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn()),
+        buildClient(vi.fn()),
         'media',
         ['user-1/a', 'user-1/b', 'user-1/b', 'user-1/c', 'user-1/d', 'user-1/e'],
         'user-1',
@@ -47,7 +48,7 @@ describe('storage object helpers', () => {
   })
 
   test('reports every key from failed batches and continues', async () => {
-    const remove = jest
+    const remove = vi
       .fn()
       .mockResolvedValueOnce({ error: { message: 'bucket unavailable' } })
       .mockResolvedValueOnce({ data: [{ name: 'user-1/c' }], error: null })
@@ -55,7 +56,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn()),
+        buildClient(vi.fn()),
         'waveforms',
         ['user-1/a', 'user-1/b', 'user-1/c'],
         'user-1',
@@ -65,11 +66,11 @@ describe('storage object helpers', () => {
   })
 
   test('verifies omitted objects after a partial success without inflating removed count', async () => {
-    const remove = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({
       data: [{ name: 'user-1/a' }],
       error: null,
     })
-    const info = jest.fn().mockResolvedValue({
+    const info = vi.fn().mockResolvedValue({
       data: null,
       error: { code: 'NoSuchKey', message: 'Object not found' },
     })
@@ -77,7 +78,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['user-1/a', 'user-1/already-missing'],
         'user-1'
@@ -87,8 +88,8 @@ describe('storage object helpers', () => {
   })
 
   test('reports an omitted object that still exists', async () => {
-    const remove = jest.fn().mockResolvedValue({ data: [], error: null })
-    const info = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null })
+    const info = vi.fn().mockResolvedValue({
       data: { name: 'user-1/still-there' },
       error: null,
     })
@@ -96,7 +97,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['user-1/still-there'],
         'user-1'
@@ -105,12 +106,12 @@ describe('storage object helpers', () => {
   })
 
   test('does not trust an authenticated missing response when trusted verification finds the object', async () => {
-    const remove = jest.fn().mockResolvedValue({ data: [], error: null })
-    const authenticatedInfo = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null })
+    const authenticatedInfo = vi.fn().mockResolvedValue({
       data: null,
       error: { code: 'NoSuchKey', message: 'Object not found' },
     })
-    const trustedInfo = jest.fn().mockResolvedValue({
+    const trustedInfo = vi.fn().mockResolvedValue({
       data: { name: 'user-1/rls-hidden' },
       error: null,
     })
@@ -118,7 +119,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove, authenticatedInfo),
-        buildClient(jest.fn(), trustedInfo),
+        buildClient(vi.fn(), trustedInfo),
         'media',
         ['user-1/rls-hidden'],
         'user-1'
@@ -129,11 +130,11 @@ describe('storage object helpers', () => {
   })
 
   test('verifies every key after an ambiguous missing-object batch response', async () => {
-    const remove = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({
       data: null,
       error: { code: 'NoSuchKey', message: 'Object not found' },
     })
-    const info = jest.fn().mockResolvedValue({
+    const info = vi.fn().mockResolvedValue({
       data: null,
       error: { code: 'NoSuchKey', message: 'Object not found' },
     })
@@ -141,7 +142,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['user-1/a', 'user-1/b'],
         'user-1'
@@ -151,13 +152,13 @@ describe('storage object helpers', () => {
   })
 
   test('never trusts verified absence outside the authenticated owner prefix', async () => {
-    const remove = jest.fn().mockResolvedValue({ data: [], error: null })
-    const info = jest.fn()
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null })
+    const info = vi.fn()
 
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['another-user/key'],
         'user-1'
@@ -168,8 +169,8 @@ describe('storage object helpers', () => {
   })
 
   test('treats verification errors as unresolved', async () => {
-    const remove = jest.fn().mockResolvedValue({ data: [], error: null })
-    const info = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null })
+    const info = vi.fn().mockResolvedValue({
       data: null,
       error: { message: 'storage unavailable' },
     })
@@ -177,7 +178,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['user-1/key'],
         'user-1'
@@ -186,7 +187,7 @@ describe('storage object helpers', () => {
   })
 
   test('ignores unexpected and duplicate response names', async () => {
-    const remove = jest.fn().mockResolvedValue({
+    const remove = vi.fn().mockResolvedValue({
       data: [
         { name: 'user-1/a' },
         { name: 'user-1/a' },
@@ -194,7 +195,7 @@ describe('storage object helpers', () => {
       ],
       error: null,
     })
-    const info = jest.fn().mockResolvedValue({
+    const info = vi.fn().mockResolvedValue({
       data: null,
       error: { code: 'NoSuchKey' },
     })
@@ -202,7 +203,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         ['user-1/a', 'user-1/b'],
         'user-1'
@@ -214,8 +215,8 @@ describe('storage object helpers', () => {
   test('limits omitted-object verification to eight concurrent requests', async () => {
     let active = 0
     let maximumActive = 0
-    const remove = jest.fn().mockResolvedValue({ data: [], error: null })
-    const info = jest.fn().mockImplementation(async () => {
+    const remove = vi.fn().mockResolvedValue({ data: [], error: null })
+    const info = vi.fn().mockImplementation(async () => {
       active += 1
       maximumActive = Math.max(maximumActive, active)
       await Promise.resolve()
@@ -227,7 +228,7 @@ describe('storage object helpers', () => {
     await expect(
       removeStorageObjectsBatched(
         buildClient(remove),
-        buildClient(jest.fn(), info),
+        buildClient(vi.fn(), info),
         'media',
         keys,
         'user-1'
@@ -240,8 +241,8 @@ describe('storage object helpers', () => {
   test('rejects an invalid batch size', async () => {
     await expect(
       removeStorageObjectsBatched(
-        buildClient(jest.fn()),
-        buildClient(jest.fn()),
+        buildClient(vi.fn()),
+        buildClient(vi.fn()),
         'media',
         ['user-1/a'],
         'user-1',

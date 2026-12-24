@@ -1,17 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import { withAuth } from '@workos-inc/authkit-nextjs'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { provisionAppUser } from '@/lib/auth/provision-app-user.server'
 
-const withAuthMock = withAuth as unknown as jest.Mock
+const withAuthMock = withAuth as unknown as Mock
 
 describe('getCurrentUser', () => {
-  const rpc = jest.fn()
+  const rpc = vi.fn()
   const supabase = { rpc } as never
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     withAuthMock.mockResolvedValue({ user: null })
   })
 
@@ -51,7 +52,7 @@ describe('provisionAppUser', () => {
   function fakeAdmin() {
     const rows: Array<{ id: string; workos_user_id: string }> = []
     let nextId = 0
-    const upsert = jest.fn(
+    const upsert = vi.fn(
       async (row: { workos_user_id: string }, options: unknown) => {
         if (!rows.some((existing) => existing.workos_user_id === row.workos_user_id)) {
           nextId += 1
@@ -60,7 +61,7 @@ describe('provisionAppUser', () => {
         return { error: null, options }
       }
     )
-    const from = jest.fn(() => ({
+    const from = vi.fn(() => ({
       upsert,
       select: () => ({
         eq: (_column: string, workosUserId: string) => ({
@@ -110,7 +111,7 @@ describe('provisionAppUser', () => {
   })
 
   test('fails loudly when the row cannot be written', async () => {
-    const from = jest.fn(() => ({
+    const from = vi.fn(() => ({
       upsert: async () => ({ error: { message: 'permission denied' } }),
     }))
 

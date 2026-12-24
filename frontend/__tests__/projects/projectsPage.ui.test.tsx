@@ -1,6 +1,7 @@
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 
-jest.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProjectsPage from '@/app/(app)/projects/page'
@@ -12,8 +13,8 @@ import {
   transcriptProviderData,
 } from './fixtures'
 
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
 
 function mockData(projects: ReturnType<typeof makeProject>[], transcripts: ReturnType<typeof makeTranscript>[]) {
   const projectData = projectProviderData(projects)
@@ -23,7 +24,7 @@ function mockData(projects: ReturnType<typeof makeProject>[], transcripts: Retur
   return { projectData, transcriptData }
 }
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))

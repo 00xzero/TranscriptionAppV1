@@ -1,4 +1,5 @@
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest'
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
 
 import { runCaptureUpload } from '@/lib/capture/upload'
 import {
@@ -39,25 +40,25 @@ async function attach(stream: MediaStream): Promise<void> {
 }
 
 describe('capture-health watchdog', () => {
-  let now: jest.SpyInstance<number, []>
+  let now: MockInstance<() => number>
 
   beforeEach(() => {
     __resetForTesting()
-    jest.mocked(runCaptureUpload).mockReset()
+    vi.mocked(runCaptureUpload).mockReset()
     installMediaRecorderMock()
     setIdentity({ userId: 'user-1', ready: true })
-    now = jest.spyOn(Date, 'now').mockReturnValue(START)
+    now = vi.spyOn(Date, 'now').mockReturnValue(START)
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   test('first stale tick requests a flush without warning; second tick warns', async () => {
     const stream = createFakeStream()
     await attach(stream)
     const recorder = FakeMediaRecorder.lastInstance as FakeMediaRecorder
-    const flushSpy = jest.spyOn(recorder, 'requestData')
+    const flushSpy = vi.spyOn(recorder, 'requestData')
 
     now.mockReturnValue(START + STALE_MS + 100)
 
@@ -86,7 +87,7 @@ describe('capture-health watchdog', () => {
 
     // The flush flag reset means the next stall starts a fresh two-strike cycle.
     const recorder = FakeMediaRecorder.lastInstance as FakeMediaRecorder
-    const flushSpy = jest.spyOn(recorder, 'requestData')
+    const flushSpy = vi.spyOn(recorder, 'requestData')
     now.mockReturnValue(START + 2 * STALE_MS + 200)
     checkCaptureHealth()
     expect(flushSpy).toHaveBeenCalledTimes(1)
@@ -135,13 +136,13 @@ describe('capture-health watchdog', () => {
     const stream = createFakeStream()
     await attach(stream)
     const track = getFakeTrack(stream)
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       track.dispatchEvent(new Event('mute'))
       recordChunk(new Blob([new Uint8Array(8192)]))
-      jest.advanceTimersByTime(2999)
+      vi.advanceTimersByTime(2999)
       expect(getSnapshot().microphoneMuted).toBe(false)
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
       recordChunk(new Blob([new Uint8Array(128)]))
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
@@ -156,7 +157,7 @@ describe('capture-health watchdog', () => {
       recordChunk(new Blob([new Uint8Array(128)]))
       expect(captureWarning(getSnapshot())).toBeNull()
       track.dispatchEvent(new Event('mute'))
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
       pause()
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
       resume()
@@ -167,7 +168,7 @@ describe('capture-health watchdog', () => {
       expect(getSnapshot().state).toBe('finalizing')
       expect(runCaptureUpload).not.toHaveBeenCalled()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -175,21 +176,21 @@ describe('capture-health watchdog', () => {
     const stream = createFakeStream()
     await attach(stream)
     const track = getFakeTrack(stream)
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       track.dispatchEvent(new Event('mute'))
-      jest.advanceTimersByTime(2999)
+      vi.advanceTimersByTime(2999)
       track.dispatchEvent(new Event('unmute'))
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
       expect(getSnapshot().microphoneMuted).toBe(false)
       track.dispatchEvent(new Event('mute'))
       __resetForTesting()
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
       track.dispatchEvent(new Event('unmute'))
       expect(getSnapshot().state).toBe('idle')
       expect(captureWarning(getSnapshot())).toBeNull()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -197,19 +198,19 @@ describe('capture-health watchdog', () => {
     const stream = createFakeStream()
     const track = getFakeTrack(stream)
     Object.defineProperty(track, 'muted', { configurable: true, value: true })
-    jest.useFakeTimers({ now: START })
+    vi.useFakeTimers({ now: START })
     try {
       await attach(stream)
       expect(getSnapshot().microphoneMuted).toBe(false)
-      jest.advanceTimersByTime(2999)
+      vi.advanceTimersByTime(2999)
       expect(getSnapshot().microphoneMuted).toBe(false)
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
       expect(getSnapshot().state).toBe('recording')
       expect(runCaptureUpload).not.toHaveBeenCalled()
     } finally {
       __resetForTesting()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -217,12 +218,12 @@ describe('capture-health watchdog', () => {
     const first = getFakeTrack(createFakeStream())
     const second = getFakeTrack(createFakeStream())
     const stream = { getAudioTracks: () => [first, second], getTracks: () => [first, second] } as unknown as MediaStream
-    jest.useFakeTimers({ now: START })
+    vi.useFakeTimers({ now: START })
     try {
       await attach(stream)
       first.dispatchEvent(new Event('mute'))
       second.dispatchEvent(new Event('mute'))
-      jest.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(3000)
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
       first.dispatchEvent(new Event('unmute'))
       expect(captureWarning(getSnapshot())).toBe(MICROPHONE_MUTED_WARNING)
@@ -233,7 +234,7 @@ describe('capture-health watchdog', () => {
       expect(runCaptureUpload).not.toHaveBeenCalled()
     } finally {
       __resetForTesting()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

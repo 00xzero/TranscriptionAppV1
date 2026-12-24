@@ -1,3 +1,4 @@
+import { afterAll, beforeEach, describe, expect, type Mock, type Mocked, test, vi } from 'vitest'
 /**
  * What the editor renders, and how long it takes, on a 10-hour transcript
  * (5,000 segments, 100,000 words), through the real virtualised list.
@@ -16,12 +17,12 @@ import { LONG_TRANSCRIPT_ID, makeLongTranscript } from '../helpers/longTranscrip
 
 // The real list, not the render-everything mock: virtualisation is what keeps
 // a long transcript cheap, so the count must go through it.
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('react-virtuoso', () => jest.requireActual('../../node_modules/react-virtuoso/dist/index.cjs'))
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('react-virtuoso', async () => (await vi.importActual('../../node_modules/react-virtuoso/dist/index.cjs')))
 
 const mockCounts = { cards: 0, screen: 0, speakersPanel: 0, byStartMs: new Map<number, number>() }
-jest.mock('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts', () => {
-  const actual = jest.requireActual<typeof import('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')>('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')
+vi.mock('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts', async () => {
+  const actual = await vi.importActual<typeof import('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')>('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts')
   return {
     useEditorKeyboardShortcuts: (args: Parameters<typeof actual.useEditorKeyboardShortcuts>[0]) => {
       mockCounts.screen++
@@ -30,8 +31,8 @@ jest.mock('@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts', () => {
   }
 })
 // The Speakers panel hands its accordion fresh children on every render.
-jest.mock('@/components/ui/accordion', () => {
-  const actual = jest.requireActual<typeof import('@/components/ui/accordion')>('@/components/ui/accordion')
+vi.mock('@/components/ui/accordion', async () => {
+  const actual = await vi.importActual<typeof import('@/components/ui/accordion')>('@/components/ui/accordion')
   return {
     ...actual,
     Accordion: (props: React.ComponentProps<typeof actual.Accordion>) => {
@@ -40,8 +41,8 @@ jest.mock('@/components/ui/accordion', () => {
     },
   }
 })
-jest.mock('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex', () => {
-  const actual = jest.requireActual<typeof import('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex')>('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex')
+vi.mock('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex', async () => {
+  const actual = await vi.importActual<typeof import('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex')>('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex')
   return {
     useCurrentWordIndex: (args: Parameters<typeof actual.useCurrentWordIndex>[0]) => {
       mockCounts.cards++
@@ -58,8 +59,8 @@ jest.mock('@/app/(app)/editor/[id]/hooks/useCurrentWordIndex', () => {
 const SEGMENTS = Number(process.env.EDITOR_RENDER_SEGMENTS) || 5000
 const DURATION_SECS = SEGMENTS * 7.2
 const mockAudio: { props: Record<string, any> | null; time: number } = { props: null, time: 0 }
-function mockPlayerModule() {
-  const React = jest.requireActual('react')
+async function mockPlayerModule() {
+  const React = await vi.importActual<typeof import('react')>('react')
   const Player = React.forwardRef(function Player(props: Record<string, any>, ref: React.Ref<unknown>) {
     mockAudio.props = props
     React.useImperativeHandle(ref, () => ({
@@ -82,17 +83,14 @@ function mockPlayerModule() {
   })
   return { __esModule: true, default: Player }
 }
-// Whichever way the editor's import resolves: to the player, or to the
-// shared player mock.
-jest.mock('@/components/AudioPlayer', mockPlayerModule)
-jest.mock('../../__mocks__/AudioPlayer', mockPlayerModule)
+vi.mock('@/components/AudioPlayer', mockPlayerModule)
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => projectProviderData([]),
   useTranscriptsData: () => transcriptProviderData([makeTranscript({ id: LONG_TRANSCRIPT_ID, title: 'Long meeting' })]),
 }))
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }))
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 
 const REPORT = process.env.EDITOR_RENDER_REPORT === '1'
 const fixture = makeLongTranscript({ segmentCount: SEGMENTS, durationSecs: DURATION_SECS })
@@ -102,7 +100,7 @@ const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.len
 const round = (n: number) => Math.round(n * 10) / 10
 
 function mockLongTranscript() {
-  const q = supabaseQueries as jest.Mocked<typeof supabaseQueries>
+  const q = supabaseQueries as Mocked<typeof supabaseQueries>
   q.fetchTranscriptData.mockResolvedValue({ items: fixture.segments })
   q.fetchSegmentWordSets.mockResolvedValue(fixture.wordSets as never)
   q.fetchSpeakers.mockResolvedValue(fixture.speakers)
@@ -113,7 +111,7 @@ function mockLongTranscript() {
     duration_seconds: DURATION_SECS,
   }))
   // @ts-expect-error a fetch that answers only the media URL
-  global.fetch = jest.fn(async (input: string) => ({
+  global.fetch = vi.fn(async (input: string) => ({
     ok: String(input).includes('/media-url'),
     status: String(input).includes('/media-url') ? 200 : 404,
     json: async () => ({ url: 'http://example.com/long.m4a' }),
@@ -337,7 +335,7 @@ describe('editor render cost on a 10-hour transcript', () => {
     }
     report['find "the": wall ms to show matches (jsdom)'] = round(search.wallMs)
     fireEvent.change(screen.getByPlaceholderText('Replacement'), { target: { value: 'a' } })
-    const setTexts = supabaseQueries.setSegmentTexts as jest.Mock
+    const setTexts = supabaseQueries.setSegmentTexts as Mock
     setTexts.mockClear()
     const replace = await measure(() => {
       fireEvent.click(screen.getByTitle('Replace all matches'))

@@ -1,19 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 // Marks the file as a module, so `mockRpc` does not collide with other test
 // files that declare the same name.
 export {}
 
-const mockRpc = jest.fn()
+const mockRpc = vi.fn()
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({ rpc: mockRpc }),
 }))
 
-// jest.setup.ts globally mocks this module, so reach past it for the real code.
-const { setSpeakerCustomLabel, reassignSegments } = jest.requireActual<
-  typeof import('@/lib/supabase/queries')
->('@/lib/supabase/queries')
+// vitest.setup.ts globally mocks this module, so reach past it for the real code.
+const { setSpeakerCustomLabel, reassignSegments } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 const TRANSCRIPT = '11111111-1111-4111-8111-111111111111'
 const SPEAKER = '22222222-2222-4222-8222-222222222222'
@@ -33,7 +32,7 @@ const speakerRow = {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
 })
 
 describe('setSpeakerCustomLabel', () => {

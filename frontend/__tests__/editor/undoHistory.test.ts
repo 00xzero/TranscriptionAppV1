@@ -1,3 +1,4 @@
+import { expect, it } from 'vitest'
 import * as history from '@/core/editor/undo-history'
 import { classifyInput, canExtend } from '@/core/editor/typing-steps'
 import { stepName, typedQuote } from '@/core/editor/step-names'

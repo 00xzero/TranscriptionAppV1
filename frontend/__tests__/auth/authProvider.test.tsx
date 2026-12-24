@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React, { StrictMode } from 'react'
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { __resetToastsForTesting, Toaster } from '@/components/ui/toaster'
@@ -17,11 +18,11 @@ import {
   workosUser,
 } from '@/__mocks__/workos-authkit-nextjs-components'
 
-const mockRpc = jest.fn()
-const mockSetRealtimeAuth = jest.fn()
-const mockRealtimeDisconnect = jest.fn()
+const mockRpc = vi.fn()
+const mockSetRealtimeAuth = vi.fn()
+const mockRealtimeDisconnect = vi.fn()
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClient: () => ({
     rpc: mockRpc,
     realtime: { setAuth: mockSetRealtimeAuth, disconnect: mockRealtimeDisconnect },
@@ -29,7 +30,7 @@ jest.mock('@/infra/supabase/client', () => ({
 }))
 
 // jsdom can't navigate.
-jest.mock('@/lib/auth/sign-in-page', () => ({ goToSignIn: jest.fn() }))
+vi.mock('@/lib/auth/sign-in-page', () => ({ goToSignIn: vi.fn() }))
 
 type RpcResult = { data: string | null; error: { message: string } | null }
 
@@ -96,7 +97,7 @@ const settle = () =>
 
 describe('AuthProvider', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     resetAuthKitState()
     // Signed in as A, as a sign-in writes it.
     markAccount('app-user-a')
@@ -144,7 +145,7 @@ describe('AuthProvider', () => {
   })
 
   test('a failed lookup stays unresolved rather than signed out, and retries with backoff', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       setAuthKitState({ user: workosUser('user_A') })
       mockRpc
@@ -157,22 +158,22 @@ describe('AuthProvider', () => {
       expect(mockRpc).toHaveBeenCalledTimes(1)
       expectIdentity('', false)
 
-      await act(async () => jest.advanceTimersByTime(1000))
+      await act(async () => vi.advanceTimersByTime(1000))
       expect(mockRpc).toHaveBeenCalledTimes(2)
 
       // The second retry waits twice as long.
-      await act(async () => jest.advanceTimersByTime(1000))
+      await act(async () => vi.advanceTimersByTime(1000))
       expect(mockRpc).toHaveBeenCalledTimes(2)
-      await act(async () => jest.advanceTimersByTime(1000))
+      await act(async () => vi.advanceTimersByTime(1000))
       expect(mockRpc).toHaveBeenCalledTimes(3)
       expectIdentity('app-user-a', true)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('retries failed realtime authentication without publishing a ready account', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       setAuthKitState({ user: workosUser('user_A') })
       mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
@@ -181,11 +182,11 @@ describe('AuthProvider', () => {
       await act(async () => {})
       expectIdentity('', false)
 
-      await act(async () => jest.advanceTimersByTime(1000))
+      await act(async () => vi.advanceTimersByTime(1000))
       expect(mockSetRealtimeAuth).toHaveBeenCalledTimes(2)
       expectIdentity('app-user-a', true)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -229,7 +230,7 @@ describe('AuthProvider', () => {
     setAuthKitState({ user: workosUser('user_A') })
     mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
     const submitted: Array<{ method: string; action: string }> = []
-    const submit = jest
+    const submit = vi
       .spyOn(HTMLFormElement.prototype, 'submit')
       .mockImplementation(function (this: HTMLFormElement) {
         submitted.push({ method: this.method, action: new URL(this.action).pathname })
@@ -396,8 +397,8 @@ describe('AuthProvider', () => {
     })
 
     test('a visible tab notices within two seconds with no event; a hidden one waits until it is seen', async () => {
-      jest.useFakeTimers()
-      const visibility = jest.spyOn(document, 'visibilityState', 'get')
+      vi.useFakeTimers()
+      const visibility = vi.spyOn(document, 'visibilityState', 'get')
       try {
         visibility.mockReturnValue('hidden')
         setAuthKitState({ user: workosUser('user_A') })
@@ -407,15 +408,15 @@ describe('AuthProvider', () => {
         expectIdentity('app-user-a', true)
 
         markAccount('app-user-b')
-        await act(async () => jest.advanceTimersByTime(4000))
+        await act(async () => vi.advanceTimersByTime(4000))
         expectChange('')
 
         visibility.mockReturnValue('visible')
-        await act(async () => jest.advanceTimersByTime(2000))
+        await act(async () => vi.advanceTimersByTime(2000))
         expectChange('switched')
       } finally {
         visibility.mockRestore()
-        jest.useRealTimers()
+        vi.useRealTimers()
       }
     })
 
@@ -493,7 +494,7 @@ describe('AuthProvider', () => {
       await renderAsA()
       const audio = document.createElement('audio')
       document.body.appendChild(audio)
-      const pause = jest.spyOn(audio, 'pause').mockImplementation(() => {})
+      const pause = vi.spyOn(audio, 'pause').mockImplementation(() => {})
       markAccount('none')
 
       act(() => {
@@ -520,16 +521,16 @@ describe('AuthProvider', () => {
 
   describe('when sign-in can’t be confirmed', () => {
     const NOTICE = "We can't confirm you're signed in yet"
-    const pass = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
     function renderWithToasts() {
       return render(<><AuthProvider><Probe /></AuthProvider><Toaster /></>)
     }
 
-    beforeEach(() => jest.useFakeTimers())
+    beforeEach(() => { vi.useFakeTimers() })
     afterEach(() => {
       act(() => __resetToastsForTesting())
-      jest.useRealTimers()
+      vi.useRealTimers()
     })
 
     test('a first AuthKit call that never answers: a notice after 20 s, nothing sent, the page left alone', async () => {
@@ -615,7 +616,7 @@ describe('AuthProvider', () => {
 
     test('AuthKit’s own refresh being told so covers a settled page, even a hidden one, and never leaves it', async () => {
       await renderAsA()
-      const visibility = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
 
       act(() => setAuthKitState({ tokenError: over() }))
 
@@ -655,17 +656,17 @@ describe('AuthProvider', () => {
     })
 
     test('a page that has not settled goes to sign in, once, when its session read is told so', async () => {
-      jest.useFakeTimers()
+      vi.useFakeTimers()
       try {
         mockRefreshAuth.mockResolvedValue({ error: SESSION_OVER_MESSAGE } as never)
         renderProvider()
-        await act(async () => { await jest.advanceTimersByTimeAsync(60_000) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
 
         expect(goToSignIn).toHaveBeenCalledTimes(1)
         expect(mockRefreshAuth).toHaveBeenCalledTimes(1)
         expectIdentity('', false)
       } finally {
-        jest.useRealTimers()
+        vi.useRealTimers()
       }
     })
 
@@ -681,13 +682,13 @@ describe('AuthProvider', () => {
     })
 
     test('but one holding unsaved text covers itself instead, and stops asking', async () => {
-      jest.useFakeTimers()
-      const removeGuard = setLeaveGuard({ pending: () => true, leave: jest.fn(), unsavedTexts: () => ['Draft'] })
+      vi.useFakeTimers()
+      const removeGuard = setLeaveGuard({ pending: () => true, leave: vi.fn(), unsavedTexts: () => ['Draft'] })
       try {
         mockRpc.mockResolvedValue(lookupFailure)
         setAuthKitState({ user: workosUser('user_A') })
         render(<><AuthProvider><Probe /></AuthProvider><Toaster /></>)
-        await act(async () => { await jest.advanceTimersByTimeAsync(0) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
         act(() => setAuthKitState({ tokenError: over() }))
         // Covering the page unmounts the editor, and its guard with it; the
@@ -695,7 +696,7 @@ describe('AuthProvider', () => {
         removeGuard()
         act(() => setAuthKitState({ tokenError: over() }))
         const lookups = mockRpc.mock.calls.length
-        await act(async () => { await jest.advanceTimersByTimeAsync(90_000) })
+        await act(async () => { await vi.advanceTimersByTimeAsync(90_000) })
 
         expectChange('signed-out')
         expect(goToSignIn).not.toHaveBeenCalled()
@@ -704,7 +705,7 @@ describe('AuthProvider', () => {
       } finally {
         removeGuard()
         act(() => __resetToastsForTesting())
-        jest.useRealTimers()
+        vi.useRealTimers()
       }
     })
   })
@@ -725,7 +726,7 @@ describe('AuthProvider', () => {
   })
 
   test('useAuth throws outside AuthProvider', () => {
-    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => renderHook(() => useAuth())).toThrow('useAuth must be used within AuthProvider')
     errorSpy.mockRestore()
   })

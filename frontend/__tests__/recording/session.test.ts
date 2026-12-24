@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { cancelRecordingPreparationForAccountChange } from '@/lib/recording/sessionUpload'
-jest.mock('@/lib/capture/upload', () => ({ runCaptureUpload: jest.fn() }))
-jest.mock('@/lib/recording/downloadRecording', () => ({ downloadRecording: jest.fn() }))
+vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
+vi.mock('@/lib/recording/downloadRecording', () => ({ downloadRecording: vi.fn() }))
 
 import { runCaptureUpload, type CaptureUploadResult } from '@/lib/capture/upload'
 import {
@@ -66,7 +67,7 @@ import { downloadRecording } from '@/lib/recording/downloadRecording'
 import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
 import { hasConfirmedHandoffInPage } from '@/lib/recording/confirmedHandoff'
 
-const mockRunCaptureUpload = jest.mocked(runCaptureUpload)
+const mockRunCaptureUpload = vi.mocked(runCaptureUpload)
 const DEFAULT_CODEC = { mime: 'audio/webm', extension: 'webm' } as const
 const RECOVERED_OPTIONS = { engine: 'deepgram', language: 'pt', detect_speakers: true, keep_filler_words: false, mask_profanity: true } as const
 
@@ -109,7 +110,7 @@ function keepAwakeUntil(time: number): void {
 
 function advanceClockPastEmptyFloor(): void {
   const startedAt = getSnapshot().startedAt ?? 1_000_000
-  jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
+  vi.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
 }
 
 describe('saving while recording', () => {
@@ -165,10 +166,10 @@ describe('recording session singleton', () => {
 
   test('pause folds elapsed time into pausedAccumulatedMs', () => {
     const baseTime = 1_000_000
-    jest.spyOn(Date, 'now').mockReturnValue(baseTime)
+    vi.spyOn(Date, 'now').mockReturnValue(baseTime)
     startMock({ title: 't' })
 
-    jest.spyOn(Date, 'now').mockReturnValue(baseTime + 3000)
+    vi.spyOn(Date, 'now').mockReturnValue(baseTime + 3000)
     pause()
 
     const snap = getSnapshot()
@@ -179,7 +180,7 @@ describe('recording session singleton', () => {
 
   test('elapsed active time is clamped across backward clock changes', () => {
     const baseTime = 1_000_000
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(baseTime)
     startMock()
     now.mockReturnValue(baseTime - 5000)
@@ -194,7 +195,7 @@ describe('recording session singleton', () => {
 
   test('resume restarts the clock; elapsed accumulates across runs', () => {
     const t = 2_000_000
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(t)
     startMock()
     now.mockReturnValue(t + 2000)
@@ -207,7 +208,7 @@ describe('recording session singleton', () => {
   })
 
   test('subscribe / unsubscribe is idempotent under double-add', () => {
-    const listener = jest.fn()
+    const listener = vi.fn()
     const unsub = subscribe(listener)
     // Calling subscribe with the same function adds it to a Set, so a
     // second add is a no-op.
@@ -297,7 +298,7 @@ describe('recording session singleton', () => {
     recordChunk(new Blob([new Uint8Array(4096)]))
     advanceClockPastEmptyFloor()
     const recorder = lastRecorder()
-    const requestDataSpy = jest.spyOn(recorder, 'requestData')
+    const requestDataSpy = vi.spyOn(recorder, 'requestData')
 
     const stopPromise = stopAndFinalize()
 
@@ -314,7 +315,7 @@ describe('recording session singleton', () => {
   })
 
   test('stop below the empty floor discards without uploading', async () => {
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(4_000_000)
     await attachRecording({
       title: 'Too short',
@@ -338,7 +339,7 @@ describe('recording session singleton', () => {
     ['soniox', 5 * 60 * 60 * 1000],
     ['assemblyai', 10 * 60 * 60 * 1000],
   ] as const)('warns and stops %s on chunk delivery without a timer tick', async (engine, capMs) => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     mockRunCaptureUpload.mockResolvedValue({
       kind: 'failure',
       message: 'Temporary upload error',
@@ -348,7 +349,7 @@ describe('recording session singleton', () => {
       maxBytes: 1024 * 1024,
     })
     const recorder = lastRecorder()
-    const stop = jest.spyOn(recorder, 'stop')
+    const stop = vi.spyOn(recorder, 'stop')
     const stopAt = 1_000_000 + capMs - 60_000
 
     keepAwakeUntil(stopAt - 300_001)
@@ -390,7 +391,7 @@ describe('recording session singleton', () => {
     const startedAt = 1_000_000
     const stopAt = startedAt + 5 * 60 * 60 * 1000 - 60_000
     mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
-    jest.useFakeTimers({ now: startedAt })
+    vi.useFakeTimers({ now: startedAt })
     try {
       await attachRecording({
         transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
@@ -399,21 +400,21 @@ describe('recording session singleton', () => {
       dispatchChunk(lastRecorder(), 4096)
 
       keepAwakeUntil(stopAt - 300_000)
-      jest.setSystemTime(stopAt - 300_000)
-      await jest.advanceTimersByTimeAsync(1000)
+      vi.setSystemTime(stopAt - 300_000)
+      await vi.advanceTimersByTimeAsync(1000)
       expect(getSnapshot()).toMatchObject({ state: 'recording', durationWarning: true })
 
       keepAwakeUntil(stopAt)
-      jest.setSystemTime(stopAt)
-      jest.advanceTimersByTime(1000)
+      vi.setSystemTime(stopAt)
+      vi.advanceTimersByTime(1000)
       expect(getSnapshot()).toMatchObject({ state: 'finalizing', autoStopReason: 'duration' })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('starts a new recording without duration flags after an automatic stop', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const stopAt = 1_000_000 + 5 * 60 * 60 * 1000 - 60_000
     const options = {
       transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' as const },
@@ -444,14 +445,14 @@ describe('recording session singleton', () => {
   })
 
   test('resume turns on the duration warning when active time is in the warning window', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const stopAt = 1_000_000 + 5 * 60 * 60 * 1000 - 60_000
     await attachRecording({
       transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' },
       maxBytes: 1024 * 1024,
     })
     const recorder = lastRecorder()
-    const resumeRecorder = jest.spyOn(recorder, 'resume')
+    const resumeRecorder = vi.spyOn(recorder, 'resume')
 
     keepAwakeUntil(stopAt - 1000)
     now.mockReturnValue(stopAt - 1000)
@@ -471,7 +472,7 @@ describe('recording session singleton', () => {
   })
 
   test('ignores paused wall time and stops before resuming if active time already crossed the limit', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     const stopAtMs = 5 * 60 * 60 * 1000 - 60_000
     mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
     await attachRecording({
@@ -479,7 +480,7 @@ describe('recording session singleton', () => {
       maxBytes: 1024 * 1024,
     })
     const recorder = lastRecorder()
-    const resumeRecorder = jest.spyOn(recorder, 'resume')
+    const resumeRecorder = vi.spyOn(recorder, 'resume')
     dispatchChunk(recorder, 4096)
 
     keepAwakeUntil(1_000_000 + stopAtMs - 500)
@@ -507,7 +508,7 @@ describe('recording session singleton', () => {
     ['deepgram', 9700, 'size'],
     ['soniox', 9700, 'size'],
   ] as const)('uses the byte guard for %s with %s bytes even after the duration threshold', async (engine, bytes, reason) => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
     await attachRecording({
       transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine },
@@ -541,16 +542,16 @@ describe('recording session singleton', () => {
       __setPersistenceForTesting(persistence)
       const presence = new FakeRecordingPresence()
       __setPresenceForTesting(presence)
-      jest.useFakeTimers({ now: 1_000_000 })
+      vi.useFakeTimers({ now: 1_000_000 })
       try {
         await attachRecording(soniox)
-        await jest.advanceTimersByTimeAsync(10_000)
+        await vi.advanceTimersByTimeAsync(10_000)
         dispatchChunk(lastRecorder(), 4096)
 
-        jest.setSystemTime(1_010_000 + 6 * HOUR)
+        vi.setSystemTime(1_010_000 + 6 * HOUR)
         if (first === 'chunk') dispatchChunk(lastRecorder(), 512)
         else if (first === 'pause') pause()
-        else await jest.advanceTimersByTimeAsync(1000)
+        else await vi.advanceTimersByTimeAsync(1000)
 
         expect(getSnapshot()).toMatchObject({
           state: first === 'pause' ? 'paused' : 'recording',
@@ -565,15 +566,15 @@ describe('recording session singleton', () => {
         expect((await persistence.listSessions())[0]).toMatchObject({ lastResumeAt, pausedAccumulatedMs })
 
         if (first === 'pause') resume()
-        await jest.advanceTimersByTimeAsync(5000)
+        await vi.advanceTimersByTimeAsync(5000)
         expect(getElapsedActiveMs(getSnapshot())).toBe(15_000)
       } finally {
-        jest.useRealTimers()
+        vi.useRealTimers()
       }
     })
 
     test('still stops at the limit once that much time was spent awake', async () => {
-      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
       mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 't1', outcome: 'started' })
       await attachRecording(soniox)
       const beforeSleep = 1_000_000 + 4 * HOUR
@@ -599,7 +600,7 @@ describe('recording session singleton', () => {
     })
 
     test('a hidden tab whose timer runs once a minute still counts every minute', async () => {
-      const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000)
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
       await attachRecording(soniox)
       for (let minute = 1; minute <= 5; minute++) {
         now.mockReturnValue(1_000_000 + minute * 60_000)
@@ -628,7 +629,7 @@ describe('recording session singleton', () => {
 
     await attachRecording({ title: 'X', maxBytes: 1024 * 1024 })
     expect(presence.read()).not.toBeNull()
-    const releaseSpy = jest.spyOn(ownerLock, 'release')
+    const releaseSpy = vi.spyOn(ownerLock, 'release')
 
     markError('Mic unplugged')
     await flushAsync()
@@ -648,7 +649,7 @@ describe('recording session singleton', () => {
     await attachRecording({ title: 'X', maxBytes: 1024 * 1024 })
     recordChunk(new Blob([new Uint8Array(4096)]))
     advanceClockPastEmptyFloor()
-    const releaseSpy = jest.spyOn(ownerLock, 'release')
+    const releaseSpy = vi.spyOn(ownerLock, 'release')
 
     const stopPromise = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -686,14 +687,14 @@ describe('recording session singleton', () => {
 
   test('retryable upload error parks without keeping the recording interval alive', async () => {
     const ownerLock = {
-      acquire: jest.fn(async () => true),
-      isHeld: jest.fn(async () => true),
-      release: jest.fn(async () => {}),
+      acquire: vi.fn(async () => true),
+      isHeld: vi.fn(async () => true),
+      release: vi.fn(async () => {}),
     }
     __setOwnerLockForTesting(ownerLock)
     mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'upload boom' })
-    const setIntervalSpy = jest.spyOn(window, 'setInterval')
-    const clearIntervalSpy = jest.spyOn(window, 'clearInterval')
+    const setIntervalSpy = vi.spyOn(window, 'setInterval')
+    const clearIntervalSpy = vi.spyOn(window, 'clearInterval')
 
     await attachRecording({ title: 'X', maxBytes: 1024 * 1024 })
     const intervalsAfterStart = setIntervalSpy.mock.calls.length
@@ -735,7 +736,7 @@ describe('recording session singleton', () => {
           resolveRetryUpload = resolve
         })
     )
-    const setIntervalSpy = jest.spyOn(window, 'setInterval')
+    const setIntervalSpy = vi.spyOn(window, 'setInterval')
 
     const retryPromise = retryFinalizedUpload()
     await flushAsync()
@@ -786,7 +787,7 @@ describe('recording session singleton', () => {
 
   test('markError preserves elapsed active time from an in-progress segment', () => {
     const baseTime = 3_000_000
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(baseTime)
     startMock()
     now.mockReturnValue(baseTime + 2500)
@@ -833,7 +834,7 @@ describe('recording session singleton', () => {
   })
 
   test('__resetForTesting clears listeners as well as snapshot', () => {
-    const listener = jest.fn()
+    const listener = vi.fn()
     subscribe(listener)
     __resetForTesting()
     startMock()
@@ -888,10 +889,10 @@ describe('recording session singleton', () => {
   })
 
   test('failed recorder construction releases the acquired session lock', async () => {
-    const release = jest.fn(async () => {})
+    const release = vi.fn(async () => {})
     const lock: SessionLock = {
-      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
-      isHeld: jest.fn(async () => false),
+      acquire: vi.fn(async (sessionId: string) => ({ sessionId, release })),
+      isHeld: vi.fn(async () => false),
     }
     __setSessionLockForTesting(lock)
 
@@ -921,7 +922,7 @@ describe('recording session singleton', () => {
       transcriptId: 'transcript-encoder-salvage',
       outcome: 'started',
     })
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
     now.mockReturnValue(1_000_000)
     await attachRecording({
       maxBytes: 1024 * 1024,
@@ -1126,7 +1127,7 @@ describe('recording session singleton', () => {
   test('resume publishes presence with the refreshed capture-health baseline', async () => {
     const presence = new FakeRecordingPresence()
     __setPresenceForTesting(presence)
-    const now = jest.spyOn(Date, 'now')
+    const now = vi.spyOn(Date, 'now')
 
     now.mockReturnValue(1_000_000)
     await attachRecording({ title: 'Ordering', maxBytes: 1024 * 1024 })
@@ -1152,16 +1153,16 @@ describe('recording session singleton', () => {
   test('markInterrupted from a non-interruptible state does not run recovery', async () => {
     const presence = new FakeRecordingPresence()
     __setPresenceForTesting(presence)
-    const clearSpy = jest.spyOn(presence, 'clear')
-    const release = jest.fn(async () => {})
+    const clearSpy = vi.spyOn(presence, 'clear')
+    const release = vi.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
-      isHeld: jest.fn(async () => false),
+      acquire: vi.fn(async (sessionId: string) => ({ sessionId, release })),
+      isHeld: vi.fn(async () => false),
     })
-    const ownerRelease = jest.fn(async () => {})
+    const ownerRelease = vi.fn(async () => {})
     __setOwnerLockForTesting({
-      acquire: jest.fn(async () => true),
-      isHeld: jest.fn(async () => false),
+      acquire: vi.fn(async () => true),
+      isHeld: vi.fn(async () => false),
       release: ownerRelease,
     })
 
@@ -1356,7 +1357,7 @@ describe('recording session durability mirror', () => {
   beforeEach(() => {
     __resetForTesting()
     mockRunCaptureUpload.mockReset()
-    jest.mocked(downloadRecording).mockReset()
+    vi.mocked(downloadRecording).mockReset()
     installMediaRecorderMock()
     FakeMediaRecorder.autoDispatchStop = true
     setIdentity({ userId: 'user-123', ready: true })
@@ -1389,7 +1390,7 @@ describe('recording session durability mirror', () => {
     await attachRecording({ maxBytes: 1024 * 1024 })
     dispatchChunk(lastRecorder(), 8192)
     await flushAsync()
-    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('First batch failed'))
+    vi.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('First batch failed'))
     expect(discard()).toBe(true)
     expect(getSnapshot().state).toBe('discarded')
     await flushAsync()
@@ -1444,7 +1445,7 @@ describe('recording session durability mirror', () => {
     // Keep valid keys and enough bytes for the recovery floor, but lose half
     // the init payload. Only the independent expected total catches this.
     await persistence.putChunk(original.sessionId, 0, new Blob([new Uint8Array(4096)]))
-    const remove = jest.spyOn(persistence, 'deleteSession')
+    const remove = vi.spyOn(persistence, 'deleteSession')
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -1477,7 +1478,7 @@ describe('recording session durability mirror', () => {
     const [row] = await persistence.listSessions()
     await persistence.patchSession(row.sessionId, patch)
     store.runtime.chunks[0] = new Blob(['lost'])
-    const read = jest.spyOn(persistence, 'readChunks')
+    const read = vi.spyOn(persistence, 'readChunks')
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -1495,7 +1496,7 @@ describe('recording session durability mirror', () => {
     dispatchChunk(lastRecorder(), 8192)
     await flushAsync()
     store.runtime.chunks[0] = new Blob(['lost'])
-    jest.spyOn(persistence, 'readChunks').mockResolvedValue([])
+    vi.spyOn(persistence, 'readChunks').mockResolvedValue([])
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -1512,26 +1513,26 @@ describe('recording session durability mirror', () => {
     store.runtime.chunks[0] = new Blob(['lost'])
     const gate = Promise.withResolvers<void>()
     const queue = store.runtime.writeQueue!
-    const settled = jest.spyOn(queue, 'whenSettled').mockReturnValueOnce(gate.promise)
-    const read = jest.spyOn(persistence, 'readChunks')
+    const settled = vi.spyOn(queue, 'whenSettled').mockReturnValueOnce(gate.promise)
+    const read = vi.spyOn(persistence, 'readChunks')
     advanceClockPastEmptyFloor()
-    jest.useFakeTimers({ now: Date.now() })
+    vi.useFakeTimers({ now: Date.now() })
     try {
       const stop = stopAndFinalize()
       dispatchStopDrain(lastRecorder(), 512)
-      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
       await stop
       expect(getSnapshot()).toMatchObject({ state: 'error', canRetryUpload: true })
       expect(getSnapshot().errorMessage).toContain('still finishing')
       expect(read).not.toHaveBeenCalled()
       expect(mockRunCaptureUpload).not.toHaveBeenCalled()
       gate.resolve()
-      await jest.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
       expect(read).not.toHaveBeenCalled()
     } finally {
       gate.resolve()
       settled.mockRestore()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -1541,12 +1542,12 @@ describe('recording session durability mirror', () => {
     store.runtime.chunks[0] = new Blob(['lost'])
     const gate = Promise.withResolvers<never>(); const began = Promise.withResolvers<void>()
     const stalled = () => { began.resolve(); return gate.promise }
-    if (phase === 'queue') jest.spyOn(store.runtime.writeQueue!, 'whenSettled').mockImplementationOnce(stalled)
-    else if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
-    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    if (phase === 'queue') vi.spyOn(store.runtime.writeQueue!, 'whenSettled').mockImplementationOnce(stalled)
+    else if (phase === 'row') vi.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') vi.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
     else {
       const read = persistence.listChunkSeqs.bind(persistence)
-      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      const spy = vi.spyOn(persistence, 'listChunkSeqs')
       if (phase === 'second keys') spy.mockImplementationOnce(read)
       spy.mockImplementationOnce(stalled)
     }
@@ -1575,7 +1576,7 @@ describe('recording session durability mirror', () => {
     const gate = Promise.withResolvers<Blob[]>()
     const began = Promise.withResolvers<void>()
     const read = persistence.readChunks.bind(persistence)
-    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    vi.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -1599,7 +1600,7 @@ describe('recording session durability mirror', () => {
     const gate = Promise.withResolvers<Blob[]>()
     const began = Promise.withResolvers<void>()
     const read = persistence.readChunks.bind(persistence)
-    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    vi.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
     advanceClockPastEmptyFloor()
     const stop = stopAndFinalize()
     dispatchStopDrain(lastRecorder(), 512)
@@ -1682,21 +1683,21 @@ describe('recording session durability mirror', () => {
   })
 
   test('attachAndStart stops waiting for a stalled recovery probe without starting the recorder', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       await seedRecovery('pending')
       __setSnapshotForTesting({ state: 'submitted' })
       const listSessions = persistence.listSessions.bind(persistence)
       let unblock!: () => void
       const blocked = new Promise<void>((resolve) => { unblock = resolve })
-      jest.spyOn(persistence, 'listSessions').mockImplementationOnce(async () => {
+      vi.spyOn(persistence, 'listSessions').mockImplementationOnce(async () => {
         await blocked
         return listSessions()
       })
       const probe = runRecoveryProbe()
       const start = expect(attachRecording()).rejects.toThrow('Recording recovery is taking longer than expected')
 
-      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
       await start
       expect(getSnapshot().state).toBe('submitted')
       expect(FakeMediaRecorder.lastInstance).toBeNull()
@@ -1706,7 +1707,7 @@ describe('recording session durability mirror', () => {
       expect(getSnapshot().recoverable?.sessionId).toBe('pending')
       await expect(attachRecording()).rejects.toMatchObject({ code: 'recovery_pending' })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -1886,10 +1887,10 @@ describe('recording session durability mirror', () => {
   test('terminal cleanup deletes persisted data before releasing the session lock', async () => {
     const delayedPersistence = new DelayedDeletePersistence()
     installPersistence(delayedPersistence)
-    const release = jest.fn(async () => {})
+    const release = vi.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release })),
-      isHeld: jest.fn(async () => false),
+      acquire: vi.fn(async (sessionId: string) => ({ sessionId, release })),
+      isHeld: vi.fn(async () => false),
     })
 
     await attachRecording({ title: 'Ordered cleanup', maxBytes: 1024 * 1024 })
@@ -1937,7 +1938,7 @@ describe('recording session durability mirror', () => {
     __setPresenceForTesting(presence)
     const ownerLock = new FakeOwnerLock(false)
     __setOwnerLockForTesting(ownerLock)
-    const releaseOwner = jest.spyOn(ownerLock, 'release')
+    const releaseOwner = vi.spyOn(ownerLock, 'release')
     const session: PersistedSession = {
       sessionId: 'recoverable-1',
       userId: 'user-123',
@@ -2007,11 +2008,11 @@ describe('recording session durability mirror', () => {
     __setPresenceForTesting(presence)
     const lock = new CountingSessionLock()
     __setSessionLockForTesting(lock)
-    const release = jest.fn(async () => {
+    const release = vi.fn(async () => {
       expect(presence.read()?.sessionId ?? null).toBe(anotherSession ? 'another-live' : null)
       lock.held = null
     })
-    jest.spyOn(lock, 'acquire').mockImplementation(async (sessionId) => {
+    vi.spyOn(lock, 'acquire').mockImplementation(async (sessionId) => {
       if (lock.held) return null
       lock.held = sessionId
       return { sessionId, release }
@@ -2062,7 +2063,7 @@ describe('recording session durability mirror', () => {
   test.each(['save', 'download'])('blocks recovered %s after its prefix is deleted', async (action) => {
     await seedRecovery('prefix-gone')
     await runRecoveryProbe()
-    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValue([1, 2])
+    vi.spyOn(persistence, 'listChunkSeqs').mockResolvedValue([1, 2])
     if (action === 'save') {
       await expect(saveRecovered('Original', 'prefix-gone')).resolves.toMatchObject({ ok: false })
     } else {
@@ -2075,7 +2076,7 @@ describe('recording session durability mirror', () => {
   test.each(['save', 'download'])('blocks %s when the second key check loses the prefix', async (action) => {
     await seedRecovery('second-check')
     await runRecoveryProbe()
-    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0]).mockResolvedValueOnce([1])
+    vi.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0]).mockResolvedValueOnce([1])
     if (action === 'save') {
       await expect(saveRecovered('Original', 'second-check')).resolves.toMatchObject({ ok: false })
     } else {
@@ -2088,7 +2089,7 @@ describe('recording session durability mirror', () => {
   test.each(['save', 'download'])('blocks %s on non-Blob chunk values', async (action) => {
     await seedRecovery('non-blob')
     await runRecoveryProbe()
-    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([{ size: 8192 } as Blob])
+    vi.spyOn(persistence, 'readChunks').mockResolvedValueOnce([{ size: 8192 } as Blob])
     if (action === 'save') {
       await expect(saveRecovered('Original', 'non-blob')).resolves.toMatchObject({ ok: false })
     } else {
@@ -2101,7 +2102,7 @@ describe('recording session durability mirror', () => {
   test.each(['save', 'download'])('blocks %s below the actual byte floor despite the saved total', async (action) => {
     await seedRecovery('actual-floor')
     await runRecoveryProbe()
-    jest.spyOn(persistence, 'readChunks').mockResolvedValueOnce([new Blob(['tiny'])])
+    vi.spyOn(persistence, 'readChunks').mockResolvedValueOnce([new Blob(['tiny'])])
     if (action === 'save') {
       await expect(saveRecovered('Original', 'actual-floor')).resolves.toMatchObject({ ok: false })
     } else {
@@ -2123,7 +2124,7 @@ describe('recording session durability mirror', () => {
     await seedRecovery('interrupted-export')
     await runRecoveryProbe()
     let finishRead!: (chunks: Blob[]) => void
-    jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
+    vi.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
     const exporting = exportRecovered('interrupted-export')
     await flushAsync()
     setIdentity({ userId: 'user-123', ready: true, hasStopped: () => true })
@@ -2171,7 +2172,7 @@ describe('recording session durability mirror', () => {
     await expect(saveRecovered('First title', 'retained-retry')).resolves.toMatchObject({ ok: false })
     const file = mockRunCaptureUpload.mock.calls[0][0]
     const submission = mockRunCaptureUpload.mock.calls[0][3].submission
-    const reads = jest.spyOn(persistence, 'listChunkSeqs')
+    const reads = vi.spyOn(persistence, 'listChunkSeqs')
     await expect(saveRecovered('Edited title', 'retained-retry')).resolves.toEqual({ ok: true })
     expect(mockRunCaptureUpload.mock.calls[1][0]).toBe(file)
     expect(mockRunCaptureUpload.mock.calls[1][3].submission).toBe(submission)
@@ -2209,11 +2210,11 @@ describe('recording session durability mirror', () => {
     const gate = Promise.withResolvers<never>()
     const began = Promise.withResolvers<void>()
     const stalled = () => { began.resolve(); return gate.promise }
-    if (phase === 'row') jest.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
-    else if (phase === 'chunks') jest.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
+    if (phase === 'row') vi.spyOn(persistence, 'getSession').mockImplementationOnce(stalled)
+    else if (phase === 'chunks') vi.spyOn(persistence, 'readChunks').mockImplementationOnce(stalled)
     else {
       const read = persistence.listChunkSeqs.bind(persistence)
-      const spy = jest.spyOn(persistence, 'listChunkSeqs')
+      const spy = vi.spyOn(persistence, 'listChunkSeqs')
       if (phase === 'second keys') spy.mockImplementationOnce(read)
       spy.mockImplementationOnce(stalled)
     }
@@ -2241,7 +2242,7 @@ describe('recording session durability mirror', () => {
   test('account invalidation cancels recovered preparation promptly and releases only its claim', async () => {
     await seedRecovery('account-read'); await runRecoveryProbe()
     const gate = Promise.withResolvers<Blob[]>(); const began = Promise.withResolvers<void>()
-    jest.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
+    vi.spyOn(persistence, 'readChunks').mockImplementationOnce(() => { began.resolve(); return gate.promise })
     const saving = saveRecovered('Title', 'account-read'); await began.promise
     setIdentity({ userId: 'user-123', ready: true, accountChanged: true })
     closeRecoveryForAccountChange()
@@ -2256,7 +2257,7 @@ describe('recording session durability mirror', () => {
     await seedRecovery('cancel-read')
     await runRecoveryProbe()
     let finishRead!: (chunks: Blob[]) => void
-    jest.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
+    vi.spyOn(persistence, 'readChunks').mockReturnValueOnce(new Promise((resolve) => { finishRead = resolve }))
     const saving = saveRecovered('Original', 'cancel-read')
     await flushAsync()
     expect(getSnapshot()).toMatchObject({ state: 'recoverable', uploadPhase: 'preparing' })
@@ -2280,7 +2281,7 @@ describe('recording session durability mirror', () => {
     let entered!: () => void
     const began = new Promise<void>((resolve) => { entered = resolve })
     const blocked = new Promise<void>((resolve) => { unblock = resolve })
-    jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (id, canDelete) => {
+    vi.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (id, canDelete) => {
       if (committed) await deleteSession(id, canDelete)
       entered()
       await blocked
@@ -2314,9 +2315,9 @@ describe('recording session durability mirror', () => {
   test('a failed marker and deletion cannot expose another Save in the same page', async () => {
     await seedRecovery('both-failed')
     await seedRecovery('older', { createdAt: Date.now() - 120_000 })
-    const patch = jest.spyOn(persistence, 'patchSession').mockRejectedValueOnce(new Error('marker failed'))
+    const patch = vi.spyOn(persistence, 'patchSession').mockRejectedValueOnce(new Error('marker failed'))
     const deleteSession = persistence.deleteSession.bind(persistence)
-    const remove = jest.spyOn(persistence, 'deleteSession').mockImplementation((id, canDelete) =>
+    const remove = vi.spyOn(persistence, 'deleteSession').mockImplementation((id, canDelete) =>
       id === 'both-failed' ? Promise.reject(new Error('delete failed')) : deleteSession(id, canDelete)
     )
     mockRunCaptureUpload.mockResolvedValueOnce({ kind: 'success', transcriptId: 't1', outcome: 'started' })
@@ -2336,7 +2337,7 @@ describe('recording session durability mirror', () => {
 
   test('persists a confirmed live handoff even when the queue downgraded', async () => {
     installPersistence(new FailingChunkPersistence())
-    jest.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('delete failed'))
+    vi.spyOn(persistence, 'deleteSession').mockRejectedValue(new Error('delete failed'))
     mockRunCaptureUpload.mockResolvedValueOnce({
       kind: 'success', transcriptId: 't1', outcome: 'saved_needs_retry',
     })
@@ -2354,7 +2355,7 @@ describe('recording session durability mirror', () => {
   test.each(['queue', 'marker', 'delete'] as const)(
     'finishes a confirmed save while local %s work stalls',
     async (stage) => {
-      jest.useFakeTimers()
+      vi.useFakeTimers()
       try {
         const sessionLock = new CountingSessionLock()
         const ownerLock = new FakeOwnerLock()
@@ -2364,26 +2365,26 @@ describe('recording session durability mirror', () => {
           kind: 'success', transcriptId: 't1', outcome: 'started',
         })
         await attachRecording({ maxBytes: 1024 * 1024 })
-        await jest.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(0)
         const [row] = await persistence.listSessions()
 
         let unblock!: () => void
         const blocked = new Promise<void>((resolve) => { unblock = resolve })
         if (stage === 'queue') {
           const putChunk = persistence.putChunk.bind(persistence)
-          jest.spyOn(persistence, 'putChunk').mockImplementationOnce(async (...args) => {
+          vi.spyOn(persistence, 'putChunk').mockImplementationOnce(async (...args) => {
             await blocked
             await putChunk(...args)
           })
         } else if (stage === 'marker') {
           const patchSession = persistence.patchSession.bind(persistence)
-          jest.spyOn(persistence, 'patchSession').mockImplementation(async (...args) => {
+          vi.spyOn(persistence, 'patchSession').mockImplementation(async (...args) => {
             if (args[1].cleanupOnly) await blocked
             await patchSession(...args)
           })
         } else {
           const deleteSession = persistence.deleteSession.bind(persistence)
-          jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+          vi.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
             await blocked
             await deleteSession(...args)
           })
@@ -2392,30 +2393,30 @@ describe('recording session durability mirror', () => {
         advanceClockPastEmptyFloor()
         const stopped = stopAndFinalize()
         dispatchStopDrain(lastRecorder(), 512)
-        await jest.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(0)
         expect(getSnapshot().uploadPhase).toBe('settling')
 
-        await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+        await vi.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
         await stopped
         expect(getSnapshot()).toMatchObject({ state: 'submitted', uploadPhase: null })
         expect(sessionLock.held).toBeNull()
         expect(await ownerLock.isHeld()).toBe(false)
 
         unblock()
-        await jest.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(0)
         const remaining = await persistence.getSession(row.sessionId)
         expect(remaining?.cleanupOnly).toBe(stage === 'delete' ? 'started' : undefined)
         expect(remaining !== null).toBe(true)
         expect(hasConfirmedHandoffInPage(row.sessionId, row.userId!)).toBe(stage !== 'delete')
         if (stage === 'queue') expect(await persistence.listChunkSeqs(row.sessionId)).toEqual([])
       } finally {
-        jest.useRealTimers()
+        vi.useRealTimers()
       }
     }
   )
 
   test.each([false, true])('a recovered save settles at the deadline and only re-probes for the same account (switched: %s)', async (switched) => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const delayed = new DelayedDeletePersistence()
       installPersistence(delayed)
@@ -2425,14 +2426,14 @@ describe('recording session durability mirror', () => {
       await seedRecovery('pending', { createdAt: Date.now() - 120_000 })
       await expect(runRecoveryProbe()).resolves.toBe(true)
       expect(getSnapshot().recoverable).toMatchObject({ sessionId: 'saved', remainingCount: 1 })
-      const listSessions = jest.spyOn(delayed, 'listSessions')
+      const listSessions = vi.spyOn(delayed, 'listSessions')
       mockRunCaptureUpload.mockResolvedValue({
         kind: 'success', transcriptId: 't1', outcome: 'saved_status_unknown',
       })
       const saving = saveRecovered('Recovered title', 'saved')
       await delayed.deleteStarted
 
-      await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+      await vi.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
       await expect(saving).resolves.toEqual({ ok: true })
       expect(getSnapshot()).toMatchObject({
         state: 'submitted', uploadPhase: null,
@@ -2446,7 +2447,7 @@ describe('recording session durability mirror', () => {
       await delayed.deleteFinished
       expect(await delayed.getSession('saved')).toMatchObject({ cleanupOnly: 'saved_status_unknown' })
 
-      await jest.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
       if (switched) {
         expect(listSessions).not.toHaveBeenCalled()
         expect(lock.held).toBeNull()
@@ -2463,7 +2464,7 @@ describe('recording session durability mirror', () => {
       expect(mockRunCaptureUpload).toHaveBeenCalledTimes(1)
       await expect(attachRecording()).rejects.toMatchObject({ code: 'recovery_pending' })
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -2503,11 +2504,11 @@ describe('recording session durability mirror', () => {
     const began = Promise.withResolvers<void>()
     const finish = Promise.withResolvers<void>()
     const put = persistence.putChunk.bind(persistence)
-    jest.spyOn(persistence, 'putChunk').mockImplementation(async (id, seq, blob) => {
+    vi.spyOn(persistence, 'putChunk').mockImplementation(async (id, seq, blob) => {
       if (seq === 1) { began.resolve(); await finish.promise }
       await put(id, seq, blob)
     })
-    const remove = jest.spyOn(persistence, 'deleteSession')
+    const remove = vi.spyOn(persistence, 'deleteSession')
     recordChunk(new Blob([new Uint8Array(4096)]))
     await began.promise
     try {
@@ -2539,16 +2540,16 @@ describe('recording session durability mirror', () => {
     installPersistence(delayed)
     const presence = new FakeRecordingPresence()
     __setPresenceForTesting(presence)
-    const release = jest.fn(async () => {})
+    const release = vi.fn(async () => {})
     __setSessionLockForTesting({
-      acquire: jest.fn(async (sessionId: string) => ({ sessionId, release: async () => {} }))
+      acquire: vi.fn(async (sessionId: string) => ({ sessionId, release: async () => {} }))
         .mockImplementationOnce(async (sessionId) => ({ sessionId, release })),
-      isHeld: jest.fn(async () => false),
+      isHeld: vi.fn(async () => false),
     })
-    const ownerRelease = jest.fn(async () => {})
+    const ownerRelease = vi.fn(async () => {})
     __setOwnerLockForTesting({
-      acquire: jest.fn(async () => true),
-      isHeld: jest.fn(async () => false),
+      acquire: vi.fn(async () => true),
+      isHeld: vi.fn(async () => false),
       release: ownerRelease,
     })
 

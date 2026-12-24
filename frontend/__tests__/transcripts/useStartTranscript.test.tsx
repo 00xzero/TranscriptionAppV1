@@ -1,12 +1,13 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 import { setTestAuth } from '../helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/lib/auth/account-bound-fetch', () => ({ accountBoundFetch: jest.fn() }))
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/lib/auth/account-bound-fetch', () => ({ accountBoundFetch: vi.fn() }))
 
-const send = jest.mocked(accountBoundFetch)
+const send = vi.mocked(accountBoundFetch)
 const a = { id: 'a', status: 'error' as const }
 const b = { id: 'b', status: 'error' as const }
 
@@ -23,15 +24,15 @@ function heldRequests() {
 }
 
 const renderStart = () => {
-  const refetch = jest.fn(async () => {})
+  const refetch = vi.fn(async () => {})
   return renderHook(() => useStartTranscript(refetch)).result
 }
 
 beforeEach(() => {
   setTestAuth({ userId: 'account-a', ready: true })
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => { jest.mocked(console.error).mockRestore() })
+afterEach(() => { vi.mocked(console.error).mockRestore() })
 
 test('two starts of one transcript in the same moment send one request', async () => {
   const requests = heldRequests()

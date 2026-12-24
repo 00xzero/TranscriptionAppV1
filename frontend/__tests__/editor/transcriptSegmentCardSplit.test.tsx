@@ -1,3 +1,4 @@
+import { describe, expect, it, type Mock, vi } from 'vitest'
 import { act, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import TranscriptSegmentCard, { type TranscriptSegmentCardProps } from '@/app/(app)/editor/[id]/components/TranscriptSegmentCard'
 import { useEditorKeyboardShortcuts } from '@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts'
@@ -33,18 +34,18 @@ function setup(overrides: Partial<TranscriptSegmentCardProps> = {}) {
     isEditing: true,
 
     saveStatus: undefined,
-    onSegmentClick: jest.fn(),
-    onWordClick: jest.fn(),
-    onSpeakerClick: jest.fn(),
-    setEditingId: jest.fn(),
+    onSegmentClick: vi.fn(),
+    onWordClick: vi.fn(),
+    onSpeakerClick: vi.fn(),
+    setEditingId: vi.fn(),
     getCurrentSegment: () => segment,
-    scheduleSave: jest.fn(),
-    onSplit: jest.fn(),
+    scheduleSave: vi.fn(),
+    onSplit: vi.fn(),
     caretHint: () => undefined,
     flashing: false,
-    onTextInput: jest.fn(),
-    sealTyping: jest.fn(),
-    onHistory: jest.fn(),
+    onTextInput: vi.fn(),
+    sealTyping: vi.fn(),
+    onHistory: vi.fn(),
     ...overrides,
   }
   const view = render(<TooltipProvider><TranscriptSegmentCard {...props} /></TooltipProvider>)
@@ -190,10 +191,10 @@ describe('splitting from the segment editor', () => {
           playbackClock={createPlaybackClock()} matchesForSeg={[]} matchIndex={-1}
           speakerLabel="Speaker 1" speakerColor="#4F638C" speakerAvatar="S1" speakerOrganisation={null}
           needHeader isEditing={false} saveStatus={undefined}
-          onSegmentClick={jest.fn()} onWordClick={jest.fn()} onSpeakerClick={jest.fn()}
-          setEditingId={jest.fn()} getCurrentSegment={() => segment} scheduleSave={jest.fn()}
-          onSplit={jest.fn()} caretHint={() => undefined} locked={false} flashing={false}
-          onTextInput={jest.fn()} sealTyping={jest.fn()} onHistory={jest.fn()}
+          onSegmentClick={vi.fn()} onWordClick={vi.fn()} onSpeakerClick={vi.fn()}
+          setEditingId={vi.fn()} getCurrentSegment={() => segment} scheduleSave={vi.fn()}
+          onSplit={vi.fn()} caretHint={() => undefined} locked={false} flashing={false}
+          onTextInput={vi.fn()} sealTyping={vi.fn()} onHistory={vi.fn()}
         />
       </TooltipProvider>
     )
@@ -238,15 +239,15 @@ describe('the undo history from the segment editor', () => {
     expect(undo.defaultPrevented).toBe(true)
     fireEvent.keyDown(textarea, { key: 'y', ctrlKey: true })
     fireEvent.keyDown(textarea, { key: 'Z', metaKey: true, shiftKey: true })
-    expect(jest.mocked(props.onHistory).mock.calls).toEqual([['undo'], ['redo'], ['redo']])
+    expect(vi.mocked(props.onHistory).mock.calls).toEqual([['undo'], ['redo'], ['redo']])
   })
 
   it('handles Ctrl+Z once, with the editor-wide shortcut also listening', () => {
-    const windowUndo = jest.fn()
+    const windowUndo = vi.fn()
     function Shortcuts() {
       useEditorKeyboardShortcuts({
-        togglePlay: jest.fn(), seekRelative: jest.fn(), openFindReplaceModal: jest.fn(), openExportModal: jest.fn(),
-        handleReturnToTop: jest.fn(), onHistory: windowUndo,
+        togglePlay: vi.fn(), seekRelative: vi.fn(), openFindReplaceModal: vi.fn(), openExportModal: vi.fn(),
+        handleReturnToTop: vi.fn(), onHistory: windowUndo,
       })
       return null
     }
@@ -272,13 +273,13 @@ describe('the undo history from the segment editor', () => {
     const { props, textarea } = setup()
     fireEvent.keyDown(textarea, { key: 'ArrowLeft' })
     expect(props.sealTyping).toHaveBeenLastCalledWith('s1')
-    ;(props.sealTyping as jest.Mock).mockClear()
+    ;(props.sealTyping as Mock).mockClear()
     fireEvent.pointerDown(textarea)
     expect(props.sealTyping).toHaveBeenLastCalledWith('s1')
   })
 
   it('a card scrolling away ends only its own segment\'s typing step', () => {
-    const sealTyping = jest.fn()
+    const sealTyping = vi.fn()
     const { unmount } = render(
       <TooltipProvider>
         <TranscriptSegmentCard
@@ -286,10 +287,10 @@ describe('the undo history from the segment editor', () => {
           playbackClock={createPlaybackClock()} matchesForSeg={[]} matchIndex={-1}
           speakerLabel="Speaker 1" speakerColor="#4F638C" speakerAvatar="S1" speakerOrganisation={null}
           needHeader isEditing={false} saveStatus={undefined}
-          onSegmentClick={jest.fn()} onWordClick={jest.fn()} onSpeakerClick={jest.fn()}
-          setEditingId={jest.fn()} getCurrentSegment={() => segment} scheduleSave={jest.fn()}
-          onSplit={jest.fn()} caretHint={() => undefined} locked={false} flashing={false}
-          onTextInput={jest.fn()} sealTyping={sealTyping} onHistory={jest.fn()}
+          onSegmentClick={vi.fn()} onWordClick={vi.fn()} onSpeakerClick={vi.fn()}
+          setEditingId={vi.fn()} getCurrentSegment={() => segment} scheduleSave={vi.fn()}
+          onSplit={vi.fn()} caretHint={() => undefined} locked={false} flashing={false}
+          onTextInput={vi.fn()} sealTyping={sealTyping} onHistory={vi.fn()}
         />
       </TooltipProvider>
     )
@@ -302,7 +303,7 @@ describe('the undo history from the segment editor', () => {
     ['input before compositionend (Chrome)', 'inputFirst'],
     ['compositionend before input (Safari)', 'endFirst'],
   ])('records an input-method composition once, %s', (_name, order) => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       const { props, textarea } = setup()
       textarea.setSelectionRange(TEXT.length, TEXT.length)
@@ -319,7 +320,7 @@ describe('the undo history from the segment editor', () => {
         fireEvent.compositionEnd(textarea)
         fireEvent.change(textarea, { target: { value: composed } })
       }
-      act(() => { jest.runOnlyPendingTimers() })
+      act(() => { vi.runOnlyPendingTimers() })
       expect(props.onTextInput).toHaveBeenCalledTimes(1)
       expect(props.onTextInput).toHaveBeenCalledWith('s1', expect.objectContaining({
         inputType: 'insertCompositionText', composition: true,
@@ -327,7 +328,7 @@ describe('the undo history from the segment editor', () => {
       }))
       expect(props.scheduleSave).toHaveBeenCalledTimes(1)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -452,8 +453,8 @@ describe('the undo history from the segment editor', () => {
     expect(props.onTextInput).toHaveBeenCalledTimes(1)
     expect(props.scheduleSave).toHaveBeenCalledTimes(1)
     expect(props.scheduleSave).toHaveBeenCalledWith(segment.id, TEXT + '日本')
-    expect((props.scheduleSave as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
-      (props.setEditingId as jest.Mock).mock.invocationCallOrder[0],
+    expect((props.scheduleSave as Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (props.setEditingId as Mock).mock.invocationCallOrder[0],
     )
   })
 

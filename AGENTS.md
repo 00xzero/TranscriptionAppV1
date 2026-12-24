@@ -30,7 +30,7 @@ npm run dev           # http://localhost:3000 (Turbopack); compiles the app's pa
 npm run build
 npm run typecheck
 npm run lint
-npm test              # all Jest tests; add a path to run some
+npm test              # all Vitest tests; add a path or part of a name to run some
 npm run test:ci       # the same, one at a time
 npm run test:db       # database tests against the running local stack (leaves its data alone)
 npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
@@ -153,9 +153,11 @@ The layering is load-bearing. Respect it when adding code:
 ## Testing
 
 - Browser journeys are in `frontend/e2e/tests/`, by domain (`.docs/how-it-works/browser-tests.md`). Use one only for what needs screen, server and database together, or a real browser; otherwise use the cheapest test that would catch the problem.
-- Jest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
+- Vitest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
 - `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `nightly.yml` adds the slower journeys (`@nightly`) and every planted break. Merge only when it is green.
 - A new or rewritten test counts once it has been seen to fail: break the feature and watch it go red. If the break matters (saving, recording, accounts, payment), keep it as a patch in `planted-breaks/`.
+- Give `beforeEach` a body in braces: Vitest calls whatever it returns as a clean-up. A stored snapshot that Vitest calls obsolete is no longer compared: fix its label, never write it again.
+- Never put real client names, people or upload titles in a test.
 - Check what a person would see or what was stored, not which internal function was called.
 - Run `npm run test:db` after changing the database. `test:db:clean` pins hosted's Postgres build; keep the pin in step with hosted.
 - Don't run the full suite inside Docker beside a running stack: it runs out of memory.

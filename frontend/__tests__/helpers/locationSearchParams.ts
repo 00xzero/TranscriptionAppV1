@@ -5,9 +5,9 @@ import { useSyncExternalStore } from 'react'
  * window.location, including window.history.pushState / replaceState and
  * Back / Forward. jsdom has no router, so mock next/navigation with this:
  *
- *   jest.mock('next/navigation', () => ({
+ *   vi.mock('next/navigation', async () => ({
  *     ...,
- *     useSearchParams: () => jest.requireActual('../helpers/locationSearchParams').useLocationSearchParams(),
+ *     useSearchParams: (await import('../helpers/locationSearchParams')).useLocationSearchParams,
  *   }))
  */
 const CHANGE = 'test:locationchange'

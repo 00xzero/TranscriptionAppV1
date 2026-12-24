@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import type { ProjectVoicePeer } from '@/contracts/db'
 import { previewDisplay, voiceDisplay } from '@/lib/speakers/display'
 import { SPEAKER_COLOR_FALLBACK } from '@/lib/speakers/palette'

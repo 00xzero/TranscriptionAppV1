@@ -1,3 +1,4 @@
+import { expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useCurrentWordIndex } from '@/app/(app)/editor/[id]/hooks/useCurrentWordIndex'
 import { createPlaybackClock, type PlaybackClock } from '@/app/(app)/editor/[id]/playbackClock'

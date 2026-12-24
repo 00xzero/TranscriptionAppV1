@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   FakeOwnerLock,
   NoopOwnerLock,
@@ -55,12 +56,12 @@ describe('WebLocksOwnerLock', () => {
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: jest.fn((name: string, _opts: unknown, cb: LockCb) => {
+        request: vi.fn((name: string, _opts: unknown, cb: LockCb) => {
           if (!available) return Promise.resolve(cb(null))
           heldNames.push(name)
           return Promise.resolve(cb({ name }))
         }),
-        query: jest.fn(async () => ({
+        query: vi.fn(async () => ({
           held: heldNames.map((name) => ({ name })),
           pending: [],
         })),
@@ -86,8 +87,8 @@ describe('WebLocksOwnerLock', () => {
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: jest.fn(),
-        query: jest.fn(async () => {
+        request: vi.fn(),
+        query: vi.fn(async () => {
           throw new Error('query failed')
         }),
       },

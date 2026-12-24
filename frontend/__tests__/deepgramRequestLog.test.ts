@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { findLoggedRequest, listLoggedRequests, readLoggedRequest } from '@/infra/deepgram/request-log'
 
@@ -11,7 +12,7 @@ const logged = (over: Record<string, unknown> = {}) => ({
 
 const ENV = { ...process.env }
 const realFetch = global.fetch
-const mockFetch = jest.fn()
+const mockFetch = vi.fn()
 /** Answers `/projects`, then each later call with the next of `answers`. */
 function serve(...answers: unknown[]) {
   mockFetch.mockReset()

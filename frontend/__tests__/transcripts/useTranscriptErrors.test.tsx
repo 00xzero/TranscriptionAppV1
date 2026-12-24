@@ -1,10 +1,11 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { TranscriptSummary } from '@/contracts/db'
 import { fetchJobErrors, type JobError } from '@/lib/supabase/queries'
 import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { makeTranscript } from '../projects/fixtures'
 
-const read = jest.mocked(fetchJobErrors)
+const read = vi.mocked(fetchJobErrors)
 const failed = (id: string, updated_at = '2026-12-01T00:00:00Z') => makeTranscript({ id, status: 'error', updated_at })
 const reason = (error: string): JobError => ({ error, error_type: 'transcription_error' })
 
@@ -23,9 +24,9 @@ function renderErrors(initial: TranscriptSummary[]) {
 
 beforeEach(() => {
   read.mockReset()
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => { jest.mocked(console.error).mockRestore() })
+afterEach(() => { vi.mocked(console.error).mockRestore() })
 
 test('asks once for each failure, whatever order answers arrive in', async () => {
   const reads = heldReads()

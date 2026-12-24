@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { NextRequest } from 'next/server'
 import { createClient } from '@/infra/supabase/server'
@@ -10,7 +11,7 @@ import { GET as exportText } from '@/app/api/transcripts/[id]/export/txt/route'
 import { POST as deleteTranscript } from '@/app/api/transcripts/[id]/delete/route'
 import { POST as deleteProject } from '@/app/api/projects/[id]/delete/route'
 
-jest.mock('@/infra/supabase/server', () => ({ createClient: jest.fn() }))
+vi.mock('@/infra/supabase/server', () => ({ createClient: vi.fn() }))
 
 // Renewing the session makes a request wait for WorkOS. Only the deletes can
 // outlast the token the proxy hands them.
@@ -20,14 +21,14 @@ describe('which routes renew the session', () => {
 
   /** How the route opened its client; the rest of the route is not run. */
   async function clientOptions(route: () => Promise<unknown>) {
-    jest.mocked(createClient).mockReset().mockRejectedValue(new Error('stop here'))
+    vi.mocked(createClient).mockReset().mockRejectedValue(new Error('stop here'))
     await route().catch(() => {})
     expect(createClient).toHaveBeenCalledTimes(1)
-    return jest.mocked(createClient).mock.calls[0][0]
+    return vi.mocked(createClient).mock.calls[0][0]
   }
 
-  beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}))
-  afterEach(() => jest.restoreAllMocks())
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => vi.restoreAllMocks())
 
   test.each([
     ['create', () => createTranscript(request('POST'))],

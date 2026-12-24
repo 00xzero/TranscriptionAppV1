@@ -1,8 +1,9 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, test } from 'vitest'
 
 // The row schemas in contracts/db.ts against the generated database types.
 // The checks are types: `npm run typecheck` fails when a schema and its table
-// disagree on column names (a renamed, added or dropped column). Jest only
+// disagree on column names (a renamed, added or dropped column). Vitest only
 // strips types, so the runtime test just lists what is covered.
 import type { z } from 'zod'
 import type { Tables } from '@/infra/supabase/types'
@@ -51,7 +52,7 @@ holds<SameColumns<typeof TagSchema, Tables<'tags'>>>()
 holds<RealColumns<typeof TranscriptTagSchema, Tables<'transcript_tags'>>>()
 holds<RealColumns<typeof TranscriptSummarySchema, Tables<'transcripts'>>>()
 
-// Jest needs one test per file; the checks above are the real ones.
+// Vitest needs one test per file; the checks above are the real ones.
 test('lists the tables whose row schemas are checked', () => {
   expect(COVERED).toEqual([
     'transcripts', 'projects', 'jobs', 'speakers', 'organisations', 'people',

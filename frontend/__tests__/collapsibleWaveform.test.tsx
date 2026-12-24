@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { pointer } from './helpers/scrubPointer'
@@ -27,7 +28,7 @@ function ScrubberHintFocusHarness({ collapsed = false }: { collapsed?: boolean }
 
 // Helper to mock getBoundingClientRect on the scrubber bar
 function mockBarRect(el: HTMLElement, left: number, width: number) {
-  jest.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
     left,
     right: left + width,
     width,
@@ -66,13 +67,13 @@ describe('CollapsibleWaveform', () => {
     )
 
   beforeEach(() => {
-    jest.clearAllMocks()
-    jest.useFakeTimers()
+    vi.clearAllMocks()
+    vi.useFakeTimers()
   })
 
   afterEach(() => {
-    jest.runOnlyPendingTimers()
-    jest.useRealTimers()
+    vi.runOnlyPendingTimers()
+    vi.useRealTimers()
   })
 
   it('renders mini progress bar when collapsed', () => {
@@ -83,55 +84,55 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('waits for a deliberate hover every time, even after another hint was shown', () => {
-    renderMiniProgress({ onScrub: jest.fn() })
+    renderMiniProgress({ onScrub: vi.fn() })
     const slider = screen.getByRole('slider', { name: 'Audio scrubber' })
 
     pointer.move(slider)
-    act(() => { jest.advanceTimersByTime(699) })
+    act(() => { vi.advanceTimersByTime(699) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-    act(() => { jest.advanceTimersByTime(1) })
+    act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByRole('tooltip')).toHaveTextContent('Scrub audio')
 
     fireEvent(slider, new MouseEvent('pointerout', { bubbles: true, buttons: 0, relatedTarget: document.body }))
     pointer.move(slider)
-    act(() => { jest.advanceTimersByTime(699) })
+    act(() => { vi.advanceTimersByTime(699) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-    act(() => { jest.advanceTimersByTime(1) })
+    act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByRole('tooltip')).toHaveTextContent('Scrub audio')
   })
 
   it('cancels a pending hint on press and keeps it hidden through dragging and release', () => {
-    renderMiniProgress({ onScrub: jest.fn() })
+    renderMiniProgress({ onScrub: vi.fn() })
     const slider = screen.getByRole('slider', { name: 'Audio scrubber' })
     mockBarRect(slider, 0, 400)
 
     pointer.move(slider, { clientX: 100 })
-    act(() => { jest.advanceTimersByTime(150) })
+    act(() => { vi.advanceTimersByTime(150) })
     pointer.down(slider, { clientX: 100, buttons: 1 })
     pointer.move(slider, { clientX: 200, buttons: 1 })
-    act(() => { jest.advanceTimersByTime(1000) })
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
     pointer.up(slider, { buttons: 0 })
     pointer.move(slider, { clientX: 201, buttons: 0 })
-    act(() => { jest.advanceTimersByTime(1000) })
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 
     fireEvent(slider, new MouseEvent('pointerout', { bubbles: true, buttons: 0, relatedTarget: document.body }))
     pointer.move(slider, { clientX: 202, buttons: 0 })
-    act(() => { jest.advanceTimersByTime(700) })
+    act(() => { vi.advanceTimersByTime(700) })
     expect(screen.getByRole('tooltip')).toHaveTextContent('Scrub audio')
   })
 
   it('dismisses an open hint on a plain seek and restores it for keyboard focus', () => {
-    renderMiniProgress({ onScrub: jest.fn() })
+    renderMiniProgress({ onScrub: vi.fn() })
     const slider = screen.getByRole('slider', { name: 'Audio scrubber' })
     pointer.move(slider)
-    act(() => { jest.advanceTimersByTime(700) })
+    act(() => { vi.advanceTimersByTime(700) })
     expect(screen.getByRole('tooltip')).toBeInTheDocument()
 
     pointer.down(slider)
     pointer.up(slider)
-    act(() => { jest.advanceTimersByTime(1000) })
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 
     fireEvent.blur(slider)
@@ -141,9 +142,9 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('does not show a hint for a hidden mini scrubber', () => {
-    renderMiniProgress({ interactive: false, onScrub: jest.fn() })
+    renderMiniProgress({ interactive: false, onScrub: vi.fn() })
     pointer.move(screen.getByRole('slider'))
-    act(() => { jest.advanceTimersByTime(1000) })
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
@@ -158,15 +159,15 @@ describe('CollapsibleWaveform', () => {
     rerender(<ScrubberHintFocusHarness collapsed />)
     const mini = screen.getByRole('slider', { name: 'Audio scrubber' })
     expect(mini).toHaveFocus()
-    act(() => { jest.advanceTimersByTime(1000) })
+    act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
 
     // Starting a new hover makes the hint available, with its usual delay.
     fireEvent(mini, new MouseEvent('pointerover', { bubbles: true, buttons: 0, relatedTarget: document.body }))
     pointer.move(mini, { buttons: 0 })
-    act(() => { jest.advanceTimersByTime(699) })
+    act(() => { vi.advanceTimersByTime(699) })
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
-    act(() => { jest.advanceTimersByTime(1) })
+    act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByRole('tooltip')).toHaveTextContent('Scrub audio')
   })
 
@@ -181,7 +182,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('removes the mini progress bar from keyboard navigation when hidden', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ interactive: false, onScrub })
     const slider = screen.getByRole('slider', { name: 'Audio scrubber' })
 
@@ -223,7 +224,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('calls onScrub with correct fraction on mouse down at 50%', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 0, 200)
@@ -233,7 +234,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('calls onScrub with 0 on mouse down at left edge', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 100, 400)
@@ -243,7 +244,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('calls onScrub with 1 on mouse down at right edge', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 0, 300)
@@ -253,7 +254,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('returns safe default when scrubber width is zero', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 100, 0)
@@ -263,7 +264,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('clamps fraction to 0-1 for out-of-bounds drags', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 100, 200)
@@ -279,7 +280,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('supports keyboard scrub-to-start with Home when onScrub is provided', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     fireEvent.keyDown(slider, { key: 'Home' })
@@ -287,7 +288,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('supports keyboard scrubbing with arrow/end keys', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ audioProgress: 40, onScrub })
     const slider = screen.getByRole('slider')
 
@@ -299,7 +300,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('supports drag-to-scrub via mousedown + mousemove + mouseup', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 0, 400)
@@ -328,7 +329,7 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('renders local drag preview during scrubbing and resets to prop progress on release', () => {
-    const onScrub = jest.fn()
+    const onScrub = vi.fn()
     renderMiniProgress({ audioProgress: 40, onScrub })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 0, 400)
@@ -359,9 +360,9 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('calls onScrubStart on drag start and onScrubEnd on drag end', () => {
-    const onScrub = jest.fn()
-    const onScrubStart = jest.fn()
-    const onScrubEnd = jest.fn()
+    const onScrub = vi.fn()
+    const onScrubStart = vi.fn()
+    const onScrubEnd = vi.fn()
     renderMiniProgress({ onScrub, onScrubStart, onScrubEnd })
     const slider = screen.getByRole('slider')
     mockBarRect(slider, 0, 400)
@@ -380,8 +381,8 @@ describe('CollapsibleWaveform', () => {
   })
 
   it('does not call onScrubStart/onScrubEnd when onScrub is not provided', () => {
-    const onScrubStart = jest.fn()
-    const onScrubEnd = jest.fn()
+    const onScrubStart = vi.fn()
+    const onScrubEnd = vi.fn()
     renderMiniProgress({ onScrubStart, onScrubEnd })
     const slider = screen.getByRole('slider', { name: 'Audio scrubber' })
 

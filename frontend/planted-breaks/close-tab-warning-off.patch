@@ -1,5 +1,5 @@
 What a person sees: they can close the tab mid-recording without being warned.
-test: jest __tests__/recording/RecordingSessionContext.test.tsx
+test: vitest run __tests__/recording/RecordingSessionContext.test.tsx
 fails: closing the tab while recording: warns = true
 
 diff --git a/lib/recording/RecordingSessionContext.tsx b/lib/recording/RecordingSessionContext.tsx

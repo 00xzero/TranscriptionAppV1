@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -11,24 +12,24 @@ import {
   fetchPeopleDirectory,
   renameOrganisation,
 } from '@/lib/supabase/queries'
-import { makeTranscript, transcriptProviderData } from '../projects/fixtures'
+import { makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
-const mockPush = jest.fn()
+const mockPush = vi.fn()
 let mockSearch = ''
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => '/people',
-  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => ({ push: mockPush, replace: vi.fn(), back: vi.fn() }),
   useSearchParams: () => new URLSearchParams(mockSearch),
 }))
 
-const mockUseTranscriptsData = jest.fn()
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+const mockUseTranscriptsData = vi.fn()
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useTranscriptsData: () => mockUseTranscriptsData(),
-  useProjectsData: () => require('../projects/fixtures').projectProviderData([]),
+  useProjectsData: () => projectProviderData([]),
 }))
 
-const mockToast = jest.fn()
-jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
+const mockToast = vi.fn()
+vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
 
 const TRANSCRIPT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
@@ -55,7 +56,7 @@ const rowNames = () => screen.getAllByTestId(/^person-row-/).map((row) => row.ge
 const page = () => <TooltipProvider><PeopleLayout><PeoplePage /></PeopleLayout></TooltipProvider>
 
 async function renderPage(data: PeopleDirectory = directory) {
-  jest.mocked(fetchPeopleDirectory).mockResolvedValue(data)
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue(data)
   const user = userEvent.setup()
   render(page())
   await waitForDirectory()
@@ -66,7 +67,7 @@ async function renderPage(data: PeopleDirectory = directory) {
 const waitForDirectory = () => waitFor(() => expect(screen.queryByTestId('people-list-skeleton')).not.toBeInTheDocument())
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockSearch = ''
   mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
     makeTranscript({ id: TRANSCRIPT_ID, title: 'Q3 steering' }),
@@ -190,7 +191,7 @@ describe('the organisation filter', () => {
   })
 
   test('with one organisation selected, it can be renamed', async () => {
-    jest.mocked(renameOrganisation).mockResolvedValue({ ...organisation('acme', 'ACME Ltd', 1) })
+    vi.mocked(renameOrganisation).mockResolvedValue({ ...organisation('acme', 'ACME Ltd', 1) })
     const user = await renderPage()
 
     await user.click(chip(/^ACME/))
@@ -208,7 +209,7 @@ describe('the organisation filter', () => {
   })
 
   test('a duplicate organisation name is refused in the dialog', async () => {
-    jest.mocked(renameOrganisation).mockRejectedValue({ code: '23505' })
+    vi.mocked(renameOrganisation).mockRejectedValue({ code: '23505' })
     const user = await renderPage()
 
     await user.click(chip(/^ACME/))
@@ -221,7 +222,7 @@ describe('the organisation filter', () => {
   })
 
   test('deleting it clears it from its people and deletes nobody', async () => {
-    jest.mocked(deleteOrganisation).mockResolvedValue(undefined)
+    vi.mocked(deleteOrganisation).mockResolvedValue(undefined)
     const user = await renderPage()
 
     await user.click(chip(/^ACME/))
@@ -239,11 +240,11 @@ describe('the organisation filter', () => {
 
 describe('adding a person', () => {
   test('keeps the created person in the directory if the follow-up read fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const created = { ...blair, id: 'new-person', name: 'Dana' }
-    jest.mocked(createPerson).mockResolvedValue(created)
+    vi.mocked(createPerson).mockResolvedValue(created)
     const user = await renderPage()
-    jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
     await user.click(screen.getByRole('button', { name: 'New person' }))
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Dana')
     await user.click(screen.getByRole('button', { name: 'Create' }))
@@ -259,7 +260,7 @@ describe('adding a person', () => {
   })
 
   test('a namesake is created knowingly, with Create another', async () => {
-    jest.mocked(createPerson).mockResolvedValue({ ...blair, id: 'blair-2' })
+    vi.mocked(createPerson).mockResolvedValue({ ...blair, id: 'blair-2' })
     mockSearch = `from=${TRANSCRIPT_ID}`
     const user = await renderPage()
 
@@ -277,17 +278,17 @@ describe('adding a person', () => {
   })
 
   test('a name sent again after a lost answer keeps its id, and only until the dialog closes', async () => {
-    jest.mocked(createPerson).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.mocked(createPerson).mockRejectedValue(new TypeError('Failed to fetch'))
     const user = await renderPage()
     const send = async (name: string) => {
-      const sent = jest.mocked(createPerson).mock.calls.length
+      const sent = vi.mocked(createPerson).mock.calls.length
       const field = screen.getByRole('textbox', { name: 'Name' })
       await user.clear(field)
       await user.type(field, name)
       await user.click(screen.getByRole('button', { name: 'Create' }))
       await waitFor(() => expect(createPerson).toHaveBeenCalledTimes(sent + 1))
       await screen.findByRole('alert')
-      return jest.mocked(createPerson).mock.lastCall![1]
+      return vi.mocked(createPerson).mock.lastCall![1]
     }
 
     await user.click(screen.getByRole('button', { name: 'New person' }))
@@ -327,8 +328,8 @@ test('a from that is not a transcript id is ignored', async () => {
 })
 
 test('a failed load offers to try again', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
-  jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(directory)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(directory)
   const user = userEvent.setup()
   render(page())
 
@@ -338,7 +339,7 @@ test('a failed load offers to try again', async () => {
 
 test('while loading, shows the heading and placeholder rows in the loaded layout', async () => {
   let finish!: (value: PeopleDirectory) => void
-  jest.mocked(fetchPeopleDirectory).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+  vi.mocked(fetchPeopleDirectory).mockReturnValue(new Promise((resolve) => { finish = resolve }))
   render(page())
 
   expect(screen.getByTestId('people-list-skeleton')).toBeInTheDocument()

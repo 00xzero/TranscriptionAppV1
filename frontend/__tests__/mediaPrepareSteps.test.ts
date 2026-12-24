@@ -1,17 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { existsSync, ReadStream } from 'node:fs'
 import { truncate, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-const prepareAudioFileMock = jest.fn()
-const probeSourceMediaMock = jest.fn()
-const scanAudioDurationMock = jest.fn()
-const uploadMock = jest.fn()
+const prepareAudioFileMock = vi.fn()
+const probeSourceMediaMock = vi.fn()
+const scanAudioDurationMock = vi.fn()
+const uploadMock = vi.fn()
 let uploadSignal: AbortSignal | null = null
 
-jest.mock('@/lib/audio/ffmpeg', () => {
+vi.mock('@/lib/audio/ffmpeg', () => {
     class ProcessTimeoutError extends Error {
         constructor(command: string, timeoutMs: number) {
             super(`${command} timed out after ${timeoutMs}ms`)
@@ -26,15 +27,15 @@ jest.mock('@/lib/audio/ffmpeg', () => {
     }
 })
 
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
     createAbortableAdminClient: (signal: AbortSignal) => {
         uploadSignal = signal
         return { storage: { from: () => ({ upload: uploadMock }) } }
     },
 }))
 
-jest.mock('@/infra/supabase/storage', () => ({
-    getSignedMediaUrl: jest.fn(async () => ({ url: 'https://storage.test/source', error: null })),
+vi.mock('@/infra/supabase/storage', () => ({
+    getSignedMediaUrl: vi.fn(async () => ({ url: 'https://storage.test/source', error: null })),
 }))
 
 import { ProcessTimeoutError } from '@/lib/audio/ffmpeg'
@@ -380,7 +381,7 @@ describe('convertAndUpload', () => {
     }
 
     beforeEach(() => {
-        jest.clearAllMocks()
+        vi.clearAllMocks()
         outDir = null
         uploadSignal = null
         writesOutput(28 * MB)
@@ -459,14 +460,14 @@ describe('convertAndUpload', () => {
         })
 
         test('a scan that fails rejects the output', async () => {
-            jest.spyOn(console, 'warn').mockImplementation(() => {})
+            vi.spyOn(console, 'warn').mockImplementation(() => {})
             scanAudioDurationMock.mockRejectedValue(new Error('ffprobe packets exited with code 1'))
             await expect(runUnsized(setup())).resolves.toMatchObject({ outcome: 'rejected', reason: 'duration_mismatch' })
             expect(uploadMock).not.toHaveBeenCalled()
         })
 
         test('a failed conversion stops the scan', async () => {
-            jest.spyOn(console, 'warn').mockImplementation(() => {})
+            vi.spyOn(console, 'warn').mockImplementation(() => {})
             let scanSignal: AbortSignal | null = null
             scanAudioDurationMock.mockImplementation((_url: string, opts: { signal: AbortSignal }) => {
                 scanSignal = opts.signal

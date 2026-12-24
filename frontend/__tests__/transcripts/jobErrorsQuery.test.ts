@@ -1,7 +1,8 @@
-const mockFrom = jest.fn()
-jest.mock('@/infra/supabase/client', () => ({ createClient: () => ({ from: mockFrom }) }))
+import { expect, test, vi } from 'vitest'
+const mockFrom = vi.fn()
+vi.mock('@/infra/supabase/client', () => ({ createClient: () => ({ from: mockFrom }) }))
 
-const { fetchJobErrors } = jest.requireActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
+const { fetchJobErrors } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 function mockAnswer(answer: { data: unknown; error: unknown }) {
   mockFrom.mockImplementation(() => {

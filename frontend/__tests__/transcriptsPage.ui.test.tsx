@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -11,23 +12,23 @@ import { getAccessToken } from '@/infra/workos/access-token'
 import { fetchJobErrors, fetchTagsSnapshot } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/infra/workos/access-token', () => ({
-  getAccessToken: jest.fn(async () => 'token-for-a'),
-  notifyAccountChanged: jest.fn(),
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/infra/workos/access-token', () => ({
+  getAccessToken: vi.fn(async () => 'token-for-a'),
+  notifyAccountChanged: vi.fn(),
 }))
 
-const mockToast = jest.fn()
+const mockToast = vi.fn()
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
-const mockDeleteTranscript = jest.fn()
-const mockRefetch = jest.fn()
-const mockReplace = jest.fn()
-const mockOpenCaptureModal = jest.fn()
-const mockUseProjectsData = jest.fn()
+const mockDeleteTranscript = vi.fn()
+const mockRefetch = vi.fn()
+const mockReplace = vi.fn()
+const mockOpenCaptureModal = vi.fn()
+const mockUseProjectsData = vi.fn()
 const originalFetchDescriptor = Object.getOwnPropertyDescriptor(global, 'fetch')
 
 const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
@@ -56,15 +57,15 @@ const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
   ...overrides,
 })
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: jest.fn(),
+    push: vi.fn(),
     replace: mockReplace,
   }),
   useSearchParams: () => new URLSearchParams(),
 }))
 
-jest.mock('next/link', () => {
+vi.mock('next/link', () => {
   function MockNextLink({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
     return (
       <a href={href} {...props}>
@@ -74,16 +75,16 @@ jest.mock('next/link', () => {
   }
 
   MockNextLink.displayName = 'MockNextLink'
-  return MockNextLink
+  return { default: MockNextLink }
 })
 
-jest.mock('@/lib/ModalContext', () => ({
+vi.mock('@/lib/ModalContext', () => ({
   useModal: () => ({
     openCaptureModal: mockOpenCaptureModal,
   }),
 }))
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useTranscriptsData: () => mockUseProjectsData(),
 }))
 
@@ -96,9 +97,9 @@ describe('TranscriptsPage', () => {
     )
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     setTestAuth({ userId: 'account-a', ready: true })
-    jest.mocked(getAccessToken).mockResolvedValue('token-for-a')
+    vi.mocked(getAccessToken).mockResolvedValue('token-for-a')
     mockDeleteTranscript.mockResolvedValue(undefined)
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript()],
@@ -110,7 +111,7 @@ describe('TranscriptsPage', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     if (originalFetchDescriptor) Object.defineProperty(global, 'fetch', originalFetchDescriptor)
     else Reflect.deleteProperty(global, 'fetch')
   })
@@ -122,8 +123,8 @@ describe('TranscriptsPage', () => {
 
   test('retry-start retains the original account while preflight is pending', async () => {
     let release!: (token: string) => void
-    jest.mocked(getAccessToken).mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
-    const fetchMock = jest.fn().mockResolvedValue({ ok: true })
+    vi.mocked(getAccessToken).mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
     Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript({ status: 'created' })], transcriptsLoading: false,
@@ -146,7 +147,7 @@ describe('TranscriptsPage', () => {
 
   test('retry-start without an available account sends nothing', async () => {
     setTestAuth({ userId: null, ready: false })
-    const fetchMock = jest.fn()
+    const fetchMock = vi.fn()
     Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript({ status: 'created' })], transcriptsLoading: false,
@@ -271,7 +272,7 @@ describe('TranscriptsPage', () => {
     Object.defineProperty(global, 'fetch', {
       configurable: true,
       writable: true,
-      value: jest.fn().mockResolvedValueOnce({
+      value: vi.fn().mockResolvedValueOnce({
         ok: false,
         status: 500,
         text: async () => JSON.stringify({ error: 'Start failed' }),
@@ -302,7 +303,7 @@ describe('TranscriptsPage', () => {
 
   test('a failed transcript whose reason could not be read offers Retry', async () => {
     const user = userEventLib.setup()
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const failed = makeTranscript({ status: 'error' })
     mockUseProjectsData.mockReturnValue({
       transcripts: [failed],
@@ -311,7 +312,7 @@ describe('TranscriptsPage', () => {
       deleteTranscript: mockDeleteTranscript,
       refetchTranscripts: mockRefetch,
     })
-    jest.mocked(fetchJobErrors)
+    vi.mocked(fetchJobErrors)
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(new Map([[failed.id, { error: 'The file has no sound.', error_type: 'transcription_error' }]]))
     renderTranscriptsPage()
@@ -334,7 +335,7 @@ describe('TranscriptsPage', () => {
       refetchTranscripts: mockRefetch,
     })
     const stamp = '2026-11-01T00:00:00Z'
-    jest.mocked(fetchTagsSnapshot).mockResolvedValueOnce({
+    vi.mocked(fetchTagsSnapshot).mockResolvedValueOnce({
       tags: [{ id: '44444444-4444-4444-4444-444444444444', user_id: alpha.user_id, name: 'Interview', color: '#4F638C', created_at: stamp, updated_at: stamp }],
       links: [{ transcript_id: beta.id, tag_id: '44444444-4444-4444-4444-444444444444' }],
     })
@@ -372,7 +373,7 @@ describe('TranscriptsPage', () => {
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
     // The button shows that it is working, and can be pressed again if that fails.
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     let fail!: (error: Error) => void
     mockRefetch.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
     const button = screen.getByRole('button', { name: 'Try again' })

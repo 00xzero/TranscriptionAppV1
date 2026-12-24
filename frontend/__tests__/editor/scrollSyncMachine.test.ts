@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useScrollSyncMachine } from '@/app/(app)/editor/[id]/hooks/useScrollSyncMachine'
 import {
@@ -37,11 +38,11 @@ describe('scrollSyncMachine', () => {
   })
 
   it('executes the scroll command when Follow is already active', () => {
-    const onScrollToActive = jest.fn()
+    const onScrollToActive = vi.fn()
     const { result } = renderHook(() => useScrollSyncMachine({
       onScrollToActive,
-      onEnsureActiveVisible: jest.fn(),
-      onScrollToTop: jest.fn(),
+      onEnsureActiveVisible: vi.fn(),
+      onScrollToTop: vi.fn(),
     }))
     act(() => { result.current.send({ type: 'AUDIO_TICK', now: Date.now(), segId: 's1' }) })
     onScrollToActive.mockClear()

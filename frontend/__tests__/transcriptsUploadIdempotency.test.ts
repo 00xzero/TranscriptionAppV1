@@ -1,14 +1,15 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const fromMock = jest.fn()
+const getCurrentUserMock = vi.fn()
+const fromMock = vi.fn()
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => ({
-  createClient: jest.fn(async () => ({
+vi.mock('@/infra/supabase/server', () => ({
+  createClient: vi.fn(async () => ({
     [Symbol.asyncDispose]: async () => {},
     from: fromMock,
   })),
@@ -32,14 +33,14 @@ function makeTranscriptsBuilder(opts: {
   maybeSingleQueue: QueryResult[]
   insertResult: QueryResult
 }) {
-  const maybeSingle = jest.fn(
+  const maybeSingle = vi.fn(
     async () => opts.maybeSingleQueue.shift() ?? { data: null, error: null }
   )
-  const select = jest.fn(() => ({
-    eq: jest.fn(() => ({ eq: jest.fn(() => ({ maybeSingle })) })),
+  const select = vi.fn(() => ({
+    eq: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle })) })),
   }))
-  const single = jest.fn(async () => opts.insertResult)
-  const insert = jest.fn(() => ({ select: jest.fn(() => ({ single })) }))
+  const single = vi.fn(async () => opts.insertResult)
+  const insert = vi.fn(() => ({ select: vi.fn(() => ({ single })) }))
   return { select, insert, spies: { select, insert, single, maybeSingle } }
 }
 
@@ -61,7 +62,7 @@ function installTranscripts(builder: { select: unknown; insert: unknown }) {
 
 describe('POST /api/transcripts upload-intent idempotency', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     getCurrentUserMock.mockResolvedValue({ id: USER_ID, email: '' })
   })
 

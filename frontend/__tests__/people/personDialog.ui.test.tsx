@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -31,13 +32,13 @@ const SEGMENT_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const LINKED_SPEAKER = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const DETECTED_SPEAKER = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 
-const mockPush = jest.fn()
-const mockReplace = jest.fn()
-const mockBack = jest.fn()
+const mockPush = vi.fn()
+const mockReplace = vi.fn()
+const mockBack = vi.fn()
 let mockSearch = ''
 let mockId = PERSON_ID
 let mockPathname = `/people/${PERSON_ID}`
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useParams: () => ({ id: mockId }),
   usePathname: () => mockPathname,
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack }),
@@ -45,15 +46,15 @@ jest.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
 }))
 
-const mockUseTranscriptsData = jest.fn()
-const mockUseProjectsData = jest.fn()
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+const mockUseTranscriptsData = vi.fn()
+const mockUseProjectsData = vi.fn()
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useTranscriptsData: () => mockUseTranscriptsData(),
   useProjectsData: () => mockUseProjectsData(),
 }))
 
-const mockToast = jest.fn()
-jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
+const mockToast = vi.fn()
+vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
 
 const person = (overrides: Partial<DirectoryPerson> & { id: string; name: string }): DirectoryPerson => ({
   user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
@@ -90,8 +91,8 @@ function tree(child: 'person' | 'list' = 'person') {
 }
 
 async function renderPage({ people = directory, rows = appearances }: { people?: PeopleDirectory; rows?: PersonAppearance[] } = {}) {
-  jest.mocked(fetchPeopleDirectory).mockResolvedValue(people)
-  jest.mocked(fetchPersonAppearances).mockResolvedValue(rows)
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue(people)
+  vi.mocked(fetchPersonAppearances).mockResolvedValue(rows)
   const user = userEvent.setup()
   render(tree())
   await screen.findByRole('dialog')
@@ -108,7 +109,7 @@ async function clickToastAction(label: string) {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockSearch = ''
   mockId = PERSON_ID
   mockPathname = `/people/${PERSON_ID}`
@@ -160,8 +161,8 @@ test('Delete\'s tooltip says why it is unavailable', async () => {
 
 test('opens at once with the page, holding its shape while the directory loads', async () => {
   let finish!: (value: PeopleDirectory) => void
-  jest.mocked(fetchPeopleDirectory).mockReturnValue(new Promise((resolve) => { finish = resolve }))
-  jest.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+  vi.mocked(fetchPeopleDirectory).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+  vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
   render(tree())
 
   // The dialog is there before the directory, not after the list has shown alone.
@@ -198,7 +199,7 @@ test('arriving from the editor offers the way back', async () => {
 })
 
 test('someone merged away or deleted is not found', async () => {
-  jest.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [blair] })
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [blair] })
   const user = userEvent.setup()
   render(tree())
   expect(await screen.findByRole('dialog', { name: 'Person not found' })).toBeInTheDocument()
@@ -216,8 +217,8 @@ describe('closing', () => {
   })
 
   test('opened from the list, goes back to it, which kept its search', async () => {
-    jest.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
-    jest.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
     mockPathname = '/people'
     const user = userEvent.setup()
     const { rerender } = render(tree('list'))
@@ -240,7 +241,7 @@ describe('closing', () => {
 })
 
 test('a malformed id is a 404', () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   mockId = 'not-a-uuid'
   expect(() => render(<PersonPage />)).toThrow('NEXT_NOT_FOUND')
   expect(fetchPeopleDirectory).not.toHaveBeenCalled()
@@ -257,7 +258,7 @@ describe('delete', () => {
   })
 
   test('with no appearances, it confirms and returns to the list', async () => {
-    jest.mocked(deletePerson).mockResolvedValue(undefined)
+    vi.mocked(deletePerson).mockResolvedValue(undefined)
     mockSearch = `from=${TRANSCRIPT_B}`
     const user = await renderPage({ rows: [] })
 
@@ -270,7 +271,7 @@ describe('delete', () => {
   })
 
   test('the database refusing it says why', async () => {
-    jest.mocked(deletePerson).mockRejectedValue({ code: 'SP002' })
+    vi.mocked(deletePerson).mockRejectedValue({ code: 'SP002' })
     const user = await renderPage({ rows: [] })
 
     await user.click(screen.getByRole('button', { name: 'Delete person' }))
@@ -287,10 +288,10 @@ describe('remove from this transcript', () => {
 
   test('removes the person there and offers Undo, which swaps each change back', async () => {
     let finish: (value: typeof changes) => void = () => {}
-    jest.mocked(removePersonFromTranscript).mockReturnValue(new Promise((resolve) => { finish = resolve }))
-    jest.mocked(reassignSegments).mockResolvedValue([])
+    vi.mocked(removePersonFromTranscript).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    vi.mocked(reassignSegments).mockResolvedValue([])
     const user = await renderPage()
-    jest.mocked(fetchPersonAppearances).mockResolvedValue([appearances[1]])
+    vi.mocked(fetchPersonAppearances).mockResolvedValue([appearances[1]])
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
 
@@ -314,12 +315,12 @@ describe('remove from this transcript', () => {
     ['during the write', false],
   ])('stays away through a focus reload started %s', async (_when, before) => {
     let finishWrite: (value: typeof changes) => void = () => {}
-    jest.mocked(removePersonFromTranscript).mockReturnValue(new Promise((resolve) => { finishWrite = resolve }))
+    vi.mocked(removePersonFromTranscript).mockReturnValue(new Promise((resolve) => { finishWrite = resolve }))
     const user = await renderPage()
     const row = () => screen.queryByTestId(`appearance-${TRANSCRIPT_B}`)
     const stale: ((rows: PersonAppearance[]) => void)[] = []
     const reloadOnFocus = async () => {
-      jest.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise((resolve) => { stale.push(resolve) }))
+      vi.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise((resolve) => { stale.push(resolve) }))
       await act(async () => { window.dispatchEvent(new Event('focus')) })
     }
 
@@ -331,7 +332,7 @@ describe('remove from this transcript', () => {
 
     // A second one is still out when the write is answered.
     await reloadOnFocus()
-    jest.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise(() => {}))
+    vi.mocked(fetchPersonAppearances).mockReturnValueOnce(new Promise(() => {}))
     await act(async () => finishWrite(changes))
     expect(row()).not.toBeInTheDocument()
     await act(async () => stale[1](appearances))
@@ -339,8 +340,8 @@ describe('remove from this transcript', () => {
   })
 
   test('an Undo refused because something moved since says so', async () => {
-    jest.mocked(removePersonFromTranscript).mockResolvedValue(changes)
-    jest.mocked(reassignSegments).mockRejectedValue({ code: 'SP002' })
+    vi.mocked(removePersonFromTranscript).mockResolvedValue(changes)
+    vi.mocked(reassignSegments).mockRejectedValue({ code: 'SP002' })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
@@ -351,18 +352,18 @@ describe('remove from this transcript', () => {
   })
 
   test('a refused removal reloads and says another tab changed it', async () => {
-    jest.mocked(removePersonFromTranscript).mockRejectedValue({ code: 'SP002' })
+    vi.mocked(removePersonFromTranscript).mockRejectedValue({ code: 'SP002' })
     const user = await renderPage()
-    const loads = jest.mocked(fetchPersonAppearances).mock.calls.length
+    const loads = vi.mocked(fetchPersonAppearances).mock.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
 
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ title: 'Changed in another tab — refreshed', variant: 'error' }))
-    await waitFor(() => expect(jest.mocked(fetchPersonAppearances).mock.calls.length).toBeGreaterThan(loads))
+    await waitFor(() => expect(vi.mocked(fetchPersonAppearances).mock.calls.length).toBeGreaterThan(loads))
   })
 
   test('any other failure offers Retry', async () => {
-    jest.mocked(removePersonFromTranscript).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(changes)
+    vi.mocked(removePersonFromTranscript).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(changes)
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
@@ -376,11 +377,11 @@ describe('remove from this transcript', () => {
   // The row is hidden at once; if the write fails and the reload fails too,
   // the page must not be left showing an appearance the database still has.
   test('a failed removal shows the row again, even when the reload also fails', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    jest.mocked(removePersonFromTranscript).mockRejectedValue(new Error('offline'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(removePersonFromTranscript).mockRejectedValue(new Error('offline'))
     const user = await renderPage({ rows: [appearances[0]] })
-    jest.mocked(fetchPersonAppearances).mockRejectedValue(new Error('offline'))
-    jest.mocked(fetchPeopleDirectory).mockRejectedValue(new Error('offline'))
+    vi.mocked(fetchPersonAppearances).mockRejectedValue(new Error('offline'))
+    vi.mocked(fetchPeopleDirectory).mockRejectedValue(new Error('offline'))
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
 
@@ -393,10 +394,10 @@ describe('remove from this transcript', () => {
   })
 
   test('a person merged away in another tab reloads instead of offering Retry', async () => {
-    jest.mocked(removePersonFromTranscript).mockRejectedValue({ code: 'SP001' })
+    vi.mocked(removePersonFromTranscript).mockRejectedValue({ code: 'SP001' })
     const user = await renderPage()
-    jest.mocked(fetchPeopleDirectory).mockResolvedValueOnce({ ...directory, people: [blair, casey] })
-    jest.mocked(fetchPersonAppearances).mockRejectedValueOnce({ code: 'SP001' })
+    vi.mocked(fetchPeopleDirectory).mockResolvedValueOnce({ ...directory, people: [blair, casey] })
+    vi.mocked(fetchPersonAppearances).mockRejectedValueOnce({ code: 'SP001' })
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
 
@@ -406,7 +407,7 @@ describe('remove from this transcript', () => {
   })
 
   test('removal on an unfinished transcript explains readiness and does not retry the write', async () => {
-    jest.mocked(removePersonFromTranscript).mockRejectedValueOnce({ code: 'SP004' })
+    vi.mocked(removePersonFromTranscript).mockRejectedValueOnce({ code: 'SP004' })
     const user = await renderPage()
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith({
@@ -417,13 +418,13 @@ describe('remove from this transcript', () => {
   })
 
   test('a successful Undo shows the row again, in its place, before any reload', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
-    jest.mocked(removePersonFromTranscript).mockResolvedValue(changes)
-    jest.mocked(reassignSegments).mockResolvedValue([])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(removePersonFromTranscript).mockResolvedValue(changes)
+    vi.mocked(reassignSegments).mockResolvedValue([])
     const user = await renderPage()
     // Every reload from here on fails, so only Undo itself can bring the row back.
-    jest.mocked(fetchPersonAppearances).mockRejectedValue(new Error('offline'))
-    jest.mocked(fetchPeopleDirectory).mockRejectedValue(new Error('offline'))
+    vi.mocked(fetchPersonAppearances).mockRejectedValue(new Error('offline'))
+    vi.mocked(fetchPeopleDirectory).mockRejectedValue(new Error('offline'))
 
     await user.click(screen.getByRole('button', { name: 'Remove Alex Morgan from “Q3 steering”' }))
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
@@ -439,7 +440,7 @@ describe('remove from this transcript', () => {
 
 describe('editing the person', () => {
   test('rename sends the name it replaces', async () => {
-    jest.mocked(renamePerson).mockResolvedValue({ ...alex, name: 'Alex' })
+    vi.mocked(renamePerson).mockResolvedValue({ ...alex, name: 'Alex' })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Rename person' }))
@@ -455,21 +456,21 @@ describe('editing the person', () => {
   })
 
   test('a rename refused by another tab closes, reloads and says so', async () => {
-    jest.mocked(renamePerson).mockRejectedValue({ code: 'SP002' })
+    vi.mocked(renamePerson).mockRejectedValue({ code: 'SP002' })
     const user = await renderPage()
-    const loads = jest.mocked(fetchPeopleDirectory).mock.calls.length
+    const loads = vi.mocked(fetchPeopleDirectory).mock.calls.length
 
     await user.click(screen.getByRole('button', { name: 'Rename person' }))
     await user.type(screen.getByRole('textbox', { name: 'Name' }), '!')
     await user.click(screen.getByRole('button', { name: 'Rename' }))
 
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith({ title: 'Changed in another tab — refreshed', variant: 'error' }))
-    expect(jest.mocked(fetchPeopleDirectory).mock.calls.length).toBeGreaterThan(loads)
+    expect(vi.mocked(fetchPeopleDirectory).mock.calls.length).toBeGreaterThan(loads)
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument())
   })
 
   test('organisation: an existing one by id, matched ignoring case rather than created again', async () => {
-    jest.mocked(setPersonOrganisation).mockResolvedValue({ person: alex, organisation: null })
+    vi.mocked(setPersonOrganisation).mockResolvedValue({ person: alex, organisation: null })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Change organisation' }))
@@ -483,7 +484,7 @@ describe('editing the person', () => {
   })
 
   test('organisation: a failure stays in the popover and says so', async () => {
-    jest.mocked(setPersonOrganisation).mockRejectedValue({ code: 'SP003' })
+    vi.mocked(setPersonOrganisation).mockRejectedValue({ code: 'SP003' })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Change organisation' }))
@@ -494,7 +495,7 @@ describe('editing the person', () => {
   })
 
   test('organisation: a new name is created when nothing matches', async () => {
-    jest.mocked(setPersonOrganisation).mockResolvedValue({ person: alex, organisation: null })
+    vi.mocked(setPersonOrganisation).mockResolvedValue({ person: alex, organisation: null })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Change organisation' }))
@@ -504,7 +505,7 @@ describe('editing the person', () => {
   })
 
   test('organisation: No organisation clears it, guarded by the current one', async () => {
-    jest.mocked(setPersonOrganisation).mockResolvedValue({ person: blair, organisation: null })
+    vi.mocked(setPersonOrganisation).mockResolvedValue({ person: blair, organisation: null })
     mockId = BLAIR_ID
     const user = await renderPage()
 
@@ -518,7 +519,7 @@ describe('editing the person', () => {
     ['Globex', { organisationId: 'globex' }],
     ['Initech', { newOrganisationName: 'Initech' }],
   ])('organisation: typing %s and Enter replaces the current organisation', async (name, choice) => {
-    jest.mocked(setPersonOrganisation).mockResolvedValue({ person: blair, organisation: null })
+    vi.mocked(setPersonOrganisation).mockResolvedValue({ person: blair, organisation: null })
     mockId = BLAIR_ID
     const user = await renderPage()
 
@@ -529,7 +530,7 @@ describe('editing the person', () => {
   })
 
   test('organisation: typing the current name does not clear it, and clearing the search restores the clear choice', async () => {
-    jest.mocked(setPersonOrganisation).mockResolvedValue({ person: { ...blair, organisation_id: null }, organisation: null })
+    vi.mocked(setPersonOrganisation).mockResolvedValue({ person: { ...blair, organisation_id: null }, organisation: null })
     mockId = BLAIR_ID
     const user = await renderPage()
 
@@ -544,7 +545,7 @@ describe('editing the person', () => {
   })
 
   test('colour: choosing a palette colour applies it, guarded by the current one', async () => {
-    jest.mocked(setPersonColor).mockResolvedValue(alex)
+    vi.mocked(setPersonColor).mockResolvedValue(alex)
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Change colour' }))
@@ -556,7 +557,7 @@ describe('editing the person', () => {
   })
 
   test('colour: a colour changed in another tab reloads and says so', async () => {
-    jest.mocked(setPersonColor).mockRejectedValue({ code: 'SP002' })
+    vi.mocked(setPersonColor).mockRejectedValue({ code: 'SP002' })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Change colour' }))
@@ -566,7 +567,7 @@ describe('editing the person', () => {
   })
 
   test('hide and unhide', async () => {
-    jest.mocked(setPersonHidden).mockResolvedValue({ ...alex, hidden: true })
+    vi.mocked(setPersonHidden).mockResolvedValue({ ...alex, hidden: true })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Hide' }))
@@ -595,7 +596,7 @@ describe('merge', () => {
   }
 
   test.each(['both', 'directory', 'appearances'])('a saved merge survives a failed %s refresh, and Retry only reads', async (failedRead) => {
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const transcriptC = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
     const moving = { ...preview.people[1], transcripts: [
       ...preview.people[1].transcripts,
@@ -609,14 +610,14 @@ describe('merge', () => {
     const updatedRows = [...appearances, {
       ...appearances[0], transcript_id: transcriptC, title: 'New meeting', created_at: '2026-09-25T00:00:00Z',
     }]
-    jest.mocked(fetchMergePreview).mockResolvedValue(confirmed)
-    jest.mocked(mergePeople).mockResolvedValue(saved)
+    vi.mocked(fetchMergePreview).mockResolvedValue(confirmed)
+    vi.mocked(mergePeople).mockResolvedValue(saved)
     const user = await renderPage()
     await screen.findByTestId(`appearance-${TRANSCRIPT_B}`)
-    if (failedRead !== 'appearances') jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
-    if (failedRead !== 'directory') jest.mocked(fetchPersonAppearances).mockRejectedValueOnce(new Error('offline'))
-    jest.mocked(fetchPeopleDirectory).mockResolvedValue(updatedPeople)
-    jest.mocked(fetchPersonAppearances).mockResolvedValue(updatedRows)
+    if (failedRead !== 'appearances') vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
+    if (failedRead !== 'directory') vi.mocked(fetchPersonAppearances).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(updatedPeople)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(updatedRows)
 
     await user.click(screen.getByRole('button', { name: 'Merge people' }))
     await user.click(screen.getByRole('checkbox', { name: /Blair/ }))
@@ -648,8 +649,8 @@ describe('merge', () => {
   test('a changed preview is reloaded and must be confirmed again with its server organisation outcome', async () => {
     const initial = { ...preview, people: [preview.people[1]] }
     const refreshed = { ...initial, people: [{ ...initial.people[0], organisation_name: 'ACME New' }] }
-    jest.mocked(fetchMergePreview).mockResolvedValueOnce(initial).mockResolvedValue(refreshed)
-    jest.mocked(mergePeople).mockRejectedValueOnce({ code: 'SP002' }).mockResolvedValue(alex)
+    vi.mocked(fetchMergePreview).mockResolvedValueOnce(initial).mockResolvedValue(refreshed)
+    vi.mocked(mergePeople).mockRejectedValueOnce({ code: 'SP002' }).mockResolvedValue(alex)
     const user = await renderPage()
     await user.click(screen.getByRole('button', { name: 'Merge people' }))
     await user.click(screen.getByRole('checkbox', { name: /Blair/ }))
@@ -664,8 +665,8 @@ describe('merge', () => {
   })
 
   test('previews every transcript and voice that will move, then merges in the order picked', async () => {
-    jest.mocked(fetchMergePreview).mockResolvedValue(preview)
-    jest.mocked(mergePeople).mockResolvedValue(alex)
+    vi.mocked(fetchMergePreview).mockResolvedValue(preview)
+    vi.mocked(mergePeople).mockResolvedValue(alex)
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Merge people' }))
@@ -690,7 +691,7 @@ describe('merge', () => {
   })
 
   test('a donor whose name ends in a full stop does not double it', async () => {
-    jest.mocked(fetchMergePreview).mockResolvedValue({ survivor: metadata(alex), survivor_transcript_ids: [],
+    vi.mocked(fetchMergePreview).mockResolvedValue({ survivor: metadata(alex), survivor_transcript_ids: [],
       people: [{ ...metadata({ ...blair, name: 'Blair B.' }), transcripts: [] }] })
     const user = await renderPage({ people: { ...directory, people: [alex, { ...blair, name: 'Blair B.' }, casey] } })
 
@@ -702,7 +703,7 @@ describe('merge', () => {
   })
 
   test('cannot merge before the preview has loaded', async () => {
-    jest.mocked(fetchMergePreview).mockReturnValue(new Promise(() => {}))
+    vi.mocked(fetchMergePreview).mockReturnValue(new Promise(() => {}))
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Merge people' }))
@@ -713,7 +714,7 @@ describe('merge', () => {
   })
 
   test('changing the selection hides the old preview until the new one loads', async () => {
-    jest.mocked(fetchMergePreview)
+    vi.mocked(fetchMergePreview)
       .mockResolvedValueOnce({ ...preview, people: [preview.people[1]] })
       .mockReturnValueOnce(new Promise(() => {}))
     const user = await renderPage()
@@ -731,8 +732,8 @@ describe('merge', () => {
   })
 
   test('a failed merge stays open and says so', async () => {
-    jest.mocked(fetchMergePreview).mockResolvedValue({ ...preview, people: [preview.people[1]] })
-    jest.mocked(mergePeople).mockRejectedValue({ code: 'SP001' })
+    vi.mocked(fetchMergePreview).mockResolvedValue({ ...preview, people: [preview.people[1]] })
+    vi.mocked(mergePeople).mockRejectedValue({ code: 'SP001' })
     const user = await renderPage()
 
     await user.click(screen.getByRole('button', { name: 'Merge people' }))
@@ -746,10 +747,10 @@ describe('merge', () => {
 })
 
 test('a failed conflict refresh offers read Retry without claiming refreshed', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   const user = await renderPage()
-  jest.mocked(setPersonColor).mockRejectedValueOnce({ code: 'SP002' })
-  jest.mocked(fetchPersonAppearances).mockRejectedValueOnce(new Error('offline'))
+  vi.mocked(setPersonColor).mockRejectedValueOnce({ code: 'SP002' })
+  vi.mocked(fetchPersonAppearances).mockRejectedValueOnce(new Error('offline'))
   await user.click(screen.getByRole('button', { name: 'Change colour' }))
   await user.click(screen.getByRole('radio', { name: 'Teal' }))
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
@@ -762,31 +763,31 @@ test('a failed conflict refresh offers read Retry without claiming refreshed', a
 })
 
 test('confirmed rename and colour remain visible when their reloads fail', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   const user = await renderPage()
-  jest.mocked(renamePerson).mockResolvedValueOnce({ ...alex, name: 'Alex Updated' })
-  jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
+  vi.mocked(renamePerson).mockResolvedValueOnce({ ...alex, name: 'Alex Updated' })
+  vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
   await user.click(screen.getByRole('button', { name: 'Rename person' }))
   await user.clear(screen.getByRole('textbox', { name: 'Name' }))
   await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Alex Updated')
   await user.click(screen.getByRole('button', { name: 'Rename' }))
   const dialog = await screen.findByRole('dialog', { name: 'Alex Updated' })
   expect(dialog).toHaveAccessibleDescription('No organisation Denim')
-  jest.mocked(setPersonColor).mockResolvedValueOnce({ ...alex, name: 'Alex Updated', preferred_color: '#0D9488' })
-  jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
+  vi.mocked(setPersonColor).mockResolvedValueOnce({ ...alex, name: 'Alex Updated', preferred_color: '#0D9488' })
+  vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
   await user.click(screen.getByRole('button', { name: 'Change colour' }))
   await user.click(screen.getByRole('radio', { name: 'Teal' }))
   await waitFor(() => expect(dialog).toHaveAccessibleDescription('No organisation Teal'))
 })
 
 test('a confirmed new organisation remains visible if the reload fails', async () => {
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   const user = await renderPage()
-  jest.mocked(setPersonOrganisation).mockResolvedValueOnce({
+  vi.mocked(setPersonOrganisation).mockResolvedValueOnce({
     person: { ...alex, organisation_id: 'initech' },
     organisation: { id: 'initech', user_id: 'u1', name: 'Initech', created_at: '', updated_at: '' },
   })
-  jest.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
+  vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
   await user.click(screen.getByRole('button', { name: 'Change organisation' }))
   await user.type(screen.getByRole('combobox', { name: 'Organisation' }), 'Initech{Enter}')
   await waitFor(() => expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toHaveAccessibleDescription('Initech Denim'))

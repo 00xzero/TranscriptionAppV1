@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import { classifyStartError, engineFailureMessage } from '@/core/transcription/errors'
 import type { TranscriptionEngine } from '@/contracts/transcription-options'

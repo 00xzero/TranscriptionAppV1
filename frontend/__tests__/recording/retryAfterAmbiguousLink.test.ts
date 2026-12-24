@@ -1,7 +1,8 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Upload } from 'tus-js-client'
 import { store } from '@/lib/recording/sessionStore'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
-jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
+vi.mock('tus-js-client', () => ({ Upload: vi.fn() }))
 /**
  * A stopped recording whose upload landed but whose link to the transcript was
  * lost (and could not be checked) must be savable by Retry upload, not only by
@@ -91,18 +92,18 @@ function fakeSupabase() {
   }
 }
 
-jest.mock('@/infra/supabase/client', () => ({
+vi.mock('@/infra/supabase/client', () => ({
   createClientForUser: () => fakeSupabase(),
   createClient: () => fakeSupabase(),
 }))
 
-jest.mock('@/infra/workos/access-token', () => ({
-  getAccessToken: jest.fn(async () => 'token-for-user-123'),
-  notifyAccountChanged: jest.fn(),
+vi.mock('@/infra/workos/access-token', () => ({
+  getAccessToken: vi.fn(async () => 'token-for-user-123'),
+  notifyAccountChanged: vi.fn(),
 }))
 
-jest.mock('@/lib/transcripts/delete-client', () => ({
-  deleteTranscriptRequest: jest.fn(async () => undefined),
+vi.mock('@/lib/transcripts/delete-client', () => ({
+  deleteTranscriptRequest: vi.fn(async () => undefined),
 }))
 
 import {
@@ -181,7 +182,7 @@ async function recordAndStop(): Promise<void> {
   })
   recordChunk(new Blob([new Uint8Array(4096)]))
   const startedAt = getSnapshot().startedAt ?? 1_000_000
-  jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
+  vi.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
   const stopping = stopAndFinalize()
   const recorder = FakeMediaRecorder.lastInstance as FakeMediaRecorder
   dispatchChunk(recorder, 512)
@@ -226,15 +227,15 @@ describe('Retry upload after an ambiguous media link failure', () => {
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
   })
 
   function installLargeTransfer(complete: boolean, onStart: () => void = () => {}) {
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
-    jest.mocked(Upload).mockImplementation(((file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
+    vi.mocked(Upload).mockImplementation((function (file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) { return {
       options, url: 'http://localhost:54321/storage/v1/upload/resumable/fixture',
-      abort: jest.fn(async () => {}),
+      abort: vi.fn(async () => {}),
       start: () => {
         onStart()
         options.onUploadUrlAvailable?.()
@@ -245,7 +246,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
           options.onSuccess?.({} as never)
         }
       },
-    })) as never)
+    } }) as never)
   }
   async function beginLargeLive() {
     await attachAndStart({ stream: createFakeStream(), codec: { mime: 'audio/webm', extension: 'webm' },
@@ -253,7 +254,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
       projectId: null, deviceId: null, maxBytes: 16 * 1024 * 1024 })
     recordChunk(new Blob([new Uint8Array(7 * 1024 * 1024)]))
     const startedAt = getSnapshot().startedAt!
-    jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3000)
+    vi.spyOn(Date, 'now').mockReturnValue(startedAt + 3000)
     const stopped = stopAndFinalize()
     dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 512)
     dispatchChunk(FakeMediaRecorder.lastInstance as FakeMediaRecorder, 0)
@@ -275,7 +276,7 @@ describe('Retry upload after an ambiguous media link failure', () => {
     return saved.sessionId
   }
   test('live Cancel then immediate Retry retains canonical row, persisted intent and claim without delete', async () => {
-    jest.mocked(deleteTranscriptRequest).mockClear()
+    vi.mocked(deleteTranscriptRequest).mockClear()
     installLargeTransfer(false)
     const { stopped } = await beginLargeLive()
     const claim = store.runtime.sessionClaim
@@ -296,27 +297,27 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(getSnapshot().state).toBe('submitted')
     expect(server.transcripts.size).toBe(1)
     expect(server.transcripts.has(canonical!.id)).toBe(true)
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
   })
   test('live Discard after Cancel deletes its own unlinked row exactly once', async () => {
-    jest.mocked(deleteTranscriptRequest).mockClear()
+    vi.mocked(deleteTranscriptRequest).mockClear()
     const deleted = Promise.withResolvers<void>()
-    jest.mocked(deleteTranscriptRequest).mockImplementationOnce(async () => { deleted.resolve() })
+    vi.mocked(deleteTranscriptRequest).mockImplementationOnce(async () => { deleted.resolve() })
     installLargeTransfer(false)
     const { stopped } = await beginLargeLive()
     const canonical = store.runtime.uploadSubmission!.canonical!
     cancelRecordingUpload(); await stopped
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
     expect(discard()).toBe(true)
     await deleted.promise
-    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
-    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledWith(canonical.id, 'user-123')
+    expect(vi.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(deleteTranscriptRequest)).toHaveBeenCalledWith(canonical.id, 'user-123')
     discard()
-    expect(jest.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(deleteTranscriptRequest)).toHaveBeenCalledTimes(1)
   })
 
   test('live Discard preserves the canonical row after an uncertain link', async () => {
-    jest.mocked(deleteTranscriptRequest).mockClear()
+    vi.mocked(deleteTranscriptRequest).mockClear()
     installLargeTransfer(false)
     const { stopped } = await beginLargeLive()
     cancelRecordingUpload(); await stopped
@@ -330,12 +331,12 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(discard()).toBe(true)
     expect(context.cleanupStarted).not.toBe(true)
     expect(server.transcripts.has(canonical.id)).toBe(true)
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
   })
 
   test('recovered Cancel then immediate Save retains canonical row, intent and claim without delete', async () => {
     const id = await recoverLargeWithoutCanonical()
-    jest.mocked(deleteTranscriptRequest).mockClear()
+    vi.mocked(deleteTranscriptRequest).mockClear()
     const saving = saveRecovered('Recovered', id)
     await waitForUploading()
     const claim = store.runtime.recoveryClaim
@@ -356,11 +357,11 @@ describe('Retry upload after an ambiguous media link failure', () => {
     expect(await saveRecovered('Recovered', id)).toEqual({ ok: true })
     expect(server.transcripts.size).toBe(1)
     expect(server.transcripts.has(canonical!.id)).toBe(true)
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
   })
   test('failed Save, failed first Discard batch, then Save succeeds with the same intent and no remote delete', async () => {
     const id = await recoverLargeWithoutCanonical()
-    jest.mocked(deleteTranscriptRequest).mockClear()
+    vi.mocked(deleteTranscriptRequest).mockClear()
     const saving = saveRecovered('Recovered', id)
     await waitForUploading()
     cancelRecordingUpload(id)
@@ -368,15 +369,15 @@ describe('Retry upload after an ambiguous media link failure', () => {
     const context = store.runtime.uploadSubmission!
     const intent = context.uploadIntentId
     const claim = store.runtime.recoveryClaim
-    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('first batch failed'))
+    vi.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('first batch failed'))
     await expect(discardRecovered(id)).rejects.toThrow('first batch failed')
     expect(context.abandoned).toBe(false)
     expect(store.runtime.recoveryClaim).toBe(claim)
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
     installLargeTransfer(true)
     expect(await saveRecovered('Recovered', id)).toEqual({ ok: true })
     expect([...server.transcripts.values()][0].uploadIntentId).toBe(intent)
-    expect(jest.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
+    expect(vi.mocked(deleteTranscriptRequest)).not.toHaveBeenCalled()
   })
 
   test('restoring original recovery title after creating with an edit links the restored title', async () => {

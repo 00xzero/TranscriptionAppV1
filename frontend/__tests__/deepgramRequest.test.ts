@@ -1,10 +1,11 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import { getEngine } from '@/lib/transcription/engines.server'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 
 async function sentParams({
   tag,
@@ -186,7 +187,7 @@ describe('Deepgram callback credentials', () => {
     process.env.DEEPGRAM_API_KEY = 'test-key'
     const quoted = `Bad callback: ${getCallbackUrl()}`
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => quoted })
-    const logged = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const result = await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',

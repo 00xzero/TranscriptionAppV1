@@ -1,21 +1,22 @@
+import { vi } from 'vitest'
 /**
- * Test double for `@workos-inc/authkit-nextjs` (ESM-only, which Jest's
- * CommonJS resolver cannot load). Mapped in jest.config.js. Signed out by
+ * Test double for `@workos-inc/authkit-nextjs` (sign-in is WorkOS's,
+ * not ours to test). Mapped in vitest.config.mts. Signed out by
  * default; suites set `withAuth` / `authkit` results per test.
  */
 import { NextResponse, type NextRequest } from 'next/server'
 
-export const withAuth = jest.fn(async () => ({ user: null }))
+export const withAuth = vi.fn(async () => ({ user: null }))
 
-export const refreshSession = jest.fn(async () => ({ user: null }))
+export const refreshSession = vi.fn(async () => ({ user: null }))
 
-export const authkit = jest.fn(async () => ({
+export const authkit = vi.fn(async () => ({
   session: { user: null },
   headers: new Headers(),
 }))
 
 /** As AuthKit does: only browser-safe headers (cookies, cache control) reach the response. */
-export const partitionAuthkitHeaders = jest.fn((request: NextRequest, authkitHeaders: Headers) => {
+export const partitionAuthkitHeaders = vi.fn((request: NextRequest, authkitHeaders: Headers) => {
   const responseHeaders = new Headers()
   for (const [name, value] of authkitHeaders) {
     if (['set-cookie', 'cache-control', 'vary'].includes(name.toLowerCase())) responseHeaders.append(name, value)
@@ -23,13 +24,13 @@ export const partitionAuthkitHeaders = jest.fn((request: NextRequest, authkitHea
   return { requestHeaders: new Headers(request.headers), responseHeaders }
 })
 
-export const applyResponseHeaders = jest.fn((response: Response, responseHeaders: Headers) => {
+export const applyResponseHeaders = vi.fn((response: Response, responseHeaders: Headers) => {
   for (const [name, value] of responseHeaders) response.headers.append(name, value)
   return response
 })
 
 /** As AuthKit does: the answer carries AuthKit's browser-safe headers. */
-export const handleAuthkitHeaders = jest.fn(
+export const handleAuthkitHeaders = vi.fn(
   (request: NextRequest, authkitHeaders: Headers, options?: { redirect?: string | URL }) =>
     applyResponseHeaders(
       options?.redirect
@@ -39,29 +40,29 @@ export const handleAuthkitHeaders = jest.fn(
     )
 )
 
-export const signOut = jest.fn(async (_options?: { returnTo?: string }) => undefined)
+export const signOut = vi.fn(async (_options?: { returnTo?: string }) => undefined)
 
-export const saveSession = jest.fn(async (_session: unknown, _url: string) => undefined)
+export const saveSession = vi.fn(async (_session: unknown, _url: string) => undefined)
 
 /** The WorkOS client; suites stub the calls they need on `userManagement` and `pkce`. */
 export const mockWorkOS = {
   userManagement: {
-    authenticateWithPassword: jest.fn(),
-    authenticateWithEmailVerification: jest.fn(),
-    authenticateWithRadarEmailChallenge: jest.fn(),
-    authenticateWithCode: jest.fn(),
-    createUser: jest.fn(),
-    getEmailVerification: jest.fn(),
-    sendVerificationEmail: jest.fn(),
-    createPasswordReset: jest.fn(),
-    resetPassword: jest.fn(),
-    getAuthorizationUrl: jest.fn(
+    authenticateWithPassword: vi.fn(),
+    authenticateWithEmailVerification: vi.fn(),
+    authenticateWithRadarEmailChallenge: vi.fn(),
+    authenticateWithCode: vi.fn(),
+    createUser: vi.fn(),
+    getEmailVerification: vi.fn(),
+    sendVerificationEmail: vi.fn(),
+    createPasswordReset: vi.fn(),
+    resetPassword: vi.fn(),
+    getAuthorizationUrl: vi.fn(
       (options: { provider: string; state: string; codeChallenge: string }) =>
         `https://api.workos.test/authorize?provider=${options.provider}&state=${options.state}&code_challenge=${options.codeChallenge}`
     ),
   },
   pkce: {
-    generate: jest.fn(async () => ({
+    generate: vi.fn(async () => ({
       codeVerifier: 'v'.repeat(43),
       codeChallenge: 'challenge-123',
       codeChallengeMethod: 'S256',
@@ -69,4 +70,4 @@ export const mockWorkOS = {
   },
 }
 
-export const getWorkOS = jest.fn(() => mockWorkOS)
+export const getWorkOS = vi.fn(() => mockWorkOS)

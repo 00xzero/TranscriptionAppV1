@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { selectRecentProjects } from '@/core/projects/activity'
 import { buildProjectTree } from '@/core/projects/tree'
 import type { Project, Transcript } from '@/contracts/db'

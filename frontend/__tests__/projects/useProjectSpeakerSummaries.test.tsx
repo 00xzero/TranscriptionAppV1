@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ProjectSpeakerSummary } from '@/contracts/db'
 import {
@@ -5,9 +6,9 @@ import {
   useProjectSpeakerSummaries,
 } from '@/lib/projects/useProjectSpeakerSummaries'
 
-const mockFetch = jest.fn()
+const mockFetch = vi.fn()
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: (...args: unknown[]) => mockFetch(...args),
 }))
 
@@ -33,7 +34,7 @@ function deferred<T>() {
 
 describe('useProjectSpeakerSummaries', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   test('issues one request for the whole set of projects', async () => {
@@ -316,7 +317,7 @@ describe('useProjectSpeakerSummaries', () => {
   })
 
   test('treats a failure as non-blocking and logs it', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockFetch.mockRejectedValue(new Error('rpc exploded'))
 
     const { result } = renderHook(() => useProjectSpeakerSummaries(['project-a'], false))

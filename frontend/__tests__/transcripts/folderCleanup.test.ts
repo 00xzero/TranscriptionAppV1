@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test, vi } from 'vitest'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -12,19 +13,19 @@ function clients(options: {
   inventory?: { data: unknown; error: unknown }
   failingBucket?: string
 }) {
-  const rpc = jest.fn(async () => options.inventory ?? { data: [], error: null })
+  const rpc = vi.fn(async () => options.inventory ?? { data: [], error: null })
   // Keyed `${client}:${bucket}`, so a test can see which client removed what.
   const removed: Record<string, string[]> = {}
   const storageFor = (client: string) => ({
     from: (bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
+      remove: vi.fn(async (keys: string[]) => {
         if (bucket === options.failingBucket) {
           return { data: null, error: { message: 'storage unavailable' } }
         }
         ;(removed[`${client}:${bucket}`] ??= []).push(...keys)
         return { data: keys.map((name) => ({ name })), error: null }
       }),
-      info: jest.fn(async () => ({ data: {}, error: null })),
+      info: vi.fn(async () => ({ data: {}, error: null })),
     }),
   })
   const supabase = { rpc, storage: storageFor('user') } as unknown as SupabaseClient

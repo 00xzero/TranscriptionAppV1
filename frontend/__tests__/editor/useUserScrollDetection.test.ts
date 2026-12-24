@@ -1,19 +1,20 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useUserScrollDetection } from '@/app/(app)/editor/[id]/hooks/useUserScrollDetection'
 
 describe('useUserScrollDetection', () => {
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
   })
 
   afterEach(() => {
-    jest.runOnlyPendingTimers()
-    jest.useRealTimers()
+    vi.runOnlyPendingTimers()
+    vi.useRealTimers()
   })
 
   it('keeps touch intent active until the first scroll event arrives', () => {
     const container = document.createElement('div')
-    const onUserScroll = jest.fn()
+    const onUserScroll = vi.fn()
 
     renderHook(() => useUserScrollDetection({
       container,
@@ -23,7 +24,7 @@ describe('useUserScrollDetection', () => {
 
     act(() => {
       container.dispatchEvent(new Event('touchstart'))
-      jest.advanceTimersByTime(300)
+      vi.advanceTimersByTime(300)
       container.dispatchEvent(new Event('scroll'))
     })
 
@@ -32,7 +33,7 @@ describe('useUserScrollDetection', () => {
 
   it('expires wheel intent if no scroll follows shortly after', () => {
     const container = document.createElement('div')
-    const onUserScroll = jest.fn()
+    const onUserScroll = vi.fn()
 
     renderHook(() => useUserScrollDetection({
       container,
@@ -42,7 +43,7 @@ describe('useUserScrollDetection', () => {
 
     act(() => {
       container.dispatchEvent(new Event('wheel'))
-      jest.advanceTimersByTime(200)
+      vi.advanceTimersByTime(200)
       container.dispatchEvent(new Event('scroll'))
     })
 

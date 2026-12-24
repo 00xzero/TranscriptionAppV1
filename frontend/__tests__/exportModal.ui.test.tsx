@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, type Mock, type MockInstance, test, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -19,13 +20,13 @@ const saved = async () => true
 describe('ExportModal - Phase 7 UI regressions', () => {
   const originalCreateObjectURL = window.URL.createObjectURL
   const originalRevokeObjectURL = window.URL.revokeObjectURL
-  let clickSpy: ReturnType<typeof jest.spyOn>
+  let clickSpy: MockInstance<HTMLAnchorElement['click']>
 
   beforeEach(() => {
-    jest.clearAllMocks()
-    ;(window.URL.createObjectURL as unknown as jest.Mock) = jest.fn(() => 'blob:mock-download')
-    ;(window.URL.revokeObjectURL as unknown as jest.Mock) = jest.fn()
-    clickSpy = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { })
+    vi.clearAllMocks()
+    ;(window.URL.createObjectURL as unknown as Mock) = vi.fn(() => 'blob:mock-download')
+    ;(window.URL.revokeObjectURL as unknown as Mock) = vi.fn()
+    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { })
   })
 
   afterEach(() => {
@@ -33,14 +34,14 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     window.URL.createObjectURL = originalCreateObjectURL
     window.URL.revokeObjectURL = originalRevokeObjectURL
     clickSpy.mockRestore()
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('exports using selected format endpoint and closes after success', async () => {
-    jest.useFakeTimers()
-    const user = userEventLib.setup({ advanceTimers: jest.advanceTimersByTime })
-    const onClose = jest.fn()
-    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    vi.useFakeTimers()
+    const user = userEventLib.setup({ advanceTimers: vi.advanceTimersByTime })
+    const onClose = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
     ;(global as any).fetch = fetchMock
 
     render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
@@ -57,7 +58,7 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1)
 
     act(() => {
-      jest.advanceTimersByTime(1500)
+      vi.advanceTimersByTime(1500)
     })
     await waitFor(() => {
       expect(onClose).toHaveBeenCalledTimes(1)
@@ -67,11 +68,11 @@ describe('ExportModal - Phase 7 UI regressions', () => {
   test('announces progress and success through one persistent live region', async () => {
     const user = userEventLib.setup()
     let resolveExport: (response: ReturnType<typeof makeExportResponse>) => void = () => {}
-    ;(global as any).fetch = jest.fn().mockReturnValue(
+    ;(global as any).fetch = vi.fn().mockReturnValue(
       new Promise((resolve) => { resolveExport = resolve })
     )
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
 
     // The region exists before the export starts, so later text changes are announced.
     const status = screen.getByRole('status')
@@ -93,9 +94,9 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
   test('uses one alert and leaves the status region empty when export fails', async () => {
     const user = userEventLib.setup()
-    ;(global as any).fetch = jest.fn().mockResolvedValue(makeExportResponse(500))
+    ;(global as any).fetch = vi.fn().mockResolvedValue(makeExportResponse(500))
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: 500')
@@ -105,12 +106,12 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
   test('reads the transcript only once the editor has saved its edits', async () => {
     const user = userEventLib.setup()
-    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
     globalThis.fetch = fetchMock
     let finishSaving: (saved: boolean) => void = () => {}
     const saveEdits = () => new Promise<boolean>((resolve) => { finishSaving = resolve })
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={saveEdits} onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={saveEdits} onClose={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
     expect(screen.getByRole('status')).toHaveTextContent('Preparing your export...')
     expect(fetchMock).not.toHaveBeenCalled()
@@ -121,10 +122,10 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
   test('says when edits could not be saved, and exports without them only when asked', async () => {
     const user = userEventLib.setup()
-    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
     globalThis.fetch = fetchMock
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={async () => false} onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={async () => false} onClose={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent("Some of your edits may not be saved yet")
     expect(fetchMock).not.toHaveBeenCalled()
@@ -135,8 +136,8 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
   test('exports TXT via the txt endpoint', async () => {
     const user = userEventLib.setup()
-    const onClose = jest.fn()
-    const fetchMock = jest.fn().mockResolvedValue(makeExportResponse())
+    const onClose = vi.fn()
+    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
     ;(global as any).fetch = fetchMock
 
     render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
@@ -155,14 +156,14 @@ describe('ExportModal - Phase 7 UI regressions', () => {
     [null, 'Phase7 Transcript.docx'],
   ])('assigns the expected filename to the actual download for %s', async (header, expected) => {
     const user = userEventLib.setup()
-    ;(global as any).fetch = jest.fn().mockResolvedValue({
+    ;(global as any).fetch = vi.fn().mockResolvedValue({
       ...makeExportResponse(), headers: { get: () => header },
     })
     let downloadedName: string | undefined
     clickSpy.mockImplementation(function (this: HTMLAnchorElement) {
       downloadedName = this.download
     })
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={jest.fn()} />)
+    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: /^Export$/i }))
     await waitFor(() => expect(downloadedName).toBe(expected))
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-download')
@@ -170,8 +171,8 @@ describe('ExportModal - Phase 7 UI regressions', () => {
 
   test('traps focus and closes on Escape', async () => {
     const user = userEventLib.setup()
-    const onClose = jest.fn()
-    ;(global as any).fetch = jest.fn().mockResolvedValue(makeExportResponse())
+    const onClose = vi.fn()
+    ;(global as any).fetch = vi.fn().mockResolvedValue(makeExportResponse())
 
     const { unmount } = render(
       <ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />

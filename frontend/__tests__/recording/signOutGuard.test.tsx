@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,20 +9,20 @@ import { forceState, startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider, type RemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
 import { mockSignOut, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
 
-const pushMock = jest.fn()
-const refreshMock = jest.fn()
-const toastMock = jest.fn()
+const pushMock = vi.fn()
+const refreshMock = vi.fn()
+const toastMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
   usePathname: () => '/transcripts',
 }))
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (opts: unknown) => toastMock(opts),
 }))
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 // Sign out now lives inside the account dropdown, so we render, confirm the
 // provider user is shown (its email appears in the account trigger), open the

@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -6,22 +7,22 @@ import { buildProjectTree } from '@/core/projects/tree'
 import { makeProject, makeTranscript } from './fixtures'
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
 
 describe('MoveTranscriptDialog', () => {
-  const moveTranscript = jest.fn()
-  const createProject = jest.fn()
+  const moveTranscript = vi.fn()
+  const createProject = vi.fn()
   const current = makeProject({ id: 'current', name: 'Current' })
   const destination = makeProject({ id: 'destination', name: 'Destination' })
   const deleting = makeProject({ id: 'deleting', name: 'Deleting', deleting_at: '2026-09-15T00:00:00Z' })
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     moveTranscript.mockResolvedValue(undefined)
     createProject.mockResolvedValue(makeProject({ id: 'created', name: 'Created' }))
     mockUseProjectsData.mockReturnValue({
@@ -33,7 +34,7 @@ describe('MoveTranscriptDialog', () => {
 
   test('preselects the current location, disables unchanged moves, and moves to Unfiled', async () => {
     const user = userEvent.setup()
-    render(<MoveTranscriptDialog onClose={jest.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
+    render(<MoveTranscriptDialog onClose={vi.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
 
     expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled()
     expect(screen.queryByRole('treeitem', { name: /Deleting/ })).not.toBeInTheDocument()
@@ -44,7 +45,7 @@ describe('MoveTranscriptDialog', () => {
 
   test('creates under the selected node and selects the new project', async () => {
     const user = userEvent.setup()
-    render(<MoveTranscriptDialog onClose={jest.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
+    render(<MoveTranscriptDialog onClose={vi.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
     await user.click(screen.getByRole('treeitem', { name: /Destination/ }))
     await user.click(screen.getByRole('button', { name: 'New Project' }))
     await user.type(await screen.findByLabelText('Project name'), 'Created')
@@ -58,11 +59,11 @@ describe('MoveTranscriptDialog', () => {
     const data = mockUseTranscriptsData()
     const target = { id: 't1', title: 'Alpha', project_id: 'current' }
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'current' })] })
-    const view = render(<MoveTranscriptDialog onClose={jest.fn()} transcript={target} />)
+    const view = render(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
     expect(screen.getByRole('treeitem', { name: /Current/ })).toHaveAttribute('aria-selected', 'true')
 
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'destination' })] })
-    view.rerender(<MoveTranscriptDialog onClose={jest.fn()} transcript={target} />)
+    view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
 
     expect(screen.getByRole('treeitem', { name: /Destination/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: 'Move' })).toBeDisabled()
@@ -73,11 +74,11 @@ describe('MoveTranscriptDialog', () => {
     const data = mockUseTranscriptsData()
     const target = { id: 't1', title: 'Alpha', project_id: 'current' }
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'current' })] })
-    const view = render(<MoveTranscriptDialog onClose={jest.fn()} transcript={target} />)
+    const view = render(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
     await user.click(screen.getByRole('treeitem', { name: 'Unfiled' }))
 
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'destination' })] })
-    view.rerender(<MoveTranscriptDialog onClose={jest.fn()} transcript={target} />)
+    view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
 
     expect(screen.getByRole('treeitem', { name: 'Unfiled' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: 'Move' })).toBeEnabled()
@@ -85,7 +86,7 @@ describe('MoveTranscriptDialog', () => {
 
   test('closes quietly when a move is cancelled by a scope change', async () => {
     const user = userEvent.setup()
-    const onClose = jest.fn()
+    const onClose = vi.fn()
     moveTranscript.mockRejectedValueOnce(new RealtimeScopeAbortError())
     render(<MoveTranscriptDialog onClose={onClose} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
 
@@ -99,7 +100,7 @@ describe('MoveTranscriptDialog', () => {
   test('does not select a project whose creation was cancelled by a scope change', async () => {
     const user = userEvent.setup()
     createProject.mockRejectedValueOnce(new RealtimeScopeAbortError())
-    render(<MoveTranscriptDialog onClose={jest.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
+    render(<MoveTranscriptDialog onClose={vi.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
 
     await user.click(screen.getByRole('treeitem', { name: /Destination/ }))
     await user.click(screen.getByRole('button', { name: 'New Project' }))

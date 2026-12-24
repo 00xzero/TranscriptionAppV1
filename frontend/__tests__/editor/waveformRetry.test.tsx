@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, expect, it, type Mock, vi } from 'vitest'
 /** What the editor shows while there is no waveform, and Retry. */
 
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -9,17 +10,17 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import WaveformNotice from '@/app/(app)/editor/[id]/components/WaveformNotice'
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-const mockToast = jest.fn()
-jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-const mockRetry = jest.fn()
-jest.mock('@/lib/auth/account-bound-fetch', () => ({
+const mockToast = vi.fn()
+vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+const mockRetry = vi.fn()
+vi.mock('@/lib/auth/account-bound-fetch', () => ({
   accountBoundFetch: (...args: unknown[]) => mockRetry(...args),
   pageAccountFetch: (...args: Parameters<typeof fetch>) => fetch(...args),
 }))
 
-const readStatus = supabaseQueries.fetchTranscriptWaveformStatus as jest.Mock
-const reloadContent = jest.fn()
+const readStatus = supabaseQueries.fetchTranscriptWaveformStatus as Mock
+const reloadContent = vi.fn()
 const refreshSpeakers = async () => true
 const seed = (waveform_status: WaveformStatus): EditorTranscript => ({
   title: 'Title', project_id: null, status: 'completed', waveform_status,
@@ -37,7 +38,7 @@ function Editor({ metadata }: { metadata: EditorTranscript }) {
 
 async function open(status: WaveformStatus) {
   const metadata = seed(status)
-  ;(supabaseQueries.fetchTranscriptById as jest.Mock).mockResolvedValue(metadata)
+  ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValue(metadata)
   const view = render(<Editor metadata={metadata} />)
   await act(async () => {})
   return () => view.rerender(<Editor metadata={metadata} />)
@@ -48,25 +49,25 @@ const retryButton = () => icon()?.getAttribute('aria-disabled') === 'true' ? nul
 /** What a screen reader is told, which waits a moment. */
 const said = async () => { await wait(100); return screen.getByRole('status').textContent }
 const pressed = () => mockRetry.mock.calls.filter(([path]) => !path.endsWith('?on=open'))
-const wait = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 const click = () => act(async () => { fireEvent.click(retryButton()!) })
 
 beforeEach(() => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   setTestAuth({ userId: 'u1', ready: true })
-  jest.spyOn(console, 'warn').mockImplementation(() => {})
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   mockToast.mockClear()
   // By default the automatic retries are used up, so opening leaves it failed.
   mockRetry.mockReset().mockImplementation(async (path: string) => answer({ status: path.endsWith('?on=open') ? 'error' : 'pending' }))
   readStatus.mockReset().mockResolvedValue('processing')
   artifact = { version: 1, duration_seconds: 60, points_per_second: 10, peaks: [0.1, 0.5] }
-  global.fetch = jest.fn(async (url: string) =>
+  global.fetch = vi.fn(async (url: string) =>
     answer(url === 'https://files.test/waveform.json' ? artifact : { url: 'https://files.test/waveform.json' })) as unknown as typeof fetch
 })
 afterEach(() => {
-  jest.useRealTimers()
-  jest.restoreAllMocks()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 it.each(['error', 'skipped'] as const)('a waveform that is %s offers Retry, which brings it', async (status) => {
@@ -123,7 +124,7 @@ it('asking on opening waits for the account to be known', async () => {
 })
 
 it('shows a waveform that came meanwhile when the account stays unknown', async () => {
-  const timeout = jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const controller = new AbortController()
     setTimeout(() => controller.abort(new Error('timed out')), ms)
     return controller.signal

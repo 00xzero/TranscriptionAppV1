@@ -1,3 +1,4 @@
+import { describe, expect, it, type Mock, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useScrubGesture } from '@/lib/audio/useScrubGesture'
 import { pointer } from './helpers/scrubPointer'
@@ -11,10 +12,10 @@ function Slider(props: Options) {
   </div>
 }
 function setup(overrides: Partial<Pick<Options, 'duration' | 'fraction' | 'interactive' | 'sourceKey'>> = {}) {
-  const props = { duration: 120, fraction: 0.5, onSeek: jest.fn(), onScrubStart: jest.fn(), onScrub: jest.fn(), onScrubEnd: jest.fn(), ...overrides }
+  const props = { duration: 120, fraction: 0.5, onSeek: vi.fn(), onScrubStart: vi.fn(), onScrub: vi.fn(), onScrubEnd: vi.fn(), ...overrides }
   const view = render(<Slider {...props} />)
   const slider = screen.getByRole('slider')
-  jest.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 200 } as DOMRect)
+  vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 200 } as DOMRect)
   return { ...view, slider, props }
 }
 
@@ -36,17 +37,17 @@ describe('useScrubGesture', () => {
     const bar = screen.getByTestId('bar')
     pointer.down(bar, { clientX: 50, pointerId: 9 })
     expect(slider.setPointerCapture).toHaveBeenCalledWith(9)
-    const capture = slider.setPointerCapture as jest.Mock
+    const capture = slider.setPointerCapture as Mock
     expect(capture.mock.contexts.at(-1)).toBe(slider)
   })
 
   it('holds one seek transaction across press and drag, and closes an ordinary click too', () => {
-    const onSeekStart = jest.fn()
-    const onSeekEnd = jest.fn()
-    const props = { duration: 120, fraction: 0, onSeek: jest.fn(), onSeekStart, onSeekEnd, onScrub: jest.fn(), onScrubStart: jest.fn(), onScrubEnd: jest.fn() }
+    const onSeekStart = vi.fn()
+    const onSeekEnd = vi.fn()
+    const props = { duration: 120, fraction: 0, onSeek: vi.fn(), onSeekStart, onSeekEnd, onScrub: vi.fn(), onScrubStart: vi.fn(), onScrubEnd: vi.fn() }
     render(<Slider {...props} />)
     const slider = screen.getByRole('slider')
-    jest.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 200 } as DOMRect)
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 200 } as DOMRect)
     pointer.down(slider, { clientX: 50 })
     expect(onSeekStart).toHaveBeenCalledTimes(1)
     expect(onSeekEnd).not.toHaveBeenCalled()
@@ -187,7 +188,7 @@ describe('useScrubGesture', () => {
     fireEvent.keyDown(slider, { key: 'End' })
     expect(props.onSeek).toHaveBeenLastCalledWith(1)
     props.onSeek.mockClear()
-    const bubbled = jest.fn()
+    const bubbled = vi.fn()
     document.addEventListener('keydown', bubbled)
     expect(fireEvent.keyDown(slider, { key: ' ' })).toBe(false)
     expect(bubbled).not.toHaveBeenCalled()

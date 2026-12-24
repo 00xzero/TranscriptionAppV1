@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 /**
  * The Deepgram callback handler, against an in-memory database: the result its
@@ -11,11 +12,11 @@ import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockUpload = jest.fn()
-const mockRemove = jest.fn()
+const mockUpload = vi.fn()
+const mockRemove = vi.fn()
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
   uploadTranscriptionResult: (...a: unknown[]) => mockUpload(...a),
   removeTranscriptionResult: (...a: unknown[]) => mockRemove(...a),
 }))
@@ -40,20 +41,20 @@ function setup(job: Partial<Row> | null = {}) {
   mockAdmin.db = db
 }
 const job = () => mockAdmin.db.rows('jobs')[0]
-const send = jest.fn()
+const send = vi.fn()
 
 async function run(event = data) {
   const out = await new InngestTestEngine({ function: handleDeepgramCallback }).execute({
     events: [{ name: 'deepgram/callback', data: event }],
     steps: [{ id: 'hand-off', handler: () => send() }],
   })
-  return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as jest.Mock }
+  return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as Mock }
 }
 
 beforeEach(() => {
-  jest.resetAllMocks()
+  vi.resetAllMocks()
   setup()
-  jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
 describe('handleDeepgramCallback', () => {

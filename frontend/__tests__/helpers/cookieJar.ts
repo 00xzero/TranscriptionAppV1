@@ -1,7 +1,7 @@
 /**
  * A stand-in for Next's `cookies()` store, for code that reads and writes
  * cookies through `next/headers`. Suites wire it in with
- * `jest.mock('next/headers', () => ({ cookies: async () => mockJar.jar, … }))`.
+ * `vi.mock('next/headers', () => ({ cookies: async () => mockJar.jar, … }))`.
  */
 export interface StoredCookie {
   value: string

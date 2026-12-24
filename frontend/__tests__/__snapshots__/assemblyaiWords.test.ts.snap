@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`assemblyaiResultToWords the two-speaker result becomes these segments 1`] = `
+exports[`assemblyaiResultToWords > the two-speaker result becomes these segments 1`] = `
 {
   "segments": [
     {

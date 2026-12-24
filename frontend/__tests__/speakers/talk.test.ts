@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import { UNKNOWN_IDENTITY_KEY, resolveSpeakerPresentation, type LabelledSpeaker } from '@/core/speakers/labels'
 import { summariseSpeakers, turnExcerpt, type TalkSegment } from '@/core/speakers/talk'

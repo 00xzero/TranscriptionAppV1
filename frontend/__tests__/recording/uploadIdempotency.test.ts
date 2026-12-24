@@ -1,43 +1,44 @@
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 import { act, renderHook } from '@testing-library/react'
 import { useCapture } from '@/lib/capture/useCapture'
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 import { Upload } from 'tus-js-client'
-jest.mock('tus-js-client', () => ({ Upload: jest.fn() }))
+vi.mock('tus-js-client', () => ({ Upload: vi.fn() }))
 import { runCaptureUpload } from '@/lib/capture/upload'
 import { createCaptureSubmission, abandonCaptureSubmission } from '@/lib/capture/submission'
 import { AccountChangedError, SIGN_IN_UNCONFIRMED_MESSAGE } from '@/lib/auth/account-boundary'
 import { CAPTURE_TRANSFER_FAILED_MESSAGE } from '@/lib/capture/storageTransfer'
 import { getAccessToken } from '@/infra/workos/access-token'
 
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'token'), notifyAccountChanged: jest.fn() }))
-const remove = jest.fn()
-const deleteRequest = jest.fn(async (_id: string, _userId: string): Promise<void> => {})
-jest.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (id: string, userId: string) => deleteRequest(id, userId) }))
-const upload = jest.fn(async () => ({ error: null as null | { message: string } }))
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'token'), notifyAccountChanged: vi.fn() }))
+const remove = vi.fn()
+const deleteRequest = vi.fn(async (_id: string, _userId: string): Promise<void> => {})
+vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (id: string, userId: string) => deleteRequest(id, userId) }))
+const upload = vi.fn(async () => ({ error: null as null | { message: string } }))
 let row: { id: string; user_id: string; upload_intent_id: string; source_object_key: string | null; project_id: string | null; title: string } | null
-const read = jest.fn(async () => ({ data: row, error: null as null | { message: string } }))
+const read = vi.fn(async () => ({ data: row, error: null as null | { message: string } }))
 // A gone row is "not found", as link_transcript_source answers.
 const linkRow = async (patch: { source_object_key: string; title?: string }) => {
   if (!row) return { data: null, error: { code: 'SP001', message: 'transcript not found' } as null | { code?: string; message: string } }
   Object.assign(row, patch)
   return { data: null, error: null as null | { code?: string; message: string } }
 }
-const link = jest.fn(linkRow)
+const link = vi.fn(linkRow)
 type LinkArgs = { p_transcript_id: string; p_key: string; p_title?: string; p_expected_title?: string }
 // link_transcript_source, seen by the tests as the row patch it makes.
-const rpc = jest.fn((_name: string, args: LinkArgs) => ({
+const rpc = vi.fn((_name: string, args: LinkArgs) => ({
   abortSignal: () => link({ source_object_key: args.p_key, ...(args.p_title !== undefined ? { title: args.p_title } : {}) }),
 }))
-jest.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
+vi.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
   storage: { from: () => ({ upload, remove }) },
   rpc,
   from: () => ({ select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: read }) }) }) }),
 }) }))
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 let file: File
 let context: ReturnType<typeof createCaptureSubmission>
 const response = (status: number, body: unknown) => ({ ok: status < 400, status,
@@ -47,7 +48,7 @@ function run(extra = {}) { return runCaptureUpload(file, 'Title', [], { userId: 
 async function flush() { for (let i = 0; i < 25; i++) await Promise.resolve() }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   setTestAuth({ userId: 'u', ready: true })
   file = new File([new Uint8Array(16)], 'rec.webm', { type: 'audio/webm' })
   context = createCaptureSubmission('u', 'intent-1', file, 'recording')
@@ -56,12 +57,12 @@ beforeEach(() => {
   link.mockReset().mockImplementation(linkRow)
   upload.mockReset().mockResolvedValue({ error: null })
   deleteRequest.mockReset().mockResolvedValue(undefined)
-  jest.mocked(getAccessToken).mockReset().mockResolvedValue('token')
+  vi.mocked(getAccessToken).mockReset().mockResolvedValue('token')
   fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValue(response(200, { jobId: 'j1' }))
   global.fetch = fetchMock
 })
 afterEach(() => {
-  jest.useRealTimers()
+  vi.useRealTimers()
   // Drops a test's own override, so a failed offline test can't leave later ones offline.
   Reflect.deleteProperty(navigator, 'onLine')
 })
@@ -178,7 +179,7 @@ test('errored start stays keyed, saved media needs explicit library Transcribe',
   expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_needs_retry' }); expect(fetchMock).toHaveBeenCalledTimes(2)
 })
 test('account refusal before start preserves known save', async () => {
-  jest.mocked(getAccessToken).mockResolvedValueOnce('token').mockResolvedValueOnce('token').mockRejectedValueOnce(new AccountChangedError())
+  vi.mocked(getAccessToken).mockResolvedValueOnce('token').mockResolvedValueOnce('token').mockRejectedValueOnce(new AccountChangedError())
   expect(await run()).toMatchObject({ kind: 'success', outcome: 'saved_needs_retry' }); expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('cancel gate stays closed after transfer; deadlines use their own signals', async () => {
@@ -211,20 +212,20 @@ test('reloaded recording dedup row is not page owned for Discard cleanup', async
   abandonCaptureSubmission(context); await flush(); expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('create timeout is not Cancel and retains intent for replay', async () => {
-  jest.useFakeTimers(); fetchMock.mockReset().mockImplementation(() => new Promise(() => {}))
-  const pending = run(); await jest.advanceTimersByTimeAsync(60_000)
+  vi.useFakeTimers(); fetchMock.mockReset().mockImplementation(() => new Promise(() => {}))
+  const pending = run(); await vi.advanceTimersByTimeAsync(60_000)
   expect(await pending).toMatchObject({ kind: 'failure', message: expect.stringContaining('timed out') })
   expect(context.uploadIntentId).toBe('intent-1'); expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('link timeout reconciles, never deletes on timeout', async () => {
-  jest.useFakeTimers(); link.mockImplementationOnce(() => new Promise(() => {}))
-  const pending = run(); await jest.advanceTimersByTimeAsync(60_000)
+  vi.useFakeTimers(); link.mockImplementationOnce(() => new Promise(() => {}))
+  const pending = run(); await vi.advanceTimersByTimeAsync(60_000)
   expect(await pending).toMatchObject({ kind: 'failure', message: expect.stringContaining('timed out') })
   expect(context.linkingBegan).toBe(true); expect(deleteRequest).not.toHaveBeenCalled()
 })
 test('start timeout after dispatch is saved_status_unknown', async () => {
-  jest.useFakeTimers(); fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockImplementationOnce(() => new Promise(() => {}))
-  const pending = run(); await jest.advanceTimersByTimeAsync(60_000)
+  vi.useFakeTimers(); fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockImplementationOnce(() => new Promise(() => {}))
+  const pending = run(); await vi.advanceTimersByTimeAsync(60_000)
   expect(await pending).toMatchObject({ kind: 'success', outcome: 'saved_status_unknown' })
 })
 test('same-tick submissions are single flight', async () => {
@@ -247,7 +248,7 @@ test('Cancel during create still honors a response confirming saved media withou
 
 
 test('2xx start succeeds without waiting for its unreadable response body', async () => {
-  const json = jest.fn(() => new Promise(() => {}))
+  const json = vi.fn(() => new Promise(() => {}))
   fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValueOnce({ ok: true, status: 200, json })
   expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
   expect(json).not.toHaveBeenCalled()
@@ -283,8 +284,8 @@ const notJson = (status: number) => ({ ok: false, status, json: async () => { th
 const START_FAILED = "Couldn't start transcription. Your audio was saved. Retry transcription from the Transcripts page."
 
 describe("only our own sentences reach the person", () => {
-  let logged: jest.SpyInstance
-  beforeEach(() => { logged = jest.spyOn(console, 'error').mockImplementation(() => {}) })
+  let logged: MockInstance
+  beforeEach(() => { logged = vi.spyOn(console, 'error').mockImplementation(() => {}) })
   afterEach(() => logged.mockRestore())
 
   test.each([
@@ -324,7 +325,7 @@ describe("only our own sentences reach the person", () => {
   })
 
   test('an unconfirmed sign-in is explained', async () => {
-    jest.mocked(getAccessToken).mockRejectedValueOnce(new Error(SIGN_IN_UNCONFIRMED_MESSAGE))
+    vi.mocked(getAccessToken).mockRejectedValueOnce(new Error(SIGN_IN_UNCONFIRMED_MESSAGE))
     expect(await run()).toEqual({ kind: 'failure', message: SIGN_IN_UNCONFIRMED_MESSAGE })
   })
 })
@@ -358,14 +359,14 @@ test.each([false, true])('TUS transfer followed by confirmed row disappearance s
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
   Object.defineProperty(file, 'size', { value: 7 * 1024 * 1024 })
-  jest.mocked(Upload).mockImplementation(((_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
-    options, url: null, abort: jest.fn(async () => {}), start: () => {
+  vi.mocked(Upload).mockImplementation((function (_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) { return {
+    options, url: null, abort: vi.fn(async () => {}), start: () => {
       row = null
       options.onAfterResponse?.({ getMethod: () => 'PATCH' } as never,
         { getStatus: () => 204, getHeader: () => String(file.size) } as never)
       options.onSuccess?.({} as never)
     },
-  })) as never)
+  } }) as never)
   if (failed) deleteRequest.mockRejectedValueOnce(new Error('sweep failed'))
   expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('The transcript was removed.') })
   expect(deleteRequest).toHaveBeenCalledWith('p1', 'u')
@@ -379,15 +380,15 @@ test('a wrapped account refusal during TUS row recheck is not retried or hidden 
   Object.defineProperty(file, 'size', { value: 7 * 1024 * 1024 })
   read.mockResolvedValueOnce({ data: row, error: null })
     .mockResolvedValueOnce({ data: null, error: new AccountChangedError() })
-  jest.mocked(Upload).mockImplementation(((_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) => ({
-    options, url: null, abort: jest.fn(async () => {}), start: () => {
-      void Promise.resolve(options.onBeforeRequest?.({ getMethod: () => 'PATCH', setHeader: jest.fn() } as never))
+  vi.mocked(Upload).mockImplementation((function (_file: File, options: NonNullable<ConstructorParameters<typeof Upload>[1]>) { return {
+    options, url: null, abort: vi.fn(async () => {}), start: () => {
+      void Promise.resolve(options.onBeforeRequest?.({ getMethod: () => 'PATCH', setHeader: vi.fn() } as never))
         .catch(error => {
           expect(options.onShouldRetry?.(error, 0, options)).toBe(false)
           options.onError?.(error)
         })
     },
-  })) as never)
+  } }) as never)
   expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('account changed') })
   expect(deleteRequest).not.toHaveBeenCalled()
 })
@@ -485,7 +486,7 @@ test.each(['single_transfer', 'linking'] as const)('real pipeline refuses creati
 
 test.each([false, true])('token preflight failure sends nothing and preserves prior ambiguity: %s', async ambiguous => {
   context.createMayExist = ambiguous
-  jest.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
+  vi.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
   expect(await run()).toMatchObject({ kind: 'failure', message: CAPTURE_TRANSFER_FAILED_MESSAGE })
   expect(fetchMock).not.toHaveBeenCalled()
   expect(context.createMayExist).toBe(ambiguous)
@@ -501,7 +502,7 @@ test('a definite new create refusal cannot disprove an earlier ambiguous insert'
 })
 
 test.each(['recording', 'caller signal', 'offline', 'deadline'] as const)('dispatched create still aborts on %s after file-detachment change', async reason => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   let requestSignal!: AbortSignal
   fetchMock.mockReset().mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
     requestSignal = init.signal
@@ -514,7 +515,7 @@ test.each(['recording', 'caller signal', 'offline', 'deadline'] as const)('dispa
   if (reason === 'deadline') {
     abandonCaptureSubmission(context)
     expect(requestSignal.aborted).toBe(false)
-    await jest.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(60_000)
   } else if (reason === 'offline') {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
     window.dispatchEvent(new Event('offline'))
@@ -546,7 +547,7 @@ test.each([false, true])('offline start keeps saved guidance without requesting 
 
 
 test('real hook keeps fields editable after token preflight refuses without dispatch', async () => {
-  jest.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
+  vi.mocked(getAccessToken).mockRejectedValueOnce(new Error('Token unavailable'))
   const { result } = renderHook(() => useCapture())
   await act(async () => { expect(await result.current.upload(file, 'Title', [])).toBeNull() })
   expect(fetchMock).not.toHaveBeenCalled()

@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { getDownloadFilename, normalizeDownloadTitle } from '@/lib/exports/filename'
 
 describe('export filenames', () => {

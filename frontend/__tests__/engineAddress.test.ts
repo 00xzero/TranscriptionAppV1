@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test } from 'vitest'
 import { engineAddress } from '@/infra/engine-address'
 
 const REAL = 'https://api.deepgram.com/v1'

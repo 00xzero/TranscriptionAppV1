@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { useEditorHistory } from '@/app/(app)/editor/[id]/hooks/useEditorHistory'
@@ -17,8 +18,8 @@ import {
 } from '@/lib/supabase/queries'
 import { TagsProvider, useTags } from '@/lib/tags/TagsProvider'
 
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useTranscriptsData: () => ({ transcripts: [{ id: 't1' }, { id: 't2' }] }),
 }))
 
@@ -66,10 +67,10 @@ const answer = (id: string, name: string, color: string, outcome: 'own' | 'adopt
   ({ tag: tag(id, name, color), outcome })
 
 beforeEach(() => {
-  jest.clearAllMocks()
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [] })
-  jest.mocked(createTranscriptTag).mockImplementation(async (_t, id, name, color) => answer(id, name, color, 'created'))
-  jest.mocked(undoCreatedTag).mockResolvedValue('deleted')
+  vi.clearAllMocks()
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [] })
+  vi.mocked(createTranscriptTag).mockImplementation(async (_t, id, name, color) => answer(id, name, color, 'created'))
+  vi.mocked(undoCreatedTag).mockResolvedValue('deleted')
 })
 
 test('adding a tag is a step: undo takes it off, redo puts it back', async () => {
@@ -89,7 +90,7 @@ test('adding a tag is a step: undo takes it off, redo puts it back', async () =>
 })
 
 test('removing a tag is a step: undo puts it back', async () => {
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onRemove(INTERVIEW))
   await waitFor(() => expect(on(hook)).toEqual([]))
@@ -103,7 +104,7 @@ describe('creating a tag', () => {
     act(() => hook.result.current.tags.handlers.onCreate(name))
     await waitFor(() => expect(on(hook)).toContain(name))
     await settled(hook)
-    const [transcriptId, id, sentName, color] = jest.mocked(createTranscriptTag).mock.calls.at(-1)!
+    const [transcriptId, id, sentName, color] = vi.mocked(createTranscriptTag).mock.calls.at(-1)!
     return { transcriptId, id, sentName, color }
   }
 
@@ -125,7 +126,7 @@ describe('creating a tag', () => {
   })
 
   test('undo keeps a new tag another transcript uses by now, and says so', async () => {
-    jest.mocked(undoCreatedTag).mockResolvedValue('kept')
+    vi.mocked(undoCreatedTag).mockResolvedValue('kept')
     const hook = await setUp()
     const { id } = await created(hook)
     act(() => hook.result.current.history.undo())
@@ -135,7 +136,7 @@ describe('creating a tag', () => {
   })
 
   test('undo of a tag already deleted elsewhere is quiet', async () => {
-    jest.mocked(undoCreatedTag).mockResolvedValue('gone')
+    vi.mocked(undoCreatedTag).mockResolvedValue('gone')
     const hook = await setUp()
     await created(hook)
     act(() => hook.result.current.history.undo())
@@ -150,12 +151,12 @@ describe('creating a tag', () => {
     await waitFor(() => expect(on(hook)).toEqual([]))
     act(() => hook.result.current.history.redo())
     await waitFor(() => expect(on(hook)).toEqual(['Fresh']))
-    expect(jest.mocked(createTranscriptTag).mock.calls.at(-1)).toEqual(['t1', first.id, 'Fresh', first.color])
+    expect(vi.mocked(createTranscriptTag).mock.calls.at(-1)).toEqual(['t1', first.id, 'Fresh', first.color])
     expect(hook.result.current.history.undoLabel).toBe('create tag')
   })
 
   test('a name another tag took is that tag: undo only takes it off', async () => {
-    jest.mocked(createTranscriptTag).mockResolvedValue(answer('g9', 'Fresh', '#7C3AED', 'adopted'))
+    vi.mocked(createTranscriptTag).mockResolvedValue(answer('g9', 'Fresh', '#7C3AED', 'adopted'))
     const hook = await setUp()
     await created(hook)
     expect(hook.result.current.history.undoLabel).toBe('add tag')
@@ -173,7 +174,7 @@ describe('creating a tag', () => {
     await created(hook)
     act(() => hook.result.current.history.undo())
     await waitFor(() => expect(on(hook)).toEqual([]))
-    jest.mocked(createTranscriptTag).mockResolvedValueOnce(answer('g9', 'Fresh', '#7C3AED', 'adopted'))
+    vi.mocked(createTranscriptTag).mockResolvedValueOnce(answer('g9', 'Fresh', '#7C3AED', 'adopted'))
     act(() => hook.result.current.history.redo())
     await waitFor(() => expect(on(hook)).toEqual(['Fresh']))
     expect(hook.result.current.history.undoLabel).toBe('add tag')
@@ -185,7 +186,7 @@ describe('creating a tag', () => {
   describe('when an answer is lost', () => {
     test('a create resent finds its own tag, stays a create, and undo still deletes it', async () => {
       // The first attempt commits, then its answer is lost.
-      jest.mocked(createTranscriptTag)
+      vi.mocked(createTranscriptTag)
         .mockRejectedValueOnce(LOST)
         .mockImplementationOnce(async (_t, id, name, color) => answer(id, name, color, 'own'))
       const hook = await setUp()
@@ -199,7 +200,7 @@ describe('creating a tag', () => {
     })
 
     test('an undo resent finds the tag gone and says nothing', async () => {
-      jest.mocked(undoCreatedTag).mockRejectedValueOnce(LOST).mockResolvedValueOnce('gone')
+      vi.mocked(undoCreatedTag).mockRejectedValueOnce(LOST).mockResolvedValueOnce('gone')
       const hook = await setUp()
       const { id } = await created(hook)
       act(() => hook.result.current.history.undo())
@@ -214,7 +215,7 @@ describe('creating a tag', () => {
       const { id } = await created(hook)
       act(() => hook.result.current.history.undo())
       await waitFor(() => expect(on(hook)).toEqual([]))
-      jest.mocked(createTranscriptTag)
+      vi.mocked(createTranscriptTag)
         .mockRejectedValueOnce(LOST)
         .mockImplementationOnce(async (_t, sentId, name, color) => answer(sentId, name, color, 'own'))
       act(() => hook.result.current.history.redo())
@@ -227,13 +228,13 @@ describe('creating a tag', () => {
 })
 
 test('undoing a remove whose tag was deleted elsewhere clears the history', async () => {
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onRemove(INTERVIEW))
   await waitFor(() => expect(on(hook)).toEqual([]))
   await settled(hook)
 
-  jest.mocked(addTranscriptTag).mockRejectedValueOnce({ code: 'SP001', message: 'tag not found' })
+  vi.mocked(addTranscriptTag).mockRejectedValueOnce({ code: 'SP001', message: 'tag not found' })
   act(() => hook.result.current.history.undo())
   await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Undo history cleared' })))
   expect(hook.result.current.history.canUndo).toBe(false)
@@ -243,9 +244,9 @@ test('undoing a remove whose tag was deleted elsewhere clears the history', asyn
 
 test('a second choice while one is waiting is turned away', async () => {
   let release!: () => void
-  jest.mocked(addTranscriptTag).mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve }))
+  vi.mocked(addTranscriptTag).mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve }))
   const other = tag('g2', 'Research')
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW, other], links: [] })
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW, other], links: [] })
   const hook = await setUp()
   act(() => hook.result.current.tags.handlers.onAdd(INTERVIEW))
   await waitFor(() => expect(hook.result.current.tags.blocked).toBe(true))

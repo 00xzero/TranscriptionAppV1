@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import { WebLocksMutex } from '@/lib/recording/lock/webLocksMutex'
 
 type LockCb = (lock: { name: string } | null) => unknown
@@ -32,10 +33,10 @@ describe('WebLocksMutex', () => {
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       value: {
-        request: jest.fn((name: string, opts: unknown, cb: LockCb) =>
+        request: vi.fn((name: string, opts: unknown, cb: LockCb) =>
           requestImpl(name, opts, cb)
         ),
-        query: jest.fn(() => queryImpl()),
+        query: vi.fn(() => queryImpl()),
       },
     })
   })
@@ -64,7 +65,7 @@ describe('WebLocksMutex', () => {
       // when the lock is held — pin it so a regression that drops it is caught.
       const lock = mutex()
       await lock.acquire('a')
-      const requestMock = (navigator.locks as unknown as { request: jest.Mock }).request
+      const requestMock = (navigator.locks as unknown as { request: Mock }).request
       expect(requestMock).toHaveBeenCalledWith(
         'a',
         { mode: 'exclusive', ifAvailable: true },

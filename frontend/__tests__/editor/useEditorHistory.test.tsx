@@ -1,19 +1,20 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { NOTHING_CHANGED, useEditorHistory, type HistoryStep, type RepairResult } from '@/app/(app)/editor/[id]/hooks/useEditorHistory'
 import { useEditorWriteQueue } from '@/app/(app)/editor/[id]/hooks/useEditorWriteQueue'
 import { useSegmentHolds } from '@/app/(app)/editor/[id]/hooks/useSegmentHolds'
 import { OutcomeUnknown } from '@/lib/editor/untilAnswered'
 
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
-const { toast } = jest.requireMock('@/components/ui/toaster')
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
+const toast = vi.mocked((await import('@/components/ui/toaster')).toast)
 
 function setup({ refresh = async () => true, reconnecting = false, hasDrafts }: {
   refresh?: (historyNotice?: string) => Promise<RepairResult>
   reconnecting?: boolean
   hasDrafts?: () => boolean
 } = {}) {
-  const reveal = jest.fn()
-  const refreshMock = jest.fn(refresh)
+  const reveal = vi.fn()
+  const refreshMock = vi.fn(refresh)
   const hook = renderHook(({ offline }: { offline: boolean }) => {
     const enqueue = useEditorWriteQueue()
     const holds = useSegmentHolds()
@@ -28,7 +29,7 @@ function setup({ refresh = async () => true, reconnecting = false, hasDrafts }: 
 const step = (label: string, run: HistoryStep['run'] = async (_dir, applied) => { applied() }, extra: Partial<HistoryStep> = {}): HistoryStep =>
   ({ label, run, touches: ['x'], target: () => ({ ids: ['x'] }), ...extra })
 
-beforeEach(() => jest.clearAllMocks())
+beforeEach(() => { vi.clearAllMocks() })
 
 it('runs rapid presses in order, holding their segments until each has run', async () => {
   const calls: string[] = []
@@ -100,7 +101,7 @@ it('a pressed undo still runs after a new edit empties redo', async () => {
   const { result } = setup()
   let finish!: () => void
   await act(async () => { void result.current.enqueue(() => new Promise<void>((resolve) => { finish = resolve })) })
-  const run = jest.fn(async () => {})
+  const run = vi.fn(async () => {})
   act(() => {
     result.current.history.record(step('x', run))
     result.current.history.undo()
@@ -115,7 +116,7 @@ it('a pressed undo still runs after a new edit empties redo', async () => {
 
 it('a failure goes back to before the press and cancels the presses queued after it', async () => {
   const { result } = setup()
-  const later = jest.fn(async () => {})
+  const later = vi.fn(async () => {})
   act(() => {
     result.current.history.record(step('a', later))
     result.current.history.record(step('b', async () => { throw { code: 'SP003' } }))
@@ -199,7 +200,7 @@ it('says so when the database refuses the read again', async () => {
 
 it('pauses while reconnecting', () => {
   const { result, rerender } = setup({ reconnecting: true })
-  const run = jest.fn(async () => {})
+  const run = vi.fn(async () => {})
   act(() => result.current.history.record(step('x', run)))
   expect(result.current.history.canUndo).toBe(false)
   expect(result.current.history.paused).toBe(true)
@@ -212,7 +213,7 @@ it('pauses while reconnecting', () => {
 describe('original actions', () => {
   it('reserve their place at once and drop it when they fail', async () => {
     const { result } = setup()
-    const failed = jest.fn()
+    const failed = vi.fn()
     act(() => result.current.history.original(step('split'), async () => { throw { code: 'SP003' } }, failed))
     expect(result.current.history.undoLabel).toBe('split')
     expect(result.current.holds.has('x')).toBe(true)
@@ -223,7 +224,7 @@ describe('original actions', () => {
 
   it('a press made before the action failed is skipped', async () => {
     const { result } = setup()
-    const run = jest.fn(async () => {})
+    const run = vi.fn(async () => {})
     let fail!: (reason: unknown) => void
     act(() => result.current.history.original(step('split', run), () => new Promise((_, reject) => { fail = reject }), () => {}))
     act(() => result.current.history.undo())
@@ -235,7 +236,7 @@ describe('original actions', () => {
 
   it('one that changed nothing is dropped quietly', async () => {
     const { result } = setup()
-    const failed = jest.fn()
+    const failed = vi.fn()
     act(() => result.current.history.original(step('rename'), async () => { throw NOTHING_CHANGED }, failed))
     await waitFor(() => expect(result.current.holds.any).toBe(false))
     expect(result.current.history.canUndo).toBe(false)
@@ -245,7 +246,7 @@ describe('original actions', () => {
 
   it('a conflict keeps the steps of actions still waiting to run, which then run on the fresh state', async () => {
     const { result, refresh } = setup()
-    const run = jest.fn(async () => {})
+    const run = vi.fn(async () => {})
     act(() => {
       result.current.history.record(step('earlier'))
       result.current.history.original(step('speaker change'), async () => { throw { code: 'SP002' } })
@@ -280,7 +281,7 @@ describe('original actions', () => {
 
   it('a conflict puts back a waiting action\'s step that a later edit took off redo', async () => {
     const { result } = setup()
-    const run = jest.fn(async () => {})
+    const run = vi.fn(async () => {})
     let release!: () => void
     act(() => {
       result.current.history.original(step('speaker change'), () => new Promise<void>((_, reject) => { release = () => reject({ code: 'SP002' }) }))

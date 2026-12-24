@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StrictMode, createElement, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { useEditorWriteQueue } from '@/app/(app)/editor/[id]/hooks/useEditorWriteQueue'
@@ -6,15 +7,15 @@ import { holdLeave, unsavedEditorTexts } from '@/lib/editor/leaveGuard'
 import { LEFT_UNSAVED_TOAST } from '@/lib/editor/unsavedToasts'
 import type { SegmentTextEdit } from '@/contracts/db'
 
-const mockSetSegmentTexts = jest.fn()
-jest.mock('@/lib/supabase/queries', () => ({
+const mockSetSegmentTexts = vi.fn()
+vi.mock('@/lib/supabase/queries', () => ({
   setSegmentTexts: (...args: unknown[]) => mockSetSegmentTexts(...args),
 }))
-const mockPush = jest.fn()
-const mockReplace = jest.fn()
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, replace: mockReplace }) }))
-const mockToast = jest.fn()
-jest.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
+const mockPush = vi.fn()
+const mockReplace = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mockPush, replace: mockReplace }) }))
+const mockToast = vi.fn()
+vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockToast(...args) }))
 
 const EDIT: SegmentTextEdit = { segment_id: 'seg-1', expected_revision: 0, expected_text: 'before', text: 'typed' }
 
@@ -26,15 +27,15 @@ const deferred = () => {
 
 /** Lets queued tasks and their promise chains run, and timers advance. */
 async function settle(ms = 0) {
-  await act(async () => { await jest.advanceTimersByTimeAsync(ms) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 }
 
 function setup({ drafts = false, title = null as string | null, strict = false } = {}) {
   const state = { drafts, title }
   const editing = {
-    saveNow: jest.fn(),
-    hasDrafts: jest.fn(() => state.drafts),
-    draftEdits: jest.fn(() => state.drafts ? { edits: [EDIT], texts: ['typed'] } : { edits: [], texts: [] }),
+    saveNow: vi.fn(),
+    hasDrafts: vi.fn(() => state.drafts),
+    draftEdits: vi.fn(() => state.drafts ? { edits: [EDIT], texts: ['typed'] } : { edits: [], texts: [] }),
   }
   const unsavedTitle = () => state.title
   const hook = renderHook(({ reconnecting }: { reconnecting: boolean }) => {
@@ -49,24 +50,24 @@ function setup({ drafts = false, title = null as string | null, strict = false }
 
 describe('leaving the editor', () => {
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     mockPush.mockReset()
     mockReplace.mockReset()
     mockSetSegmentTexts.mockReset().mockResolvedValue([])
     mockToast.mockReset()
   })
-  afterEach(() => jest.useRealTimers())
+  afterEach(() => vi.useRealTimers())
 
   it('lets the user go at once when nothing waits', () => {
     setup()
-    expect(holdLeave(jest.fn())).toBe(false)
+    expect(holdLeave(vi.fn<() => void>())).toBe(false)
   })
 
   it('holds a navigation until the queue is empty, saving drafts now', async () => {
     const { result, editing } = setup()
     const write = deferred()
     void result.current.queue(() => write.promise)
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { expect(holdLeave(go)).toBe(true) })
     expect(editing.saveNow).toHaveBeenCalled()
     await settle(100)
@@ -92,7 +93,7 @@ describe('leaving the editor', () => {
   it('says it is saving only once the wait is long enough to notice', async () => {
     const { result } = setup()
     void result.current.queue(() => new Promise<void>(() => {}))
-    act(() => { holdLeave(jest.fn()) })
+    act(() => { holdLeave(vi.fn<() => void>()) })
     await settle(LEAVE_SHOW_AFTER_MS - 1)
     expect(result.current.leaving.phase).toBeNull()
     await settle(1)
@@ -103,7 +104,7 @@ describe('leaving the editor', () => {
     const { result } = setup()
     const write = deferred()
     void result.current.queue(() => write.promise)
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     await settle(LEAVE_STALL_MS)
     expect(result.current.leaving.phase).toBe('slow')
@@ -115,7 +116,7 @@ describe('leaving the editor', () => {
   it('offers a choice while the editor is reconnecting', async () => {
     const { result, rerender } = setup()
     void result.current.queue(() => new Promise<void>(() => {}))
-    act(() => { holdLeave(jest.fn()) })
+    act(() => { holdLeave(vi.fn<() => void>()) })
     await settle(LEAVE_SHOW_AFTER_MS)
     rerender({ reconnecting: true })
     expect(result.current.leaving.phase).toBe('offline')
@@ -123,7 +124,7 @@ describe('leaving the editor', () => {
 
   it('tries a draft once more, then says its save failed', async () => {
     const { result, editing } = setup({ drafts: true })
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     await settle()
     expect(editing.saveNow).toHaveBeenCalledTimes(2)
@@ -173,8 +174,8 @@ describe('leaving the editor', () => {
     const { result } = setup()
     const write = deferred()
     void result.current.queue(() => write.promise)
-    const first = jest.fn()
-    const second = jest.fn()
+    const first = vi.fn()
+    const second = vi.fn()
     act(() => { holdLeave(first); holdLeave(second) })
     write.resolve()
     await settle()
@@ -186,7 +187,7 @@ describe('leaving the editor', () => {
     const { result } = setup()
     const write = deferred()
     void result.current.queue(() => write.promise)
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     await settle(LEAVE_SHOW_AFTER_MS)
     act(() => result.current.leaving.stay())
@@ -198,7 +199,7 @@ describe('leaving the editor', () => {
 
   it('leaves without saving: goes at once and sends nothing as it closes', async () => {
     const { result, unmount } = setup({ drafts: true })
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     await settle()
     act(() => result.current.leaving.leaveAnyway())
@@ -211,7 +212,7 @@ describe('leaving the editor', () => {
 
   it('leaves without saving through a navigation that asks the editor again (sign-out)', async () => {
     const { result } = setup({ drafts: true })
-    const signedOut = jest.fn()
+    const signedOut = vi.fn()
     const signOut = () => { if (!holdLeave(signOut)) signedOut() }
     act(() => signOut())
     await settle(LEAVE_SHOW_AFTER_MS)
@@ -229,7 +230,7 @@ describe('leaving the editor', () => {
     void result.current.queue(() => first.promise)
     // Queued as the queue goes idle, before the hold's wait sees it.
     void result.current.queue.idle().then(() => { void result.current.queue(() => second.promise) })
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     first.resolve()
     await settle()
@@ -242,7 +243,7 @@ describe('leaving the editor', () => {
   it('keeps a hold through an effect run again at once (Fast Refresh, Strict Mode)', async () => {
     const { result } = setup({ strict: true })
     void result.current.queue(() => new Promise<void>(() => {}))
-    act(() => { holdLeave(jest.fn()) })
+    act(() => { holdLeave(vi.fn<() => void>()) })
     await settle(LEAVE_SHOW_AFTER_MS)
     expect(result.current.leaving.phase).toBe('saving')
   })
@@ -251,7 +252,7 @@ describe('leaving the editor', () => {
     const { result, unmount } = setup()
     const write = deferred()
     void result.current.queue(() => write.promise)
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { holdLeave(go) })
     unmount()
     write.resolve()
@@ -268,7 +269,7 @@ describe('leaving the editor', () => {
     expect(outcome.saved).toBe(false)
     expect(unsavedEditorTexts()).toEqual(['New title'])
 
-    const go = jest.fn()
+    const go = vi.fn()
     act(() => { expect(holdLeave(go)).toBe(true) })
     await settle()
     expect(result.current.leaving.phase).toBe('failed')
@@ -335,7 +336,7 @@ describe('leaving the editor', () => {
       void result.current.queue(() => new Promise<void>(() => {}))
       unmount()
       await settle(1)
-      expect(holdLeave(jest.fn())).toBe(false)
+      expect(holdLeave(vi.fn<() => void>())).toBe(false)
     })
   })
 

@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { useKeepReadingPosition } from '@/app/(app)/editor/[id]/hooks/useKeepReadingPosition'
@@ -22,8 +23,8 @@ function setup() {
   container.scrollTop = 1000 // the card is 200px below the top
 
   let frames: FrameRequestCallback[] = []
-  jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { frames.push(callback); return frames.length })
-  jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => { frames = [] })
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { frames.push(callback); return frames.length })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => { frames = [] })
   const runFrames = (count: number) => {
     for (let i = 0; i < count; i++) {
       const due = frames
@@ -49,7 +50,7 @@ function setup() {
   return { container, layout, result, runFrames, toggleKeepingPlace, cleanup: () => container.remove() }
 }
 
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 describe('useKeepReadingPosition', () => {
   test('keeps to the segment playing now, through callbacks that never change', () => {
@@ -64,7 +65,7 @@ describe('useKeepReadingPosition', () => {
     document.body.appendChild(container)
     container.getBoundingClientRect = () => rect(0, 800)
     container.scrollTop = 1000
-    jest.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
 
     const scrollRef = { current: container }
     const virtuosoRef = { current: null }

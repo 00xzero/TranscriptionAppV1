@@ -1,8 +1,9 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { showCaptureWarning } from '@/lib/capture/warnings'
 
-const toastMock = jest.fn()
+const toastMock = vi.fn()
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => toastMock(...args),
 }))
 

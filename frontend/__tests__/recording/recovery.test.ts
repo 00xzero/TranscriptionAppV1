@@ -1,11 +1,12 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  *
  * Runs in the Node environment (not jsdom) so `fake-indexeddb` has the
  * `structuredClone`, `Blob`, and `DOMException` globals it relies on. The probe
  * suite is exercised against both the in-memory fake and the real IndexedDB
  * adapter so the metadata-only `chunkStats` path gets fake-indexeddb coverage.
  */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 
@@ -22,7 +23,7 @@ import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
 import { probeRecoverableSessions, type RecoveryProbeResult } from '@/lib/recording/recovery'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-afterEach(() => jest.useRealTimers())
+afterEach(() => vi.useRealTimers())
 
 const USER = 'user-1'
 const NOW = 10_000
@@ -139,8 +140,8 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
 
   test('both probe passes use keys and saved bytes without scanning Blob values', async () => {
     await seed(persistence, baseSession(), [0, 1])
-    const keys = jest.spyOn(persistence, 'listChunkSeqs')
-    const stats = jest.spyOn(persistence, 'chunkStats')
+    const keys = vi.spyOn(persistence, 'listChunkSeqs')
+    const stats = vi.spyOn(persistence, 'chunkStats')
     const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
     expect(result?.info.bytesSoFar).toBe(8192)
     expect(keys).toHaveBeenCalledTimes(2)
@@ -150,14 +151,14 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
 
   test('rechecks prefix loss after claim rather than trusting the first pass', async () => {
     await seed(persistence, baseSession(), [0, 1])
-    jest.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([1])
+    vi.spyOn(persistence, 'listChunkSeqs').mockResolvedValueOnce([0, 1]).mockResolvedValueOnce([1])
     expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
     expect(await lock.isHeld('s1')).toBe(false)
   })
 
   test.each([0, NaN, undefined])('falls back to real bytes for saved size %p', async (bytesSoFar) => {
     await seed(persistence, { ...baseSession(), bytesSoFar } as unknown as PersistedSession, [0, 1])
-    const stats = jest.spyOn(persistence, 'chunkStats')
+    const stats = vi.spyOn(persistence, 'chunkStats')
     const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
     expect(result?.info.bytesSoFar).toBe(8192)
     expect(stats).toHaveBeenCalledTimes(2)
@@ -221,7 +222,7 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
 
   test('skips a candidate when ownership liveness cannot be determined', async () => {
     await seed(persistence, baseSession({ sessionId: 's1' }), [0, 1])
-    const acquire = jest.fn(async () => null)
+    const acquire = vi.fn(async () => null)
     const failingLock: SessionLock = {
       isHeld: async () => {
         throw new Error('query failed')
@@ -269,7 +270,7 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
     await seed(persistence, baseSession({
       sessionId: 'saved', createdAt: 2000, ...marker,
     }), [0, 1])
-    jest.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('delete failed'))
+    vi.spyOn(persistence, 'deleteSession').mockRejectedValueOnce(new Error('delete failed'))
 
     const result = await probeRecoverableSessions(persistence, lock, USER, NOW)
     expect(result?.info).toMatchObject({ sessionId: 'pending', remainingCount: 0 })
@@ -291,7 +292,7 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
 
   test("offers the person's own recording however old it is, with its audio intact", async () => {
     await seed(persistence, baseSession({ sessionId: 'old', createdAt: 1 }), [0, 1])
-    const list = jest.spyOn(persistence, 'listSessions')
+    const list = vi.spyOn(persistence, 'listSessions')
 
     const result = await probeRecoverableSessions(persistence, lock, USER, 10 * SESSION_MAX_AGE_MS)
 
@@ -328,7 +329,7 @@ describe.each(adapters)('probeRecoverableSessions ($name)', ({ make }) => {
 })
 
 test('quiet cleanup continues at readiness before the three-second cap', async () => {
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   const persistence = new InMemorySessionPersistence()
   await seed(persistence, baseSession({ sessionId: 'saved', createdAt: 2000, cleanupOnly: 'started' }), [0, 1])
   await seed(persistence, baseSession({ sessionId: 'pending' }), [0, 1])
@@ -336,7 +337,7 @@ test('quiet cleanup continues at readiness before the three-second cap', async (
   const first = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
   const remove = persistence.deleteSession.bind(persistence)
-  jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+  vi.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
     began.resolve()
     await finish.promise
     await remove(...args)
@@ -351,15 +352,15 @@ test('quiet cleanup continues at readiness before the three-second cap', async (
     await began.promise
     first.resolve()
     // Flush async work without advancing anywhere near the cleanup deadline.
-    await jest.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(0)
     expect(result).toMatchObject({ info: { sessionId: 'pending' } })
     expect(await persistence.getSession('saved')).not.toBeNull()
-    expect(jest.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
   } finally {
     finish.resolve()
     await probe
     await (result as RecoveryProbeResult | null)?.claim.release()
-    jest.useRealTimers()
+    vi.useRealTimers()
   }
 })
 
@@ -377,7 +378,7 @@ test.each([
   const deletionStarted = Promise.withResolvers<void>()
   const resumeDeletion = Promise.withResolvers<void>()
   const deletionFinished = Promise.withResolvers<void>()
-  jest.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
+  vi.spyOn(persistence, 'deleteSession').mockImplementationOnce(async (...args) => {
     deletionStarted.resolve()
     await resumeDeletion.promise
     try {
@@ -387,7 +388,7 @@ test.each([
     }
   })
 
-  jest.useFakeTimers()
+  vi.useFakeTimers()
   let recovered: RecoveryProbeResult | null = null
   const probe = probeRecoverableSessions(persistence, lock, USER, NOW).then((result) => {
     recovered = result
@@ -397,7 +398,7 @@ test.each([
     await deletionStarted.promise
     expect(await lock.isHeld('saved')).toBe(true)
 
-    await jest.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
+    await vi.advanceTimersByTimeAsync(LOCAL_CLEANUP_TIMEOUT_MS)
     expect(recovered).toMatchObject({ info: { sessionId: 'pending', remainingCount: 0 } })
     expect(await lock.isHeld('saved')).toBe(false)
     expect(await lock.isHeld('pending')).toBe(true)
@@ -409,7 +410,7 @@ test.each([
   } finally {
     resumeDeletion.resolve()
     await (await probe)?.claim.release()
-    jest.useRealTimers()
+    vi.useRealTimers()
   }
 
   expect(await probeRecoverableSessions(persistence, lock, USER, NOW, 'pending')).toBeNull()
@@ -424,9 +425,9 @@ test.each([false, true])('skips deletion already running in this page (expired: 
     sessionId: 'deleting', cleanupOnly: 'started',
     createdAt: expired ? NOW - SESSION_MAX_AGE_MS : NOW - 1000,
   }))
-  const remove = jest.spyOn(persistence, 'deleteSession')
+  const remove = vi.spyOn(persistence, 'deleteSession')
   const lock = new FakeSessionLock()
-  const acquire = jest.spyOn(lock, 'acquire')
+  const acquire = vi.spyOn(lock, 'acquire')
   expect(await probeRecoverableSessions(persistence, lock, USER, NOW)).toBeNull()
   expect(remove).not.toHaveBeenCalled()
   expect(acquire).not.toHaveBeenCalled()

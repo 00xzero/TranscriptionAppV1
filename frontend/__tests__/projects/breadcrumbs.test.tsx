@@ -1,3 +1,4 @@
+import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -13,10 +14,10 @@ let narrow = false
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: jest.fn().mockImplementation(() => ({
+    value: vi.fn().mockImplementation(() => ({
       matches: narrow,
-      addEventListener: jest.fn(),
-      removeEventListener: jest.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
     })),
   })
 })
@@ -74,7 +75,7 @@ describe('Breadcrumbs', () => {
 
   test('renders a collapsed editor trail with its own label and current action', async () => {
     const user = userEventLib.setup()
-    const onActivate = jest.fn()
+    const onActivate = vi.fn()
     narrow = true
     const items: BreadcrumbTrailItem[] = [
       { id: 'root', label: 'Projects', href: '/projects' },

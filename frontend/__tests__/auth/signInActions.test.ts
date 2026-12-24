@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { saveSession } from '@workos-inc/authkit-nextjs'
@@ -19,16 +20,16 @@ import { codeAttempts } from '@/lib/auth/attempt-cookies.server'
 
 const mockJar = createCookieJar()
 let mockIp = '203.0.113.1'
-jest.mock('next/headers', () => ({
+vi.mock('next/headers', () => ({
   cookies: async () => mockJar.jar,
   headers: async () => new Headers({ 'x-real-ip': mockIp, 'user-agent': 'TestBrowser/1.0' }),
 }))
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: jest.fn(() => ({})) }))
-jest.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: jest.fn() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) }))
+vi.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: vi.fn() }))
 
-const um = mockWorkOS.userManagement as unknown as Record<string, jest.Mock>
-const provision = provisionAppUser as jest.Mock
-const save = saveSession as jest.Mock
+const um = mockWorkOS.userManagement as unknown as Record<string, Mock>
+const provision = provisionAppUser as Mock
+const save = saveSession as Mock
 const IDLE: AuthActionResult = { kind: 'idle' }
 
 const AUTH = makeAuthResponse()
@@ -60,14 +61,14 @@ const passwordForm = (extra: Record<string, string> = {}) =>
 
 let ipCounter = 1
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockJar.clear()
   // Each test signs in from its own address, so the rate limit never carries over.
   mockIp = `203.0.113.${ipCounter++}`
   provision.mockResolvedValue('app-user-a')
-  jest.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 async function startCode(error = verificationRequired()) {
   um.authenticateWithPassword.mockRejectedValueOnce(error)
@@ -92,12 +93,12 @@ describe.each(ACTIONS)('$name rate limit', ({ action, invalidError }) => {
       await expect(attempt.action(IDLE, new FormData())).resolves.toEqual({ kind: 'error', error: attempt.invalidError })
     }
     const data = new FormData()
-    const readForm = jest.spyOn(data, 'get').mockImplementation(() => {
+    const readForm = vi.spyOn(data, 'get').mockImplementation(() => {
       throw new Error('A blocked action must not read the form')
     })
-    const readAttempt = jest.spyOn(codeAttempts, 'read')
-    const saveAttempt = jest.spyOn(codeAttempts, 'save')
-    const clearAttempt = jest.spyOn(codeAttempts, 'clear')
+    const readAttempt = vi.spyOn(codeAttempts, 'read')
+    const saveAttempt = vi.spyOn(codeAttempts, 'save')
+    const clearAttempt = vi.spyOn(codeAttempts, 'clear')
 
     await expect(action(IDLE, data)).resolves.toEqual({ kind: 'error', error: 'blocked' })
 
@@ -284,7 +285,7 @@ describe('the code step', () => {
   })
 
   test('a pending token too big for a cookie asks for a fresh sign-in, rather than a code step that cannot work', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     um.authenticateWithPassword.mockRejectedValueOnce(
       Object.assign(verificationRequired(), { pendingAuthenticationToken: 'p'.repeat(4000) })
     )
@@ -396,7 +397,7 @@ describe('password reset', () => {
     ['an address refused', 422, { kind: 'notice', notice: 'reset_sent' }, true],
     ['no such account', 404, { kind: 'notice', notice: 'reset_sent' }, false],
   ])('%s (%i)', async (_name, status, answer, logged) => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     um.createPasswordReset.mockRejectedValueOnce(workosError({ name: 'SomeException', status, message: 'Refused for ada@example.com' }))
 
     await expect(requestPasswordReset(IDLE, form({ email: 'ada@example.com' }))).resolves.toEqual(answer)

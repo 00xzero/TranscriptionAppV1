@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { resetTestAuth, setTestAuth } from '@/__tests__/helpers/auth'
@@ -5,27 +6,27 @@ import RecordingNewPage from '@/app/(app)/recording/new/page'
 import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContext'
 import { __resetForTesting, __setSnapshotForTesting, runRecoveryProbe } from '@/lib/recording/session'
 
-const replaceMock = jest.fn()
+const replaceMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: replaceMock, push: jest.fn(), back: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock, push: vi.fn(), back: vi.fn() }),
   usePathname: () => '/recording/new',
 }))
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/lib/recording/useRemotePresence', () => ({
-  ...jest.requireActual('@/lib/recording/useRemotePresence'),
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/lib/recording/useRemotePresence', async () => ({
+  ...(await vi.importActual('@/lib/recording/useRemotePresence')),
   useRemotePresence: () => ({ kind: 'none' }),
 }))
-jest.mock('@/components/RecordingSession/RecoveryModal', () => ({
+vi.mock('@/components/RecordingSession/RecoveryModal', () => ({
   __esModule: true,
   default: () => <div role="dialog">Recovered recording</div>,
 }))
-jest.mock('@/lib/recording/session', () => ({
-  ...jest.requireActual('@/lib/recording/session'),
-  runRecoveryProbe: jest.fn(),
+vi.mock('@/lib/recording/session', async () => ({
+  ...(await vi.importActual('@/lib/recording/session')),
+  runRecoveryProbe: vi.fn(),
 }))
 // Off, as in production, where the page leaves when there is no recording.
-jest.mock('@/lib/recording/devMode', () => ({ RECORDING_DEV_CONTROLS_ENABLED: false }))
+vi.mock('@/lib/recording/devMode', () => ({ RECORDING_DEV_CONTROLS_ENABLED: false }))
 
 const NOT_FOUND = '/transcripts?capture=recording_session_not_found'
 const CHECKING = 'Checking for a saved recording…'
@@ -39,7 +40,7 @@ describe('loading the recording page, as after signing in again from it', () => 
     __resetForTesting()
     resetTestAuth()
     replaceMock.mockReset()
-    jest.mocked(runRecoveryProbe).mockReset().mockImplementation(
+    vi.mocked(runRecoveryProbe).mockReset().mockImplementation(
       () => new Promise((resolve, reject) => { endCheck = resolve; failCheck = reject })
     )
   })

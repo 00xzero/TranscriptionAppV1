@@ -36,7 +36,7 @@ function header(text, key) {
 
 /** Whether the output reports a failure of the test with this name. */
 function reportsFailure(output, name) {
-  return output.split('\n').some((line) => /^\s*(●|✕|✘|×|FAIL)/.test(line) && line.includes(name))
+  return output.split('\n').some((line) => /^\s*(✘|×|FAIL)/.test(line) && line.includes(name))
 }
 
 /** Whether Playwright's report on this test points at this line of code. */

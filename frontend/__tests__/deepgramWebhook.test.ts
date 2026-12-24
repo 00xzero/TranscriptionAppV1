@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, type MockedFunction, test, vi } from 'vitest'
 
 /**
  * The Deepgram webhook route: it stores the result for its exact job attempt
@@ -9,16 +10,16 @@
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
-  uploadTranscriptionResult: jest.fn(async () => undefined),
-  removeTranscriptionResult: jest.fn(async () => undefined),
-  downloadTranscriptionResult: jest.fn(),
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
+  uploadTranscriptionResult: vi.fn(async () => undefined),
+  removeTranscriptionResult: vi.fn(async () => undefined),
+  downloadTranscriptionResult: vi.fn(),
 }))
 
-jest.mock('@/infra/inngest/client', () => {
-  const sendInngestEvent = jest.fn(async () => undefined)
+vi.mock('@/infra/inngest/client', () => {
+  const sendInngestEvent = vi.fn(async () => undefined)
   return { sendInngestEvent, inngest: { send: sendInngestEvent } }
 })
 
@@ -30,9 +31,9 @@ import {
 } from '@/infra/supabase/transcription-results.server'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
-const mockUpload = uploadTranscriptionResult as jest.MockedFunction<typeof uploadTranscriptionResult>
-const mockRemove = removeTranscriptionResult as jest.MockedFunction<typeof removeTranscriptionResult>
-const mockSend = sendInngestEvent as unknown as jest.Mock
+const mockUpload = uploadTranscriptionResult as MockedFunction<typeof uploadTranscriptionResult>
+const mockRemove = removeTranscriptionResult as MockedFunction<typeof removeTranscriptionResult>
+const mockSend = sendInngestEvent as unknown as Mock
 
 const TRANSCRIPT_ID = '00000000-0000-4000-8000-000000000456'
 const USER_ID = '00000000-0000-4000-8000-000000000789'
@@ -79,7 +80,7 @@ const everyRow = () => JSON.stringify(mockAdmin.db.tables)
 const duringUpload = (change: () => void) => mockUpload.mockImplementationOnce(async () => change())
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   setup()
   mockUpload.mockReset()
   mockUpload.mockResolvedValue(undefined)
@@ -216,17 +217,17 @@ describe('Deepgram webhook route: storing and passing on', () => {
   })
 
   test('a database that never answers does not hold up the 500', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       mockUpload.mockRejectedValueOnce(new Error('storage down'))
       const from = mockAdmin.db.from.bind(mockAdmin.db)
       mockAdmin.db.from = ((table: string) =>
         table === 'failed_events' ? { insert: () => new Promise(() => undefined) } : from(table)) as typeof from
       const answer = POST(requestWithBody(makeBody()))
-      await jest.advanceTimersByTimeAsync(3_000)
+      await vi.advanceTimersByTimeAsync(3_000)
       expect((await answer).status).toBe(500)
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

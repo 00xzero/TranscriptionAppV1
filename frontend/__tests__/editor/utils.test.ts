@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest'
 import {
   isUnicodeWordChar,
   codePointBefore,
@@ -106,8 +107,8 @@ function wordRow(overrides: Record<string, unknown>) {
 }
 
 describe('groupSourceWords', () => {
-  let warn: jest.SpyInstance
-  beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}) })
+  let warn: MockInstance
+  beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}) })
   afterEach(() => warn.mockRestore())
 
   it('groups rows per segment in spoken order, preferring the punctuated text', () => {

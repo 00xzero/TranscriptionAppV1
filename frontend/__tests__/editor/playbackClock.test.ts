@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPlaybackClock } from '@/app/(app)/editor/[id]/playbackClock'
 
 let frames: Map<number, FrameRequestCallback>
@@ -6,14 +7,14 @@ let nextFrame: number
 beforeEach(() => {
   frames = new Map()
   nextFrame = 0
-  jest.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
     frames.set(++nextFrame, cb)
     return nextFrame
   })
-  jest.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id) })
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id) })
 })
 
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 function clockReading(readMs: () => number) {
   const clock = createPlaybackClock()
@@ -36,7 +37,7 @@ it('has no position until it first reads one', () => {
 
 it('reads nothing while no player is attached', () => {
   const clock = createPlaybackClock()
-  const listener = jest.fn()
+  const listener = vi.fn()
   clock.subscribe(listener)
   clock.refresh()
   clock.start()
@@ -56,7 +57,7 @@ it('reads nothing while no player is attached', () => {
 it('notifies subscribers only when the position changes', () => {
   let ms = 100
   const clock = clockReading(() => ms)
-  const listener = jest.fn()
+  const listener = vi.fn()
   const unsubscribe = clock.subscribe(listener)
 
   clock.refresh()
@@ -75,7 +76,7 @@ it('notifies subscribers only when the position changes', () => {
 
 it('reads every animation frame while started and not at all once stopped', () => {
   let ms = 0
-  const readMs = jest.fn(() => ms)
+  const readMs = vi.fn(() => ms)
   const clock = clockReading(readMs)
 
   clock.start()

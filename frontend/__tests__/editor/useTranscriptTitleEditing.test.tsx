@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, type MockedFunction, test, vi } from 'vitest'
 import React, { useState } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -8,7 +9,7 @@ import { useSegmentHolds } from '@/app/(app)/editor/[id]/hooks/useSegmentHolds'
 import { updateTranscriptTitleGuarded } from '@/lib/supabase/queries'
 import type { Send } from '@/lib/editor/untilAnswered'
 
-const updateTitleMock = updateTranscriptTitleGuarded as jest.MockedFunction<typeof updateTranscriptTitleGuarded>
+const updateTitleMock = updateTranscriptTitleGuarded as MockedFunction<typeof updateTranscriptTitleGuarded>
 type Saved = Awaited<ReturnType<typeof updateTranscriptTitleGuarded>>
 const sendOnce: Send = (call) => call()
 
@@ -77,7 +78,7 @@ describe('useTranscriptTitleEditing', () => {
 
   test('an over-long title is not saved and stays open until it fits or Escape cancels', async () => {
     const user = userEvent.setup()
-    render(<TitleHarness onTitleSaved={jest.fn()} />)
+    render(<TitleHarness onTitleSaved={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: 'Edit title' }))
     const input = screen.getByLabelText('Transcript title')
@@ -102,7 +103,7 @@ describe('useTranscriptTitleEditing', () => {
     const user = userEvent.setup()
     const save = deferred<Saved>()
     updateTitleMock.mockReturnValueOnce(save.promise)
-    const onTitleSaved = jest.fn(() => {
+    const onTitleSaved = vi.fn(() => {
       expect(screen.getByRole('textbox', { name: 'Transcript title' })).toBeInTheDocument()
       expect(screen.getByTestId('saved-title')).toHaveTextContent('Original title')
     })
@@ -128,8 +129,8 @@ describe('useTranscriptTitleEditing', () => {
   test('leaves provider and local title state untouched when persistence fails', async () => {
     const user = userEvent.setup()
     updateTitleMock.mockRejectedValueOnce({ code: 'XX000', message: 'save failed' })
-    const onTitleSaved = jest.fn()
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const onTitleSaved = vi.fn()
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<TitleHarness onTitleSaved={onTitleSaved} />)
 
     await user.click(screen.getByRole('button', { name: 'Edit title' }))
@@ -147,9 +148,9 @@ describe('useTranscriptTitleEditing', () => {
   test('a refused title counts as unsaved, as typed since, until it is saved or cancelled', async () => {
     const user = userEvent.setup()
     updateTitleMock.mockRejectedValueOnce({ code: 'XX000', message: 'save failed' })
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     let unsaved!: () => string | null
-    render(<TitleHarness onTitleSaved={jest.fn()} exposeUnsaved={(read) => { unsaved = read }} />)
+    render(<TitleHarness onTitleSaved={vi.fn()} exposeUnsaved={(read) => { unsaved = read }} />)
 
     await user.click(screen.getByRole('button', { name: 'Edit title' }))
     await user.type(screen.getByRole('textbox', { name: 'Transcript title' }), ' two{enter}')
@@ -175,7 +176,7 @@ describe('useTranscriptTitleEditing', () => {
     const user = userEvent.setup()
     updateTitleMock.mockImplementation(async (id, _expected, title) => ({ id, title }) as Saved)
     let history!: EditorHistory
-    render(<TitleHarness onTitleSaved={jest.fn()} exposeHistory={(h) => { history = h }} />)
+    render(<TitleHarness onTitleSaved={vi.fn()} exposeHistory={(h) => { history = h }} />)
 
     await user.click(screen.getByRole('button', { name: 'Edit title' }))
     const input = screen.getByRole('textbox', { name: 'Transcript title' })

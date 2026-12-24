@@ -1,3 +1,4 @@
+import { expect, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { KeyboardEvent } from 'react'
 import { useListboxKeys } from '@/lib/hooks/useListboxKeys'
@@ -6,7 +7,7 @@ const press = (keys: { onKeyDown: (event: KeyboardEvent<HTMLElement>) => void },
   act(() => keys.onKeyDown({ key, preventDefault: () => {} } as KeyboardEvent<HTMLElement>))
 
 const render = (options: string[]) => {
-  const onChoose = jest.fn()
+  const onChoose = vi.fn()
   const hook = renderHook(({ list }) => useListboxKeys(list, onChoose), { initialProps: { list: options } })
   return { ...hook, onChoose }
 }

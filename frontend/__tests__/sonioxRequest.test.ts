@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
@@ -13,7 +14,7 @@ const transcriptId = '11111111-1111-4111-8111-111111111111'
 const jobId = '33333333-3333-4333-8333-333333333333'
 const soniox: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox', keep_filler_words: false }
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 const ENV = { ...process.env }
 
 beforeEach(() => {
@@ -76,7 +77,7 @@ describe('buildSonioxRequest', () => {
   })
 
   test('key terms go in context.terms, and none sends no context', () => {
-    expect(body({}, ['Dechra', 'Innoverv'])).toEqual(expect.objectContaining({ context: { terms: ['Dechra', 'Innoverv'] } }))
+    expect(body({}, ['Northwind', 'Contoso'])).toEqual(expect.objectContaining({ context: { terms: ['Northwind', 'Contoso'] } }))
     expect(body({}, [])).not.toHaveProperty('context')
   })
 
@@ -116,7 +117,7 @@ describe('startSonioxTranscription', () => {
   })
 
   test('a call that never answers is given up on, so the start retries', async () => {
-    const timeout = jest.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new Error('timed out')))
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new Error('timed out')))
     fetchMock.mockImplementation(async (_url, init: RequestInit) => init.signal?.throwIfAborted())
 
     await expect(start()).resolves.toEqual({ requestId: null, error: 'Soniox request failed: timed out' })

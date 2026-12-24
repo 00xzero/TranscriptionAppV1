@@ -1,14 +1,15 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const fromMock = jest.fn()
+const getCurrentUserMock = vi.fn()
+const fromMock = vi.fn()
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => ({
-  createClient: jest.fn(async () => ({
+vi.mock('@/infra/supabase/server', () => ({
+  createClient: vi.fn(async () => ({
     [Symbol.asyncDispose]: async () => {},
     from: fromMock,
   })),
@@ -41,17 +42,17 @@ function makeTranscriptTable(options: {
   insertResults: Array<{ data: unknown; error: null | { code?: string; message: string } }>
   existingResults?: unknown[]
 }) {
-  const singleMock = jest.fn()
+  const singleMock = vi.fn()
   for (const result of options.insertResults) singleMock.mockResolvedValueOnce(result)
-  const selectMock = jest.fn(() => ({ single: singleMock }))
-  const insertMock = jest.fn(() => ({ select: selectMock }))
-  const maybeSingleMock = jest.fn()
+  const selectMock = vi.fn(() => ({ single: singleMock }))
+  const insertMock = vi.fn(() => ({ select: selectMock }))
+  const maybeSingleMock = vi.fn()
   for (const data of options.existingResults ?? []) {
     maybeSingleMock.mockResolvedValueOnce({ data, error: null })
   }
-  const existingEqUploadIntentMock = jest.fn(() => ({ maybeSingle: maybeSingleMock }))
-  const existingEqUserMock = jest.fn(() => ({ eq: existingEqUploadIntentMock }))
-  const existingSelectMock = jest.fn(() => ({ eq: existingEqUserMock }))
+  const existingEqUploadIntentMock = vi.fn(() => ({ maybeSingle: maybeSingleMock }))
+  const existingEqUserMock = vi.fn(() => ({ eq: existingEqUploadIntentMock }))
+  const existingSelectMock = vi.fn(() => ({ eq: existingEqUserMock }))
   return {
     insert: insertMock,
     select: existingSelectMock,
@@ -74,14 +75,14 @@ function postTranscript(
 
 describe('POST /api/transcripts', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     getCurrentUserMock.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001', email: '' })
   })
 
   test('refuses a different expected account before any writes', async () => {
     const request = {
       headers: new Headers({ [EXPECTED_USER_HEADER]: '00000000-0000-0000-0000-000000000099' }),
-      json: jest.fn(async () => ({ filename: 'audio.mp3' })),
+      json: vi.fn(async () => ({ filename: 'audio.mp3' })),
     }
     const response = await POST(request as never)
     expect(response.status).toBe(409)
@@ -92,7 +93,7 @@ describe('POST /api/transcripts', () => {
 
   test('a signed-out request remains unauthorized before the account check', async () => {
     getCurrentUserMock.mockResolvedValue(null)
-    const request = { headers: new Headers(), json: jest.fn() }
+    const request = { headers: new Headers(), json: vi.fn() }
     const response = await POST(request as never)
     expect(response.status).toBe(401)
     expect(request.json).not.toHaveBeenCalled()

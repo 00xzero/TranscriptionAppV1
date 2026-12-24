@@ -1,19 +1,20 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   DeleteTranscriptRequestError,
   deleteTranscriptRequest,
 } from '@/lib/transcripts/delete-client'
 
-jest.mock('@/infra/workos/access-token', () => ({
-  getAccessToken: jest.fn(async () => 'token-for-a'),
-  notifyAccountChanged: jest.fn(),
+vi.mock('@/infra/workos/access-token', () => ({
+  getAccessToken: vi.fn(async () => 'token-for-a'),
+  notifyAccountChanged: vi.fn(),
 }))
 
 import { ACCOUNT_CHANGED_CODE, AccountChangedError, EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 import { notifyAccountChanged } from '@/infra/workos/access-token'
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 
 function respond(status: number, body: unknown) {
   fetchMock.mockResolvedValue(Response.json(body, { status }))
@@ -21,7 +22,7 @@ function respond(status: number, body: unknown) {
 
 describe('deleteTranscriptRequest', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     global.fetch = fetchMock
   })
 

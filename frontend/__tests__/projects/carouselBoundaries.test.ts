@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import { carouselBoundaries } from '@/components/Projects/RecentProjectsCarousel'
 
 describe('carouselBoundaries', () => {

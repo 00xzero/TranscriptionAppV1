@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { useScrubberFocus } from '@/lib/audio/useScrubberFocus'
 
@@ -25,7 +26,7 @@ describe('scrubber focus ownership', () => {
     rerender(<Harness peaks collapsed />)
     expect(waveform.parentElement).toHaveAttribute('inert')
     expect(mini).toHaveFocus()
-    const focus = jest.spyOn(waveform, 'focus')
+    const focus = vi.spyOn(waveform, 'focus')
     rerender(<Harness peaks />)
     expect(waveform).toHaveFocus()
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })

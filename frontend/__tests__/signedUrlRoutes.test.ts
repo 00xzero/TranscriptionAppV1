@@ -1,15 +1,16 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const singleMock = jest.fn()
-const createSignedUrlMock = jest.fn()
-const bucketMock = jest.fn((_bucket: string) => ({ createSignedUrl: createSignedUrlMock }))
+const getCurrentUserMock = vi.fn()
+const singleMock = vi.fn()
+const createSignedUrlMock = vi.fn()
+const bucketMock = vi.fn((_bucket: string) => ({ createSignedUrl: createSignedUrlMock }))
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => ({
+vi.mock('@/infra/supabase/server', () => ({
   createClient: async () => ({
     from: () => ({ select: () => ({ eq: () => ({ single: singleMock }) }) }),
     storage: { from: bucketMock },
@@ -33,14 +34,14 @@ const waveform = (fields = {}) =>
   row({ user_id: USER, waveform_status: 'ready', waveform_object_key: WAVEFORM_KEY, ...fields })
 
 beforeEach(() => {
-  jest.clearAllMocks()
-  jest.spyOn(console, 'error').mockImplementation(() => {})
-  jest.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.clearAllMocks()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   getCurrentUserMock.mockResolvedValue({ id: USER, email: 'someone@example.com' })
   createSignedUrlMock.mockResolvedValue({ data: { signedUrl: 'https://storage.example/signed' }, error: null })
 })
 
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => vi.restoreAllMocks())
 
 describe.each([
   ['media', mediaUrl, media, MEDIA_KEY, 'media'],

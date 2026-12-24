@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProjectPage from '@/app/(app)/projects/[projectId]/page'
@@ -14,20 +15,20 @@ import {
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
-jest.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
 
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => ({
   useParams: () => ({ projectId: 'current' }),
-  useRouter: () => ({ replace: jest.fn() }),
+  useRouter: () => ({ replace: vi.fn() }),
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
-  useSearchParams: () => jest.requireActual('../helpers/locationSearchParams').useLocationSearchParams(),
+  useSearchParams: (await import('../helpers/locationSearchParams')).useLocationSearchParams,
 }))
 
 const tag = (id: string, name: string, color = '#4F638C'): Tag => ({
@@ -57,7 +58,7 @@ function setUp() {
   ]
   mockUseProjectsData.mockReturnValue(projectProviderData([project]))
   mockUseTranscriptsData.mockReturnValue(transcriptProviderData(transcripts))
-  jest.mocked(fetchTagsSnapshot).mockResolvedValue(SNAPSHOT)
+  vi.mocked(fetchTagsSnapshot).mockResolvedValue(SNAPSHOT)
 }
 
 function renderPage() {
@@ -74,7 +75,7 @@ const row = (id: string) => screen.getByTestId(`transcript-row-${id}`)
 const filter = () => screen.getByRole('group', { name: 'Tags' })
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   window.history.replaceState(null, '', '/projects/current')
   setUp()
 })
@@ -174,7 +175,7 @@ test('clicking elsewhere closes the tag box and leaves focus where the click put
 
 test('after a failed first load, Retry brings the tag box back and a new tag shows at once', async () => {
   const user = userEvent.setup()
-  jest.mocked(fetchTagsSnapshot).mockReset().mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
+  vi.mocked(fetchTagsSnapshot).mockReset().mockRejectedValueOnce({ code: '', message: 'Failed to fetch' })
     .mockResolvedValue(SNAPSHOT)
   renderPage()
   const more = await within(row('t3')).findByRole('button', { name: 'More options for Retro' })
@@ -197,7 +198,7 @@ describe('the selected tag’s menu', () => {
 
   test('renames the tag everywhere', async () => {
     const user = userEvent.setup()
-    jest.mocked(renameTag).mockResolvedValue({ ...RESEARCH, name: 'Discovery' })
+    vi.mocked(renameTag).mockResolvedValue({ ...RESEARCH, name: 'Discovery' })
     renderPage()
     await selectOnly(user, 'Research')
     await user.click(await screen.findByRole('menuitem', { name: 'Rename tag…' }))
@@ -210,7 +211,7 @@ describe('the selected tag’s menu', () => {
 
   test('renaming onto another tag’s name asks to merge them', async () => {
     const user = userEvent.setup()
-    jest.mocked(mergeTags).mockResolvedValue({ tag: INTERVIEW, merged: true })
+    vi.mocked(mergeTags).mockResolvedValue({ tag: INTERVIEW, merged: true })
     renderPage()
     await selectOnly(user, 'Research')
     await user.click(await screen.findByRole('menuitem', { name: 'Rename tag…' }))

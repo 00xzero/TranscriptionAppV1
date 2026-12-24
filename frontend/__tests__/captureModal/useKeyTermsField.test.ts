@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import type React from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { MAX_KEY_TERMS, MAX_KEY_TERM_WORDS } from '@/contracts/api'
@@ -6,11 +7,11 @@ import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 const termsAtLimit = Array.from({ length: MAX_KEY_TERMS }, (_, index) => `term-${index}`)
 
 function keyDown(key: string) {
-  return { key, preventDefault: jest.fn() } as unknown as React.KeyboardEvent<HTMLInputElement>
+  return { key, preventDefault: vi.fn() } as unknown as React.KeyboardEvent<HTMLInputElement>
 }
 
 function renderField(keyTerms: string[]) {
-  const onKeyTermsChange = jest.fn()
+  const onKeyTermsChange = vi.fn()
   const { result } = renderHook(() => useKeyTermsField({ keyTerms, onKeyTermsChange }))
   return { result, onKeyTermsChange }
 }

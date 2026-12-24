@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, type MockedFunction, test, vi } from 'vitest'
 import React, { useRef } from 'react'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -10,13 +11,13 @@ import { fetchPersonAppearances, fetchProjectPeople } from '@/lib/supabase/queri
 import { nextPopState } from '../helpers/locationSearchParams'
 import { makeProject } from './fixtures'
 
-jest.mock('next/navigation', () => ({
-  ...jest.requireActual('next/navigation'),
-  useSearchParams: () => jest.requireActual('../helpers/locationSearchParams').useLocationSearchParams(),
+vi.mock('next/navigation', async () => ({
+  ...(await vi.importActual('next/navigation')),
+  useSearchParams: (await import('../helpers/locationSearchParams')).useLocationSearchParams,
 }))
 
-const mockFetchPeople = fetchProjectPeople as jest.MockedFunction<typeof fetchProjectPeople>
-const mockFetchAppearances = fetchPersonAppearances as jest.MockedFunction<typeof fetchPersonAppearances>
+const mockFetchPeople = fetchProjectPeople as MockedFunction<typeof fetchProjectPeople>
+const mockFetchAppearances = fetchPersonAppearances as MockedFunction<typeof fetchPersonAppearances>
 
 // The address only names real ids, so the people here have them.
 const ALICE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -24,7 +25,7 @@ const BOB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const NOBODY = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const numbered = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
 
-const root = makeProject({ id: 'root', name: 'Dechra' })
+const root = makeProject({ id: 'root', name: 'Northwind' })
 const child = makeProject({ id: 'child', name: 'Morning Alignment', parent_id: 'root' })
 const elsewhere = makeProject({ id: 'elsewhere', name: 'Elsewhere' })
 const tree = buildProjectTree([root, child, elsewhere])
@@ -64,7 +65,7 @@ function deferred<T>() {
 }
 
 /** The page's part: the header button, and the dialog mounted while the address has it open. */
-function Harness({ onLoaded = jest.fn() }: { onLoaded?: (total: number) => void }) {
+function Harness({ onLoaded = vi.fn() }: { onLoaded?: (total: number) => void }) {
   const route = usePeopleDialogRoute()
   const pill = useRef<HTMLButtonElement>(null)
   return (
@@ -100,8 +101,8 @@ function savedViews(): Record<string, { query: string; voicesOpen: boolean; list
  * browser need not.
  */
 function historySteps() {
-  const back = jest.spyOn(window.history, 'back')
-  const go = jest.spyOn(window.history, 'go')
+  const back = vi.spyOn(window.history, 'back')
+  const go = vi.spyOn(window.history, 'go')
   const calls: number[] = []
   back.mockImplementation(function (this: History) { calls.push(-1); History.prototype.go.call(this, -1) })
   go.mockImplementation(function (this: History, delta?: number) { calls.push(delta ?? 0); History.prototype.go.call(this, delta) })
@@ -118,7 +119,7 @@ function currentEntry(): string {
 
 describe('ProjectPeopleDialog', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockFetchPeople.mockResolvedValue(answer())
     mockFetchAppearances.mockResolvedValue([])
     sessionStorage.clear()
@@ -127,10 +128,10 @@ describe('ProjectPeopleDialog', () => {
   })
 
   test('lists the people in the order given, with their figures and the counts line', async () => {
-    const onLoaded = jest.fn()
+    const onLoaded = vi.fn()
     render(<Harness onLoaded={onLoaded} />)
 
-    const dialog = await screen.findByRole('dialog', { name: 'People in Dechra' })
+    const dialog = await screen.findByRole('dialog', { name: 'People in Northwind' })
     const rows = await within(dialog).findAllByTestId(/^person-row-/)
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining('Alice'),
@@ -179,7 +180,7 @@ describe('ProjectPeopleDialog', () => {
 
     await user.click(await screen.findByTestId(`person-row-${ALICE}`))
 
-    const back = screen.getByRole('button', { name: 'People in Dechra' })
+    const back = screen.getByRole('button', { name: 'People in Northwind' })
     await waitFor(() => expect(back).toHaveFocus())
     expect(screen.getByRole('dialog', { name: 'Alice' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Open in People/ })).toHaveAttribute('href', `/people/${ALICE}`)
@@ -189,13 +190,13 @@ describe('ProjectPeopleDialog', () => {
     expect(await screen.findByTestId('appearance-t-root')).toBeInTheDocument()
     expect(screen.queryByTestId('appearance-t-outside')).not.toBeInTheDocument()
     expect(screen.getByTestId('appearance-t-child')).toHaveTextContent('Morning Alignment ·')
-    expect(screen.getByTestId('appearance-t-root')).not.toHaveTextContent('Dechra ·')
+    expect(screen.getByTestId('appearance-t-root')).not.toHaveTextContent('Northwind ·')
     expect(screen.getByTestId('appearance-t-root')).toHaveTextContent('2 mins · 25% of the talking')
     expect(screen.getByRole('link', { name: /^Risk assessment/ })).toHaveAttribute('href', '/editor/t-root')
     // The summary counts the rows shown: the two in the folder, not the one outside.
-    expect(screen.getByText(/^2 transcripts in Dechra · 4 mins speaking · last heard /)).toBeInTheDocument()
+    expect(screen.getByText(/^2 transcripts in Northwind · 4 mins speaking · last heard /)).toBeInTheDocument()
     // Named and described by the person while their screen shows.
-    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/2 transcripts in Dechra/)
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/2 transcripts in Northwind/)
     // Looking only: no remove button.
     expect(screen.queryByRole('button', { name: /Remove Alice/ })).not.toBeInTheDocument()
   })
@@ -212,12 +213,12 @@ describe('ProjectPeopleDialog', () => {
     await user.click(screen.getByTestId(`person-row-${ALICE}`))
 
     // Nothing to sum yet: the line holds its place empty rather than guessing.
-    expect(screen.queryByText(/in Dechra ·/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/in Northwind ·/)).not.toBeInTheDocument()
 
     await act(async () => rowsLoad.resolve([appearance('t-root', 'root', 'Risk assessment')]))
 
-    expect(screen.getByText(/^1 transcript in Dechra · 2 mins speaking · last heard /)).toBeInTheDocument()
-    expect(screen.queryByText(/3 transcripts in Dechra/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^1 transcript in Northwind · 2 mins speaking · last heard /)).toBeInTheDocument()
+    expect(screen.queryByText(/3 transcripts in Northwind/)).not.toBeInTheDocument()
   })
 
   test('says so when the person is no longer in any transcript in the folder', async () => {
@@ -227,8 +228,8 @@ describe('ProjectPeopleDialog', () => {
 
     await user.click(await screen.findByTestId(`person-row-${ALICE}`))
 
-    expect(await screen.findByText('Not in any transcript in Dechra')).toBeInTheDocument()
-    expect(screen.getByText(/^Alice isn.t in any transcript in Dechra any more\.$/)).toBeInTheDocument()
+    expect(await screen.findByText('Not in any transcript in Northwind')).toBeInTheDocument()
+    expect(screen.getByText(/^Alice isn.t in any transcript in Northwind any more\.$/)).toBeInTheDocument()
   })
 
   test('each screen brings its own close button to the same corner, one reachable at a time', async () => {
@@ -253,11 +254,11 @@ describe('ProjectPeopleDialog', () => {
     await user.click(await screen.findByTestId(`person-row-${ALICE}`))
     expect(await screen.findByTestId('appearance-t-root')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'People in Dechra' }))
+    await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
 
     // Back on the list, but Alice's screen is still there, out of reach, so the
     // slide shows it leaving rather than an empty pane.
-    expect(await screen.findByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
     expect(screen.getByTestId('appearance-t-root').closest('[inert]')).not.toBeNull()
   })
 
@@ -265,12 +266,12 @@ describe('ProjectPeopleDialog', () => {
     const user = userEvent.setup()
     render(<Harness />)
     await user.click(await screen.findByTestId(`person-row-${BOB}`))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Dechra' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Northwind' })).toHaveFocus())
 
-    await user.click(screen.getByRole('button', { name: 'People in Dechra' }))
+    await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
 
     await waitFor(() => expect(screen.getByTestId(`person-row-${BOB}`)).toHaveFocus())
-    expect(screen.getByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
   })
 
   test('going back never pulls focus out of a filter the user has already clicked into', async () => {
@@ -279,16 +280,16 @@ describe('ProjectPeopleDialog', () => {
     mockFetchPeople.mockResolvedValue(answer(many))
     render(<Harness />)
     await user.click(await screen.findByTestId(`person-row-${numbered(2)}`))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Dechra' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Northwind' })).toHaveFocus())
 
     // Hold the frame in which focus would go back to the row.
     const frames: FrameRequestCallback[] = []
-    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
       frames.push(callback)
       return frames.length
     })
     const popped = nextPopState()
-    await user.click(screen.getByRole('button', { name: 'People in Dechra' }))
+    await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
     await act(() => popped)
     await waitFor(() => expect(frames.length).toBeGreaterThan(0))
 
@@ -313,7 +314,7 @@ describe('ProjectPeopleDialog', () => {
 
     await user.clear(filter)
     await user.click(screen.getByTestId(`person-row-${numbered(2)}`))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Dechra' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'People in Northwind' })).toHaveFocus())
     await user.keyboard('{ArrowLeft}')
     await waitFor(() => expect(screen.getByTestId(`person-row-${numbered(2)}`)).toHaveFocus())
   })
@@ -353,8 +354,8 @@ describe('ProjectPeopleDialog', () => {
 
     await user.click(await screen.findByTestId(`person-row-${ALICE}`))
     expect(await screen.findByTestId('appearance-t-alice')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'People in Dechra' }))
-    await screen.findByRole('dialog', { name: 'People in Dechra' })
+    await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
+    await screen.findByRole('dialog', { name: 'People in Northwind' })
 
     const bobs = deferred<PersonAppearance[]>()
     mockFetchAppearances.mockReturnValueOnce(bobs.promise)
@@ -363,21 +364,21 @@ describe('ProjectPeopleDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Bob' })).toBeInTheDocument()
     expect(screen.queryByTestId('appearance-t-alice')).not.toBeInTheDocument()
 
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     await act(async () => bobs.reject(new Error('offline')))
     spy.mockRestore()
 
     expect(screen.getByText(/Couldn.t load the transcripts/)).toBeInTheDocument()
     expect(screen.queryByTestId('appearance-t-alice')).not.toBeInTheDocument()
     // No summary from Alice's rows, and none made up for Bob's.
-    expect(screen.queryByText(/in Dechra ·/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/in Northwind ·/)).not.toBeInTheDocument()
   })
 
   test('says when the people cannot load, and tries again', async () => {
     const user = userEvent.setup()
-    const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockFetchPeople.mockRejectedValueOnce(new Error('offline'))
-    const onLoaded = jest.fn()
+    const onLoaded = vi.fn()
     render(<Harness onLoaded={onLoaded} />)
 
     await user.click(await screen.findByRole('button', { name: 'Try again' }))
@@ -391,7 +392,7 @@ describe('ProjectPeopleDialog', () => {
     mockFetchPeople.mockResolvedValue({ people: [], voices: [] })
     render(<Harness />)
 
-    const dialog = await screen.findByRole('dialog', { name: 'People in Dechra' })
+    const dialog = await screen.findByRole('dialog', { name: 'People in Northwind' })
     expect(await within(dialog).findByRole('heading', { name: 'Nobody here yet' })).toBeInTheDocument()
     expect(dialog).toHaveTextContent('0 people · 3 transcripts')
     expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
@@ -406,7 +407,7 @@ describe('ProjectPeopleDialog', () => {
 
       await user.click(screen.getByRole('button', { name: 'Speakers' }))
 
-      const dialog = await screen.findByRole('dialog', { name: 'People in Dechra' })
+      const dialog = await screen.findByRole('dialog', { name: 'People in Northwind' })
       expect(window.location.search).toBe('?people')
       expect(window.history.state.projectPeople).toMatchObject({ depth: 1, rooted: true })
       // A click gets the entrance; only an arrival by address skips it.
@@ -432,7 +433,7 @@ describe('ProjectPeopleDialog', () => {
       let popped = nextPopState()
       act(() => window.history.back())
       await act(() => popped)
-      expect(await screen.findByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
 
       popped = nextPopState()
       act(() => window.history.forward())
@@ -451,7 +452,7 @@ describe('ProjectPeopleDialog', () => {
 
       // Both presses land before the browser reports the first step: one step back.
       steps.reset()
-      const back = screen.getByRole('button', { name: 'People in Dechra' })
+      const back = screen.getByRole('button', { name: 'People in Northwind' })
       const popped = nextPopState()
       act(() => {
         back.click()
@@ -461,7 +462,7 @@ describe('ProjectPeopleDialog', () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
       expect(steps.taken()).toEqual([-1])
       expect(window.location.search).toBe('?people')
-      expect(screen.getByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
 
       // Esc right after ×: closed, still on the project page.
       await user.click(await screen.findByTestId(`person-row-${ALICE}`))
@@ -482,7 +483,7 @@ describe('ProjectPeopleDialog', () => {
 
       // And once it has, the header opens it again as usual.
       await user.click(screen.getByRole('button', { name: 'Speakers' }))
-      expect(await screen.findByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
       steps.restore()
     })
 
@@ -495,23 +496,23 @@ describe('ProjectPeopleDialog', () => {
       await screen.findByRole('dialog', { name: 'Alice' })
 
       // A browser that swallows the step: no popstate ever comes.
-      const go = jest.spyOn(window.history, 'go').mockImplementation(() => {})
-      const back = screen.getByRole('button', { name: 'People in Dechra' })
-      jest.useFakeTimers()
+      const go = vi.spyOn(window.history, 'go').mockImplementation(() => {})
+      const back = screen.getByRole('button', { name: 'People in Northwind' })
+      vi.useFakeTimers()
       try {
         act(() => back.click())
         act(() => back.click())
         expect(go).toHaveBeenCalledTimes(1)
 
-        act(() => jest.advanceTimersByTime(999))
+        act(() => vi.advanceTimersByTime(999))
         act(() => back.click())
         expect(go).toHaveBeenCalledTimes(1)
 
-        act(() => jest.advanceTimersByTime(1))
+        act(() => vi.advanceTimersByTime(1))
         act(() => back.click())
         expect(go).toHaveBeenCalledTimes(2)
       } finally {
-        jest.useRealTimers()
+        vi.useRealTimers()
         go.mockRestore()
       }
     })
@@ -539,7 +540,7 @@ describe('ProjectPeopleDialog', () => {
 
     test('the history calls carry only our own data, never the router fields', async () => {
       const user = userEvent.setup()
-      const push = jest.spyOn(window.history, 'pushState')
+      const push = vi.spyOn(window.history, 'pushState')
       arriveAt('')
       render(<Harness />)
       await user.click(screen.getByRole('button', { name: 'Speakers' }))
@@ -561,7 +562,7 @@ describe('ProjectPeopleDialog', () => {
       expect(container.ownerDocument.querySelector('[data-slot=dialog-overlay]')).toHaveClass('data-[state=open]:animate-none')
 
       expect(await screen.findByRole('dialog', { name: 'Alice' })).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByRole('button', { name: 'People in Dechra' })).toHaveFocus())
+      await waitFor(() => expect(screen.getByRole('button', { name: 'People in Northwind' })).toHaveFocus())
     })
 
     test('an address naming someone no longer here shows the list once the people have loaded', async () => {
@@ -569,13 +570,13 @@ describe('ProjectPeopleDialog', () => {
       render(<Harness />)
 
       await waitFor(() => expect(window.location.search).toBe('?people'))
-      expect(screen.getByRole('dialog', { name: 'People in Dechra' })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'People in Northwind' })).toBeInTheDocument()
       expect(screen.getByTestId(`person-row-${ALICE}`).closest('[inert]')).toBeNull()
     })
 
     test('a failed load keeps the person in the address and offers to try again', async () => {
       const user = userEvent.setup()
-      const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockFetchPeople.mockRejectedValueOnce(new Error('offline'))
       arriveAt(`?people=${ALICE}`)
       render(<Harness />)
@@ -752,8 +753,8 @@ describe('ProjectPeopleDialog', () => {
       personBody.scrollTop = 60
       personBody.dispatchEvent(new Event('scroll'))
 
-      await user.click(screen.getByRole('button', { name: 'People in Dechra' }))
-      await screen.findByRole('dialog', { name: 'People in Dechra' })
+      await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
+      await screen.findByRole('dialog', { name: 'People in Northwind' })
       // Sliding away, her screen keeps its place: nothing jumps on the way out.
       expect(personBody.scrollTop).toBe(60)
 
@@ -765,7 +766,7 @@ describe('ProjectPeopleDialog', () => {
 
     test('a failed load of the transcripts keeps the scroll to restore after Try again', async () => {
       const user = userEvent.setup()
-      const spy = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
       mockFetchAppearances
         .mockRejectedValueOnce(new Error('offline'))
         .mockResolvedValueOnce([appearance('t-root', 'root', 'Risk assessment')])

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
@@ -5,8 +6,8 @@ import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useAudioSessionRecovery } from '@/app/(app)/editor/[id]/hooks/useAudioSessionRecovery'
 
-jest.mock('@/lib/auth/account-bound-fetch', () => ({
-  pageAccountFetch: jest.fn(jest.requireActual('@/lib/auth/account-bound-fetch').pageAccountFetch),
+vi.mock('@/lib/auth/account-bound-fetch', async () => ({
+  pageAccountFetch: vi.fn((await vi.importActual<typeof import('@/lib/auth/account-bound-fetch')>('@/lib/auth/account-bound-fetch')).pageAccountFetch),
 }))
 
 /** An audio element as far as the hook sees it: events, a position, play. */
@@ -14,14 +15,14 @@ class FakeAudio extends EventTarget {
   currentTime = 42
   paused = false
   error: MediaError | null = null
-  play = jest.fn(() => Promise.resolve())
-  pause = jest.fn(() => { this.paused = true })
+  play = vi.fn(() => Promise.resolve())
+  pause = vi.fn(() => { this.paused = true })
 }
 
 function setup() {
   const audio = new FakeAudio()
-  const onUrlRefreshed = jest.fn()
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
+  const onUrlRefreshed = vi.fn()
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
   renderHook(() =>
     useAudioSessionRecovery({
       transcriptId: 't1',
@@ -45,14 +46,14 @@ function swapSource(audio: FakeAudio, outcome: 'loadeddata' | 'error') {
 }
 
 describe('useAudioSessionRecovery', () => {
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => vi.restoreAllMocks())
 
   test('an account-change refusal closes recovery without a retry toast', async () => {
-    const fetch = jest.mocked(pageAccountFetch).mockClear().mockRejectedValueOnce(new AccountChangedError())
+    const fetch = vi.mocked(pageAccountFetch).mockClear().mockRejectedValueOnce(new AccountChangedError())
     const audio = new FakeAudio()
     audio.error = { code: 4 } as MediaError
-    const onRecoveryError = jest.fn()
-    const onUrlRefreshed = jest.fn()
+    const onRecoveryError = vi.fn()
+    const onUrlRefreshed = vi.fn()
     renderHook(() => useAudioSessionRecovery({
       transcriptId: 't1', audioSrc: 'old', audioElement: audio as unknown as HTMLAudioElement,
       onRecoveryError, onUrlRefreshed,
@@ -97,15 +98,15 @@ describe('useAudioSessionRecovery', () => {
 
 describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) => {
   const mediaError = { code: 4 } as MediaError
-  beforeEach(() => { jest.useFakeTimers() })
-  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
   function mount(failFetch = false) {
     const audio = new FakeAudio()
-    const errors = jest.fn()
-    const hold = jest.fn()
+    const errors = vi.fn()
+    const hold = vi.fn()
     let url = 0
-    const fetchMock = jest.fn(async () => ({
+    const fetchMock = vi.fn(async () => ({
       ok: !failFetch, status: failFetch ? 503 : 200,
       json: async () => ({ url: `https://media.test/fresh-${++url}` }),
     }))
@@ -140,7 +141,7 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
       expect(result.current.audioSrc).toContain('fresh-1')
       startSource()
       for (let i = 0; i < 20; i++) {
-        act(() => { jest.advanceTimersByTime(i === 0 ? first : later) })
+        act(() => { vi.advanceTimersByTime(i === 0 ? first : later) })
         await fail()
       }
       expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -153,12 +154,12 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
       const { fail, fetchMock, startSource, audio, errors } = mount()
       await fail()
       startSource()
-      act(() => { audio.dispatchEvent(new Event('loadeddata')); jest.advanceTimersByTime(age) })
+      act(() => { audio.dispatchEvent(new Event('loadeddata')); vi.advanceTimersByTime(age) })
       await fail()
       expect(fetchMock).toHaveBeenCalledTimes(requests)
       if (requests === 1) {
         expect(errors).toHaveBeenCalledTimes(1)
-        act(() => { jest.advanceTimersByTime(60000) })
+        act(() => { vi.advanceTimersByTime(60000) })
         await fail()
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(errors).toHaveBeenCalledTimes(1)
@@ -178,7 +179,7 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
     expect(result.current.toggleWhileRecovering(false)).toBe(false)
     expect(audio.play).not.toHaveBeenCalled()
 
-    act(() => { jest.advanceTimersByTime(60_000) })
+    act(() => { vi.advanceTimersByTime(60_000) })
     await fail()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(errors).toHaveBeenCalledTimes(1)
@@ -193,7 +194,7 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
     act(() => { audio.dispatchEvent(new Event('loadeddata')) })
     expect(audio.currentTime).toBe(90)
     expect(audio.play).toHaveBeenCalledTimes(1)
-    act(() => { jest.advanceTimersByTime(60_000) })
+    act(() => { vi.advanceTimersByTime(60_000) })
     await fail()
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
@@ -212,9 +213,9 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
   })
 
   test('a healthy source survives a failed proactive fetch, and its later terminal error reports', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { audio, fail, errors, fetchMock, hold } = mount(true)
-    act(() => { jest.advanceTimersByTime(51 * 60 * 1000) })
+    act(() => { vi.advanceTimersByTime(51 * 60 * 1000) })
     for (let i = 0; i < 20; i++) await act(async () => { audio.dispatchEvent(new Event('stalled')) })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(errors).not.toHaveBeenCalled()
@@ -245,7 +246,7 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
     await act(async () => { retry() })
     startSource()
     act(() => {
-      jest.advanceTimersByTime(4999)
+      vi.advanceTimersByTime(4999)
       expect(result.current.toggleWhileRecovering(false)).toBe(true)
       audio.dispatchEvent(new Event('loadeddata'))
     })
@@ -260,8 +261,8 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
   })
   test('a scrubber or ±5 s seek during the hold is where the restore lands', async () => {
     const audio = new FakeAudio()
-    const onUrlRefreshed = jest.fn()
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
+    const onUrlRefreshed = vi.fn()
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
     const { result } = renderHook(() => useAudioSessionRecovery({
       transcriptId: 't1', audioSrc: 'https://media.test/old',
       audioElement: audio as unknown as HTMLAudioElement, onUrlRefreshed,
@@ -284,8 +285,8 @@ describe.each(['inline', 'stable'])('recovery cap with %s callbacks', (style) =>
 
   test('a seek before any hold never becomes a later recovery position', async () => {
     const audio = new FakeAudio()
-    const onUrlRefreshed = jest.fn()
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
+    const onUrlRefreshed = vi.fn()
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ url: 'https://media.test/fresh' }) })
     const { result } = renderHook(() => useAudioSessionRecovery({
       transcriptId: 't1', audioSrc: 'https://media.test/old',
       audioElement: audio as unknown as HTMLAudioElement, onUrlRefreshed,

@@ -1,15 +1,16 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const getCurrentUserMock = jest.fn()
-const rpcMock = jest.fn()
-const storageFromMock = jest.fn()
-const trustedStorageFromMock = jest.fn()
+const getCurrentUserMock = vi.fn()
+const rpcMock = vi.fn()
+const storageFromMock = vi.fn()
+const trustedStorageFromMock = vi.fn()
 
-jest.mock('@/lib/auth/current-user.server', () => ({
+vi.mock('@/lib/auth/current-user.server', () => ({
   getCurrentUser: () => getCurrentUserMock(),
 }))
 
-jest.mock('@/infra/supabase/server', () => ({
+vi.mock('@/infra/supabase/server', () => ({
   createClient: async () => ({
     [Symbol.asyncDispose]: async () => {},
     rpc: rpcMock,
@@ -17,7 +18,7 @@ jest.mock('@/infra/supabase/server', () => ({
   }),
 }))
 
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => ({ storage: { from: trustedStorageFromMock } }),
 }))
 
@@ -46,7 +47,7 @@ describe('transcript delete route', () => {
   let deleteResults: RpcResult[]
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     callOrder = []
     inventoryResults = []
     deleteResults = []
@@ -62,14 +63,14 @@ describe('transcript delete route', () => {
       throw new Error(`unexpected rpc ${name}`)
     })
     storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
+      remove: vi.fn(async (keys: string[]) => {
         callOrder.push(`storage:${bucket}`)
         return { data: keys.map((name) => ({ name })), error: null }
       }),
-      info: jest.fn(),
+      info: vi.fn(),
     }))
     trustedStorageFromMock.mockImplementation(() => ({
-      info: jest.fn(async () => ({ data: null, error: { code: 'NoSuchKey' } })),
+      info: vi.fn(async () => ({ data: null, error: { code: 'NoSuchKey' } })),
     }))
   })
 
@@ -116,12 +117,12 @@ describe('transcript delete route', () => {
   test('never deletes the row while a file could not be removed', async () => {
     inventoryResults = [inventory()]
     storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) =>
+      remove: vi.fn(async (keys: string[]) =>
         bucket === 'waveforms'
           ? { data: null, error: { message: 'storage unavailable' } }
           : { data: keys.map((name) => ({ name })), error: null }
       ),
-      info: jest.fn(),
+      info: vi.fn(),
     }))
 
     const response = await request()
@@ -176,11 +177,11 @@ describe('transcript delete route', () => {
     deleteResults = [{ data: null, error: { code: 'TR001' } }]
     const mediaRemoves: string[][] = []
     storageFromMock.mockImplementation((bucket: string) => ({
-      remove: jest.fn(async (keys: string[]) => {
+      remove: vi.fn(async (keys: string[]) => {
         if (bucket === 'media') mediaRemoves.push(keys)
         return { data: keys.map((name) => ({ name })), error: null }
       }),
-      info: jest.fn(),
+      info: vi.fn(),
     }))
 
     const response = await request()
@@ -212,7 +213,7 @@ describe('transcript delete route', () => {
   })
 
   test('a failed post-delete sweep is logged and still reports success', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     inventoryResults = [inventory(), { data: null, error: { message: 'inventory unavailable' } }]
 
     const response = await request()

@@ -1,27 +1,19 @@
-/** @jest-environment node */
-
-const ENV = { ...process.env }
+/** @vitest-environment node */
+import { describe, expect, test, vi } from 'vitest'
 
 /** The mode the shared client starts in with these settings. */
-function modeWith(env: Record<string, string>) {
-  process.env = { ...ENV, ...env } as NodeJS.ProcessEnv
-  let mode: string | undefined
-  jest.isolateModules(() => {
-    mode = (require('@/infra/inngest/client') as { inngest: { mode: string } }).inngest.mode
-  })
-  return mode
+async function modeWith(env: Record<string, string>) {
+  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+  vi.resetModules()
+  return ((await import('@/infra/inngest/client')).inngest as unknown as { mode: string }).mode
 }
 
-afterEach(() => {
-  process.env = ENV
-})
-
 describe('Inngest dev mode', () => {
-  test('is on locally with INNGEST_DEV=1', () => {
-    expect(modeWith({ INNGEST_DEV: '1', VERCEL_ENV: '' })).toBe('dev')
+  test('is on locally with INNGEST_DEV=1', async () => {
+    expect(await modeWith({ INNGEST_DEV: '1', VERCEL_ENV: '' })).toBe('dev')
   })
 
-  test.each(['production', 'preview'])('is never on in a %s deployment, whose endpoint must check signatures', (VERCEL_ENV) => {
-    expect(modeWith({ INNGEST_DEV: '1', VERCEL_ENV })).toBe('cloud')
+  test.each(['production', 'preview'])('is never on in a %s deployment, whose endpoint must check signatures', async (VERCEL_ENV) => {
+    expect(await modeWith({ INNGEST_DEV: '1', VERCEL_ENV })).toBe('cloud')
   })
 })

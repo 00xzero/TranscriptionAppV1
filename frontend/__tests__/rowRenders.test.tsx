@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -15,31 +16,31 @@ import { withLink } from '@/lib/tags/snapshot'
 import { TagsProvider, useTags, type TagsStore } from '@/lib/tags/TagsProvider'
 import { setTestAuth } from './helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
-jest.mock('@/infra/workos/access-token', () => ({ getAccessToken: jest.fn(async () => 'token'), notifyAccountChanged: jest.fn() }))
-jest.mock('@/lib/ModalContext', () => ({ useModal: () => ({ openCaptureModal: jest.fn() }) }))
-jest.mock('next/navigation', () => ({
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'token'), notifyAccountChanged: vi.fn() }))
+vi.mock('@/lib/ModalContext', () => ({ useModal: () => ({ openCaptureModal: vi.fn() }) }))
+vi.mock('next/navigation', () => ({
   usePathname: () => '/people',
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }))
-jest.mock('@/lib/supabase/realtime', () => ({
-  ...jest.requireActual('@/lib/supabase/realtime'),
+vi.mock('@/lib/supabase/realtime', async () => ({
+  ...(await vi.importActual('@/lib/supabase/realtime')),
   useListSignals: () => 'connected',
 }))
-jest.mock('@/lib/supabase/queries', () => ({
-  fetchTranscriptSummaries: jest.fn(),
-  fetchProjects: jest.fn(),
-  fetchTagsSnapshot: jest.fn(),
-  fetchPeopleDirectory: jest.fn(),
+vi.mock('@/lib/supabase/queries', () => ({
+  fetchTranscriptSummaries: vi.fn(),
+  fetchProjects: vi.fn(),
+  fetchTagsSnapshot: vi.fn(),
+  fetchPeopleDirectory: vi.fn(),
 }))
 
 // Each row draws one of these, so its draws are the row's.
-const mockDrawn = jest.fn()
-jest.mock('@/components/TranscriptActionsMenu', () => ({
+const mockDrawn = vi.fn()
+vi.mock('@/components/TranscriptActionsMenu', () => ({
   TranscriptActionsMenu: ({ transcriptId }: { transcriptId: string }) => { mockDrawn(transcriptId); return null },
 }))
-jest.mock('@/components/ui/avatar', () => ({
+vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => { mockDrawn(children); return null },
 }))
 
@@ -67,9 +68,9 @@ beforeEach(() => {
   setTestAuth({ userId: 'user-a', ready: true })
   rows = [summary('one'), summary('two', { status: 'created' }), summary('three', { status: 'created' })]
   // Every read is new objects, as from the database.
-  jest.mocked(fetchTranscriptSummaries).mockImplementation(async () => rows.map((row) => ({ ...row })))
-  jest.mocked(fetchProjects).mockResolvedValue([])
-  jest.mocked(fetchTagsSnapshot).mockImplementation(async () => ({
+  vi.mocked(fetchTranscriptSummaries).mockImplementation(async () => rows.map((row) => ({ ...row })))
+  vi.mocked(fetchProjects).mockResolvedValue([])
+  vi.mocked(fetchTagsSnapshot).mockImplementation(async () => ({
     tags: [{ id: 'g1', user_id: 'u1', name: 'Interview', color: '#4F638C', created_at: STAMP, updated_at: STAMP }],
     links: [{ transcript_id: 'one', tag_id: 'g1' }],
   }))
@@ -109,7 +110,7 @@ describe.each([['/transcripts', TranscriptsPage], ['Unfiled', ProjectsPage]])('t
 
 test('starting a transcript redraws only its own row', async () => {
   const user = userEvent.setup()
-  Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: jest.fn(() => new Promise(() => {})) })
+  Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: vi.fn(() => new Promise(() => {})) })
   render(
     <TooltipProvider>
       <ProjectsProvider><TagsProvider><Probe /><TranscriptsPage /></TagsProvider></ProjectsProvider>
@@ -133,7 +134,7 @@ test('a person row redraws only when that person changed', async () => {
     })),
     organisations: [],
   })
-  jest.mocked(fetchPeopleDirectory).mockImplementation(async () => directory())
+  vi.mocked(fetchPeopleDirectory).mockImplementation(async () => directory())
   render(
     <TooltipProvider>
       <ProjectsProvider><PeopleDirectoryProvider><PeopleListView /></PeopleDirectoryProvider></ProjectsProvider>

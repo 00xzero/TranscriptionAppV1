@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, expect, type Mock, test, vi } from 'vitest'
 
 /**
  * The timeout job against an in-memory database: it settles jobs past the
@@ -11,7 +12,7 @@ import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 
 import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 
@@ -30,7 +31,7 @@ function setup(jobs: Row[]) {
 }
 const statuses = () => Object.fromEntries(mockAdmin.db.rows('jobs').map((job) => [job.id, job.status]))
 
-const recover = jest.fn()
+const recover = vi.fn()
 /** `sinceRead` changes the database after the jobs were read, before they are settled. */
 async function run(sinceRead?: () => void) {
   const found = sinceRead && mockAdmin.db.rows('jobs').map((job) => ({ ...job }))
@@ -42,11 +43,11 @@ async function run(sinceRead?: () => void) {
       ...(found ? [{ id: 'find-stale-jobs', handler: () => found }] : []),
     ],
   })
-  return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as jest.Mock }
+  return { ...out, sendEvent: out.ctx.step.sendEvent as unknown as Mock }
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
 })
 
 test('fails jobs past the timeout, queued or running, and leaves the rest', async () => {

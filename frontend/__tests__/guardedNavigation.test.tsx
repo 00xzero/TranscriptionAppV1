@@ -1,15 +1,16 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import React from 'react'
 import { fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { setLeaveGuard } from '@/lib/editor/leaveGuard'
 
-const routerPushMock = jest.fn()
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: routerPushMock, replace: jest.fn(), back: jest.fn(), refresh: jest.fn() }),
+const routerPushMock = vi.fn()
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: routerPushMock, replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
 }))
 // Next's Link navigates by itself unless onNavigate prevents it.
-const linkNavigateMock = jest.fn()
-jest.mock('next/link', () => {
+const linkNavigateMock = vi.fn()
+vi.mock('next/link', () => {
   function MockNextLink({ children, href, onNavigate }: {
     children: React.ReactNode; href: string; onNavigate?: (event: { preventDefault(): void }) => void
   }) {
@@ -26,7 +27,7 @@ jest.mock('next/link', () => {
 })
 
 describe('guarded navigation', () => {
-  beforeEach(() => jest.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks() })
 
   it('navigates at once when no editor holds it', () => {
     const { result } = renderHook(() => useGuardedNavigate())
@@ -39,7 +40,7 @@ describe('guarded navigation', () => {
   })
 
   it('hands the navigation to an editor with work not saved, which goes when it may', () => {
-    const leave = jest.fn()
+    const leave = vi.fn()
     const remove = setLeaveGuard({ pending: () => true, leave, unsavedTexts: () => [] })
     try {
       const { result } = renderHook(() => useGuardedNavigate())
@@ -59,7 +60,7 @@ describe('guarded navigation', () => {
   })
 
   it('lets navigation through once the editor has nothing waiting', () => {
-    const remove = setLeaveGuard({ pending: () => false, leave: jest.fn(), unsavedTexts: () => [] })
+    const remove = setLeaveGuard({ pending: () => false, leave: vi.fn(), unsavedTexts: () => [] })
     try {
       const { result } = renderHook(() => useGuardedNavigate())
       result.current.push('/people')

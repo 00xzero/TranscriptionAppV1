@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { FakeSessionLock } from '@/lib/recording/lock'
 import { InMemorySessionPersistence } from '@/lib/recording/persistence/inMemory'
 import {
@@ -7,7 +8,7 @@ import {
 import type { PersistedSession } from '@/lib/recording/persistence/types'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 
-afterEach(() => jest.useRealTimers())
+afterEach(() => vi.useRealTimers())
 
 function makeSession(
   sessionId: string,
@@ -94,13 +95,13 @@ describe('sweepExpiredSessions', () => {
   })
 
   test('expiry continues at readiness before the three-second cap', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const store = new InMemorySessionPersistence()
     await store.putSession(makeSession('old', NOW - SESSION_MAX_AGE_MS))
     const began = Promise.withResolvers<void>()
     const first = Promise.withResolvers<void>()
     const finish = Promise.withResolvers<void>()
-    jest.spyOn(store, 'deleteSession').mockImplementationOnce(() => { began.resolve(); return finish.promise })
+    vi.spyOn(store, 'deleteSession').mockImplementationOnce(() => { began.resolve(); return finish.promise })
     Object.assign(store, { deletionReady: () => first.promise })
     const lock = new FakeSessionLock()
     let done = false
@@ -111,15 +112,15 @@ describe('sweepExpiredSessions', () => {
     try {
       await began.promise
       first.resolve()
-      await jest.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(0)
       expect(done).toBe(true)
       expect(await lock.isHeld('old')).toBe(false)
       expect(await store.getSession('old')).not.toBeNull()
-      expect(jest.getTimerCount()).toBe(0)
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       finish.resolve()
       await sweep
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

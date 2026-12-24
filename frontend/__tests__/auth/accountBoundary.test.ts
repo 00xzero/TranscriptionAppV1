@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { expect, test } from 'vitest'
 
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 import {

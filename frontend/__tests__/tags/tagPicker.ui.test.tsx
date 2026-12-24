@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
@@ -5,7 +6,7 @@ import { TagPicker, type TagPickerHandlers } from '@/components/Tags/TagPicker'
 import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -23,13 +24,13 @@ const REVIEW = tag('g3', 'Needs review', '#CA8A04')
 
 function handlers(overrides: Partial<TagPickerHandlers> = {}): TagPickerHandlers {
   return {
-    onAdd: jest.fn(),
-    onRemove: jest.fn(),
-    onCreate: jest.fn(),
-    onRename: jest.fn().mockResolvedValue(undefined),
-    onRecolour: jest.fn().mockResolvedValue(undefined),
-    onDelete: jest.fn().mockResolvedValue(undefined),
-    onMerge: jest.fn().mockResolvedValue(undefined),
+    onAdd: vi.fn(),
+    onRemove: vi.fn(),
+    onCreate: vi.fn(),
+    onRename: vi.fn().mockResolvedValue(undefined),
+    onRecolour: vi.fn().mockResolvedValue(undefined),
+    onDelete: vi.fn().mockResolvedValue(undefined),
+    onMerge: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   }
 }
@@ -167,7 +168,7 @@ describe('a tag’s ⋯ menu', () => {
 
   test('a refused rename shows why in the menu', async () => {
     const user = userEvent.setup()
-    const actions = handlers({ onRename: jest.fn().mockRejectedValue(new Error('Another tag already has that name.')) })
+    const actions = handlers({ onRename: vi.fn().mockRejectedValue(new Error('Another tag already has that name.')) })
     render(<Harness actions={actions} />)
     const field = await openMenu(user, 'Research')
     await user.type(field, ' notes{Enter}')
@@ -177,7 +178,7 @@ describe('a tag’s ⋯ menu', () => {
   test('a rename refused after a click outside closed the menu says why in a toast', async () => {
     const user = userEvent.setup()
     const refusal = deferred<void>()
-    const actions = handlers({ onRename: jest.fn(() => refusal.promise) })
+    const actions = handlers({ onRename: vi.fn(() => refusal.promise) })
     render(<Harness actions={actions} />)
     const field = await openMenu(user, 'Research')
     await user.type(field, ' notes')
@@ -245,7 +246,7 @@ describe('before tags have loaded', () => {
 
   test('a failed load offers Retry', async () => {
     const user = userEvent.setup()
-    const onRetry = jest.fn().mockResolvedValue(false)
+    const onRetry = vi.fn().mockResolvedValue(false)
     render(<TagPicker title="Kickoff" tags={[]} selected={[]} countOf={() => 0} handlers={handlers()} loadState="failed" onRetry={onRetry} />)
     expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load your tags.')
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()

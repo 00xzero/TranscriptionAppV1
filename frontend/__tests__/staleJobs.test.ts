@@ -1,17 +1,18 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const mockSonioxStatus = jest.fn()
-const mockAssemblyAITranscript = jest.fn()
+const mockSonioxStatus = vi.fn()
+const mockAssemblyAITranscript = vi.fn()
 
 import { EngineJobMissingError } from '@/infra/engine-errors'
 
-jest.mock('@/infra/soniox', () => ({
+vi.mock('@/infra/soniox', () => ({
   fetchSonioxTranscription: (...a: unknown[]) => mockSonioxStatus(...a),
-  startSonioxTranscription: jest.fn(),
+  startSonioxTranscription: vi.fn(),
 }))
-jest.mock('@/infra/assemblyai', () => ({
+vi.mock('@/infra/assemblyai', () => ({
   fetchAssemblyAITranscript: (...a: unknown[]) => mockAssemblyAITranscript(...a),
-  startAssemblyAITranscription: jest.fn(),
+  startAssemblyAITranscription: vi.fn(),
 }))
 
 import { decideStaleJob, decideStaleJobs, recoveryEvent, type StaleJob } from '@/lib/inngest/stale-jobs'
@@ -32,8 +33,8 @@ const stale = (over: Partial<StaleJob> = {}): StaleJob => ({
 })
 
 beforeEach(() => {
-  jest.clearAllMocks()
-  jest.spyOn(console, 'warn').mockImplementation(() => {})
+  vi.clearAllMocks()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
 describe('decideStaleJob', () => {
@@ -162,7 +163,7 @@ test('out of time to ask engines, it still settles every job it needn\'t ask abo
     clock.mockReturnValue(start + 201_000)
     return { transcription: { status: 'processing' } }
   })
-  const clock = jest.spyOn(Date, 'now').mockReturnValue(start)
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
   const asked = Array.from({ length: 5 }, (_, i) => stale({ id: `asked-${i}`, started_at: recent }))
   const rest = [
     stale({ id: 'soniox', started_at: recent }),

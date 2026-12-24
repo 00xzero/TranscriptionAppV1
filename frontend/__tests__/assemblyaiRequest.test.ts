@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import {
@@ -13,7 +14,7 @@ const transcriptId = '11111111-1111-4111-8111-111111111111'
 const jobId = '33333333-3333-4333-8333-333333333333'
 const assemblyai: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'assemblyai' }
 
-const fetchMock = jest.fn()
+const fetchMock = vi.fn()
 const ENV = { ...process.env }
 
 beforeEach(() => {

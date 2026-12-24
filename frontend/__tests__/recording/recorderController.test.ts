@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createRecorderController } from '@/lib/recording/recorderController'
 import {
   FakeMediaRecorder,
@@ -14,9 +15,9 @@ function makeController() {
     'audio/webm',
     {
       onChunk: (blob) => chunks.push(blob),
-      onError: jest.fn(),
-      onTrackEnded: jest.fn(),
-      onTrackMutedSustained: jest.fn(),
+      onError: vi.fn(),
+      onTrackEnded: vi.fn(),
+      onTrackMutedSustained: vi.fn(),
     }
   )
   controller.start(1000)
@@ -28,7 +29,7 @@ function makeController() {
 }
 
 function trackStop(controller: ReturnType<typeof makeController>['controller']) {
-  const onResolved = jest.fn()
+  const onResolved = vi.fn()
   const stopPromise = controller.stop().then(onResolved)
   return { onResolved, stopPromise }
 }
@@ -49,7 +50,7 @@ describe('recorder controller', () => {
   })
 
   afterEach(() => {
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('waits for stop after a final dataavailable event arrives first', async () => {
@@ -81,7 +82,7 @@ describe('recorder controller', () => {
   })
 
   test('resolves through the stop-drain fallback when no final chunk arrives', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const { chunks, controller, recorder } = makeController()
     const { onResolved, stopPromise } = trackStop(controller)
 
@@ -89,7 +90,7 @@ describe('recorder controller', () => {
     await flushMicrotasks()
     expect(onResolved).not.toHaveBeenCalled()
 
-    jest.advanceTimersByTime(250)
+    vi.advanceTimersByTime(250)
     await stopPromise
     expect(onResolved).toHaveBeenCalledTimes(1)
     expect(chunks).toEqual([])
@@ -97,18 +98,18 @@ describe('recorder controller', () => {
   })
 
   test('resolves through the stop watchdog when the stop event never arrives', async () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     const { chunks, controller } = makeController()
     const { onResolved, stopPromise } = trackStop(controller)
 
     await flushMicrotasks()
     expect(onResolved).not.toHaveBeenCalled()
 
-    jest.advanceTimersByTime(2_999)
+    vi.advanceTimersByTime(2_999)
     await flushMicrotasks()
     expect(onResolved).not.toHaveBeenCalled()
 
-    jest.advanceTimersByTime(1)
+    vi.advanceTimersByTime(1)
     await stopPromise
     expect(onResolved).toHaveBeenCalledTimes(1)
     expect(chunks).toEqual([])
@@ -152,10 +153,10 @@ describe('recorder controller', () => {
 
   test('asks for 64 kbps AAC, which media preparation keeps, and leaves Opus at the default', () => {
     const callbacks = {
-      onChunk: jest.fn(),
-      onError: jest.fn(),
-      onTrackEnded: jest.fn(),
-      onTrackMutedSustained: jest.fn(),
+      onChunk: vi.fn(),
+      onError: vi.fn(),
+      onTrackEnded: vi.fn(),
+      onTrackMutedSustained: vi.fn(),
     }
     createRecorderController(createFakeStream(), 'audio/mp4', callbacks).dispose()
     expect(FakeMediaRecorder.lastInstance?.options).toEqual({ mimeType: 'audio/mp4', audioBitsPerSecond: 64_000 })

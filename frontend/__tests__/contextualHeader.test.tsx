@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { publishUndoControls, type UndoControls } from '@/lib/editor/undoControls'
 import { act } from '@testing-library/react'
@@ -14,32 +15,32 @@ import {
 } from './projects/fixtures'
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-const usePathnameMock = jest.fn()
-const openCaptureModalMock = jest.fn()
-const useProjectsDataMock = jest.fn()
-const useTranscriptsDataMock = jest.fn()
+const usePathnameMock = vi.fn()
+const openCaptureModalMock = vi.fn()
+const useProjectsDataMock = vi.fn()
+const useTranscriptsDataMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => usePathnameMock(),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }))
 
-jest.mock('../lib/ModalContext', () => ({
+vi.mock('../lib/ModalContext', () => ({
   useModal: () => ({
     openCaptureModal: openCaptureModalMock,
   }),
 }))
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => useProjectsDataMock(),
   useTranscriptsData: () => useTranscriptsDataMock(),
 }))
 
 /** An open editor's undo controls: nothing to undo or redo unless a test says so. */
 const controls = (overrides: Partial<UndoControls> = {}): UndoControls => ({
-  canUndo: false, canRedo: false, version: 0, undo: jest.fn(), redo: jest.fn(), undoNames: () => [], undoMany: jest.fn(),
+  canUndo: false, canRedo: false, version: 0, undo: vi.fn(), redo: vi.fn(), undoNames: () => [], undoMany: vi.fn(),
   reconnecting: false, ...overrides,
 })
 
@@ -52,7 +53,7 @@ describe('ContextualHeader', () => {
     )
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     publishUndoControls(null)
     usePathnameMock.mockReturnValue('/editor/p1')
     setTestAuth({ userId: 'u1', ready: true })
@@ -61,7 +62,7 @@ describe('ContextualHeader', () => {
   })
 
   test('undo and redo precede Export, reflect labels and invoke the active editor', async () => {
-    const user = userEventLib.setup(); const undo = jest.fn(); const redo = jest.fn()
+    const user = userEventLib.setup(); const undo = vi.fn(); const redo = vi.fn()
     publishUndoControls(controls({ canUndo: true, canRedo: false, undoLabel: 'typing', undo, redo, reconnecting: false }))
     renderHeader()
     const back = screen.getByRole('button', { name: /^Undo typing/ })
@@ -78,14 +79,14 @@ describe('ContextualHeader', () => {
   })
 
   test.each([['MacIntel', '⌘F'], ['Win32', 'Ctrl+F']])('names the find shortcut for %s', (platform, shortcut) => {
-    const platformSpy = jest.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform)
+    const platformSpy = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue(platform)
     renderHeader()
     expect(screen.getByRole('button', { name: 'Open find and replace' })).toHaveTextContent(shortcut)
     platformSpy.mockRestore()
   })
 
   test('the undo list names the steps newest first and undoes up to the one chosen', async () => {
-    const user = userEventLib.setup(); const undoMany = jest.fn()
+    const user = userEventLib.setup(); const undoMany = vi.fn()
     publishUndoControls(controls({ canUndo: true, undoLabel: 'title', undoNames: () => ['Title', 'Split', 'Typing "sno"'], undoMany }))
     renderHeader()
     await user.click(screen.getByRole('button', { name: 'Undo list' }))
@@ -99,7 +100,7 @@ describe('ContextualHeader', () => {
   })
 
   test('the undo list closes when the history changes while it is open, so a row never undoes another step', async () => {
-    const user = userEventLib.setup(); const undoMany = jest.fn()
+    const user = userEventLib.setup(); const undoMany = vi.fn()
     publishUndoControls(controls({ canUndo: true, version: 1, undoNames: () => ['Replace All', 'Split', 'Typing'], undoMany }))
     renderHeader()
     await user.click(screen.getByRole('button', { name: 'Undo list' }))
@@ -123,7 +124,7 @@ describe('ContextualHeader', () => {
   })
 
   test('the undo list stays closed once reconnecting has closed it, though the history has not changed', async () => {
-    const user = userEventLib.setup(); const undoMany = jest.fn()
+    const user = userEventLib.setup(); const undoMany = vi.fn()
     publishUndoControls(controls({ canUndo: true, version: 1, undoNames: () => ['Typing'], undoMany }))
     renderHeader()
     await user.click(screen.getByRole('button', { name: 'Undo list' }))
@@ -139,7 +140,7 @@ describe('ContextualHeader', () => {
   })
 
   test('says Reconnecting while an edit waits for the connection, with undo and redo paused', () => {
-    publishUndoControls(controls({ canUndo: false, canRedo: false, undoLabel: 'typing', undo: jest.fn(), redo: jest.fn(), reconnecting: true }))
+    publishUndoControls(controls({ canUndo: false, canRedo: false, undoLabel: 'typing', undo: vi.fn(), redo: vi.fn(), reconnecting: true }))
     renderHeader()
     const pill = screen.getByRole('status')
     expect(pill).toHaveTextContent('Reconnecting…')
@@ -147,13 +148,13 @@ describe('ContextualHeader', () => {
     expect(back).toBeDisabled()
     // Left of the undo buttons.
     expect(pill.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    act(() => publishUndoControls(controls({ canUndo: true, canRedo: false, undoLabel: 'typing', undo: jest.fn(), redo: jest.fn(), reconnecting: false })))
+    act(() => publishUndoControls(controls({ canUndo: true, canRedo: false, undoLabel: 'typing', undo: vi.fn(), redo: vi.fn(), reconnecting: false })))
     expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('dispatches editor-scroll-to-top when the transcript breadcrumb is activated', async () => {
     const user = userEventLib.setup()
-    const dispatchSpy = jest.spyOn(window, 'dispatchEvent')
+    const dispatchSpy = vi.spyOn(window, 'dispatchEvent')
     useTranscriptsDataMock.mockReturnValue({
       ...transcriptProviderData([]),
       transcriptsLoading: true,

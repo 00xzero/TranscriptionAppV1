@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import type { Project, Transcript, TranscriptSummary } from '@/contracts/db'
 import { buildProjectTree } from '@/core/projects/tree'
 
@@ -47,11 +48,11 @@ export function projectProviderData(projects: Project[]) {
     tree: buildProjectTree(projects),
     projectsLoading: false,
     projectError: null,
-    refetchProjects: jest.fn().mockResolvedValue(undefined),
-    createProject: jest.fn(),
-    renameProject: jest.fn(),
-    deleteProject: jest.fn().mockResolvedValue(undefined),
-    mutateProjects: jest.fn(),
+    refetchProjects: vi.fn().mockResolvedValue(undefined),
+    createProject: vi.fn(),
+    renameProject: vi.fn(),
+    deleteProject: vi.fn().mockResolvedValue(undefined),
+    mutateProjects: vi.fn(),
   }
 }
 
@@ -62,11 +63,11 @@ export function transcriptProviderData(transcripts: TranscriptSummary[]) {
     transcriptsLoading: false,
     transcriptError: null,
     transcriptConnectionStatus: 'connected' as const,
-    refetchTranscripts: jest.fn().mockResolvedValue(undefined),
-    deleteTranscript: jest.fn().mockResolvedValue(undefined),
-    moveTranscript: jest.fn(),
-    addTranscripts: jest.fn(),
-    mutateTranscripts: jest.fn(),
+    refetchTranscripts: vi.fn().mockResolvedValue(undefined),
+    deleteTranscript: vi.fn().mockResolvedValue(undefined),
+    moveTranscript: vi.fn(),
+    addTranscripts: vi.fn(),
+    mutateTranscripts: vi.fn(),
   }
 }
 

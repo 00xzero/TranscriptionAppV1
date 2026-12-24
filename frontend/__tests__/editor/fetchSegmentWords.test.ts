@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, expect, test, vi } from 'vitest'
 
 // Marks the file as a module, so the mock names do not collide with other files.
 export {}
@@ -25,11 +26,11 @@ function mockBuilder() {
   return builder
 }
 
-jest.mock('@/infra/supabase/client', () => ({ createClient: () => mockBuilder() }))
+vi.mock('@/infra/supabase/client', () => ({ createClient: () => mockBuilder() }))
 
-// jest.setup.ts globally mocks this module, so reach past it for the real code.
+// vitest.setup.ts globally mocks this module, so reach past it for the real code.
 const { fetchSegmentWordSets } =
-  jest.requireActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
+  (await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries'))
 
 const WORD_COLUMNS = 'id, start_ms, end_ms, text, punctuated_text, order_index'
 

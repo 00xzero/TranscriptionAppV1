@@ -1,37 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, type MockedFunction, type MockInstance, vi } from 'vitest'
 import { fetchExportData } from '../../lib/supabase/export-data'
 import { paginateAllRows } from '../../lib/supabase/queries'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 
-jest.mock('../../lib/supabase/queries', () => ({
-  paginateAllRows: jest.fn(),
+vi.mock('../../lib/supabase/queries', () => ({
+  paginateAllRows: vi.fn(),
 }))
 
-jest.mock('@/lib/auth/current-user.server', () => ({
-  getCurrentUser: jest.fn(),
+vi.mock('@/lib/auth/current-user.server', () => ({
+  getCurrentUser: vi.fn(),
 }))
 
-const mockPaginateAllRows = paginateAllRows as jest.MockedFunction<typeof paginateAllRows>
-const mockGetCurrentUser = getCurrentUser as jest.MockedFunction<typeof getCurrentUser>
+const mockPaginateAllRows = paginateAllRows as MockedFunction<typeof paginateAllRows>
+const mockGetCurrentUser = getCurrentUser as MockedFunction<typeof getCurrentUser>
 
-const makeTranscriptQuery = jest.fn((transcript: unknown, error: unknown = null) => ({
-  select: jest.fn().mockReturnThis(),
-  eq: jest.fn().mockReturnThis(),
-  single: jest.fn().mockResolvedValue({ data: transcript, error }),
+const makeTranscriptQuery = vi.fn((transcript: unknown, error: unknown = null) => ({
+  select: vi.fn().mockReturnThis(),
+  eq: vi.fn().mockReturnThis(),
+  single: vi.fn().mockResolvedValue({ data: transcript, error }),
 }))
 
-const speakersSelect = jest.fn()
-const makeSpeakersQuery = jest.fn((speakers: unknown[] | null, error: unknown = null) => ({
+const speakersSelect = vi.fn()
+const makeSpeakersQuery = vi.fn((speakers: unknown[] | null, error: unknown = null) => ({
   select: speakersSelect.mockReturnThis(),
-  eq: jest.fn().mockResolvedValue({ data: speakers, error }),
+  eq: vi.fn().mockResolvedValue({ data: speakers, error }),
 }))
 
 describe('fetchExportData', () => {
-  let consoleErrorSpy: jest.SpyInstance
+  let consoleErrorSpy: MockInstance
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockGetCurrentUser.mockResolvedValue({ id: 'user-1', email: '' })
-    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -44,7 +45,7 @@ describe('fetchExportData', () => {
       { id: 'seg2', speaker_id: 'sp2', start_ms: 1000, end_ms: 2000, text: 'Second' },
     ] as any)
     const alex = { id: 'p1', name: 'Alex', organisation: { name: 'Example Org' } }
-    const from = jest.fn((table: string) => {
+    const from = vi.fn((table: string) => {
       if (table === 'transcripts') return makeTranscriptQuery({ id: 't1', title: 'Review' })
       if (table === 'speakers') return makeSpeakersQuery([
         { id: 'sp1', ordinal: 0, custom_label: null, person_id: 'p1', person: alex },
@@ -83,7 +84,7 @@ describe('fetchExportData', () => {
 
     mockPaginateAllRows.mockResolvedValueOnce(segments as any)
 
-    const from = jest.fn((table: string) => {
+    const from = vi.fn((table: string) => {
       if (table === 'transcripts') return makeTranscriptQuery(transcript)
       if (table === 'speakers') return makeSpeakersQuery(speakers)
       throw new Error(`Unexpected table ${table}`)
@@ -121,7 +122,7 @@ describe('fetchExportData', () => {
 
   it('returns unauthorized when no one is signed in', async () => {
     mockGetCurrentUser.mockResolvedValueOnce(null)
-    const from = jest.fn()
+    const from = vi.fn()
     const supabase = { from }
 
     const result = await fetchExportData(supabase as any, 'p1')
@@ -138,7 +139,7 @@ describe('fetchExportData', () => {
   })
 
   it('returns not found when the transcript query returns no rows', async () => {
-    const from = jest.fn((table: string) => {
+    const from = vi.fn((table: string) => {
       if (table === 'transcripts') return makeTranscriptQuery(null)
       throw new Error(`Unexpected table ${table}`)
     })
@@ -170,7 +171,7 @@ describe('fetchExportData', () => {
 
     mockPaginateAllRows.mockRejectedValueOnce(new Error('segments failed'))
 
-    const from = jest.fn((table: string) => {
+    const from = vi.fn((table: string) => {
       if (table === 'transcripts') return makeTranscriptQuery(transcript)
       throw new Error(`Unexpected table ${table}`)
     })
@@ -208,7 +209,7 @@ describe('fetchExportData', () => {
 
     mockPaginateAllRows.mockResolvedValueOnce([])
 
-    const from = jest.fn((table: string) => {
+    const from = vi.fn((table: string) => {
       if (table === 'transcripts') return makeTranscriptQuery(transcript)
       if (table === 'speakers') return makeSpeakersQuery(null, speakersError)
       throw new Error(`Unexpected table ${table}`)

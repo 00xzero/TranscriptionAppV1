@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
@@ -40,14 +41,14 @@ describe('CharacterCount', () => {
   })
 
   test('announces the count to screen readers once typing pauses', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       render(<CharacterCount id="c" length={48} max={50} />)
       expect(screen.queryByText('2 characters remaining')).not.toBeInTheDocument()
-      act(() => jest.advanceTimersByTime(1000))
+      act(() => vi.advanceTimersByTime(1000))
       expect(screen.getByText('2 characters remaining')).toBeInTheDocument()
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 })

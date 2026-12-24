@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 /**
  * Storing and failing act on the exact job attempt a callback names, never a
@@ -6,10 +7,10 @@
  * a real database are in scripts/concurrency-test-engine-results.ts.
  */
 
-const mockUpload = jest.fn(async (): Promise<void> => undefined)
-const mockRemove = jest.fn(async () => undefined)
+const mockUpload = vi.fn(async (): Promise<void> => undefined)
+const mockRemove = vi.fn(async () => undefined)
 
-jest.mock('@/infra/supabase/transcription-results.server', () => ({
+vi.mock('@/infra/supabase/transcription-results.server', () => ({
   uploadTranscriptionResult: (...a: unknown[]) => mockUpload(...(a as [])),
   removeTranscriptionResult: (...a: unknown[]) => mockRemove(...(a as [])),
 }))
@@ -42,7 +43,7 @@ function setup(jobs: Array<Partial<Row> & { id: string }>) {
 
 const job = (db: FakeAdmin, id = jobA) => db.rows('jobs').find((row) => row.id === id)!
 const callback = { transcriptId, jobId: jobA, requestId: requestA }
-const fetchBody = jest.fn(async () => '{"result":true}')
+const fetchBody = vi.fn(async () => '{"result":true}')
 const store = (db: FakeAdmin) => storeEngineResult({ supabase: db.asClient(), callback, fetchBody })
 const fail = (db: FakeAdmin) =>
   failAttempt({ supabase: db.asClient(), callback, message: 'Told to the person', detail: 'the cause' })
@@ -55,7 +56,7 @@ const deleteTranscript = (db: FakeAdmin) => () => {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
 })
 
 describe('storeEngineResult', () => {
@@ -134,7 +135,7 @@ describe('storeEngineResult', () => {
     const db = setup([{ id: jobA }])
     duringUpload(deleteTranscript(db))
     mockRemove.mockRejectedValueOnce(new Error('storage down'))
-    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
     await expect(store(db)).resolves.toBe('gone')
     expect(logged).toHaveBeenCalledWith(expect.stringContaining(`${jobA}.json.gz may be left behind`), 'storage down')

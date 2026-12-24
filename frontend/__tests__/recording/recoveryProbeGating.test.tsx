@@ -1,23 +1,24 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render } from '@testing-library/react'
 
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 setTestAuth({ userId: null, ready: false })
 
 // Create the spy inside the factory (avoids a TDZ error when the import below
 // triggers the factory before a top-level const would be initialized).
-jest.mock('@/lib/recording/session', () => ({
-  ...jest.requireActual('@/lib/recording/session'),
-  runRecoveryProbe: jest.fn(async () => false),
+vi.mock('@/lib/recording/session', async () => ({
+  ...(await vi.importActual('@/lib/recording/session')),
+  runRecoveryProbe: vi.fn(async () => false),
 }))
 
 import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContext'
 import { runRecoveryProbe } from '@/lib/recording/session'
 
-const mockRunRecoveryProbe = jest.mocked(runRecoveryProbe)
+const mockRunRecoveryProbe = vi.mocked(runRecoveryProbe)
 
 describe('RecordingSessionProvider recovery probe gating', () => {
   beforeEach(() => {

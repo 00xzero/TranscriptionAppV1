@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -13,7 +14,7 @@ import { makeProject, projectProviderData } from '@/__tests__/projects/fixtures'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 
 class FakeMediaRecorder extends EventTarget {
-  static isTypeSupported = jest.fn(() => true)
+  static isTypeSupported = vi.fn(() => true)
   state: 'inactive' | 'recording' | 'paused' = 'inactive'
 
   constructor(
@@ -23,33 +24,33 @@ class FakeMediaRecorder extends EventTarget {
     super()
   }
 
-  start = jest.fn(() => {
+  start = vi.fn(() => {
     this.state = 'recording'
   })
 
-  pause = jest.fn(() => {
+  pause = vi.fn(() => {
     this.state = 'paused'
   })
 
-  resume = jest.fn(() => {
+  resume = vi.fn(() => {
     this.state = 'recording'
   })
 
-  stop = jest.fn(() => {
+  stop = vi.fn(() => {
     this.state = 'inactive'
     this.dispatchEvent(new Event('stop'))
   })
 
-  requestData = jest.fn()
+  requestData = vi.fn()
 }
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
   usePathname: () => '/transcripts',
 }))
 
-const mockCancelUpload = jest.fn()
-const mockCloseCaptureModal = jest.fn()
+const mockCancelUpload = vi.fn()
+const mockCloseCaptureModal = vi.fn()
 const mockModalState = {
   isCaptureModalOpen: true,
   captureModalIntent: null as null | {
@@ -69,9 +70,9 @@ const mockCaptureFormState = {
   projectId: undefined as string | null | undefined,
   transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS as TranscriptionOptions,
 }
-const mockSetProjectId = jest.fn()
-const mockSetTranscriptionOptions = jest.fn()
-const mockUseProjectsData = jest.fn()
+const mockSetProjectId = vi.fn()
+const mockSetTranscriptionOptions = vi.fn()
+const mockUseProjectsData = vi.fn()
 const captureProjects = [
   makeProject({ id: 'project-1', name: 'Clients' }),
   makeProject({ id: 'project-2', name: 'Acme', parent_id: 'project-1' }),
@@ -80,7 +81,7 @@ const originalUserAgent = navigator.userAgent
 const originalVendor = navigator.vendor
 const originalNavigatorMediaDevices = navigator.mediaDevices
 
-jest.mock('../lib/ModalContext', () => ({
+vi.mock('../lib/ModalContext', () => ({
   useModal: () => ({
     isCaptureModalOpen: mockModalState.isCaptureModalOpen,
     captureModalIntent: mockModalState.captureModalIntent,
@@ -88,31 +89,31 @@ jest.mock('../lib/ModalContext', () => ({
   }),
 }))
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
 }))
 
-jest.mock('../components/CaptureModal/useCaptureForm', () => ({
+vi.mock('../components/CaptureModal/useCaptureForm', () => ({
   useCaptureForm: () => ({
     selectedFile: null,
-    handleFileSelect: jest.fn(),
-    clearFile: jest.fn(),
+    handleFileSelect: vi.fn(),
+    clearFile: vi.fn(),
     projectId:
       mockCaptureFormState.projectId !== undefined
         ? mockCaptureFormState.projectId
         : (mockModalState.captureModalIntent?.projectId ?? null),
     setProjectId: mockSetProjectId,
     title: '',
-    setTitle: jest.fn(),
+    setTitle: vi.fn(),
     titleError: null,
-    blockOverLongTitle: jest.fn(() => false),
+    blockOverLongTitle: vi.fn(() => false),
     keyTerms: [],
     keyTermInput: '',
-    setKeyTermInput: jest.fn(),
+    setKeyTermInput: vi.fn(),
     keyTermsError: null,
-    handleKeyTermKeyDown: jest.fn(),
-    handleAddTermClick: jest.fn(),
-    removeTerm: jest.fn(),
+    handleKeyTermKeyDown: vi.fn(),
+    handleAddTermClick: vi.fn(),
+    removeTerm: vi.fn(),
     transcriptionOptions: mockCaptureFormState.transcriptionOptions,
     setTranscriptionOptions: mockSetTranscriptionOptions,
     isUploading: mockCaptureFormState.isUploading,
@@ -121,7 +122,7 @@ jest.mock('../components/CaptureModal/useCaptureForm', () => ({
     fieldsLocked: mockCaptureFormState.fieldsLocked,
     canCancel: mockCaptureFormState.canCancel,
     cancel: mockCancelUpload,
-    handleSubmit: jest.fn(),
+    handleSubmit: vi.fn(),
     canSubmit: false,
     online: mockCaptureFormState.online,
     displayError: mockCaptureFormState.displayError,
@@ -132,12 +133,12 @@ jest.mock('../components/CaptureModal/useCaptureForm', () => ({
 
 // Call through to the real hook while counting CaptureModal's own commits.
 // SWC exports are non-configurable, so instrument this module at its boundary.
-jest.mock('@/lib/recording/useMicTest', () => {
-  const actual = jest.requireActual('@/lib/recording/useMicTest')
-  return { ...actual, useMicTest: jest.fn(actual.useMicTest) }
+vi.mock('@/lib/recording/useMicTest', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/recording/useMicTest')>('@/lib/recording/useMicTest')
+  return { ...actual, useMicTest: vi.fn(actual.useMicTest) }
 })
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 function renderModal() {
   return render(
@@ -165,8 +166,8 @@ function enableFakeRecorder(): void {
 }
 
 function resetModalTestState(): void {
-  jest.clearAllMocks()
-  jest.useRealTimers()
+  vi.clearAllMocks()
+  vi.useRealTimers()
   __resetForTesting()
   setIdentity({ userId: 'user-1', ready: true })
   setTestAuth({ userId: 'user-1', ready: true })
@@ -199,14 +200,14 @@ function resetModalTestState(): void {
 
 function makeMockStream(options: {
   deviceId?: string | null
-  stop?: jest.Mock
+  stop?: Mock
 } = {}): MediaStream {
-  const stop = options.stop ?? jest.fn()
+  const stop = options.stop ?? vi.fn()
   const track = {
     stop,
     getSettings: () => ({ deviceId: options.deviceId ?? null }),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
   }
 
   return {
@@ -235,9 +236,9 @@ describe('CaptureModal', () => {
   test.each(['ticks', 'bytes'] as const)('closed CaptureModal ignores %s without re-rendering', async (change) => {
     enableFakeRecorder()
     mockModalState.isCaptureModalOpen = false
-    jest.useFakeTimers()
-    const micModule = require('@/lib/recording/useMicTest') as typeof import('@/lib/recording/useMicTest')
-    const mic = jest.mocked(micModule.useMicTest)
+    vi.useFakeTimers()
+    const micModule = (await import('@/lib/recording/useMicTest')) as typeof import('@/lib/recording/useMicTest')
+    const mic = vi.mocked(micModule.useMicTest)
     try {
       __setSnapshotForTesting({ state: 'recording', startedAt: Date.now(), lastResumeAt: Date.now() })
       const { unmount } = renderModal()
@@ -247,7 +248,7 @@ describe('CaptureModal', () => {
       const settled = mic.mock.calls.length
       if (change === 'ticks') {
         act(() => { startIntervalIfNeeded() })
-        await act(async () => { jest.advanceTimersByTime(3000) })
+        await act(async () => { vi.advanceTimersByTime(3000) })
       } else {
         act(() => { __setSnapshotForTesting({ bytesSoFar: 8192 }) })
         act(() => { __setSnapshotForTesting({ bytesSoFar: 16384 }) })
@@ -256,7 +257,7 @@ describe('CaptureModal', () => {
       unmount()
     } finally {
       clearIntervalIfRunning()
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
@@ -338,7 +339,7 @@ describe('CaptureModal', () => {
   })
 
   test('restores focus to the opener after closing', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     mockModalState.isCaptureModalOpen = false
 
     function Harness() {
@@ -367,11 +368,11 @@ describe('CaptureModal', () => {
     rerender(<Harness />)
 
     act(() => {
-      jest.runOnlyPendingTimers()
+      vi.runOnlyPendingTimers()
     })
 
     expect(openButton).toHaveFocus()
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 })
 
@@ -519,7 +520,7 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockRejectedValue(
+        getUserMedia: vi.fn().mockRejectedValue(
           Object.assign(new Error('missing mic'), { name: 'NotFoundError' })
         ),
       },
@@ -544,8 +545,8 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
-        enumerateDevices: jest.fn().mockResolvedValue([]),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        enumerateDevices: vi.fn().mockResolvedValue([]),
       },
     })
 
@@ -567,8 +568,8 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
-        enumerateDevices: jest.fn().mockResolvedValue([]),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        enumerateDevices: vi.fn().mockResolvedValue([]),
       },
     })
 
@@ -587,13 +588,13 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn(
+        getUserMedia: vi.fn(
           () =>
             new Promise<MediaStream>((resolve) => {
               resolveMicRequest = resolve
             })
         ),
-        enumerateDevices: jest.fn().mockResolvedValue([]),
+        enumerateDevices: vi.fn().mockResolvedValue([]),
       },
     })
 
@@ -620,7 +621,7 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn(
+        getUserMedia: vi.fn(
           () =>
             new Promise<MediaStream>((resolve) => {
               resolveMicRequest = resolve
@@ -648,12 +649,12 @@ describe('CaptureModal tabs', () => {
   test('closing the modal stops a microphone request that resolves afterward', async () => {
     const user = userEventLib.setup()
     enableFakeRecorder()
-    const stop = jest.fn()
+    const stop = vi.fn()
     let resolveMicRequest: ((stream: MediaStream) => void) | undefined
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn(
+        getUserMedia: vi.fn(
           () =>
             new Promise<MediaStream>((resolve) => {
               resolveMicRequest = resolve
@@ -686,12 +687,12 @@ describe('CaptureModal tabs', () => {
   test('closing the modal cancels a microphone request during device enumeration', async () => {
     const user = userEventLib.setup()
     enableFakeRecorder()
-    const stop = jest.fn()
+    const stop = vi.fn()
     let resolveEnumeration: ((devices: MediaDeviceInfo[]) => void) | undefined
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue({
+        getUserMedia: vi.fn().mockResolvedValue({
           getAudioTracks: () => [
             {
               getSettings: () => ({ deviceId: 'mic-1' }),
@@ -699,7 +700,7 @@ describe('CaptureModal tabs', () => {
           ],
           getTracks: () => [{ stop }],
         } as unknown as MediaStream),
-        enumerateDevices: jest.fn(
+        enumerateDevices: vi.fn(
           () =>
             new Promise<MediaDeviceInfo[]>((resolve) => {
               resolveEnumeration = resolve
@@ -733,26 +734,26 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
       },
     })
 
     renderModal()
     await user.click(screen.getByRole('tab', { name: /record audio/i }))
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: /start recording/i }))
 
     expect(await screen.findAllByText('Preparing microphone…')).not.toHaveLength(0)
     expect(getSnapshot().state).toBe('idle')
 
     await act(async () => {
-      jest.advanceTimersByTime(3999)
+      vi.advanceTimersByTime(3999)
     })
 
     expect(getSnapshot().state).toBe('idle')
 
     await act(async () => {
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
     })
 
     expect(getSnapshot().state).toBe('recording')
@@ -763,11 +764,11 @@ describe('CaptureModal tabs', () => {
     const user = userEventLib.setup()
     enableFakeRecorder()
     setSafariNavigator()
-    const stop = jest.fn()
+    const stop = vi.fn()
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(
+        getUserMedia: vi.fn().mockResolvedValue(
           makeMockStream({ deviceId: 'mic-1', stop })
         ),
       },
@@ -775,7 +776,7 @@ describe('CaptureModal tabs', () => {
 
     const { rerender } = renderModal()
     await user.click(screen.getByRole('tab', { name: /record audio/i }))
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: /start recording/i }))
 
     expect(await screen.findAllByText('Preparing microphone…')).not.toHaveLength(0)
@@ -798,19 +799,19 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
       },
     })
 
     renderModal()
     await user.click(screen.getByRole('tab', { name: /record audio/i }))
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: /test microphone/i }))
 
     expect(await screen.findAllByText('Preparing microphone…')).not.toHaveLength(0)
 
     await act(async () => {
-      jest.advanceTimersByTime(4000)
+      vi.advanceTimersByTime(4000)
     })
 
     expect(screen.queryByText('Preparing microphone…')).not.toBeInTheDocument()
@@ -824,30 +825,30 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
       },
     })
 
     renderModal()
     await user.click(screen.getByRole('tab', { name: /record audio/i }))
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: /test microphone/i }))
     expect(await screen.findAllByText('Preparing microphone…')).not.toHaveLength(0)
 
     await act(async () => {
-      jest.advanceTimersByTime(1000)
+      vi.advanceTimersByTime(1000)
     })
 
     fireEvent.click(screen.getByRole('button', { name: /start recording/i }))
 
     await act(async () => {
-      jest.advanceTimersByTime(2999)
+      vi.advanceTimersByTime(2999)
     })
 
     expect(getSnapshot().state).toBe('idle')
 
     await act(async () => {
-      jest.advanceTimersByTime(1)
+      vi.advanceTimersByTime(1)
     })
 
     expect(getSnapshot().state).toBe('recording')
@@ -861,19 +862,19 @@ describe('CaptureModal tabs', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
       },
     })
 
     renderModal()
     await user.click(screen.getByRole('tab', { name: /record audio/i }))
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: /test microphone/i }))
 
     expect(await screen.findAllByText('Preparing microphone…')).not.toHaveLength(0)
 
     await act(async () => {
-      jest.advanceTimersByTime(4000)
+      vi.advanceTimersByTime(4000)
     })
 
     await act(async () => {
@@ -1044,8 +1045,8 @@ describe('CaptureModal advanced options', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
-        enumerateDevices: jest.fn().mockResolvedValue([]),
+        getUserMedia: vi.fn().mockResolvedValue(makeMockStream({ deviceId: 'mic-1' })),
+        enumerateDevices: vi.fn().mockResolvedValue([]),
       },
     })
   }
@@ -1228,7 +1229,7 @@ describe('CaptureModal advanced options', () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: jest.fn().mockRejectedValue(
+        getUserMedia: vi.fn().mockRejectedValue(
           Object.assign(new Error('missing mic'), { name: 'NotFoundError' })
         ),
       },

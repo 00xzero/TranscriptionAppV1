@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { describe, expect, test } from 'vitest'
 
 import {
     acceptPrepared,
@@ -33,19 +34,19 @@ function audio(overrides: Partial<SourceProbe> & { kbps?: number; minutes?: numb
     }
 }
 
-describe('decidePreparation on the last ten real uploads', () => {
-    // Probed from the hosted media bucket on 2026-10-16.
+describe('decidePreparation on ten uploads as people make them', () => {
+    // Shapes probed from real uploads on 2026-10-16.
     const recent: Array<[string, Partial<SourceProbe> & { kbps: number; minutes: number; mb: number }, string]> = [
-        ['Risk assessment (AAC stereo 130 kbps)', { kbps: 130, minutes: 61.1, mb: 58.55 }, 'transcode'],
-        ['EPB call (AAC mono 50 kbps)', { kbps: 50, minutes: 120.1, mb: 44.25, channels: 1 }, 'keep'],
-        ['WK FCC SOW (MP3 mono 45 kbps)', { kbps: 45, minutes: 22.1, mb: 7.07, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
-        ['Call with Lisa (AAC stereo 130 kbps, under 10 MB)', { kbps: 130, minutes: 7.1, mb: 6.82 }, 'keep'],
-        ['Sep EPB storyline (AAC stereo 130 kbps)', { kbps: 130, minutes: 35.5, mb: 33.97 }, 'transcode'],
-        ['Georgina alignment (AAC stereo 130 kbps)', { kbps: 130, minutes: 25.5, mb: 24.46 }, 'transcode'],
-        ['Dechra morning 17.09 (MP3 mono 49 kbps)', { kbps: 49, minutes: 35.7, mb: 12.51, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
-        ['DMS call (Voice Memos AAC mono 64 kbps)', { kbps: 64, minutes: 76.3, mb: 37.74, channels: 1 }, 'keep'],
-        ['Dechra account planning (AAC stereo 130 kbps)', { kbps: 130, minutes: 44.4, mb: 42.49 }, 'transcode'],
-        ['Dechra morning 10.09 (MP3 mono 43 kbps)', { kbps: 43, minutes: 20.9, mb: 6.39, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
+        ['An hour of stereo (AAC stereo 130 kbps)', { kbps: 130, minutes: 61.1, mb: 58.55 }, 'transcode'],
+        ['Two hours in mono (AAC mono 50 kbps)', { kbps: 50, minutes: 120.1, mb: 44.25, channels: 1 }, 'keep'],
+        ['A low-rate MP3 (MP3 mono 45 kbps)', { kbps: 45, minutes: 22.1, mb: 7.07, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
+        ['A short call (AAC stereo 130 kbps, under 10 MB)', { kbps: 130, minutes: 7.1, mb: 6.82 }, 'keep'],
+        ['Half an hour (AAC stereo 130 kbps)', { kbps: 130, minutes: 35.5, mb: 33.97 }, 'transcode'],
+        ['A shorter call (AAC stereo 130 kbps)', { kbps: 130, minutes: 25.5, mb: 24.46 }, 'transcode'],
+        ['A daily call (MP3 mono 49 kbps)', { kbps: 49, minutes: 35.7, mb: 12.51, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
+        ['A phone recording (Voice Memos AAC mono 64 kbps)', { kbps: 64, minutes: 76.3, mb: 37.74, channels: 1 }, 'keep'],
+        ['Three quarters of an hour (AAC stereo 130 kbps)', { kbps: 130, minutes: 44.4, mb: 42.49 }, 'transcode'],
+        ['Another daily call (MP3 mono 43 kbps)', { kbps: 43, minutes: 20.9, mb: 6.39, channels: 1, audioCodec: 'mp3', sampleRate: 16_000 }, 'keep'],
     ]
 
     test.each(recent)('%s → %s', (_name, probe, action) => {

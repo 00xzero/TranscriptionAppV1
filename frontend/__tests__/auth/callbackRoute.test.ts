@@ -1,4 +1,5 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 import '../helpers/authEnv'
 import { NextRequest } from 'next/server'
@@ -11,17 +12,17 @@ import { codeAttempts, newAttemptId, oauthAttempts } from '@/lib/auth/attempt-co
 import { provisionAppUser } from '@/lib/auth/provision-app-user.server'
 
 const mockJar = createCookieJar()
-jest.mock('next/headers', () => ({
+vi.mock('next/headers', () => ({
   cookies: async () => mockJar.jar,
   headers: async () => new Headers({ 'x-real-ip': '203.0.113.9', 'user-agent': 'TestBrowser/1.0' }),
 }))
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: jest.fn(() => ({})) }))
-jest.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: jest.fn() }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) }))
+vi.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: vi.fn() }))
 
-const exchange = mockWorkOS.userManagement.authenticateWithCode as jest.Mock
-const provision = provisionAppUser as jest.Mock
-const save = saveSession as jest.Mock
-const withAuthMock = withAuth as unknown as jest.Mock
+const exchange = mockWorkOS.userManagement.authenticateWithCode as Mock
+const provision = provisionAppUser as Mock
+const save = saveSession as Mock
+const withAuthMock = withAuth as unknown as Mock
 
 const AUTH = makeAuthResponse()
 
@@ -40,13 +41,13 @@ const location = (response: Response) => response.headers.get('location')
 
 describe('GET /auth/callback', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     mockJar.clear()
     provision.mockResolvedValue('app-user-a')
     withAuthMock.mockResolvedValue({ user: null })
-    jest.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
   })
-  afterEach(() => jest.restoreAllMocks())
+  afterEach(() => vi.restoreAllMocks())
 
   test('exchanges the code with this attempt’s verifier and signals, then goes on through /auth/finish', async () => {
     const state = await attempt()
@@ -129,7 +130,7 @@ describe('GET /auth/callback', () => {
   })
 
   test('a pending token too big for a cookie goes back to sign-in with the usual error', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const state = await attempt()
     exchange.mockRejectedValue(
       workosError({

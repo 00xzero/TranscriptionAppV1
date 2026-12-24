@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import React, { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -9,8 +10,8 @@ const sampleFile = () => new File(['audio'], 'kickoff.m4a', { type: 'audio/mp4' 
 function Harness({
   initialFile = sampleFile(),
   isUploading = false,
-  onClearFile = jest.fn(),
-  onFileSelect = jest.fn(),
+  onClearFile = vi.fn(),
+  onFileSelect = vi.fn(),
 }: {
   initialFile?: File | null
   isUploading?: boolean
@@ -48,9 +49,9 @@ describe('FileDropZone remove button', () => {
 
   test('clears the file and returns focus to the empty drop zone', async () => {
     const user = userEvent.setup()
-    const onClearFile = jest.fn()
-    const onFileSelect = jest.fn()
-    const openPicker = jest.spyOn(HTMLInputElement.prototype, 'click')
+    const onClearFile = vi.fn()
+    const onFileSelect = vi.fn()
+    const openPicker = vi.spyOn(HTMLInputElement.prototype, 'click')
     render(<Harness onClearFile={onClearFile} onFileSelect={onFileSelect} />)
 
     await user.click(screen.getByRole('button', { name: 'Remove kickoff.m4a' }))

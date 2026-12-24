@@ -1,12 +1,13 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const mockSend = jest.fn(async () => ({ ids: ['evt'] }))
-jest.mock('@/infra/inngest/client', () => ({
+const mockSend = vi.fn(async () => ({ ids: ['evt'] }))
+vi.mock('@/infra/inngest/client', () => ({
   sendInngestEvent: (...a: unknown[]) => mockSend(...(a as [])),
 }))
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-jest.mock('@/infra/supabase/admin', () => ({ createAdminClient: jest.fn(() => mockAdmin.db.asClient()) }))
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: vi.fn(() => mockAdmin.db.asClient()) }))
 
 import { NextRequest } from 'next/server'
 import { createAdminClient } from '@/infra/supabase/admin'
@@ -34,7 +35,7 @@ function callback(opts: { auth?: string | null; query?: string; body?: unknown }
 }
 
 beforeEach(() => {
-  jest.clearAllMocks()
+  vi.clearAllMocks()
   mockAdmin.db = new FakeAdmin()
   process.env = { ...ENV, SONIOX_WEBHOOK_SECRET: 'test-secret' }
 })
@@ -96,7 +97,7 @@ describe('Soniox webhook route', () => {
 
   test('still answers 500 when why cannot be saved', async () => {
     mockSend.mockRejectedValueOnce(new Error('inngest down'))
-    jest.mocked(createAdminClient).mockImplementationOnce(() => { throw new Error('no database') })
+    vi.mocked(createAdminClient).mockImplementationOnce(() => { throw new Error('no database') })
     expect((await POST(callback())).status).toBe(500)
   })
 })

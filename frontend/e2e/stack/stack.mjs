@@ -175,7 +175,7 @@ async function app(keys) {
   // hosted project must not reach the build.
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, ...settings }
   // Tests, their stack and documents can change without a rebuild.
-  const notApp = /^(node_modules|\.next|\.e2e|\.env.*|e2e|__tests__|__mocks__|scripts|planted-breaks|test-results|playwright-report|next-env\.d\.ts|tsconfig\.tsbuildinfo|.*\.md|(jest|vitest|playwright)\..*)$/
+  const notApp = /^(node_modules|\.next|\.e2e|\.env.*|e2e|__tests__|__mocks__|scripts|planted-breaks|test-results|playwright-report|next-env\.d\.ts|tsconfig\.tsbuildinfo|.*\.md|(vitest|playwright)\..*)$/
   const hash = createHash('sha256').update(JSON.stringify(settings)).update(hashOf(FRONTEND, (file) => !notApp.test(file))).digest('hex')
   const code = changed('app', hash)
   if (code.yes) {

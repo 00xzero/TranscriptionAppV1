@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest'
 import { DEFAULT_SEGMENT_BUILDER_CONFIG, buildSegments } from "@/core/transcript/segment-builder";
 import { deepgramResultToWords, normalizeWords } from "@/core/transcription/engines/deepgram-words";
 import { createRawWord } from "./helpers/deepgramWord";

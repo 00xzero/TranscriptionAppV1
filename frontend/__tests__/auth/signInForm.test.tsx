@@ -1,28 +1,29 @@
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { SignInForm } from '@/components/auth/SignInForm'
 import { requestPasswordReset, resetPassword, signIn, signUp, verifyCode } from '@/app/auth/actions'
 
-jest.mock('@/app/auth/actions', () => ({
-  signIn: jest.fn(),
-  signUp: jest.fn(),
-  verifyCode: jest.fn(),
-  resendCode: jest.fn(),
-  requestPasswordReset: jest.fn(),
-  resetPassword: jest.fn(),
+vi.mock('@/app/auth/actions', () => ({
+  signIn: vi.fn(),
+  signUp: vi.fn(),
+  verifyCode: vi.fn(),
+  resendCode: vi.fn(),
+  requestPasswordReset: vi.fn(),
+  resetPassword: vi.fn(),
 }))
 
-const mockGetToken = jest.fn<Promise<string>, []>()
-jest.mock('@workos/radar-signals/react', () => ({
+const mockGetToken = vi.fn<() => Promise<string>>()
+vi.mock('@workos/radar-signals/react', () => ({
   RadarSignalsProvider: ({ children }: { children: ReactNode }) => children,
   useRadarToken: () => ({ getToken: mockGetToken, tokenReady: true }),
 }))
 
-const signInMock = signIn as jest.Mock
-const verifyMock = verifyCode as jest.Mock
-const resetMock = resetPassword as jest.Mock
-const forgotMock = requestPasswordReset as jest.Mock
+const signInMock = signIn as Mock
+const verifyMock = verifyCode as Mock
+const resetMock = resetPassword as Mock
+const forgotMock = requestPasswordReset as Mock
 
 const ATTEMPT_A = 'mabc1234-0123456789abcdef01234567'
 const ATTEMPT_B = 'mabc1235-89abcdef0123456701234567'
@@ -40,7 +41,7 @@ async function submitPassword() {
 
 describe('SignInForm', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     window.history.replaceState(null, '', '/auth?next=%2Feditor%2Fabc')
     signInMock.mockResolvedValue({ kind: 'error', error: 'invalid_credentials' })
   })
@@ -144,7 +145,7 @@ describe('SignInForm', () => {
   test('Back from Google restores the page with its buttons working again', async () => {
     mockGetToken.mockResolvedValue('radar-token')
     // jsdom can't navigate; the form leaving for the provider is enough.
-    const submit = jest.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+    const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     const user = userEvent.setup()
     render(<SignInForm next="/" clientId="client_test" />)
 
@@ -176,7 +177,7 @@ describe('SignInForm', () => {
   })
 
   describe('the button that was pressed spins until its answer comes', () => {
-    beforeEach(() => mockGetToken.mockResolvedValue('radar-token'))
+    beforeEach(() => { mockGetToken.mockResolvedValue('radar-token') })
     const spins = (name: string) => {
       const button = screen.getByRole('button', { name })
       return button.getAttribute('aria-busy') === 'true' && button.querySelector('svg.animate-spin') !== null
@@ -202,7 +203,7 @@ describe('SignInForm', () => {
 
     test('a finished sign-in keeps spinning until the next page has loaded', async () => {
       signInMock.mockResolvedValue({ kind: 'finish', url: 'http://localhost/auth/finish?to=%2F' })
-      const quiet = jest.spyOn(console, 'error').mockImplementation(() => {})
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       await submitPassword()
 
@@ -214,7 +215,7 @@ describe('SignInForm', () => {
 
     test('Google spins from the press, while Radar’s token is still coming; Microsoft is only disabled', async () => {
       mockGetToken.mockReturnValueOnce(new Promise(() => {}))
-      const submit = jest.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+      const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
       const user = userEvent.setup()
       render(<SignInForm next="/" clientId="client_test" />)
 
@@ -256,7 +257,7 @@ describe('SignInForm', () => {
   describe('where messages show, and what shakes', () => {
     const isAfter = (node: Element, reference: Element) =>
       Boolean(reference.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)
-    const animate = jest.fn()
+    const animate = vi.fn()
     const setMotion = (reduce: boolean) =>
       Object.defineProperty(window, 'matchMedia', {
         configurable: true,
@@ -390,7 +391,7 @@ describe('SignInForm', () => {
     test('a weak password shakes its box', async () => {
       const user = userEvent.setup()
       render(<SignInForm next="/" initialMode="sign-up" clientId="client_test" />)
-      ;(signUp as jest.Mock).mockResolvedValue({ kind: 'error', error: 'weak_password', detail: 'Add more words.' })
+      ;(signUp as Mock).mockResolvedValue({ kind: 'error', error: 'weak_password', detail: 'Add more words.' })
       await user.type(screen.getByLabelText('Email'), 'ada@example.com')
       await user.click(screen.getByRole('button', { name: 'Continue with email' }))
       await user.type(screen.getByLabelText('Password'), 'short')
@@ -410,7 +411,7 @@ describe('SignInForm', () => {
   })
 
   describe('the code step and the address bar', () => {
-    beforeEach(() => mockGetToken.mockResolvedValue('radar-token'))
+    beforeEach(() => { mockGetToken.mockResolvedValue('radar-token') })
 
     test('reaching the code step puts only its attempt and destination in the URL, so a refresh reopens it', async () => {
       signInMock.mockResolvedValue({ kind: 'code', attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' })
@@ -483,7 +484,7 @@ describe('SignInForm', () => {
   })
 
   describe('reset links', () => {
-    beforeEach(() => mockGetToken.mockResolvedValue('radar-token'))
+    beforeEach(() => { mockGetToken.mockResolvedValue('radar-token') })
 
     test('a used or expired link turns into asking for a new one, and that works', async () => {
       const user = userEvent.setup()

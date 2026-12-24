@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'vitest'
 import {
   AUTO_STOP_HEADROOM_FRACTION,
   shouldAutoStop,

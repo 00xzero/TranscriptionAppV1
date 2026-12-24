@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { CAPTURE_OFFLINE_MESSAGE } from '@/lib/capture/connection'
 import React from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -12,11 +13,11 @@ import { store } from '@/lib/recording/sessionStore'
 import { setIdentity } from '@/lib/recording/sessionIdentity'
 import type { SessionWriteQueue } from '@/lib/recording/persistence'
 
-const replaceMock = jest.fn()
-const pushMock = jest.fn()
+const replaceMock = vi.fn()
+const pushMock = vi.fn()
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: replaceMock, push: pushMock, back: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock, push: pushMock, back: vi.fn() }),
   usePathname: () => '/recording/new',
 }))
 
@@ -214,7 +215,7 @@ describe('Recording page', () => {
     act(() => {
       mockRecordingSession({ state: 'recording', title: 't' })
     })
-    const addSpy = jest.spyOn(window, 'addEventListener')
+    const addSpy = vi.spyOn(window, 'addEventListener')
 
     render(<RecordingNewPage />)
 
@@ -453,7 +454,7 @@ describe('Recording page', () => {
   })
 
   test('submitted state schedules navigation to /transcripts', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       act(() => {
         mockRecordingSession({ state: 'submitted', title: 't' })
@@ -463,16 +464,16 @@ describe('Recording page', () => {
         screen.getByRole('link', { name: /return to library/i })
       ).toHaveAttribute('href', '/transcripts')
       act(() => {
-        jest.advanceTimersByTime(700)
+        vi.advanceTimersByTime(700)
       })
       expect(replaceMock).toHaveBeenCalledWith('/transcripts')
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 
   test('terminal navigation retries if the first replace does not leave the page', () => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     try {
       act(() => {
         mockRecordingSession({ state: 'discarded', title: 't' })
@@ -480,14 +481,14 @@ describe('Recording page', () => {
       render(<RecordingNewPage />)
 
       act(() => {
-        jest.advanceTimersByTime(1_600)
+        vi.advanceTimersByTime(1_600)
       })
 
       expect(replaceMock).toHaveBeenCalledTimes(2)
       expect(replaceMock).toHaveBeenNthCalledWith(1, '/transcripts')
       expect(replaceMock).toHaveBeenNthCalledWith(2, '/transcripts')
     } finally {
-      jest.useRealTimers()
+      vi.useRealTimers()
     }
   })
 

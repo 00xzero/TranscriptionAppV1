@@ -1,10 +1,11 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import type { BrowserOwnerLock } from '@/lib/recording/lock'
 
 import { setTestAuth } from '@/__tests__/helpers/auth'
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 setTestAuth({ userId: 'u1', ready: true })
 
@@ -55,11 +56,11 @@ describe('useRemotePresence', () => {
     __setPresenceForTesting(channel)
     __setOwnerLockForTesting(ownerLock)
     __setOwnerClientIdForTesting('tab-me')
-    jest.spyOn(Date, 'now').mockReturnValue(NOW)
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
   })
 
   afterEach(() => {
-    jest.restoreAllMocks()
+    vi.restoreAllMocks()
     __setPresenceForTesting(null)
     __setOwnerLockForTesting(null)
     __setOwnerClientIdForTesting(null)
@@ -217,14 +218,14 @@ describe('useRemotePresence', () => {
   })
 
   test('idle tabs do not install the 2s stale-presence poller', async () => {
-    const intervalSpy = jest.spyOn(window, 'setInterval')
+    const intervalSpy = vi.spyOn(window, 'setInterval')
     const { result } = await renderStatus()
     expect(result.current.kind).toBe('none')
     expect(intervalSpy).not.toHaveBeenCalled()
   })
 
   test('fresh presence waits for staleness instead of installing the 2s poller', async () => {
-    const intervalSpy = jest.spyOn(window, 'setInterval')
+    const intervalSpy = vi.spyOn(window, 'setInterval')
     channel.publish(presence())
     const { result } = await renderStatus()
     expect(result.current.kind).toBe('active')

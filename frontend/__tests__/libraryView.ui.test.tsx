@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
@@ -8,14 +9,14 @@ import { ModalProvider } from '../lib/ModalContext'
 import { makeProject, projectProviderData, transcriptProviderData } from './projects/fixtures'
 import { setTestAuth, testUser } from '@/__tests__/helpers/auth'
 
-const mockDeleteTranscript = jest.fn()
-const mockUseProjectsData = jest.fn()
-const mockUseTranscriptsData = jest.fn()
-const mockCreateProject = jest.fn()
-const mockRenameProject = jest.fn()
-const mockFetchBranchCount = jest.fn()
-const mockFetchSpeakerSummaries = jest.fn()
-const mockToast = jest.fn()
+const mockDeleteTranscript = vi.fn()
+const mockUseProjectsData = vi.fn()
+const mockUseTranscriptsData = vi.fn()
+const mockCreateProject = vi.fn()
+const mockRenameProject = vi.fn()
+const mockFetchBranchCount = vi.fn()
+const mockFetchSpeakerSummaries = vi.fn()
+const mockToast = vi.fn()
 
 function mockProjectsData(
   projects: Project[],
@@ -35,12 +36,12 @@ function mockProjectsData(
   })
 }
 
-jest.mock('@/lib/supabase/queries', () => ({
+vi.mock('@/lib/supabase/queries', () => ({
   fetchProjectBranchTranscriptCount: (...args: unknown[]) => mockFetchBranchCount(...args),
   fetchProjectSpeakerSummaries: (...args: unknown[]) => mockFetchSpeakerSummaries(...args),
 }))
 
-jest.mock('@/components/ui/toaster', () => ({
+vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
@@ -70,14 +71,14 @@ const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
   ...overrides,
 })
 
-jest.mock('@/lib/auth/AuthProvider', () => require('@/__tests__/helpers/auth').authProviderMock)
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
 }))
 
-jest.mock('next/link', () => {
+vi.mock('next/link', () => {
   function MockNextLink({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
     return (
       <a href={href} {...props}>
@@ -87,7 +88,7 @@ jest.mock('next/link', () => {
   }
 
   MockNextLink.displayName = 'MockNextLink'
-  return MockNextLink
+  return { default: MockNextLink }
 })
 
 describe('LibraryView', () => {
@@ -101,7 +102,7 @@ describe('LibraryView', () => {
     )
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
     setTestAuth({ userId: null, ready: true })
     mockDeleteTranscript.mockResolvedValue(undefined)
     mockCreateProject.mockResolvedValue(makeProject({ id: 'created' }))
@@ -432,7 +433,7 @@ describe('LibraryView', () => {
   })
 
   test('leaves the card intact when the speaker summary cannot be loaded', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockFetchSpeakerSummaries.mockRejectedValue(new Error('rpc down'))
     mockProjectsData([makeProject({ id: 'p1', name: 'One' })], [])
 

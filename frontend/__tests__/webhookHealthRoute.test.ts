@@ -1,8 +1,9 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { afterAll, beforeEach, expect, test, vi } from 'vitest'
 
 import { NextRequest } from 'next/server'
 
-jest.mock('@/infra/supabase/admin', () => ({
+vi.mock('@/infra/supabase/admin', () => ({
   createAdminClient: () => ({ from: () => ({ select: () => ({ limit: async () => ({ error: null }) }) }) }),
 }))
 

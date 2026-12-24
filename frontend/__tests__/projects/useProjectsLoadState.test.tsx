@@ -1,9 +1,10 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 
-const useProjectsDataMock = jest.fn()
-const useTranscriptsDataMock = jest.fn()
+const useProjectsDataMock = vi.fn()
+const useTranscriptsDataMock = vi.fn()
 
-jest.mock('@/lib/projects/ProjectsProvider', () => ({
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => useProjectsDataMock(),
   useTranscriptsData: () => useTranscriptsDataMock(),
 }))
@@ -26,15 +27,15 @@ function mockData(refetchProjects: () => Promise<void>, refetchTranscripts: () =
 
 describe('useProjectsLoadState', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   test('logs a non-cancellation retry failure', async () => {
     const error = new Error('retry unavailable')
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     mockData(
-      jest.fn().mockResolvedValue(undefined),
-      jest.fn().mockRejectedValue(error)
+      vi.fn().mockResolvedValue(undefined),
+      vi.fn().mockRejectedValue(error)
     )
     const { result } = renderHook(() => useProjectsLoadState())
 
@@ -50,10 +51,10 @@ describe('useProjectsLoadState', () => {
   })
 
   test('keeps scope cancellation silent', async () => {
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     mockData(
-      jest.fn().mockRejectedValue(new RealtimeScopeAbortError()),
-      jest.fn().mockResolvedValue(undefined)
+      vi.fn().mockRejectedValue(new RealtimeScopeAbortError()),
+      vi.fn().mockResolvedValue(undefined)
     )
     const { result } = renderHook(() => useProjectsLoadState())
 
@@ -68,8 +69,8 @@ describe('useProjectsLoadState', () => {
 
   test('a second click while a retry is under way leaves that read alone', async () => {
     let answer = () => {}
-    const refetchProjects = jest.fn().mockResolvedValue(undefined)
-    const refetchTranscripts = jest.fn(() => new Promise<void>((resolve) => { answer = resolve }))
+    const refetchProjects = vi.fn().mockResolvedValue(undefined)
+    const refetchTranscripts = vi.fn(() => new Promise<void>((resolve) => { answer = resolve }))
     mockData(refetchProjects, refetchTranscripts)
     const { result } = renderHook(() => useProjectsLoadState())
 

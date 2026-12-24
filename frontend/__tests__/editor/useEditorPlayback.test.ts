@@ -1,43 +1,44 @@
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useEditorPlayback } from '../../app/(app)/editor/[id]/hooks/useEditorPlayback'
 
 import { toast } from '@/components/ui/toaster'
 
-jest.mock('@/components/ui/toaster', () => ({ toast: jest.fn() }))
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
 
-function createPlayer(overrides: Partial<Record<string, jest.Mock>> = {}) {
+function createPlayer(overrides: Partial<Record<string, Mock>> = {}) {
   return {
-    togglePlay: jest.fn(),
-    seekRelative: jest.fn(),
-    setPlaybackRate: jest.fn(),
-    seekToMs: jest.fn(),
-    seekToFraction: jest.fn(),
-    getCurrentTime: jest.fn(() => 12),
-    getDuration: jest.fn(() => 60),
-    isReady: jest.fn(() => true),
-    isPlaying: jest.fn(() => false),
-    pause: jest.fn(),
-    play: jest.fn(),
-    reload: jest.fn(),
-    beginScrub: jest.fn(),
-    scrubToFraction: jest.fn(),
-    endScrub: jest.fn(),
-    getAudioElement: jest.fn(() => null),
+    togglePlay: vi.fn(),
+    seekRelative: vi.fn(),
+    setPlaybackRate: vi.fn(),
+    seekToMs: vi.fn(),
+    seekToFraction: vi.fn(),
+    getCurrentTime: vi.fn(() => 12),
+    getDuration: vi.fn(() => 60),
+    isReady: vi.fn(() => true),
+    isPlaying: vi.fn(() => false),
+    pause: vi.fn(),
+    play: vi.fn(),
+    reload: vi.fn(),
+    beginScrub: vi.fn(),
+    scrubToFraction: vi.fn(),
+    endScrub: vi.fn(),
+    getAudioElement: vi.fn(() => null),
     ...overrides,
   }
 }
 
 function setup(overrides?: Partial<Parameters<typeof useEditorPlayback>[0]>) {
-  const setAudioSrc = jest.fn()
-  const retryAudio = jest.fn()
-  const onAudioTick = jest.fn(() => undefined)
-  const startSeek = jest.fn()
-  const previewSeek = jest.fn(() => undefined)
-  const commitSeek = jest.fn(() => undefined)
-  const onWordSeek = jest.fn()
-  const onSegmentSeek = jest.fn()
-  const setWaveformCollapsed = jest.fn()
-  const shouldCollapseWaveform = jest.fn(() => true)
+  const setAudioSrc = vi.fn()
+  const retryAudio = vi.fn()
+  const onAudioTick = vi.fn(() => undefined)
+  const startSeek = vi.fn()
+  const previewSeek = vi.fn(() => undefined)
+  const commitSeek = vi.fn(() => undefined)
+  const onWordSeek = vi.fn()
+  const onSegmentSeek = vi.fn()
+  const setWaveformCollapsed = vi.fn()
+  const shouldCollapseWaveform = vi.fn(() => true)
 
   const props = {
     transcriptId: 'p1',
@@ -158,7 +159,7 @@ describe('useEditorPlayback', () => {
 
   it('closes teardown with the retained preview even if the player ref has gone', () => {
     const { result, commitSeek } = setup()
-    const player = createPlayer({ isPlaying: jest.fn(() => true) })
+    const player = createPlayer({ isPlaying: vi.fn(() => true) })
     act(() => {
       result.current.handleAudioPlayerRef(player as any)
       result.current.handleExpandedScrubStart()
@@ -176,7 +177,7 @@ describe('useEditorPlayback', () => {
 
   it('closes a plain fractional seek immediately without beginning or pausing an audio scrub', () => {
     const { result, startSeek, commitSeek } = setup()
-    const player = createPlayer({ isPlaying: jest.fn(() => true) })
+    const player = createPlayer({ isPlaying: vi.fn(() => true) })
     act(() => {
       result.current.handleAudioPlayerRef(player as any)
       result.current.handleMiniSeek(0.5)
@@ -192,9 +193,9 @@ describe('useEditorPlayback', () => {
     const { result, commitSeek, startSeek, previewSeek } = setup()
     let time = 12
     const player = createPlayer({
-      getCurrentTime: jest.fn(() => time),
-      isPlaying: jest.fn(() => true),
-      seekToFraction: jest.fn((fraction: number) => { time = fraction * 60 }),
+      getCurrentTime: vi.fn(() => time),
+      isPlaying: vi.fn(() => true),
+      seekToFraction: vi.fn((fraction: number) => { time = fraction * 60 }),
     })
     act(() => {
       result.current.handleAudioPlayerRef(player as any)
@@ -219,7 +220,7 @@ describe('useEditorPlayback', () => {
 
   it('closes a plain pointer press without pausing, flushing a drag, or replaying audio', () => {
     const { result, commitSeek } = setup()
-    const player = createPlayer({ isPlaying: jest.fn(() => true) })
+    const player = createPlayer({ isPlaying: vi.fn(() => true) })
     act(() => {
       result.current.handleAudioPlayerRef(player as any)
       result.current.handleExpandedSeekStart()
@@ -250,8 +251,8 @@ describe('useEditorPlayback', () => {
   it('updates editor duration state when the player resolves a late duration hint', () => {
     const { result } = setup()
     const player = createPlayer({
-      getCurrentTime: jest.fn(() => 12),
-      getDuration: jest.fn(() => 48),
+      getCurrentTime: vi.fn(() => 12),
+      getDuration: vi.fn(() => 48),
     })
 
     act(() => {
@@ -266,7 +267,7 @@ describe('useEditorPlayback', () => {
   it('moves the playback clock on seeks and, once moved, on time updates', () => {
     const { result } = setup()
     let seconds = 12
-    const player = createPlayer({ getCurrentTime: jest.fn(() => seconds) })
+    const player = createPlayer({ getCurrentTime: vi.fn(() => seconds) })
 
     act(() => {
       result.current.handleAudioPlayerRef(player as any)
@@ -289,16 +290,16 @@ describe('useEditorPlayback', () => {
 describe('playback during audio recovery', () => {
   const mediaError = { code: 4 } as MediaError
   const originalFetch = global.fetch
-  beforeEach(() => { jest.useFakeTimers(); jest.mocked(toast).mockClear() })
-  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); global.fetch = originalFetch })
+  beforeEach(() => { vi.useFakeTimers(); vi.mocked(toast).mockClear() })
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); global.fetch = originalFetch })
 
   function playingSource() {
     const hook = setup()
-    const audio = Object.assign(new EventTarget(), { currentTime: 42, paused: false, error: null as MediaError | null, play: jest.fn(async () => {}) })
+    const audio = Object.assign(new EventTarget(), { currentTime: 42, paused: false, error: null as MediaError | null, play: vi.fn(async () => {}) })
     const player = createPlayer({
-      getAudioElement: jest.fn(() => audio), getCurrentTime: jest.fn(() => audio.currentTime),
-      togglePlay: jest.fn(() => { if (audio.paused) void audio.play() }),
-      seekToMs: jest.fn((ms: number) => { audio.currentTime = ms / 1000 }),
+      getAudioElement: vi.fn(() => audio), getCurrentTime: vi.fn(() => audio.currentTime),
+      togglePlay: vi.fn(() => { if (audio.paused) void audio.play() }),
+      seekToMs: vi.fn((ms: number) => { audio.currentTime = ms / 1000 }),
     })
     act(() => {
       hook.result.current.handleAudioPlayerRef(player as any)
@@ -309,11 +310,11 @@ describe('playback during audio recovery', () => {
   }
 
   it.each(['request', 'body'] as const)('times out a hung %s and ignores its late result after Retry', async (phase) => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     let resolveResponse!: (response: Response) => void
     let resolveBody!: (body: { url: string }) => void
     const lateUrl = { url: 'late.mp3' }
-    const fetch = jest.fn<ReturnType<typeof global.fetch>, Parameters<typeof global.fetch>>()
+    const fetch = vi.fn<typeof global.fetch>()
       .mockImplementationOnce(() => phase === 'request'
         ? new Promise((resolve) => { resolveResponse = resolve })
         : Promise.resolve({ ok: true, json: () => new Promise((resolve) => { resolveBody = resolve }) } as Response))
@@ -323,9 +324,9 @@ describe('playback during audio recovery', () => {
     audio.error = mediaError
     await act(async () => { audio.dispatchEvent(new Event('error')) })
 
-    await act(async () => { jest.advanceTimersByTime(14_999) })
+    await act(async () => { vi.advanceTimersByTime(14_999) })
     expect(toast).not.toHaveBeenCalled()
-    await act(async () => { jest.advanceTimersByTime(1) })
+    await act(async () => { vi.advanceTimersByTime(1) })
     expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
     expect(result.current.playing).toBe(false)
     expect(toast).toHaveBeenCalledTimes(1)
@@ -333,7 +334,7 @@ describe('playback during audio recovery', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(toast).toHaveBeenCalledTimes(1)
 
-    await act(async () => { jest.mocked(toast).mock.calls[0][0].action?.onClick() })
+    await act(async () => { vi.mocked(toast).mock.calls[0][0].action?.onClick() })
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(props.setAudioSrc).toHaveBeenCalledWith('retry.mp3')
 
@@ -346,7 +347,7 @@ describe('playback during audio recovery', () => {
 
   it.each([50, 58])('restores the latest seek to %is after a failed-source refresh', async (seconds) => {
     let resolveFetch!: (response: Response) => void
-    global.fetch = jest.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve }))
+    global.fetch = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve }))
     const { result, audio } = playingSource()
     act(() => result.current.handleAudioReady())
     audio.error = mediaError
@@ -367,7 +368,7 @@ describe('playback during audio recovery', () => {
   })
 
   it.each(['±5 s', 'scrubber', 'keyboard'] as const)('restores a %s seek made while the audio is recovering', async (control) => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio, player } = playingSource()
     act(() => result.current.handleAudioReady())
     audio.error = mediaError
@@ -395,7 +396,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('keeps an explicit seek to zero when audio fails before seeked updates the clock', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio } = playingSource()
     act(() => {
       result.current.handleAudioReady()
@@ -416,12 +417,12 @@ describe('playback during audio recovery', () => {
   })
 
   it('says when the file behind the link failed, through each retry, until it loads', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
-    const [first, second] = [jest.fn(), jest.fn()]
-    jest.mocked(toast).mockReturnValueOnce(first).mockReturnValueOnce(second)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const [first, second] = [vi.fn(), vi.fn()]
+    vi.mocked(toast).mockReturnValueOnce(first).mockReturnValueOnce(second)
     let answer!: (response: Response) => void
     const ok = { ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response
-    global.fetch = jest.fn()
+    global.fetch = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 503 } as Response)
       .mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve }))
     const { result, audio, player } = playingSource()
@@ -466,7 +467,7 @@ describe('playback during audio recovery', () => {
     rerender({ ...props, audioSrc: 'first.mp3', linkState: 'available' })
     const audio = Object.assign(new EventTarget(), { error: null })
     act(() => {
-      result.current.handleAudioPlayerRef(createPlayer({ getAudioElement: jest.fn(() => audio) }) as any)
+      result.current.handleAudioPlayerRef(createPlayer({ getAudioElement: vi.fn(() => audio) }) as any)
       // The player's first length is only a hint.
       result.current.handleAudioDurationChange(60)
     })
@@ -476,7 +477,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('uses the live position after an earlier seek has completed', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio } = playingSource()
     act(() => {
       result.current.handleAudioReady()
@@ -497,13 +498,13 @@ describe('playback during audio recovery', () => {
 
   it('plays the healthy source immediately while a proactive URL fetch is pending', async () => {
     let resolveFetch!: (response: Response) => void
-    const fetch = jest.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve }))
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve }))
     global.fetch = fetch as unknown as typeof global.fetch
     const { result, audio, props } = playingSource()
     audio.paused = true
     act(() => {
       result.current.handlePlayingChange(false)
-      jest.setSystemTime(Date.now() + 51 * 60 * 1000)
+      vi.setSystemTime(Date.now() + 51 * 60 * 1000)
     })
     await act(async () => { audio.dispatchEvent(new Event('stalled')) })
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -520,7 +521,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('reloads the player when the signer returns the current URL', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'audio.mp3' }) })) as unknown as typeof fetch
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'audio.mp3' }) })) as unknown as typeof fetch
     const { audio, player, props } = playingSource()
     audio.error = mediaError
     await act(async () => { audio.dispatchEvent(new Event('error')) })
@@ -529,7 +530,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('holds the clock across reset frames and terminal failure', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) })) as unknown as typeof fetch
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) })) as unknown as typeof fetch
     const { result, audio, props } = playingSource()
     audio.error = mediaError
     await act(async () => { audio.dispatchEvent(new Event('error')) })
@@ -540,7 +541,7 @@ describe('playback during audio recovery', () => {
       audio.dispatchEvent(new Event('loadstart'))
       result.current.handleTimeUpdate(0)
       result.current.handleSeeked()
-      jest.advanceTimersByTime(32)
+      vi.advanceTimersByTime(32)
     })
     expect(result.current.playbackClock.getMs()).toBe(42000)
     act(() => { audio.error = mediaError; audio.dispatchEvent(new Event('error')) })
@@ -550,24 +551,24 @@ describe('playback during audio recovery', () => {
   })
 
   it('holds the clock during a successful proactive swap and resumes sampling after restoration', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) })) as unknown as typeof fetch
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) })) as unknown as typeof fetch
     const { result, audio } = playingSource()
-    act(() => { jest.setSystemTime(Date.now() + 51 * 60 * 1000) })
+    act(() => { vi.setSystemTime(Date.now() + 51 * 60 * 1000) })
     await act(async () => { audio.dispatchEvent(new Event('stalled')) })
     act(() => {
       audio.currentTime = 0
       audio.dispatchEvent(new Event('loadstart'))
-      jest.advanceTimersByTime(32)
+      vi.advanceTimersByTime(32)
     })
     expect(result.current.playbackClock.getMs()).toBe(42000)
     act(() => { audio.dispatchEvent(new Event('loadeddata')) })
     expect(audio.currentTime).toBe(42)
-    act(() => { audio.currentTime = 43; jest.advanceTimersByTime(32) })
+    act(() => { audio.currentTime = 43; vi.advanceTimersByTime(32) })
     expect(result.current.playbackClock.getMs()).toBe(43000)
   })
 
   it('keeps the mini scrubber at the held position until the refreshed audio is ready', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio, player } = playingSource()
     act(() => result.current.handleAudioReady())
     expect(result.current.audioProgress).toBe(70)
@@ -593,7 +594,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('lets Play reach a stalled source after five seconds and restores a later load', async () => {
-    const fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) }))
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) }))
     global.fetch = fetch as unknown as typeof global.fetch
     const { result, audio } = playingSource()
     audio.error = mediaError
@@ -608,12 +609,12 @@ describe('playback during audio recovery', () => {
       audio.dispatchEvent(new Event('loadstart'))
     })
     act(() => {
-      jest.advanceTimersByTime(4999)
+      vi.advanceTimersByTime(4999)
       result.current.togglePlay()
     })
     expect(audio.play).not.toHaveBeenCalled()
 
-    act(() => { jest.advanceTimersByTime(1); result.current.togglePlay() })
+    act(() => { vi.advanceTimersByTime(1); result.current.togglePlay() })
     expect(audio.play).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(toast).not.toHaveBeenCalled()
@@ -625,17 +626,17 @@ describe('playback during audio recovery', () => {
   })
 
   it.each(['fails', 'times out'] as const)('keeps playing when a healthy stale refresh %s', async (outcome) => {
-    jest.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     global.fetch = outcome === 'fails'
-      ? jest.fn(async () => ({ ok: false, status: 503 } as Response))
-      : jest.fn(() => new Promise<Response>(() => {}))
+      ? vi.fn(async () => ({ ok: false, status: 503 } as Response))
+      : vi.fn(() => new Promise<Response>(() => {}))
     const { result, audio } = playingSource()
-    act(() => { jest.setSystemTime(Date.now() + 51 * 60 * 1000) })
+    act(() => { vi.setSystemTime(Date.now() + 51 * 60 * 1000) })
     await act(async () => { audio.dispatchEvent(new Event('stalled')) })
-    await act(async () => { jest.advanceTimersByTime(15_000) })
+    await act(async () => { vi.advanceTimersByTime(15_000) })
     await act(async () => { audio.dispatchEvent(new Event('stalled')) })
     expect(global.fetch).toHaveBeenCalledTimes(1)
-    act(() => { audio.currentTime = 43; jest.advanceTimersByTime(32) })
+    act(() => { audio.currentTime = 43; vi.advanceTimersByTime(32) })
     expect(result.current.playing).toBe(true)
     expect(result.current.playbackClock.getMs()).toBe(43000)
     expect(toast).not.toHaveBeenCalled()
@@ -652,13 +653,13 @@ describe('playback during audio recovery', () => {
     const audio = Object.assign(new EventTarget(), {
       currentTime: 0, paused: true, error: null as MediaError | null,
       // Like an element, it counts as playing from the call, while it still loads.
-      play: jest.fn(async () => { if (refused) throw new Error('NotAllowedError'); audio.paused = false }),
+      play: vi.fn(async () => { if (refused) throw new Error('NotAllowedError'); audio.paused = false }),
     })
     const player = createPlayer({
-      getAudioElement: jest.fn(() => audio), getCurrentTime: jest.fn(() => audio.currentTime),
-      isPlaying: jest.fn(() => !audio.paused),
-      togglePlay: jest.fn(() => { void audio.play().catch(() => hook.result.current.handlePlayingChange(false)) }),
-      seekToMs: jest.fn((ms: number) => { audio.currentTime = ms / 1000 }),
+      getAudioElement: vi.fn(() => audio), getCurrentTime: vi.fn(() => audio.currentTime),
+      isPlaying: vi.fn(() => !audio.paused),
+      togglePlay: vi.fn(() => { void audio.play().catch(() => hook.result.current.handlePlayingChange(false)) }),
+      seekToMs: vi.fn((ms: number) => { audio.currentTime = ms / 1000 }),
     })
     const mount = () => {
       hook.rerender({ ...hook.props, audioSrc: 'first.mp3' })
@@ -689,7 +690,7 @@ describe('playback during audio recovery', () => {
   })
 
   it('keeps ±5 seconds pressed on a waiting seek when the first source fails', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio, mount } = askedBeforeTheAudio()
     await act(async () => mount())
     act(() => result.current.onSegmentClick('s1', 7_500))
@@ -705,7 +706,7 @@ describe('playback during audio recovery', () => {
   })
 
   it.each([false, true])('keeps the word clicked and Play when the first source fails (play refused: %s)', async (refused) => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ url: 'fresh.mp3' }) } as Response))
     const { result, audio, mount } = askedBeforeTheAudio(refused)
     await act(async () => mount())
     audio.error = mediaError

@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { findCodecByMime, selectCodec } from '@/lib/recording/codecs'
 
 const ORIGINAL_MEDIA_RECORDER = window.MediaRecorder
@@ -6,7 +7,7 @@ function installMediaRecorderSupport(supportedMimes: string[]) {
   Object.defineProperty(window, 'MediaRecorder', {
     configurable: true,
     value: {
-      isTypeSupported: jest.fn((mime: string) =>
+      isTypeSupported: vi.fn((mime: string) =>
         supportedMimes.includes(mime)
       ),
     },

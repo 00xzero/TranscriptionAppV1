@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   clearIntervalIfRunning,
   setTickObserver,
@@ -6,29 +7,29 @@ import {
 
 describe('recording sessionStore tick observers', () => {
   beforeEach(() => {
-    jest.useFakeTimers()
+    vi.useFakeTimers()
     clearIntervalIfRunning()
   })
 
   afterEach(() => {
     clearIntervalIfRunning()
-    jest.useRealTimers()
+    vi.useRealTimers()
   })
 
   test('keyed tick observers replace prior registrations for the same key', () => {
-    const first = jest.fn()
-    const second = jest.fn()
+    const first = vi.fn()
+    const second = vi.fn()
     const removeFirst = setTickObserver('hmr-watchdog', first)
     const removeSecond = setTickObserver('hmr-watchdog', second)
 
     startIntervalIfNeeded()
-    jest.advanceTimersByTime(1_000)
+    vi.advanceTimersByTime(1_000)
 
     expect(first).not.toHaveBeenCalled()
     expect(second).toHaveBeenCalledTimes(1)
 
     removeFirst()
-    jest.advanceTimersByTime(1_000)
+    vi.advanceTimersByTime(1_000)
     expect(second).toHaveBeenCalledTimes(2)
 
     removeSecond()

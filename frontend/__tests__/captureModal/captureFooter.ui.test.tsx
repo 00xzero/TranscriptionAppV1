@@ -1,3 +1,4 @@
+import { describe, expect, test, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import CaptureFooter from '@/components/CaptureModal/CaptureFooter'
 import { formatUploadedBytes } from '@/lib/utils'
@@ -9,8 +10,8 @@ function renderFooter(uploadBytes?: { sent: number; total: number } | null) {
     <CaptureFooter
       isUploading={Boolean(uploadBytes)}
       canSubmit
-      onClose={jest.fn()}
-      onSubmit={jest.fn()}
+      onClose={vi.fn()}
+      onSubmit={vi.fn()}
       buttonText="Uploading file..."
       uploadBytes={uploadBytes}
     />

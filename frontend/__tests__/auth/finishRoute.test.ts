@@ -1,10 +1,11 @@
-/** @jest-environment node */
+/** @vitest-environment node */
+import { beforeEach, describe, expect, type Mock, test } from 'vitest'
 
 import { NextRequest } from 'next/server'
 import { withAuth } from '@workos-inc/authkit-nextjs'
 import { GET } from '@/app/auth/finish/route'
 
-const withAuthMock = withAuth as unknown as jest.Mock
+const withAuthMock = withAuth as unknown as Mock
 
 function finish(to: string) {
   return GET(new NextRequest(`http://localhost:3000/auth/finish?to=${encodeURIComponent(to)}`))

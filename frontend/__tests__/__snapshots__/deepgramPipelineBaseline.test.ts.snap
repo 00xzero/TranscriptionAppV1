@@ -1,6 +1,6 @@
-// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Deepgram pipeline baseline no-paragraphs.json 1`] = `
+exports[`Deepgram pipeline baseline > no-paragraphs.json 1`] = `
 {
   "segments": [
     {
@@ -318,7 +318,7 @@ exports[`Deepgram pipeline baseline no-paragraphs.json 1`] = `
 }
 `;
 
-exports[`Deepgram pipeline baseline no-punctuated-words.json 1`] = `
+exports[`Deepgram pipeline baseline > no-punctuated-words.json 1`] = `
 {
   "segments": [
     {
@@ -636,7 +636,7 @@ exports[`Deepgram pipeline baseline no-punctuated-words.json 1`] = `
 }
 `;
 
-exports[`Deepgram pipeline baseline no-speaker-detection.json 1`] = `
+exports[`Deepgram pipeline baseline > no-speaker-detection.json 1`] = `
 {
   "segments": [
     {
@@ -955,7 +955,7 @@ exports[`Deepgram pipeline baseline no-speaker-detection.json 1`] = `
 }
 `;
 
-exports[`Deepgram pipeline baseline no-words.json 1`] = `
+exports[`Deepgram pipeline baseline > no-words.json 1`] = `
 {
   "segments": [
     {
@@ -973,7 +973,7 @@ exports[`Deepgram pipeline baseline no-words.json 1`] = `
 }
 `;
 
-exports[`Deepgram pipeline baseline speakers-with-paragraphs.json 1`] = `
+exports[`Deepgram pipeline baseline > speakers-with-paragraphs.json 1`] = `
 {
   "segments": [
     {
