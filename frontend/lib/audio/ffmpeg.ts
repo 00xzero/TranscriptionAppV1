@@ -275,7 +275,10 @@ export async function spawnPcmStream(url: string): Promise<ChildProcessWithoutNu
     const args = [
         '-v', 'error',
         '-i', resolved,
-        '-vn',
+        // The first sound track, the one probeMedia measured. Left to choose,
+        // ffmpeg takes the one with most channels, which on Apple recordings
+        // can be a spatial audio track it can't decode.
+        '-map', '0:a:0',
         '-ac', '1',
         '-ar', String(PEAK_SAMPLE_RATE),
         '-f', 's16le',

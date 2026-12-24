@@ -31,7 +31,7 @@ jest.mock('node:child_process', () => ({ spawn: (...args: [string, string[]]) =>
 jest.mock('@ffmpeg-installer/ffmpeg', () => ({ path: 'ffmpeg' }))
 jest.mock('@ffprobe-installer/ffprobe', () => ({ path: 'ffprobe' }))
 
-import { packetReadTimeoutMs, probeSourceMedia, scanAudioDuration } from '@/lib/audio/ffmpeg'
+import { packetReadTimeoutMs, probeSourceMedia, scanAudioDuration, spawnPcmStream } from '@/lib/audio/ffmpeg'
 
 // ffprobe prints most numbers as strings.
 const aacTrack = {
@@ -162,6 +162,18 @@ describe('probeSourceMedia', () => {
             sizeBytes: 0,
             audioDurationSeconds: null,
         })
+    })
+})
+
+describe('spawnPcmStream', () => {
+    test('decodes the first sound track, never whichever ffmpeg would pick', async () => {
+        await spawnPcmStream('/tmp/spatial.m4a')
+
+        const [path, args] = spawnMock.mock.calls.at(-1)!
+        expect(path).toBe('ffmpeg')
+        expect(args.filter((arg) => arg === '-map')).toHaveLength(1)
+        expect(args[args.indexOf('-map') + 1]).toBe('0:a:0')
+        expect(args.indexOf('-map')).toBeGreaterThan(args.indexOf('-i'))
     })
 })
 

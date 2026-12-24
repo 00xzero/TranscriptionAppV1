@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - Deleting a transcript also deletes any copy Soniox or AssemblyAI still holds, tried again every hour until they confirm it. Before, a copy left by a failed attempt stayed there for up to 30 days.
 - The message about key terms appears only when the engine refused them, not for any error that mentions a limit.
 - A waveform that failed is tried again after 1, 6 and 24 hours, and long recordings get more time.
+- Recordings with more than one sound track, such as Apple's spatial audio, now get their waveform.
 - The app needs two migrations, applied before it starts. They queue nothing for transcripts deleted earlier.
 - Limits: a new attempt pays again if the engine is still working on the old one. Deepgram keeps no copy to fall back on.
 
