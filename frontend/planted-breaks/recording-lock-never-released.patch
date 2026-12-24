@@ -1,0 +1,15 @@
+What a person sees: a tab goes on blocking new recordings after its own has ended.
+test: jest __tests__/recording/webLocksMutex.test.ts
+fails: another tab can take the lock only once this one releases it
+
+diff --git a/lib/recording/lock/webLocksMutex.ts b/lib/recording/lock/webLocksMutex.ts
+--- a/lib/recording/lock/webLocksMutex.ts
++++ b/lib/recording/lock/webLocksMutex.ts
+@@ -47,7 +47,6 @@ export class WebLocksMutex {
+               this.releaseFn = () => {
+                 this.releaseFn = null
+                 this.heldName = null
+-                resolveHeld()
+               }
+               resolveAcquired(true)
+             })

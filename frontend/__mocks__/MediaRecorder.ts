@@ -19,6 +19,7 @@ export class FakeMediaRecorder extends EventTarget {
   static isTypeSupported: (type: string) => boolean = () => true
 
   state: FakeRecorderState = 'inactive'
+  private timesliceMs: number | undefined
   readonly stream: MediaStream
   readonly mimeType: string
   readonly options: MediaRecorderOptions | undefined
@@ -31,12 +32,22 @@ export class FakeMediaRecorder extends EventTarget {
     FakeMediaRecorder.lastInstance = this
   }
 
-  start(_timesliceMs?: number): void {
+  start(timesliceMs?: number): void {
     if (FakeMediaRecorder.shouldThrowOnStart) {
       FakeMediaRecorder.shouldThrowOnStart = false
       throw new Error('start failed')
     }
     this.state = 'recording'
+    this.timesliceMs = timesliceMs
+  }
+
+  /**
+   * Capture audio for `ms`. A browser hands over a chunk every timeslice, or
+   * nothing at all until the recorder stops when it was started without one.
+   */
+  capture(ms: number, bytesPerChunk = 1024): void {
+    if (this.state !== 'recording' || !this.timesliceMs) return
+    for (let at = this.timesliceMs; at <= ms; at += this.timesliceMs) dispatchChunk(this, bytesPerChunk)
   }
 
   pause(): void {

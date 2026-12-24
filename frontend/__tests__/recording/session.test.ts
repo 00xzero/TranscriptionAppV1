@@ -112,6 +112,28 @@ function advanceClockPastEmptyFloor(): void {
   jest.spyOn(Date, 'now').mockReturnValue(startedAt + 3_000)
 }
 
+describe('saving while recording', () => {
+  test('three seconds of audio is on the device before the recording stops', async () => {
+    __resetForTesting()
+    installMediaRecorderMock()
+    setIdentity({ userId: 'user-123', ready: true })
+    const persistence = new InMemorySessionPersistence()
+    __setPersistenceForTesting(persistence)
+    try {
+      await attachRecording({ maxBytes: 1_000_000 })
+      lastRecorder().capture(3_000)
+      await flushAsync()
+
+      const [session] = await persistence.listSessions()
+      expect(getSnapshot().state).toBe('recording')
+      expect(await persistence.readChunks(session.sessionId)).toHaveLength(3)
+    } finally {
+      __resetForTesting()
+      __setPersistenceForTesting(null)
+    }
+  })
+})
+
 describe('recording session singleton', () => {
   beforeEach(() => {
     __resetForTesting()

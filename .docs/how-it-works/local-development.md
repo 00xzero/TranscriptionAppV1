@@ -8,7 +8,11 @@ Why the dev server is set up as it is. How to start it is in `AGENTS.md` and `in
 
 ## Database tests
 
-`npm run test:db` runs `scripts/db-checks.sql` (grants, policies, `search_path`, publication), every `scripts/smoke-test-*.sql`, the concurrency tests and the generated-types check. A new browser-callable function, trigger function or published table must be added to the lists in `db-checks.sql`. `test:db:clean` pins hosted's Postgres build: a newer local image crashes when a role calls a function it may not execute.
+`npm run test:db` runs `scripts/db-checks.sql` (grants, policies, `search_path`, publication), every `scripts/smoke-test-*.sql`, the concurrency tests and the generated-types check. A new browser-callable function, trigger function or published table must be added to the lists in `db-checks.sql`. `test:db:clean` pins hosted's Postgres build: a newer local image crashes when a role calls a function it may not execute. The committed types match what Supabase CLI 2.114.0 writes, the version the PR checks use; later ones lay the file out differently, and 3.x refuses `config.toml`.
+
+## Planted breaks
+
+`npm run test:breaks` proves the tests catch breakages. Each patch in `planted-breaks/` breaks one feature and names the test that must fail; `scripts/planted-breaks.mjs` applies them one at a time to a throwaway copy. A patch that no longer applies fails the run: rewrite it against the new code rather than deleting it.
 
 ## Left as they are
 
