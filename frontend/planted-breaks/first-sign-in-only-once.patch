@@ -1,0 +1,20 @@
+What a person sees: they sign in for the first time in two tabs, and one of them, then every later sign-in, fails.
+test: playwright test tests/sign-in/ways-in --grep at.once --trace off
+fails: three first sign-ins at once make one account
+at: accountMenu(page)
+
+diff --git a/lib/auth/provision-app-user.server.ts b/lib/auth/provision-app-user.server.ts
+--- a/lib/auth/provision-app-user.server.ts
++++ b/lib/auth/provision-app-user.server.ts
+@@ -17,9 +17,8 @@
+ ): Promise<string> {
+   const { error: insertError } = await admin
+     .from('app_users')
+-    .upsert(
+-      { workos_user_id: workosUserId },
+-      { onConflict: 'workos_user_id', ignoreDuplicates: true }
++    .insert(
++      { workos_user_id: workosUserId }
+     )
+   if (insertError) throw insertError
+ 

@@ -45,9 +45,10 @@ export const TranscriptListItem = memo(function TranscriptListItem({
         (tags.length > 1 || error) && '[--row-visibility:visible]'
       )}
     >
-      <div className="flex justify-between items-center">
-        <div className="min-w-0">
-          <div className="font-medium">{transcript.title || transcript.id}</div>
+      {/* Where there is no room beside the name, the actions go under it. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="font-medium wrap-anywhere">{transcript.title || transcript.id}</div>
           <div className="text-xs text-muted">{transcript.status} • {new Date(transcript.created_at).toLocaleString()}</div>
           <TagChipList tags={tags} className="mt-1.5" />
         </div>

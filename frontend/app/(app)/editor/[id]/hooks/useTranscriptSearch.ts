@@ -268,7 +268,8 @@ export function useTranscriptSearch({
   const hasMatches = totalMatches > 0
   const isFindDirty = findInput !== findTerm
   const canNavigate = hasMatches && !isFindDirty
-  const matchSummary = isFindDirty
+  // Only spaces are never searched for until Enter, so nothing is on its way.
+  const matchSummary = isFindDirty && findInput.trim()
     ? 'Searching...'
     : totalMatches
       ? (matchIndex < 0 ? `${totalMatches} matches` : `${Math.min(matchIndex + 1, totalMatches)} of ${totalMatches} matches`)

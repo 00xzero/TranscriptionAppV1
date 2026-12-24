@@ -6,6 +6,7 @@ describe('export filenames', () => {
     ['hello   world', 'hello_world'], ['会議メモ', '会議メモ'],
     ['Réunion d’équipe', 'Réunion_déquipe'], ['Re\u0301union', 'Réunion'],
     ['', 'Transcript'], [' !!! ', 'Transcript'],
+    ['\u{1F399}\uFE0F', 'Transcript'], ['\u{1F399}\uFE0F Café', 'Café'],
     ['../notes\\today\r\n"draft"', 'notestoday_draft'],
   ])('normalizes %s', (title, expected) => {
     expect(normalizeDownloadTitle(title)).toBe(expected)

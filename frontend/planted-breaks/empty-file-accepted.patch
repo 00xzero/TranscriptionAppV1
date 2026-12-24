@@ -1,0 +1,16 @@
+What a person sees: an empty file is uploaded, and fails minutes later without saying why.
+test: vitest run __tests__/capture/validateFile.test.ts
+fails: refuses an empty file and says why
+
+diff --git a/lib/capture/upload.ts b/lib/capture/upload.ts
+--- a/lib/capture/upload.ts
++++ b/lib/capture/upload.ts
+@@ -163,7 +163,7 @@
+  */
+ function validateFile(file: File): string | null {
+     // An engine would refuse it too, but only minutes later and without saying why.
+-    if (file.size === 0) {
++    if (file.size < 0) {
+         return 'This file is empty. Check that it plays, then choose it again.'
+     }
+ 
