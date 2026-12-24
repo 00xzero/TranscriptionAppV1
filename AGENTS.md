@@ -18,6 +18,7 @@ The explanations behind the rules below are in `.docs/how-it-works/`. **Read the
 | Recording in the browser | `recording.md` |
 | Transcript editor and exports | `editor.md` |
 | Realtime, list performance, links | `live-updates-and-lists.md` |
+| Sidebar, header, crash page, security headers, colours | `app-shell.md` |
 
 ## Commands
 

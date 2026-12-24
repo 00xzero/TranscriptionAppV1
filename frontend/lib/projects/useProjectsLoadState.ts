@@ -1,7 +1,23 @@
 'use client'
 
+import { useRef } from 'react'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
+
+/** A Try again for these lists, one at a time: asking again would throw away the read under way. */
+export function useRetry(...refetches: (() => Promise<void>)[]) {
+  const retrying = useRef(false)
+  return () => {
+    if (retrying.current) return
+    retrying.current = true
+    void Promise.allSettled(refetches.map((refetch) => refetch())).then((results) => {
+      retrying.current = false
+      const failed = results.find((result) => result.status === 'rejected')
+      if (!failed || isRealtimeScopeAbortError(failed.reason)) return
+      console.error('[projects] Failed to retry project data loading:', failed.reason)
+    })
+  }
+}
 
 /** Combined load state for surfaces that need both the project and transcript lists. */
 export function useProjectsLoadState() {
@@ -12,14 +28,11 @@ export function useProjectsLoadState() {
   } = useProjectsData()
   const { transcriptsLoading, transcriptError, refetchTranscripts } = useTranscriptsData()
 
+  const retry = useRetry(refetchProjects, refetchTranscripts)
+
   return {
     isLoading: projectsLoading || transcriptsLoading,
     loadError: projectError ?? transcriptError,
-    retry: () => {
-      void Promise.all([refetchProjects(), refetchTranscripts()]).catch((error: unknown) => {
-        if (isRealtimeScopeAbortError(error)) return
-        console.error('[projects] Failed to retry project data loading:', error)
-      })
-    },
+    retry,
   }
 }

@@ -3,10 +3,12 @@ import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
 import { Suspense, useState, useCallback, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { EmptyState } from '@/components/EmptyState'
+import { ErrorFallback } from '@/components/ErrorFallback'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useModal } from '@/lib/ModalContext'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
@@ -33,9 +35,11 @@ function TranscriptsPageContent() {
   const {
     transcripts,
     transcriptsLoading: isLoading,
+    transcriptError,
     transcriptConnectionStatus: connectionStatus,
     refetchTranscripts: refetch,
   } = useTranscriptsData()
+  const retryLoad = useRetry(refetch)
   const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
   const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(refetch)
   const transcriptActions = useTranscriptActions()
@@ -78,6 +82,9 @@ function TranscriptsPageContent() {
     router.replace(nextQuery ? `/transcripts?${nextQuery}` : '/transcripts')
   }, [router, searchParams])
 
+  // A list that never loaded isn't an empty one.
+  const loadFailed = !isLoading && Boolean(transcriptError) && transcripts.length === 0
+
   // Connection status indicator
   const statusColor = connectionStatus === 'connected' ? 'bg-green-500' :
     connectionStatus === 'connecting' ? 'bg-amber-500' : 'bg-red-500'
@@ -85,15 +92,17 @@ function TranscriptsPageContent() {
   return (
     <>
       <div className="space-y-4 pt-[80px] px-6 md:px-10">
-      <div className="flex items-center justify-between border-b border-border pb-2">
-        <h1 className="font-serif text-2xl text-foreground">Transcripts</h1>
-        {transcripts.length > 0 && (
-          <div className="flex items-center gap-2 text-xs text-muted">
-            <span className={`w-2 h-2 rounded-full ${statusColor}`}></span>
-            <span>{connectionStatus === 'connected' ? 'Live' : connectionStatus}</span>
-          </div>
-        )}
-      </div>
+      {!loadFailed && (
+        <div className="flex items-center justify-between border-b border-border pb-2">
+          <h1 className="font-serif text-2xl text-foreground">Transcripts</h1>
+          {transcripts.length > 0 && (
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <span className={`w-2 h-2 rounded-full ${statusColor}`}></span>
+              <span>{connectionStatus === 'connected' ? 'Live' : connectionStatus}</span>
+            </div>
+          )}
+        </div>
+      )}
       {startError && (
         <div className="rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           <div className="flex items-center justify-between gap-3">
@@ -135,7 +144,15 @@ function TranscriptsPageContent() {
           <span aria-hidden="true">Loading transcripts…</span>
         </LoadingStatus>
       )}
-      {!isLoading && transcripts.length === 0 && (
+      {loadFailed && (
+        <ErrorFallback
+          title="We couldn't load your transcripts"
+          description="The transcript list is temporarily unavailable. Try loading it again."
+          primary={{ kind: 'button', label: 'Try again', onClick: retryLoad }}
+          secondary={{ kind: 'link', label: 'Go home', href: '/' }}
+        />
+      )}
+      {!isLoading && !loadFailed && transcripts.length === 0 && (
         <EmptyState
           figure="typewriter"
           eyebrow="Transcripts"

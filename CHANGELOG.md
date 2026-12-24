@@ -11,6 +11,15 @@ All notable changes to this project will be documented in this file.
 - The app needs two migrations, applied before it starts. They queue nothing for transcripts deleted earlier.
 - Limits: a new attempt pays again if the engine is still working on the old one. Deepgram keeps no copy to fall back on.
 
+## [2026-12-24] - App frame and library fixes
+
+- The Library and Transcripts pages say so when your lists can't be loaded, and offer Try again. They used to look empty.
+- Line breaks typed in a transcript are kept in the Word export.
+- The sidebar tells screen readers which page you are on, the Library has a main heading, and the sidebar shows the right row while the page loads.
+- Ticking a box in Add Transcripts redraws one row, not the whole list.
+- The browser is told never to run plugins or let another site frame the app (a first, small content security policy).
+- Left for later: the full security policy (#195), the header search box (#196), the rest of the colour clean-up (#197, #198) and focus after dialogs close (#199).
+
 ## [2026-12-24] - Sign-in fixes
 
 - When the sign-in provider is slow to confirm an open session, pages show "trying again" after 8 seconds. They could hang for about 4 minutes.

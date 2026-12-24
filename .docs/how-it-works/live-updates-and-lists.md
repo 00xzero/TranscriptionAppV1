@@ -10,8 +10,21 @@ Other tabs follow transcripts and projects by signal and reload. Statement trigg
 
 Navigation uses links (`GuardedLink`), not buttons with a router push, so Next has the page before the click. A route with an `[id]` is not prefetched usefully unless the link says `prefetch`; `PersonRow` does once the pointer or keyboard focus reaches it, not for every row on screen, since its page is all client code. Editor links don't: that would read the database ahead of the click and could open with an old title.
 
+## When a list can't be read
+
+A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, Transcripts and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. On the Library, whose cards count transcripts, a failed transcript list is a full-page error, even while the projects are still loading. If only the projects fail, just their section says so and the transcripts stay.
+
 ## Long lists
 
 Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptListItem`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
 
 Text that depends on the time (row ages, the Library greeting) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering. `/transcripts` reads why a transcript failed once per `updated_at` (`useTranscriptErrors`): a new failure is read again, and so is one that was only moved; a read that failed waits for Retry.
+
+## Chosen, not missing
+
+Weighed in the December 2026 clean-up and left as they are on purpose:
+
+- **The whole transcript index is read**, in pages of up to 1,000 rows, because project counts, filters and moves all use it.
+- **The Library's speaker faces are read again** when the recent projects, the number of transcripts or the newest `updated_at` change, and on focus. It was measured and is fast enough.
+- **Tags, projects and people each handle a pending edit their own way.** One shared store would rewrite three working, tested paths and fix no bug.
+- **The project people dialog follows Back and Forward and returns to the same place.** That was asked for, and it is why the dialog has its own small router (`usePeopleDialogRoute`).

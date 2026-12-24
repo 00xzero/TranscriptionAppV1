@@ -118,7 +118,7 @@ describe('LibraryView', () => {
       user: testUser({ name: 'Ada Lovelace' }),
     })
     const { rerender } = renderLibraryView()
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, Ada\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, Ada\.$/)
 
     setTestAuth({
       userId: 'user-b',
@@ -132,14 +132,14 @@ describe('LibraryView', () => {
         </TooltipProvider>
       </ModalProvider>
     )
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, grace\.$/)
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).not.toHaveTextContent('Ada')
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, grace\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).not.toHaveTextContent('Ada')
   })
 
   test('greets generically while a cached identity is unverified', () => {
     setTestAuth({ userId: 'user-a', ready: false, user: null })
     renderLibraryView()
-    expect(screen.getByRole('heading', { level: 2, name: /^Good / })).toHaveTextContent(/, there\.$/)
+    expect(screen.getByRole('heading', { level: 1, name: /^Good / })).toHaveTextContent(/, there\.$/)
   })
 
   test('renders row-shaped placeholders while recent transcripts load', async () => {
@@ -167,6 +167,68 @@ describe('LibraryView', () => {
     expect(screen.getByRole('button', { name: 'New project folder' })).toBeInTheDocument()
     expect(screen.queryByText('Transcript Alpha')).not.toBeInTheDocument()
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
+  })
+
+  test.each([
+    ['transcripts', { transcriptError: new Error('offline') }, {}],
+    ['transcripts, with projects still loading', { transcriptError: new Error('offline') }, { projectsLoading: true }],
+  ])('says so when the first read of %s fails, instead of looking empty', async (_name, transcripts, projects) => {
+    const user = userEventLib.setup()
+    const lists = { projects: projectProviderData([]), transcripts: transcriptProviderData([]) }
+    mockUseProjectsData.mockReturnValue({ ...lists.projects, ...projects })
+    mockUseTranscriptsData.mockReturnValue({ ...lists.transcripts, ...transcripts })
+    renderLibraryView()
+
+    expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your library")
+    expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
+    expect(screen.queryByText('Room for a project')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Capture' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(lists.projects.refetchProjects).toHaveBeenCalledTimes(1)
+    expect(lists.transcripts.refetchTranscripts).toHaveBeenCalledTimes(1)
+  })
+
+  test('keeps the transcripts when only the projects fail to load', async () => {
+    const user = userEventLib.setup()
+    const projects = projectProviderData([])
+    const transcripts = transcriptProviderData([makeTranscript()])
+    mockUseProjectsData.mockReturnValue({ ...projects, projectError: new Error('offline') })
+    mockUseTranscriptsData.mockReturnValue(transcripts)
+    renderLibraryView()
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your projects")
+    expect(screen.queryByText('Room for a project')).not.toBeInTheDocument()
+    expect(screen.getByText('Transcript Alpha')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View All', description: 'View all transcripts' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(projects.refetchProjects).toHaveBeenCalledTimes(1)
+    expect(transcripts.refetchTranscripts).not.toHaveBeenCalled()
+  })
+
+  test('shows the empty states once both lists have loaded with nothing in them', () => {
+    mockProjectsData([], [])
+    renderLibraryView()
+    expect(screen.getByText('A page waiting for a voice')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Capture' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  test('keeps an open dialog when the projects then fail to load', async () => {
+    const user = userEventLib.setup()
+    const view = () => (
+      <ModalProvider><TooltipProvider delayDuration={0}><LibraryView /></TooltipProvider></ModalProvider>
+    )
+    mockProjectsData([], [makeTranscript()], { projectsLoading: true })
+    const { rerender } = render(view())
+    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
+    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    const dialog = await screen.findByRole('alertdialog')
+
+    mockUseProjectsData.mockReturnValue({ ...projectProviderData([]), projectError: new Error('offline') })
+    rerender(view())
+    expect(screen.getByText(/Couldn't load your projects/)).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).toBe(dialog)
   })
 
   test('opens dropdown on trigger click and closes on Escape', async () => {

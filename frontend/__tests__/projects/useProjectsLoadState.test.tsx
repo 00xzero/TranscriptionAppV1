@@ -65,4 +65,20 @@ describe('useProjectsLoadState', () => {
     expect(consoleError).not.toHaveBeenCalled()
     consoleError.mockRestore()
   })
+
+  test('a second click while a retry is under way leaves that read alone', async () => {
+    let answer = () => {}
+    const refetchProjects = jest.fn().mockResolvedValue(undefined)
+    const refetchTranscripts = jest.fn(() => new Promise<void>((resolve) => { answer = resolve }))
+    mockData(refetchProjects, refetchTranscripts)
+    const { result } = renderHook(() => useProjectsLoadState())
+
+    act(() => { result.current.retry(); result.current.retry() })
+    expect(refetchTranscripts).toHaveBeenCalledTimes(1)
+
+    await act(async () => answer())
+    act(() => result.current.retry())
+    expect(refetchTranscripts).toHaveBeenCalledTimes(2)
+    expect(refetchProjects).toHaveBeenCalledTimes(2)
+  })
 })

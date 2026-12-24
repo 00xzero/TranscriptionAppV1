@@ -69,7 +69,7 @@ export function ConfirmDialog({
       <AlertDialogContent className="overflow-hidden p-0" onCloseAutoFocus={onCloseAutoFocus}>
         <div className="px-6 pt-6 pb-5">
           {heading ? (
-            <AlertDialogTitle className="mb-2 font-sans text-sm font-semibold not-italic text-ink dark:text-paper">
+            <AlertDialogTitle className="mb-2 font-sans text-sm font-semibold not-italic text-foreground">
               {heading}
             </AlertDialogTitle>
           ) : (
@@ -77,7 +77,7 @@ export function ConfirmDialog({
           )}
           <AlertDialogDescription
             aria-live={descriptionLive ? 'polite' : undefined}
-            className="text-sm leading-relaxed text-ink/80 dark:text-paper/80"
+            className="text-sm leading-relaxed text-foreground/80"
           >
             {description}
           </AlertDialogDescription>
