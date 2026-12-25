@@ -1,0 +1,16 @@
+What a person sees: a transcript whose result was lost says it is processing, for ever.
+test: vitest run __tests__/inngestRoute.test.ts
+fails: every scheduled job runs as often as it should, all year
+
+diff --git a/lib/inngest/functions/handle-transcription-timeouts.ts b/lib/inngest/functions/handle-transcription-timeouts.ts
+--- a/lib/inngest/functions/handle-transcription-timeouts.ts
++++ b/lib/inngest/functions/handle-transcription-timeouts.ts
+@@ -18,7 +18,7 @@
+ export const handleTranscriptionTimeouts = inngest.createFunction(
+     {
+         id: "handle-transcription-timeouts",
+-        triggers: [cron("*/10 * * * *")],
++        triggers: [cron("*/10 * * 1 *")],
+         concurrency: {
+             limit: 1,
+             key: '"transcription-timeouts"',

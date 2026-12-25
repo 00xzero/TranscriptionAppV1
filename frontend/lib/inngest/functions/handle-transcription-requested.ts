@@ -22,7 +22,7 @@ import { resolveTranscriptionOptions } from "@/contracts/transcription-options";
 import { isReusedRequest } from "@/core/transcription/attempt";
 import { handOffEvent } from "@/lib/inngest/engine-callback";
 import { readAttempt } from "@/lib/transcription/attempt.server";
-import { queueEngineCopy } from "@/lib/transcription/engine-copies.server";
+import { queueEngineCopy, queueFailedAttemptsCopies } from "@/lib/transcription/engine-copies.server";
 import { storeEngineResult } from "@/lib/transcription/engine-results.server";
 import { getEngine } from "@/lib/transcription/engines.server";
 import { removeResultOfDeletedTranscript, reuseEarlierResult } from "@/lib/transcription/reuse-result.server";
@@ -243,6 +243,8 @@ export const handleTranscriptionRequested = inngest.createFunction(
         if (isReusedRequest(result.requestId)) {
             const { state } = await step.run("link-reused-result", async () => {
                 const supabase = createAdminClient();
+                // Before the link: once linked, this job must not fail over a copy.
+                await queueFailedAttemptsCopies(supabase, engine, transcriptId);
                 const state = await storeEngineResult({ supabase, callback, fetchBody: null });
                 if (state === "gone") await removeResultOfDeletedTranscript(supabase, { userId, transcriptId, jobId });
                 return { state };

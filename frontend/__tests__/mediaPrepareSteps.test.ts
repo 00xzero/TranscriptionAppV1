@@ -404,6 +404,18 @@ describe('convertAndUpload', () => {
         expect(outDir && existsSync(outDir)).toBe(false)
     })
 
+    test('every sound track is converted, since the original with the other voice is removed afterwards', async () => {
+        const twoVoices: SourceProbe = { ...probe, audioStreamCount: 2, tracks: [0, 1], trackRule: 'mixed', audioDurationSeconds: null }
+        const mixed = decidePreparation(twoVoices)
+        if (mixed.action === 'keep') throw new Error('two tracks must be mixed')
+        scanAudioDurationMock.mockResolvedValue(3600)
+        await expect(
+            convertAndUpload(setup().asClient(), { ...ids, sourceKey, preparedKey, probe: twoVoices, decision: mixed })
+        ).resolves.toEqual({ outcome: 'uploaded' })
+        expect(prepareAudioFileMock.mock.calls[0][3]).toMatchObject({ tracks: [0, 1] })
+        expect(scanAudioDurationMock.mock.calls[0][1]).toMatchObject({ tracks: [0, 1] })
+    })
+
     test('a job no longer queued converts nothing', async () => {
         await expect(run(setup({ jobStatus: 'error' }))).resolves.toEqual({ outcome: 'not_current' })
         expect(prepareAudioFileMock).not.toHaveBeenCalled()

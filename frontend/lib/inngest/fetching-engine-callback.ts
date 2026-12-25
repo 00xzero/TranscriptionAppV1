@@ -13,6 +13,7 @@ import { createAdminClient } from "@/infra/supabase/admin";
 import type { Attempt } from "@/core/transcription/attempt";
 import { engineFailureMessage } from "@/core/transcription/errors";
 import { readAttempt } from "@/lib/transcription/attempt.server";
+import { queueFailedAttemptsCopies } from "@/lib/transcription/engine-copies.server";
 import { failAttempt, notReady, storeEngineResult, type FailOutcome, type StoreOutcome } from "@/lib/transcription/engine-results.server";
 import { TRANSCRIPTION_ENGINE_BRANDS } from "@/contracts/transcription-options";
 import type { FetchingEngineId } from "@/core/transcription/engines/types";
@@ -121,6 +122,10 @@ export function createFetchingEngineCallback(source: FetchingEngineCallback) {
             }
 
             await step.run(source.forgetStepId, () => forget(requestId));
+            // A result was paid for again, so the earlier ones are of no use either.
+            if (state === "stored") {
+                await step.run("queue-earlier-copies", () => queueFailedAttemptsCopies(createAdminClient(), engine, transcriptId));
+            }
 
             return { status: FORGOTTEN_STATUS[state] ?? status, transcriptId, jobId };
         }

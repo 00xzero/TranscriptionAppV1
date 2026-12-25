@@ -1,0 +1,16 @@
+What a person sees: a file with each voice on a track of its own loses all but the first, for good.
+test: vitest run __tests__/mediaPrepareSteps.test.ts
+fails: every sound track is converted, since the original with the other voice is removed afterwards
+
+diff --git a/lib/media/prepare-steps.ts b/lib/media/prepare-steps.ts
+--- a/lib/media/prepare-steps.ts
++++ b/lib/media/prepare-steps.ts
+@@ -157,7 +157,7 @@
+                 input.decision.action === 'copy-audio'
+                     ? { kind: 'copy-audio' }
+                     : { kind: 'transcode', sampleRate: input.decision.sampleRate },
+-                { tracks: input.probe.tracks, timeoutMs: convertMs, maxBytes: MAX_OUTPUT_BYTES }
++                { tracks: input.probe.tracks.slice(0, 1), timeoutMs: convertMs, maxBytes: MAX_OUTPUT_BYTES }
+             )
+         } catch (err) {
+             const reason = err instanceof ProcessTimeoutError ? 'convert_timeout' : 'convert_failed'
