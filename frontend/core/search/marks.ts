@@ -14,10 +14,15 @@ export type LineMarks = {
 
 type Token = Span & { text: string }
 
+/** Lower case as the database has it: İ is i, not the two characters that would move every place after it. */
+function lowerInPlace(text: string): string {
+  return text.replace(/\p{L}/gu, (letter) => letter.toLowerCase().slice(0, letter.length))
+}
+
 /** Splits as the database does: "Q3/Q4" is two words and "3.5" is one. */
 function tokens(text: string): Token[] {
   return [...text.matchAll(/\p{N}+(?:\.\p{N}+)+|[\p{L}\p{N}\p{M}]+/gu)]
-    .map((match) => ({ text: match[0].toLowerCase(), start: match.index, end: match.index + match[0].length }))
+    .map((match) => ({ text: lowerInPlace(match[0]), start: match.index, end: match.index + match[0].length }))
 }
 
 function wordsAt(line: Token[], words: string[], prefix: boolean): Span[] {
@@ -30,13 +35,6 @@ function wordsAt(line: Token[], words: string[], prefix: boolean): Span[] {
   })
 }
 
-/** Leaves a letter alone if lower case would lengthen it (İ), which would move every place after it. */
-function lowerInPlace(text: string): string {
-  return text.replace(/\p{L}/gu, (letter) => {
-    const lower = letter.toLowerCase()
-    return lower.length === letter.length ? lower : letter
-  })
-}
 
 function textAt(line: string, wanted: string): Span[] {
   const [where, what] = [lowerInPlace(line), lowerInPlace(wanted)]
@@ -70,7 +68,9 @@ function joined(spans: Span[], gap: (between: string) => boolean, line: string):
 
 export function markLine(line: string, meanings: readonly SearchMeaning[]): LineMarks {
   const lineTokens = tokens(line)
-  const perTerm = meanings.map((meaning) => spansOf(meaning, line, lineTokens)).filter((spans) => spans.length)
+  // Punctuation alone asks for nothing, so it needs no place in the line.
+  const perTerm = meanings.filter((meaning) => 'plain' in meaning || 'phrase' in meaning || 'words' in meaning || 'prefix' in meaning)
+    .map((meaning) => spansOf(meaning, line, lineTokens))
   const all = perTerm.flat()
   const together = joined(all, (between) => !/[\p{L}\p{N}]/u.test(between), line)
     .find((stretch) => perTerm.every((spans) => spans.some((span) => span.start >= stretch.start && span.end <= stretch.end)))

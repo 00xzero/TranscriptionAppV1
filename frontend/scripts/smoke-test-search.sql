@@ -97,7 +97,8 @@ FROM (VALUES
   (3, null, 2000, 'An orphan budget line.'),
   (3, 31, 4000, '来期の予算を決めましょう。'),
   (4, null, 0, 'An unfinished platypus.'),
-  (9, null, 0, 'The foreign kestrel wants a walrus and a kestrol.')
+  (9, null, 0, 'The foreign kestrel wants a walrus and a kestrol.'),
+  (9, null, 2000, '決算の話。')
 ) AS v(t, speaker, start_ms, line);
 
 SELECT set_config('request.jwt.claims', '{"sub":"user_11000000000000000000000000000001","role":"authenticated"}', true) \g /dev/null
@@ -130,6 +131,7 @@ SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(jsonb_build_array(pg_temp.wo
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(pg_temp.word('–'))), '', 'and finds nothing by itself');
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find('{"plain":"予算"}')), '来期の予算を決めましょう。', 'Japanese');
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find('[{"plain":"予算"},{"plain":"決算"}]')), '', 'every Japanese term is needed');
+SELECT pg_temp.assert_eq((SELECT string_agg(t ->> 'found', ',') FROM jsonb_array_elements(pg_temp.find('[{"plain":"予算"},{"plain":"決算"}]') -> 'terms') AS t), 'true,false', 'and the one only another account said is not found');
 
 -- -------------------------------------------------------------- spellings ----
 SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('kestral')) -> 'terms' -> 0 -> 'found', 'false', 'a typo is named as not found');
@@ -221,6 +223,8 @@ SELECT pg_temp.assert_eq((SELECT count(DISTINCT t ->> 'id') || '/' || count(*) F
 SELECT pg_temp.assert_eq((SELECT count(DISTINCT l ->> 'id') || ' ' || (array_agg(l ->> 'text' ORDER BY page, n))[101] FROM unnest(ARRAY[0, 100]) AS page,
   LATERAL jsonb_array_elements(public.search_transcripts(jsonb_build_array(pg_temp.word('gazebo')), '{}', 'UTC', false, 0, md5('page-25')::uuid, page) -> 'transcripts' -> 0 -> 'lines') WITH ORDINALITY AS x(l, n)),
   '130 Gazebo 101', 'one meeting''s lines, in order, to the end');
+SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts(jsonb_build_array(pg_temp.word('gazebo')), '{}', 'UTC', false, 20, md5('page-25')::uuid) -> 'transcripts'),
+  1, 'whichever page of meetings it was on');
 SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts(jsonb_build_array(pg_temp.word('kestrel')), '{}', 'UTC', false, 0, '71000000-0000-0000-0000-000000000009') -> 'transcripts'),
   0, 'another account''s meeting has none');
 SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts('[]', '{}', 'UTC', false, 0, '71000000-0000-0000-0000-000000000001') -> 'transcripts'),
@@ -239,6 +243,11 @@ SELECT public.set_segment_texts_guarded(jsonb_build_array(jsonb_build_object('se
   'text', (SELECT 'Heron ' || string_agg('word' || lpad(n::text, 12, '0'), ' ') FROM generate_series(1, 100000) AS n))))
 FROM public.segments AS s WHERE s.text = 'An orphan budget line.' \g /dev/null
 SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('heron')) ->> 'line_count', '1', 'a line of any length can be saved, and its start found');
+SELECT public.set_segment_texts_guarded(jsonb_build_array(jsonb_build_object('segment_id', s.id, 'expected_text', s.text, 'expected_revision', s.revision,
+  'text', '+7.25 egrets' || repeat(' ', 99981) || 'bitterns')))
+FROM public.segments AS s WHERE s.text LIKE 'Heron %' \g /dev/null
+SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('bittern')) ->> 'line_count', '0', 'nor is a word cut in two there taken for a whole one');
+SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('7.25')) ->> 'line_count', '1', 'a number after a plus');
 
 -- -------------------------------------------------------------- signed out ----
 SELECT set_config('request.jwt.claims', '{"role":"authenticated"}', true) \g /dev/null

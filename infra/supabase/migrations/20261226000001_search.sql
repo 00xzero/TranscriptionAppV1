@@ -17,11 +17,17 @@ CREATE FUNCTION public.search_text(p_text text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
   AS $$
   -- Most lines need nothing done, and looking is far quicker than replacing.
-  SELECT CASE WHEN p_text ~ '[-/\\_@<>&‐‑–—]|\.[[:alpha:]]'
+  -- No FROM here: with one, Postgres calls this for each line instead of inlining it.
+  SELECT CASE
+    WHEN p_text ~ '[-+/\\_@<>&‐‑–—]|\.[[:alpha:]]' OR pg_catalog.octet_length(p_text) > 100000
     THEN pg_catalog.regexp_replace(
-      pg_catalog.translate(pg_catalog.left(p_text, 100000), '-/\_@<>&‐‑–—', '            '),
+      pg_catalog.translate(
+        -- Cut between words, so that half of one is never taken for a whole one.
+        CASE WHEN pg_catalog.length(p_text) > 100000
+          THEN pg_catalog.regexp_replace(pg_catalog.left(p_text, 100000), '\S+$', '') ELSE p_text END,
+        '-+/\_@<>&‐‑–—', '             '),
       '([[:alpha:]])\.(?=[[:alpha:]])', '\1 ', 'g')
-    ELSE pg_catalog.left(p_text, 100000) END
+    ELSE p_text END
 $$;
 
 -- Building it blocks writes to segments; hosted stops a statement after 2 minutes.
@@ -286,7 +292,13 @@ BEGIN
 
     IF v_kind = 'plain' THEN
       plain := plain || lower(v_word);
-      meanings := meanings || jsonb_build_array(jsonb_build_object('plain', v_word, 'found', true));
+      v_found := EXISTS (
+        SELECT 1 FROM public.segments AS s
+        JOIN public.transcripts AS t ON t.id = s.transcript_id
+        WHERE s.user_id = p_user AND t.user_id = p_user AND t.status = 'completed'
+          AND strpos(lower(s.text), lower(v_word)) > 0);
+      missing := missing OR NOT v_found;
+      meanings := meanings || jsonb_build_array(jsonb_build_object('plain', v_word, 'found', v_found));
       CONTINUE;
     END IF;
 
@@ -437,7 +449,7 @@ BEGIN
       FROM hits WHERE said GROUP BY transcript_id, day, created_at
     ), page AS MATERIALIZED (
       SELECT *, row_number() OVER (ORDER BY best DESC, day DESC, created_at DESC, transcript_id) AS place
-      FROM found ORDER BY place OFFSET p_transcript_offset LIMIT 20
+      FROM found ORDER BY place OFFSET CASE WHEN p_transcript_id IS NULL THEN p_transcript_offset ELSE 0 END LIMIT 20
     ), ranked AS (
       SELECT h.id, h.transcript_id, CASE WHEN p_transcript_id IS NULL
         THEN row_number() OVER (PARTITION BY h.transcript_id ORDER BY h.rank DESC, h.start_ms, h.id)

@@ -20,6 +20,8 @@ describe('markLine', () => {
     ['words side by side', 'The pricing review ran', [said('review'), said('pricing')], ['pricing', 'review'], 'pricing review'],
     ['words apart', 'The pricing of the review', [said('review'), said('pricing')], ['pricing', 'review'], null],
     ['side by side later in the line', 'A review, then a pricing review', [said('review'), said('pricing')], ['review', 'pricing', 'review'], 'pricing review'],
+    ['one word of two', 'The budget ran', [said('budget'), said('review')], ['budget'], null],
+    ['punctuation, which asks for nothing', 'The budget ran', [said('budget'), { word: '–', found: true }], ['budget'], 'budget'],
     ['Japanese, beside a word', '来期の予算 budget', [{ plain: '予算', found: true }, said('budget')], ['予算', 'budget'], '予算 budget'],
     ['nothing for a word not found', 'A kestrel', [{ word: 'kestral', found: false }], [], null],
   ])('%s', (_name, line, meanings, spans, together) => {
@@ -30,6 +32,7 @@ describe('markLine', () => {
     expect(marked('sign off now', said('sign'), { phrase: 'sign off', found: true }).spans).toEqual(['sign off'])
     expect(marked('İİ 予算', { plain: '予算', found: true }).spans).toEqual(['予算'])
     expect(marked('İ AI予算', { plain: 'ai予算', found: true }).spans).toEqual(['AI予算'])
+    expect(marked('İ予算 İstanbul', { plain: 'i予算', found: true }, said('istanbul')).spans).toEqual(['İ予算', 'İstanbul'])
     expect(marked('ǅ予算', { plain: 'ǆ予算', found: true }).spans).toEqual(['ǅ予算'])
     expect(marked('İİ budget', said('budget')).spans).toEqual(['budget'])
   })
