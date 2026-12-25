@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-25] - No copy left at the engine after a retry
+
+- Trying a failed transcription again can reuse the result Soniox or AssemblyAI already had. Their copy then stayed there for up to 30 days. It is now deleted within about an hour of the retry, like the copies of any other failed attempt.
+- Copies left by earlier retries go when their transcript is deleted, or when the engine drops them.
+
 ## [2026-12-25] - Browser journeys in Safari's engine, and a full run on request
 
 - `npm run e2e:safari` runs every journey but recording and playing the audio in WebKit. It found one fault: an empty page's drawing that didn't load threw an error nothing caught. Those two still have to be tried in Safari by hand.

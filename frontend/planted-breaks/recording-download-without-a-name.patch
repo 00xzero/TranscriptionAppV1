@@ -1,0 +1,15 @@
+What a person sees: "Download recording" opens the recording in place of the app, instead of saving it.
+test: vitest run __tests__/recording/downloadRecording.test.ts
+fails: a downloaded recording is saved under its own name, not opened
+
+diff --git a/lib/recording/downloadRecording.ts b/lib/recording/downloadRecording.ts
+--- a/lib/recording/downloadRecording.ts
++++ b/lib/recording/downloadRecording.ts
+@@ -4,7 +4,6 @@
+   try {
+     const link = document.createElement('a')
+     link.href = url
+-    link.download = file.name
+     link.click()
+   } finally {
+     setTimeout(() => URL.revokeObjectURL(url), 60_000)

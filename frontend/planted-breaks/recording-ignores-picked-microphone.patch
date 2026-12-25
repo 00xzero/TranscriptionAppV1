@@ -1,0 +1,16 @@
+What a person sees: the meeting is recorded with another microphone than the one picked.
+test: vitest run __tests__/captureModal.ui.test.tsx
+fails: records with the microphone picked from the menu
+
+diff --git a/lib/recording/micConstraints.ts b/lib/recording/micConstraints.ts
+--- a/lib/recording/micConstraints.ts
++++ b/lib/recording/micConstraints.ts
+@@ -7,7 +7,7 @@
+   }
+ 
+   if (deviceId) {
+-    audio.deviceId = { exact: deviceId }
++    audio.deviceId = { ideal: deviceId }
+   }
+ 
+   return { audio }

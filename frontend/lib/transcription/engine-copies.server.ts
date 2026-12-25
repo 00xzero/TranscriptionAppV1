@@ -17,3 +17,22 @@ export async function queueEngineCopy(supabase: DbClient, engine: TranscriptionE
         .upsert({ engine, request_id: requestId }, { onConflict: 'engine,request_id', ignoreDuplicates: true })
     if (error) throw new Error(`Failed to queue ${engine}'s copy of ${requestId} for deletion: ${error.message}`)
 }
+
+/**
+ * A failed attempt's copy is kept at the engine for the next start to use. Once
+ * a result of this transcript is in our own Storage, none of them is needed.
+ * Safe to repeat.
+ */
+export async function queueFailedAttemptsCopies(supabase: DbClient, engine: TranscriptionEngine, transcriptId: string): Promise<void> {
+    if (engine === 'deepgram') return
+    const { data: failed, error } = await supabase
+        .from('jobs')
+        .select('engine_request_id')
+        .eq('transcript_id', transcriptId)
+        .eq('status', 'error')
+        .not('engine_request_id', 'is', null)
+    if (error) throw new Error(`Failed to read the failed jobs of transcript ${transcriptId}: ${error.message}`)
+    for (const { engine_request_id } of failed) {
+        if (engine_request_id) await queueEngineCopy(supabase, engine, engine_request_id)
+    }
+}

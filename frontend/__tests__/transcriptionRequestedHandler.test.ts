@@ -11,6 +11,7 @@ const transitionJobMock = vi.fn()
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 const mockFiles = { upload: vi.fn(), download: vi.fn(), remove: vi.fn() }
 const mockSoniox = { start: vi.fn(), transcription: vi.fn(), transcript: vi.fn() }
+const mockAssembly = { transcript: vi.fn() }
 
 vi.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),
@@ -33,6 +34,11 @@ vi.mock('@/infra/soniox', () => ({
     startSonioxTranscription: (...a: unknown[]) => mockSoniox.start(...a),
     fetchSonioxTranscription: (...a: unknown[]) => mockSoniox.transcription(...a),
     fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
+}))
+vi.mock('@/infra/assemblyai', () => ({
+    startAssemblyAITranscription: vi.fn(),
+    fetchAssemblyAITranscript: (...a: unknown[]) => mockAssembly.transcript(...a),
+    deleteAssemblyAITranscript: vi.fn(),
 }))
 vi.mock('@/lib/transcription/transition', () => ({
     transitionJob: (...a: unknown[]) => transitionJobMock(...a),
@@ -342,6 +348,28 @@ describe('a failed transcript started again', () => {
         expect(mockFiles.upload).toHaveBeenCalledWith(
             resultKey(jobId), JSON.stringify({ transcription: { id: 'request-held' }, transcript: { text: 'Hi' } })
         )
+    })
+
+    test.each([
+        ['soniox', () => {
+            mockSoniox.transcription.mockResolvedValue({ raw: {}, transcription: { status: 'completed' } })
+            mockSoniox.transcript.mockResolvedValue({ raw: {} })
+        }],
+        ['assemblyai', () => {
+            mockAssembly.transcript.mockResolvedValue({ raw: {}, transcript: { status: 'completed' } })
+        }],
+    ])('once its result is reused, no copy of the transcript is left at %s', async (engine, holds) => {
+        failed({ id: 'c', engine_request_id: 'reused:c' }, { id: 'b' }, { id: 'a' }, { id: 'never-started', engine_request_id: null })
+        mockAdmin.db.rows('jobs').push({ id: 'z', transcript_id: 'another', status: 'error', engine_request_id: 'request-z' })
+        holds()
+
+        const { result } = await execute({ transcriptionOptions: { ...sonioxOptions.transcriptionOptions, engine } })
+
+        expect(result).toMatchObject({ requestId: reused })
+        expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([
+            expect.objectContaining({ engine, request_id: 'request-b' }),
+            expect.objectContaining({ engine, request_id: 'request-a' }),
+        ])
     })
 
     test.each(['queued', 'error'])('starts afresh when the engine says %s', async (status) => {

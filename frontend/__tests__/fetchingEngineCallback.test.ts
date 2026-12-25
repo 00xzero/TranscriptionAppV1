@@ -133,6 +133,12 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     expect(result).toEqual({ status: 'completed', transcriptId, jobId })
   })
 
+  test('its result makes the copies of earlier failed attempts useless, so they are queued for deletion', async () => {
+    mockAdmin.db.rows('jobs').push({ id: 'given-up', transcript_id: transcriptId, status: 'error', engine_request_id: 'engine-job-0' })
+    await run()
+    expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([expect.objectContaining({ engine: name, request_id: 'engine-job-0' })])
+  })
+
   test('a failed job: its reason goes on the exact attempt, nothing is handed off, and it is deleted there', async () => {
     engine.failed()
 

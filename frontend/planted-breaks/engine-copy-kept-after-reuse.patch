@@ -1,0 +1,15 @@
+What a person sees: nothing, but after a retry their transcript stays at Soniox or AssemblyAI for up to 30 days.
+test: vitest run __tests__/transcriptionRequestedHandler.test.ts
+fails: once its result is reused, no copy of the transcript is left at soniox
+
+diff --git a/lib/inngest/functions/handle-transcription-requested.ts b/lib/inngest/functions/handle-transcription-requested.ts
+--- a/lib/inngest/functions/handle-transcription-requested.ts
++++ b/lib/inngest/functions/handle-transcription-requested.ts
+@@ -244,7 +244,6 @@
+             const { state } = await step.run("link-reused-result", async () => {
+                 const supabase = createAdminClient();
+                 // Before the link: once linked, this job must not fail over a copy.
+-                await queueFailedAttemptsCopies(supabase, engine, transcriptId);
+                 const state = await storeEngineResult({ supabase, callback, fetchBody: null });
+                 if (state === "gone") await removeResultOfDeletedTranscript(supabase, { userId, transcriptId, jobId });
+                 return { state };

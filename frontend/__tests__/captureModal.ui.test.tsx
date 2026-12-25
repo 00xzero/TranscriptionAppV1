@@ -580,6 +580,38 @@ describe('CaptureModal tabs', () => {
     expect(getSnapshot().projectId).toBe(picked)
   })
 
+  test('records with the microphone picked from the menu', async () => {
+    const user = userEventLib.setup()
+    enableFakeRecorder()
+    mockModalState.captureModalIntent = { initialTab: 'record' }
+    // As browsers do: the microphone asked for, or the computer's own.
+    const getUserMedia = vi.fn(async ({ audio }: { audio: MediaTrackConstraints }) =>
+      makeMockStream({ deviceId: (audio.deviceId as { exact: string } | undefined)?.exact ?? 'built-in' }))
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn().mockResolvedValue([
+          { kind: 'audioinput', deviceId: 'built-in', label: 'Built-in microphone' },
+          { kind: 'audioinput', deviceId: 'desk', label: 'Desk microphone' },
+        ]),
+      },
+    })
+
+    renderModal()
+    await user.click(screen.getByRole('button', { name: /test microphone/i }))
+    const menu = screen.getByRole('combobox', { name: /microphone input device/i })
+    await waitFor(() => expect(menu).toHaveTextContent('Built-in microphone'))
+    await user.click(menu)
+    await user.click(await screen.findByRole('option', { name: 'Desk microphone' }))
+    await waitFor(() => expect(menu).toHaveTextContent('Desk microphone'))
+    await user.click(screen.getByRole('button', { name: /start recording/i }))
+    await waitFor(() => expect(getSnapshot().state).toBe('recording'))
+
+    const inUse = await getUserMedia.mock.results.at(-1)!.value
+    expect(inUse.getAudioTracks()[0].getSettings().deviceId).toBe('desk')
+  })
+
   test('locks the transcript details while a recording is starting', async () => {
     const user = userEventLib.setup()
     enableFakeRecorder()

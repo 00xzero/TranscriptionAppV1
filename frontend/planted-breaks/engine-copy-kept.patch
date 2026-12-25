@@ -6,12 +6,12 @@ at: deleted: true
 diff --git a/lib/inngest/fetching-engine-callback.ts b/lib/inngest/fetching-engine-callback.ts
 --- a/lib/inngest/fetching-engine-callback.ts
 +++ b/lib/inngest/fetching-engine-callback.ts
-@@ -120,7 +120,7 @@
+@@ -121,7 +121,7 @@
                  return { status: "stale", transcriptId, jobId };
              }
  
 -            await step.run(source.forgetStepId, () => forget(requestId));
 +            await step.run(source.forgetStepId, () => requestId);
- 
-             return { status: FORGOTTEN_STATUS[state] ?? status, transcriptId, jobId };
-         }
+             // A result was paid for again, so the earlier ones are of no use either.
+             if (state === "stored") {
+                 await step.run("queue-earlier-copies", () => queueFailedAttemptsCopies(createAdminClient(), engine, transcriptId));

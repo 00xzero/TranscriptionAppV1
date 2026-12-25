@@ -19,3 +19,15 @@ test('every background job is served', () => {
   expect(missing).toEqual([])
   expect(functions).toHaveLength(Object.keys(jobs).length)
 })
+
+// A schedule with a month or a weekday in it still looks fine, and stops for the rest of the year.
+test('every scheduled job runs as often as it should, all year', () => {
+  const schedules = Object.values(jobs).flatMap(({ opts }) =>
+    (opts.triggers ?? []).flatMap((trigger) => ('cron' in trigger ? [[opts.id, trigger.cron]] : [])))
+  expect(Object.fromEntries(schedules)).toEqual({
+    'handle-transcription-timeouts': '*/10 * * * *',
+    'delete-engine-copies': '20 * * * *',
+    'retry-waveforms': '40 * * * *',
+    'expire-failed-events': '0 3 * * *',
+  })
+})
