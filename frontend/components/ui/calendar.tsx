@@ -38,15 +38,21 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
 
   const activeRef = useRef<HTMLButtonElement>(null)
   const focusActive = useRef(true)
+  const focusedValue = useRef(value)
   useEffect(() => {
-    if (!focusActive.current) return
+    // A value changed from outside takes the keyboard to it, so Enter can't pick another day.
+    if (!focusActive.current && focusedValue.current === value) return
     focusActive.current = false
+    focusedValue.current = value
     activeRef.current?.focus()
-  }, [active, view])
+  }, [active, view, value])
 
   const moveTo = (day: string) => {
+    const next = within(day)
+    // Nothing redraws when it stays put, and the focus asked for would come later.
+    if (next === active) return
     focusActive.current = true
-    setActive(within(day))
+    setActive(next)
   }
 
   const step = view === 'days' ? 1 : 12
@@ -130,7 +136,8 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
                 const off = disabled || day < min || day > max
                 const selected = day === value
                 return (
-                  <span key={column} role="gridcell" aria-selected={selected} className="grid place-items-center">
+                  // By day, so a button never becomes another month's day under the keyboard.
+                  <span key={day} role="gridcell" aria-selected={selected} className="grid place-items-center">
                     <button
                       ref={day === active ? activeRef : undefined}
                       type="button"
@@ -169,7 +176,8 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
                 aria-current={selected ? 'true' : undefined}
                 disabled={off}
                 onClick={() => {
-                  moveTo(addMonths(active, index + 1 - Number(active.slice(5, 7))))
+                  focusActive.current = true
+                  setActive(within(addMonths(active, index + 1 - Number(active.slice(5, 7)))))
                   setView('days')
                 }}
                 className={cn(

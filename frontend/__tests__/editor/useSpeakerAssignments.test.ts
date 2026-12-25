@@ -488,6 +488,20 @@ test('a tab switch that fires both events refreshes once', async () => {
   expect(reloadSegments).toHaveBeenCalledTimes(1)
 })
 
+test('leaving again while a refresh runs gets the next return a refresh of its own', async () => {
+  let finish!: (value: boolean) => void
+  const { reloadSegments } = setup()
+  reloadSegments.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(1))
+  act(() => {
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+  })
+  await act(async () => { finish(true) })
+  await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(2))
+})
+
 test('a person created inline shows the colour the database will assign', async () => {
   queries.correctSegmentsToPerson.mockImplementationOnce(() => new Promise(() => {}))
   const { result, open, speakerIds } = setup()

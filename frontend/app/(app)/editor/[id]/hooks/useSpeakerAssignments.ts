@@ -159,26 +159,37 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
   }, [store, enqueue, refreshPeople])
 
   // Refresh when the user comes back to the tab. A tab switch fires both
-  // events; the refresh the first one starts covers the second. Not before the
+  // events; the refresh the first one starts covers the second. Leaving again
+  // while it runs means it may have read too early, so that return gets one
+  // more. Not before the
   // first load has shown segments: that load is the freshest data, and its
   // rows, read a moment earlier, would land over whatever this reloaded.
   useEffect(() => {
-    let refreshing = false
+    let queued = false
+    let running = false
+    let leftAgain = false
+    const onLeave = () => { leftAgain = true }
     const onReturn = () => {
-      if (document.visibilityState === 'hidden' || refreshing) return
-      refreshing = true
+      if (document.visibilityState === 'hidden') return onLeave()
+      if (queued || (running && !leftAgain)) return
+      queued = true
+      leftAgain = false
       void enqueue(async () => {
+        queued = false
+        running = true
         try {
           if (!isLoaded()) return
           await refresh()
           await refreshDate()
-        } finally { refreshing = false }
+        } finally { running = false }
       }, 'read')
     }
     window.addEventListener('focus', onReturn)
+    window.addEventListener('blur', onLeave)
     document.addEventListener('visibilitychange', onReturn)
     return () => {
       window.removeEventListener('focus', onReturn)
+      window.removeEventListener('blur', onLeave)
       document.removeEventListener('visibilitychange', onReturn)
     }
   }, [enqueue, refresh, refreshDate, isLoaded])

@@ -10,7 +10,7 @@ function renderHeader(props: Partial<React.ComponentProps<typeof EditorHeader>> 
     <TooltipProvider>
       <EditorHeader
         displayTitle="engine-check"
-        transcriptCreatedAt="2026-10-19T17:19:00Z"
+        transcriptCreatedAt={new Date('2026-10-19T17:19:00').toISOString()}
         meetingDate={null}
         onMeetingDateChange={() => {}}
         meetingDateBlocked={false}
@@ -51,7 +51,7 @@ describe('EditorHeader', () => {
 
 describe('the meeting date', () => {
   // The day it was added is Oct 19, 2026.
-  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00Z'), toFake: ['Date'] }) })
+  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00'), toFake: ['Date'] }) })
   afterEach(() => { vi.useRealTimers() })
 
   const openCalendar = async (props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) => {
@@ -119,6 +119,13 @@ describe('the meeting date', () => {
     await click('Next month')
     await userEvent.click(screen.getByRole('button', { name: 'Friday, December 25, 2026' }))
     expect(changed).not.toHaveBeenCalled()
+  })
+
+  test('a key that can go no further does not move the keyboard later', async () => {
+    await openCalendar({ meetingDate: '2026-12-25' })
+    await userEvent.keyboard('{ArrowRight}')
+    await click('Previous month')
+    expect(screen.getByRole('button', { name: 'Previous month' })).toHaveFocus()
   })
 
   test('nothing can be picked while a change is blocked', async () => {

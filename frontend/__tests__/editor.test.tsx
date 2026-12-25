@@ -1218,12 +1218,14 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     await user.click(screen.getByRole('button', { name: 'Meeting date, May 6, 2026. Change' }))
     expect(screen.getByRole('gridcell', { selected: true })).toHaveTextContent('6')
 
-    ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValueOnce(makeTranscript({ meeting_date: '2026-05-07' }))
+    ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValueOnce(makeTranscript({ meeting_date: '2026-06-07' }))
     act(() => { window.dispatchEvent(new Event('focus')) })
 
     await waitFor(() => expect(screen.getByRole('gridcell', { selected: true })).toHaveTextContent('7'))
-    await user.click(screen.getByRole('button', { name: 'Thursday, May 7, 2026' }))
-    expect(screen.getByRole('button', { name: 'Meeting date, May 7, 2026. Change' })).toBeInTheDocument()
+    // The keyboard is on it too: Enter picks the day shown, not another.
+    expect(screen.getByRole('button', { name: 'Sunday, June 7, 2026' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Meeting date, Jun 7, 2026. Change' })).toBeInTheDocument()
     expect(supabaseQueries.setTranscriptMeetingDate).not.toHaveBeenCalled()
   })
 
