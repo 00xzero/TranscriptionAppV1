@@ -5,32 +5,31 @@ import userEvent from '@testing-library/user-event'
 import EditorHeader from '@/app/(app)/editor/[id]/components/EditorHeader'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
-function renderHeader(props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) {
-  return render(
-    <TooltipProvider>
-      <EditorHeader
-        displayTitle="engine-check"
-        transcriptCreatedAt={new Date('2026-10-19T17:19:00').toISOString()}
-        meetingDate={null}
-        onMeetingDateChange={() => {}}
-        meetingDateBlocked={false}
-        transcriptDurationSecs={21}
-        editingTitle={false}
-        titleInput=""
-        setTitleInput={() => {}}
-        titleInputRef={React.createRef()}
-        titleSaveError={null}
-        startEditingTitle={() => {}}
-        onTitleKeyDown={() => {}}
-        onTitleBlur={() => {}}
-        onDeleteClick={() => {}}
-        onMoveClick={() => {}}
-        titleBusy={false}
-        {...props}
-      />
-    </TooltipProvider>
-  )
-}
+const header = (props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) => (
+  <TooltipProvider>
+    <EditorHeader
+      displayTitle="engine-check"
+      transcriptCreatedAt={new Date('2026-10-19T17:19:00').toISOString()}
+      meetingDate={null}
+      onMeetingDateChange={() => {}}
+      meetingDateBlocked={false}
+      transcriptDurationSecs={21}
+      editingTitle={false}
+      titleInput=""
+      setTitleInput={() => {}}
+      titleInputRef={React.createRef()}
+      titleSaveError={null}
+      startEditingTitle={() => {}}
+      onTitleKeyDown={() => {}}
+      onTitleBlur={() => {}}
+      onDeleteClick={() => {}}
+      onMoveClick={() => {}}
+      titleBusy={false}
+      {...props}
+    />
+  </TooltipProvider>
+)
+const renderHeader = (props: Parameters<typeof header>[0] = {}) => render(header(props))
 
 describe('EditorHeader', () => {
   test('names the engine after the date and duration', () => {
@@ -125,6 +124,15 @@ describe('the meeting date', () => {
     await openCalendar({ meetingDate: '2026-12-25' })
     await userEvent.keyboard('{ArrowRight}')
     await click('Previous month')
+    expect(screen.getByRole('button', { name: 'Previous month' })).toHaveFocus()
+  })
+
+  test('a date from another tab leaves the keyboard on a button outside the days', async () => {
+    const { rerender } = renderHeader({ meetingDate: '2026-05-06' })
+    await click(/^Meeting date/)
+    await click('Previous month')
+    rerender(header({ meetingDate: '2026-06-07' }))
+    expect(screen.getByRole('gridcell', { selected: true })).toHaveTextContent('7')
     expect(screen.getByRole('button', { name: 'Previous month' })).toHaveFocus()
   })
 

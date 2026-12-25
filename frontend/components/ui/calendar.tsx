@@ -38,12 +38,15 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
 
   const activeRef = useRef<HTMLButtonElement>(null)
   const focusActive = useRef(true)
-  const focusedValue = useRef(value)
+  const onDays = useRef(false)
+  const shown = useRef(value)
   useEffect(() => {
-    // A value changed from outside takes the keyboard to it, so Enter can't pick another day.
-    if (!focusActive.current && focusedValue.current === value) return
+    // A value changed from outside takes the keyboard with it if it was on the
+    // days, so Enter can't pick another one. Other buttons keep it.
+    const wanted = focusActive.current || (shown.current !== value && onDays.current)
     focusActive.current = false
-    focusedValue.current = value
+    shown.current = value
+    if (!wanted) return
     activeRef.current?.focus()
   }, [active, view, value])
 
@@ -125,7 +128,15 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
       </div>
 
       {view === 'days' ? (
-        <div role="grid" aria-label={say(active, { month: 'long', year: 'numeric' })} onKeyDown={onDayKeyDown} className="min-h-[166px]">
+        <div
+          role="grid"
+          aria-label={say(active, { month: 'long', year: 'numeric' })}
+          onKeyDown={onDayKeyDown}
+          onFocus={() => { onDays.current = true }}
+          // A day that goes with its month leaves the focus nowhere: it still counts as on the days.
+          onBlur={(event) => { if (event.relatedTarget) onDays.current = false }}
+          className="min-h-[166px]"
+        >
           <div role="row" className="grid grid-cols-7 pb-1.5 text-center font-mono text-[11px] leading-5 text-muted">
             {WEEKDAYS.map((name) => <span key={name} role="columnheader">{name}</span>)}
           </div>
