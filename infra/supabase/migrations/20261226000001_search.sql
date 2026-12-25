@@ -9,17 +9,19 @@ CREATE EXTENSION IF NOT EXISTS fuzzystrmatch WITH SCHEMA extensions;
 
 -- Postgres keeps "Q3/Q4", "sign-off" and "kestrel.com" as single words. This
 -- makes them separate ones, and leaves "3.5" and "don't" alone. Lines and
--- searches both go through it, so they always split alike. The index stores
--- what it answers: a change to it must rebuild segments_search_idx.
+-- searches both go through it, so they always split alike. Only a line's first
+-- 100,000 letters are searched: Postgres refuses to index more than 1 MB of
+-- words, and the line could no longer be saved. The index stores what this
+-- answers: a change to it must rebuild segments_search_idx.
 CREATE FUNCTION public.search_text(p_text text) RETURNS text
   LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT
   AS $$
   -- Most lines need nothing done, and looking is far quicker than replacing.
   SELECT CASE WHEN p_text ~ '[-/\\_@<>&‐‑–—]|\.[[:alpha:]]'
     THEN pg_catalog.regexp_replace(
-      pg_catalog.translate(p_text, '-/\_@<>&‐‑–—', '            '),
+      pg_catalog.translate(pg_catalog.left(p_text, 100000), '-/\_@<>&‐‑–—', '            '),
       '([[:alpha:]])\.(?=[[:alpha:]])', '\1 ', 'g')
-    ELSE p_text END
+    ELSE pg_catalog.left(p_text, 100000) END
 $$;
 
 -- Building it blocks writes to segments; hosted stops a statement after 2 minutes.
@@ -54,9 +56,16 @@ BEGIN
       IF jsonb_typeof(p_filters -> v_key) <> 'array' OR jsonb_array_length(p_filters -> v_key) > 200 THEN
         RAISE EXCEPTION '% must be a list of at most 200', v_key USING ERRCODE = 'SP003';
       END IF;
+      IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_filters -> v_key) AS v WHERE jsonb_typeof(v) <> 'string') THEN
+        RAISE EXCEPTION '% must be a list of ids', v_key USING ERRCODE = 'SP003';
+      END IF;
     ELSIF v_key IN ('project_id', 'from', 'to') THEN
       IF jsonb_typeof(p_filters -> v_key) <> 'string' THEN
         RAISE EXCEPTION '% must be text', v_key USING ERRCODE = 'SP003';
+      END IF;
+      -- Postgres would also take "today", in the server's time zone.
+      IF v_key <> 'project_id' AND p_filters ->> v_key !~ '^\d{4}-\d{2}-\d{2}$' THEN
+        RAISE EXCEPTION '% must be a day', v_key USING ERRCODE = 'SP003';
       END IF;
     ELSIF v_key = 'include_unnamed' THEN
       IF jsonb_typeof(p_filters -> v_key) <> 'boolean' THEN
@@ -261,12 +270,17 @@ BEGIN
   IF p_terms IS NULL OR jsonb_typeof(p_terms) <> 'array' OR jsonb_array_length(p_terms) > 12 THEN
     RAISE EXCEPTION 'terms must be a list of at most 12' USING ERRCODE = 'SP003';
   END IF;
+  -- Postgres can't hold a query of more than 32,768 words. The 200 letters the
+  -- dialog takes come to less than half of this, endings included.
+  IF length(p_terms::text) > 10000 THEN
+    RAISE EXCEPTION 'the search is too long' USING ERRCODE = 'SP003';
+  END IF;
 
   FOR v_term IN SELECT * FROM jsonb_array_elements(p_terms) LOOP
     v_kind := CASE WHEN jsonb_typeof(v_term) <> 'object' THEN NULL
       WHEN v_term ? 'word' THEN 'word' WHEN v_term ? 'phrase' THEN 'phrase' WHEN v_term ? 'plain' THEN 'plain' END;
     v_word := v_term ->> v_kind;
-    IF v_word IS NULL OR btrim(v_word) = '' OR length(v_word) > 200 THEN
+    IF v_word IS NULL OR jsonb_typeof(v_term -> v_kind) <> 'string' OR btrim(v_word) = '' OR length(v_word) > 200 THEN
       RAISE EXCEPTION 'a term could not be read' USING ERRCODE = 'SP003';
     END IF;
 
@@ -390,7 +404,7 @@ BEGIN
   SELECT * INTO v_filters FROM public.search_filters(v_user, p_filters);
   SELECT * INTO v_terms FROM public.search_terms(v_user, p_terms, p_near);
 
-  IF jsonb_array_length(p_terms) = 0 THEN
+  IF jsonb_array_length(p_terms) = 0 AND p_transcript_id IS NULL THEN
     WITH meetings AS MATERIALIZED (
       SELECT * FROM public.search_meetings(v_user, p_time_zone, v_filters.project_ids, v_filters.tag_ids,
         v_filters.from_day, v_filters.to_day, v_filters.person_ids, v_filters.include_unnamed)
@@ -406,7 +420,8 @@ BEGIN
       COALESCE(array_agg(id), '{}')
     INTO v_result, v_page FROM page;
   ELSIF v_terms.missing OR (v_terms.line_query IS NULL AND v_terms.plain IS NULL) THEN
-    v_result := '{"line_count": 0, "transcript_count": 0, "unnamed_line_count": null, "transcripts": []}';
+    v_result := jsonb_build_object('line_count', 0, 'transcript_count', 0,
+      'unnamed_line_count', CASE WHEN v_filters.person_ids IS NOT NULL THEN 0 END, 'transcripts', '[]'::jsonb);
     v_page := '{}';
   ELSE
     WITH hits AS MATERIALIZED (

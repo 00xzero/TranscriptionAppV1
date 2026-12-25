@@ -30,10 +30,16 @@ function wordsAt(line: Token[], words: string[], prefix: boolean): Span[] {
   })
 }
 
+/** Leaves a letter alone if lower case would lengthen it (İ), which would move every place after it. */
+function lowerInPlace(text: string): string {
+  return text.replace(/\p{Lu}/gu, (letter) => {
+    const lower = letter.toLowerCase()
+    return lower.length === letter.length ? lower : letter
+  })
+}
+
 function textAt(line: string, wanted: string): Span[] {
-  // Lower case can change a text's length (İ), which would move every place after it.
-  const lower = line.toLowerCase()
-  const [where, what] = lower.length === line.length ? [lower, wanted.toLowerCase()] : [line, wanted]
+  const [where, what] = [lowerInPlace(line), lowerInPlace(wanted)]
   const spans: Span[] = []
   for (let at = where.indexOf(what); at !== -1; at = where.indexOf(what, at + what.length)) {
     spans.push({ start: at, end: at + what.length })

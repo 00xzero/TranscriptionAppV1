@@ -173,6 +173,8 @@ SELECT pg_temp.assert_eq(pg_temp.budget('{"from":"2026-09-02","to":"2026-09-02"}
 SELECT pg_temp.assert_eq(
   public.search_transcripts(jsonb_build_array(pg_temp.word('budget')), '{"from":"2026-09-03","to":"2026-09-03"}', 'Asia/Tokyo') ->> 'line_count', '4', 'as the reader''s time zone has it');
 
+SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('platypus'), '{"person_ids":[]}') ->> 'unnamed_line_count', '0', 'a word nobody said has no unnamed lines either');
+
 -- --------------------------------------------------------- lists and days ----
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find('[]')), 'Weekly | Zeppelin plans | Pricing review', 'no words: meetings, newest first');
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find('[]', '{"person_ids":["91000000-0000-0000-0000-000000000002"]}')), 'Pricing review', 'where the person chosen speaks');
@@ -192,9 +194,10 @@ SELECT pg_temp.assert_eq(public.search_meeting_days('{"person_ids":["91000000-00
 SELECT pg_temp.assert_sqlstate(format('SELECT public.search_transcripts(%L, %L, %L)', '[]', '{}', zone), 'SP003')
 FROM unnest(ARRAY['', ' ', 'Nowhere/Land', 'ABC5', NULL]) AS zone \g /dev/null
 SELECT pg_temp.assert_sqlstate(format('SELECT public.search_transcripts(%L, %L, %L)', '[]', filters, 'UTC'), 'SP003')
-FROM unnest(ARRAY['[]', '{"tags":[]}', '{"tag_ids":"x"}', '{"tag_ids":["x"]}', '{"project_id":null}', '{"from":"soon"}', '{"from":"2026-02-30"}', '{"include_unnamed":1}', NULL]) AS filters \g /dev/null
+FROM unnest(ARRAY['[]', '{"tags":[]}', '{"tag_ids":"x"}', '{"tag_ids":["x"]}', '{"tag_ids":[null]}', '{"from":"today"}', '{"project_id":null}', '{"from":"soon"}', '{"from":"2026-02-30"}', '{"include_unnamed":1}', NULL]) AS filters \g /dev/null
 SELECT pg_temp.assert_sqlstate(format('SELECT public.search_transcripts(%L, %L, %L)', terms, '{}', 'UTC'), 'SP003')
-FROM unnest(ARRAY['{}', '["x"]', '[{"word":""}]', '[{"word":"x"}]', '[{"other":"x"}]', NULL,
+FROM unnest(ARRAY['{}', '["x"]', '[{"word":""}]', '[{"word":"x"}]', '[{"other":"x"}]', '[{"plain":true}]', NULL,
+  (SELECT jsonb_agg(pg_temp.word('x', VARIADIC array_fill(repeat('a ', 100), ARRAY[40])))::text FROM generate_series(1, 12)),
   (SELECT jsonb_agg('{"phrase":"x"}'::jsonb)::text FROM generate_series(1, 13))]) AS terms \g /dev/null
 SELECT pg_temp.assert_sqlstate('SELECT public.search_transcripts(''[]'', ''{}'', ''UTC'', false, -1)', 'SP003');
 
@@ -210,14 +213,16 @@ SET LOCAL ROLE authenticated;
 SELECT pg_temp.assert_eq((r ->> 'line_count') || '/' || (r ->> 'transcript_count') || ' ' || jsonb_array_length(r -> 'transcripts')
   || ' ' || (r -> 'transcripts' -> 0 ->> 'line_count') || ' ' || jsonb_array_length(r -> 'transcripts' -> 0 -> 'lines'),
   '154/25 20 130 3', 'totals count everything; a page shows 20, and 3 lines of each') FROM pg_temp.find(pg_temp.word('gazebo')) AS r;
-SELECT pg_temp.assert_eq((SELECT count(DISTINCT t ->> 'id') FROM unnest(ARRAY[0, 20]) AS page,
+SELECT pg_temp.assert_eq((SELECT count(DISTINCT t ->> 'id') || '/' || count(*) FROM unnest(ARRAY[0, 20]) AS page,
   LATERAL jsonb_array_elements(public.search_transcripts(jsonb_build_array(pg_temp.word('gazebo')), '{}', 'UTC', false, page) -> 'transcripts') AS t),
-  25::bigint, 'two pages reach every transcript once');
+  '25/25', 'two pages reach every transcript once');
 SELECT pg_temp.assert_eq((SELECT count(DISTINCT l ->> 'id') || ' ' || (array_agg(l ->> 'text' ORDER BY page, n))[101] FROM unnest(ARRAY[0, 100]) AS page,
   LATERAL jsonb_array_elements(public.search_transcripts(jsonb_build_array(pg_temp.word('gazebo')), '{}', 'UTC', false, 0, md5('page-25')::uuid, page) -> 'transcripts' -> 0 -> 'lines') WITH ORDINALITY AS x(l, n)),
   '130 Gazebo 101', 'one meeting''s lines, in order, to the end');
 SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts(jsonb_build_array(pg_temp.word('kestrel')), '{}', 'UTC', false, 0, '71000000-0000-0000-0000-000000000009') -> 'transcripts'),
   0, 'another account''s meeting has none');
+SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts('[]', '{}', 'UTC', false, 0, '71000000-0000-0000-0000-000000000001') -> 'transcripts'),
+  0, 'nor has one meeting when nothing is looked for');
 
 -- ------------------------------------------------------- edits and deletes ----
 SELECT public.set_segment_texts_guarded(jsonb_build_array(jsonb_build_object('segment_id', s.id, 'expected_text', s.text, 'text', 'An osprey instead.', 'expected_revision', s.revision)))
@@ -227,6 +232,11 @@ RESET ROLE;
 DELETE FROM public.segments WHERE text = 'An osprey instead.';
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('osprey')) ->> 'line_count', '0', 'so is a delete');
+-- More different words than Postgres can index in one line.
+SELECT public.set_segment_texts_guarded(jsonb_build_array(jsonb_build_object('segment_id', s.id, 'expected_text', s.text, 'expected_revision', s.revision,
+  'text', (SELECT 'Heron ' || string_agg('word' || lpad(n::text, 12, '0'), ' ') FROM generate_series(1, 100000) AS n))))
+FROM public.segments AS s WHERE s.text = 'An orphan budget line.' \g /dev/null
+SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.word('heron')) ->> 'line_count', '1', 'a line of any length can be saved, and its start found');
 
 -- -------------------------------------------------------------- signed out ----
 SELECT set_config('request.jwt.claims', '{"role":"authenticated"}', true) \g /dev/null
