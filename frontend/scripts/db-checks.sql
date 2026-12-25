@@ -66,6 +66,8 @@ INSERT INTO browser_rpcs VALUES
   ('rename_person_guarded(uuid,text,text)'),
   ('rename_tag(uuid,text,text)'),
   ('restore_created_person(uuid,uuid,text,text,uuid,jsonb)'),
+  ('search_meeting_days(jsonb,text)'),
+  ('search_transcripts(jsonb,jsonb,text,boolean,integer,uuid,integer)'),
   ('set_person_color(uuid,text,text)'),
   ('set_person_hidden(uuid,boolean)'),
   ('set_person_organisation(uuid,uuid,uuid,text)'),
