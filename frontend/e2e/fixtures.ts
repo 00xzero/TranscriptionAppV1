@@ -80,9 +80,15 @@ const uncaught = new WeakMap<BrowserContext, string[]>()
  * WorkOS's site, which is never reached; the form carries on without it.
  */
 export async function prepare(context: BrowserContext) {
+  const webkit = context.browser()?.browserType().name() === 'webkit'
   const errors: string[] = []
   uncaught.set(context, errors)
-  context.on('weberror', (thrown) => errors.push(String(thrown.error().stack ?? thrown.error())))
+  context.on('weberror', (thrown) => {
+    // WebKit reports a request begun as its page is left, even one whose
+    // failure the page catches. A request really refused breaks the journey.
+    if (webkit && / due to access control checks\.$/.test(thrown.error().message)) return
+    errors.push(String(thrown.error().stack ?? thrown.error()))
+  })
   const n = ++visitors
   const address = `10.${process.pid % 250}.${Math.floor(n / 250)}.${n % 250}`
   await context.route((url) => url.origin !== APP_URL && url.origin !== SUPABASE_URL && url.origin !== FAKES_URL && url.protocol.startsWith('http'), (route) => route.abort())

@@ -3,8 +3,20 @@ import { APP_URL } from './e2e/stack/config.mjs'
 
 /**
  * Browser tests, grouped by domain in e2e/tests/. A test tagged @nightly is
- * left out of the pull-request run (`npm run e2e:pr`).
+ * left out of the pull-request run (`npm run e2e:pr`). `npm run e2e:safari` runs
+ * them in WebKit, the engine Safari is built on, but for the recordings: it has
+ * no pretend microphone.
  */
+const chromium = {
+  name: 'chromium',
+  use: {
+    ...devices['Desktop Chrome'],
+    permissions: ['microphone'],
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  },
+}
+const webkit = { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: '**/recording/**' }
+
 export default defineConfig({
   testDir: './e2e/tests',
   globalSetup: './e2e/global-setup.ts',
@@ -20,8 +32,6 @@ export default defineConfig({
     baseURL: APP_URL,
     actionTimeout: 15_000,
     trace: 'retain-on-failure',
-    permissions: ['microphone'],
-    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [process.env.E2E_BROWSER === 'webkit' ? webkit : chromium],
 })

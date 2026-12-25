@@ -35,6 +35,7 @@ npm run test:ci       # the same, one at a time
 npm run test:db       # database tests against the running local stack (leaves its data alone)
 npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
 npm run e2e           # browser journeys on their own local stack (Docker and the Supabase CLI; no accounts or keys); add -- tests/editor to run some
+npm run e2e:safari    # the same in WebKit, without recording; run by hand
 npm run e2e:down      # stop that stack and delete its database
 npm run test:breaks   # breaks features on purpose; each break in planted-breaks/ must turn its test red
 npm run db:types      # regenerate database.types.ts, after a migration

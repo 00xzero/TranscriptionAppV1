@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-25] - Browser journeys in Safari's engine
+
+- `npm run e2e:safari` runs every journey but the recordings in WebKit. All 48 pass, and the app needed no change. Recording in Safari still has to be tried by hand.
+
 ## [2026-12-24] - Fixes and stronger tests from an outside review
 
 - On a busy computer, the first digits of an emailed code could be lost while typing. The boxes now take every digit, and the first is ready to type in.

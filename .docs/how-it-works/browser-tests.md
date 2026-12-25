@@ -22,6 +22,12 @@ Supabase reads the WorkOS stand-in's signing keys while it starts, from the mach
 
 Whether the real engines still behave this way is not something these tests can show.
 
+## Safari
+
+`npm run e2e:safari` runs the same journeys in WebKit, the engine Safari is built on (`npx playwright install webkit` first). It is run by hand, not on GitHub. It leaves out recording, since WebKit has no pretend microphone, and it is not Safari itself: the Mac's audio, microphone and file handling still need a person to try them.
+
+WebKit reports a request that begins as its page is left ("due to access control checks") as a page error even when the page catches it, so the journeys ignore that one message there.
+
 ## Writing one
 
 - Each test gets a new account, signed in through the real form (`e2e/fixtures.ts`), so tests run side by side. Steps many tests share are in `e2e/steps.ts`.

@@ -18,6 +18,7 @@
     "test:db:clean": "bash scripts/test-db-clean.sh",
     "e2e": "playwright test",
     "e2e:pr": "playwright test --grep-invert @nightly",
+    "e2e:safari": "E2E_BROWSER=webkit playwright test",
     "e2e:down": "node e2e/stack/stack.mjs down",
     "test:breaks": "node scripts/planted-breaks.mjs",
     "db:types": "supabase gen types typescript --local --schema public --workdir ../infra > infra/supabase/database.types.ts.tmp && mv infra/supabase/database.types.ts.tmp infra/supabase/database.types.ts || (rm -f infra/supabase/database.types.ts.tmp; exit 1)",

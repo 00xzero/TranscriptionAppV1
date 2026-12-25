@@ -1,8 +1,7 @@
 /** Things a person does that many tests start with. */
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
 import ffprobe from '@ffprobe-installer/ffprobe'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Download, Page } from '@playwright/test'
 import { wav } from './audio'
 import { db, expect, type Account } from './fixtures'
 
@@ -126,6 +125,16 @@ export async function startRecording(page: Page, title: string) {
   await expect(page.getByRole('button', { name: 'Stop & transcribe' })).toBeVisible()
 }
 
+export async function contentOf(file: Download): Promise<Buffer> {
+  return Buffer.concat(await (await file.createReadStream()).toArray())
+}
+
+/** Lets a test read what the page copied. WebKit has no permission to write, and asks for none. */
+export async function allowClipboard(context: BrowserContext) {
+  const webkit = context.browser()?.browserType().name() === 'webkit'
+  await context.grantPermissions(webkit ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write'])
+}
+
 /** Opens the export dialog and downloads the transcript as `format`. */
 export async function download(page: Page, format: string) {
   await page.getByRole('button', { name: 'Export' }).click()
@@ -135,7 +144,7 @@ export async function download(page: Page, format: string) {
   await dialog.getByRole('button', { name: 'Export' }).click()
   const file = await downloading
   await expect(dialog).toBeHidden()
-  return { name: file.suggestedFilename(), content: await readFile(await file.path()) }
+  return { name: file.suggestedFilename(), content: await contentOf(file) }
 }
 
 /** The request that saves edited text, for a test that slows, loses or refuses it. */

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { Account, db, expect, fillSignIn, inbox, prepare, test } from '../../fixtures'
-import { FIRST_LINE, openNewTranscript, storedFirstParagraph, typeInFirstParagraph, upload } from '../../steps'
+import { allowClipboard, FIRST_LINE, openNewTranscript, storedFirstParagraph, typeInFirstParagraph, upload } from '../../steps'
 
 const accountMenu = (page: Page) => page.getByRole('button', { name: 'Account menu' })
 /** Typed into six boxes, at a quick typist's speed; the last one sends it. */
@@ -133,7 +133,7 @@ test('three first sign-ins at once make one account', async ({ browser, account 
 })
 
 test('a session that ends while text is unsaved still hands the text over', { tag: '@nightly' }, async ({ signedOut: page }) => {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(page.context())
   const account = await Account.create({ tokenLife: '20s' })
   await page.goto('/auth')
   await fillSignIn(page, account.email, account.password)
