@@ -32,7 +32,7 @@ function wordsAt(line: Token[], words: string[], prefix: boolean): Span[] {
 
 /** Leaves a letter alone if lower case would lengthen it (İ), which would move every place after it. */
 function lowerInPlace(text: string): string {
-  return text.replace(/\p{Lu}/gu, (letter) => {
+  return text.replace(/\p{L}/gu, (letter) => {
     const lower = letter.toLowerCase()
     return lower.length === letter.length ? lower : letter
   })

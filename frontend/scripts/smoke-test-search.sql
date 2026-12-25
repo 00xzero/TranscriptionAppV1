@@ -196,10 +196,12 @@ FROM unnest(ARRAY['', ' ', 'Nowhere/Land', 'ABC5', NULL]) AS zone \g /dev/null
 SELECT pg_temp.assert_sqlstate(format('SELECT public.search_transcripts(%L, %L, %L)', '[]', filters, 'UTC'), 'SP003')
 FROM unnest(ARRAY['[]', '{"tags":[]}', '{"tag_ids":"x"}', '{"tag_ids":["x"]}', '{"tag_ids":[null]}', '{"from":"today"}', '{"project_id":null}', '{"from":"soon"}', '{"from":"2026-02-30"}', '{"include_unnamed":1}', NULL]) AS filters \g /dev/null
 SELECT pg_temp.assert_sqlstate(format('SELECT public.search_transcripts(%L, %L, %L)', terms, '{}', 'UTC'), 'SP003')
-FROM unnest(ARRAY['{}', '["x"]', '[{"word":""}]', '[{"word":"x"}]', '[{"other":"x"}]', '[{"plain":true}]', NULL,
+FROM unnest(ARRAY['{}', '["x"]', '[{"word":""}]', '[{"word":"x"}]', '[{"other":"x"}]', '[{"plain":true}]', '[{"word":"x","forms":[true],"unfinished":false}]', NULL,
   (SELECT jsonb_agg(pg_temp.word('x', VARIADIC array_fill(repeat('a ', 100), ARRAY[40])))::text FROM generate_series(1, 12)),
   (SELECT jsonb_agg('{"phrase":"x"}'::jsonb)::text FROM generate_series(1, 13))]) AS terms \g /dev/null
 SELECT pg_temp.assert_sqlstate('SELECT public.search_transcripts(''[]'', ''{}'', ''UTC'', false, -1)', 'SP003');
+-- As many words as the longest search allowed can hold.
+SELECT pg_temp.assert_eq(pg_temp.find((SELECT jsonb_agg(pg_temp.word('x', VARIADIC array_fill(repeat('a ', 90), ARRAY[4]))) FROM generate_series(1, 12))) ->> 'line_count', '0', 'the longest search allowed is no error');
 
 -- ------------------------------------------------------------------ pages ----
 RESET ROLE;

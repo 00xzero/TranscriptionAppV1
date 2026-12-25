@@ -16,7 +16,7 @@ They are `SECURITY DEFINER` because row security keeps Postgres off the word ind
 - Japanese has no spaces, so it is compared as plain text, without spellings.
 - The answer's `terms` say what each term was taken to mean, and `markLine` marks from that, never from what was typed.
 - Two or more terms are ranked by how close together they stand. One term isn't ranked: every line with it is as good, so the newest meeting comes first. Japanese counts as no term here, being outside the word index.
-- Only a line's first 100,000 letters are searched. Postgres can't index more than 1 MB of words, and would refuse to save the line.
+- Words are looked for only in a line's first 100,000 letters. Postgres can't index more than 1 MB of words, and would refuse to save the line.
 
 ## Filters
 

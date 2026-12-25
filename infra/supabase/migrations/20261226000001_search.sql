@@ -10,7 +10,7 @@ CREATE EXTENSION IF NOT EXISTS fuzzystrmatch WITH SCHEMA extensions;
 -- Postgres keeps "Q3/Q4", "sign-off" and "kestrel.com" as single words. This
 -- makes them separate ones, and leaves "3.5" and "don't" alone. Lines and
 -- searches both go through it, so they always split alike. Only a line's first
--- 100,000 letters are searched: Postgres refuses to index more than 1 MB of
+-- 100,000 letters are split: Postgres refuses to index more than 1 MB of
 -- words, and the line could no longer be saved. The index stores what this
 -- answers: a change to it must rebuild segments_search_idx.
 CREATE FUNCTION public.search_text(p_text text) RETURNS text
@@ -306,7 +306,10 @@ BEGIN
         OR jsonb_typeof(v_term -> 'unfinished') IS DISTINCT FROM 'boolean' THEN
         RAISE EXCEPTION 'a word needs its forms' USING ERRCODE = 'SP003';
       END IF;
-      v_forms := ARRAY(SELECT left(f, 200) FROM jsonb_array_elements_text(v_term -> 'forms') AS f WHERE f IS NOT NULL);
+      IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_term -> 'forms') AS f WHERE jsonb_typeof(f) <> 'string') THEN
+        RAISE EXCEPTION 'forms must be words' USING ERRCODE = 'SP003';
+      END IF;
+      v_forms := ARRAY(SELECT left(f, 200) FROM jsonb_array_elements_text(v_term -> 'forms') AS f);
       SELECT v_exact || COALESCE(
         (SELECT string_agg('(' || q::text || ')', ' | ')
          FROM (SELECT pg_catalog.phraseto_tsquery('pg_catalog.simple', public.search_text(f)) AS q FROM unnest(v_forms) AS f) AS forms

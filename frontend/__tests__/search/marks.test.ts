@@ -30,6 +30,7 @@ describe('markLine', () => {
     expect(marked('sign off now', said('sign'), { phrase: 'sign off', found: true }).spans).toEqual(['sign off'])
     expect(marked('İİ 予算', { plain: '予算', found: true }).spans).toEqual(['予算'])
     expect(marked('İ AI予算', { plain: 'ai予算', found: true }).spans).toEqual(['AI予算'])
+    expect(marked('ǅ予算', { plain: 'ǆ予算', found: true }).spans).toEqual(['ǅ予算'])
     expect(marked('İİ budget', said('budget')).spans).toEqual(['budget'])
   })
 })
