@@ -1,6 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import EditorHeader from '@/app/(app)/editor/[id]/components/EditorHeader'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -50,12 +50,17 @@ describe('EditorHeader', () => {
 })
 
 describe('the meeting date', () => {
-  const openForm = async (props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) => {
+  // The day it was added is Oct 19, 2026.
+  beforeEach(() => { vi.useFakeTimers({ now: new Date('2026-12-25T12:00:00Z'), toFake: ['Date'] }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  const openCalendar = async (props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) => {
     const onMeetingDateChange = vi.fn()
     renderHeader({ onMeetingDateChange, ...props })
     await userEvent.click(screen.getByRole('button', { name: /^Meeting date/ }))
-    return { onMeetingDateChange, field: screen.getByLabelText('When was this meeting?') }
+    return onMeetingDateChange
   }
+  const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
 
   test('is the day set', () => {
     renderHeader({ meetingDate: '2026-05-06' })
@@ -67,37 +72,59 @@ describe('the meeting date', () => {
     expect(screen.getByRole('button', { name: 'Meeting date, Oct 19, 2026. Change' })).toBeInTheDocument()
   })
 
-  test('is changed to the day picked', async () => {
-    const { onMeetingDateChange, field } = await openForm()
-    fireEvent.change(field, { target: { value: '2026-05-06' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(onMeetingDateChange.mock.calls).toEqual([['2026-05-06']])
-    expect(screen.queryByLabelText('When was this meeting?')).not.toBeInTheDocument()
+  test('opens straight on a calendar at the day shown, and picking a day sets it', async () => {
+    const changed = await openCalendar()
+    expect(screen.getByRole('button', { name: 'Monday, October 19, 2026' })).toHaveFocus()
+    await click('Previous month')
+    await click('Tuesday, September 8, 2026')
+    expect(changed.mock.calls).toEqual([['2026-09-08']])
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument()
+  })
+
+  test('reaches a day years back through the months', async () => {
+    const changed = await openCalendar()
+    await click('months')
+    await click('Previous year')
+    await click('Previous year')
+    await click('February 2024')
+    await click('Thursday, February 29, 2024')
+    expect(changed.mock.calls).toEqual([['2024-02-29']])
+  })
+
+  test('is set from the keyboard alone', async () => {
+    const changed = await openCalendar()
+    // Oct 19, the 18th, two weeks on to Nov 1, then that week's Monday.
+    await userEvent.keyboard('{ArrowLeft}{ArrowDown}{ArrowDown}{Home}')
+    expect(screen.getByRole('button', { name: 'Monday, October 26, 2026' })).toHaveFocus()
+    await userEvent.keyboard('{PageDown}{Enter}')
+    expect(changed.mock.calls).toEqual([['2026-11-26']])
   })
 
   test('can go back to the day it was added once one is set', async () => {
-    const { onMeetingDateChange } = await openForm({ meetingDate: '2026-05-06' })
-    expect(screen.getByText('Added on Oct 19, 2026.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Use the day it was added' }))
-    expect(onMeetingDateChange.mock.calls).toEqual([[null]])
+    const changed = await openCalendar({ meetingDate: '2026-05-06' })
+    await click('Use the day added, Oct 19, 2026')
+    expect(changed.mock.calls).toEqual([[null]])
   })
 
-  test('saving the day already shown changes nothing', async () => {
-    const { onMeetingDateChange } = await openForm()
-    expect(screen.queryByRole('button', { name: 'Use the day it was added' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(onMeetingDateChange).not.toHaveBeenCalled()
+  test('picking the day already shown changes nothing', async () => {
+    const changed = await openCalendar()
+    expect(screen.queryByRole('button', { name: /Use the day/ })).not.toBeInTheDocument()
+    await click('Monday, October 19, 2026')
+    expect(changed).not.toHaveBeenCalled()
   })
 
-  test.each([
-    ['2999-01-01', 'Choose today or an earlier day.'],
-    ['', 'Choose a day.'],
-    ['1026-05-06', 'Choose a day.'],
-  ])('refuses %j and stays open', async (value, message) => {
-    const { onMeetingDateChange, field } = await openForm()
-    fireEvent.change(field, { target: { value } })
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(screen.getByRole('alert')).toHaveTextContent(message)
-    expect(onMeetingDateChange).not.toHaveBeenCalled()
+  test('a day still to come can be neither picked nor reached', async () => {
+    const changed = await openCalendar({ meetingDate: '2026-12-25' })
+    await click('Saturday, December 26, 2026')
+    await click('Next month')
+    await userEvent.click(screen.getByRole('button', { name: 'Friday, December 25, 2026' }))
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  test('nothing can be picked while a change is blocked', async () => {
+    const changed = await openCalendar({ meetingDate: '2026-05-06', meetingDateBlocked: true })
+    await click('Thursday, May 7, 2026')
+    expect(changed).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Use the day/ })).toBeDisabled()
   })
 })
