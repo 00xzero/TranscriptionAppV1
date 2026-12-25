@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { APP_URL } from './e2e/stack/config.mjs'
 
 /**
- * Browser tests, grouped by domain in e2e/tests/. A test tagged @nightly is
+ * Browser tests, grouped by domain in e2e/tests/. A test tagged @full is
  * left out of the pull-request run (`npm run e2e:pr`). `npm run e2e:safari` runs
  * them in WebKit, the engine Safari is built on, but for the recordings: it has
  * no pretend microphone.

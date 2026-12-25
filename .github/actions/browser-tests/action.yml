@@ -5,6 +5,9 @@ inputs:
   command:
     description: The command to run.
     required: true
+  browser:
+    description: The browser to install, as Playwright names it.
+    default: chromium
   artifact:
     description: What to call the traces and logs. Each job of one run needs its own.
     default: browser-tests
@@ -23,7 +26,7 @@ runs:
     - run: npm ci
       shell: bash
       working-directory: frontend
-    - run: npx playwright install --with-deps chromium
+    - run: npx playwright install --with-deps ${{ inputs.browser }}
       shell: bash
       working-directory: frontend
     - run: ${{ inputs.command }}

@@ -12,7 +12,7 @@ async function identify(page: Page, speaker: string, name: string) {
   await expect(page.getByRole('button', { name: `Change speaker (${name})` }).first()).toBeVisible()
 }
 
-test('a speaker given a name has it everywhere, exports and other transcripts included', { tag: '@nightly' }, async ({ page, account }) => {
+test('a speaker given a name has it everywhere, exports and other transcripts included', { tag: '@full' }, async ({ page, account }) => {
   const id = await openNewTranscript(page, account)
   await identify(page, 'Speaker 3', 'Robin Example')
   await expect(page.getByRole('button', { name: 'Change speaker (Speaker 3)' })).toHaveCount(0)
@@ -40,7 +40,7 @@ test('a speaker given a name has it everywhere, exports and other transcripts in
   await expect(page.getByRole('region', { name: 'People' }).getByRole('link', { name: /Robin/ })).toHaveCount(1)
 })
 
-test('the audio plays, and jumps to the words clicked', { tag: '@nightly' }, async ({ page, account }) => {
+test('the audio plays, and jumps to the words clicked', { tag: '@full' }, async ({ page, account }) => {
   await upload(page, 'With sound', wav(90))
   await openTranscript(page, await transcriptId(account, 'With sound'))
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()
@@ -58,7 +58,7 @@ test('the audio plays, and jumps to the words clicked', { tag: '@nightly' }, asy
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })
 
-test('a waveform that could not be made is made when asked for again', { tag: '@nightly' }, async ({ page, account }) => {
+test('a waveform that could not be made is made when asked for again', { tag: '@full' }, async ({ page, account }) => {
   await upload(page, 'No waveform')
   const id = await transcriptId(account, 'No waveform')
   await expect.poll(() => storedFiles(account)).toHaveLength(3)

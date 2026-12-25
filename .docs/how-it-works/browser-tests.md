@@ -24,7 +24,7 @@ Whether the real engines still behave this way is not something these tests can 
 
 ## Safari
 
-`npm run e2e:safari` runs the same journeys in WebKit, the engine Safari is built on (`npx playwright install webkit` first). It is run by hand, not on GitHub. It leaves out recording, since WebKit has no pretend microphone, and it is not Safari itself: the Mac's audio, microphone and file handling still need a person to try them.
+`npm run e2e:safari` runs the same journeys in WebKit, the engine Safari is built on (`npx playwright install webkit` first). It is part of the full run, not of every pull request. It leaves out recording, since WebKit has no pretend microphone, and it is not Safari itself: the Mac's audio, microphone and file handling still need a person to try them.
 
 WebKit reports a request that begins as its page is left ("due to access control checks") as a page error even when the page catches it, so the journeys ignore that one message there.
 
@@ -34,7 +34,7 @@ WebKit reports a request that begins as its page is left ("due to access control
 - Find things by role and label, never by styling. Wait for what you need, never for a time.
 - Check the result a person would see, or what was stored (`db`, `storedFiles`). `db` passes every permission: use it to check, not to do what a person would do.
 - Spoil a request with `page.route` to test a failed or lost save.
-- Tag a slow or rarely broken journey `@nightly`: it stays out of the pull-request run.
+- Tag a slow or rarely broken journey `@full`: it stays out of the pull-request run and in the full one.
 - Every journey fails if the page throws an error that nothing catches, such as a server page that doesn't match the browser's.
 - Nothing is retried. A test that fails now and then is fixed or taken out.
 - Every failed journey attaches "transcriptions": its account's jobs as the database and the engine stand-ins hold them. Read it first when a transcript never came back.

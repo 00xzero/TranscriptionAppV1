@@ -35,7 +35,7 @@ npm run test:ci       # the same, one at a time
 npm run test:db       # database tests against the running local stack (leaves its data alone)
 npm run test:db:clean # the same on a throwaway stack built from the migrations; run it with nothing else running
 npm run e2e           # browser journeys on their own local stack (Docker and the Supabase CLI; no accounts or keys); add -- tests/editor to run some
-npm run e2e:safari    # the same in WebKit, without recording; run by hand
+npm run e2e:safari    # the same in WebKit, Safari's engine, without recording
 npm run e2e:down      # stop that stack and delete its database
 npm run test:breaks   # breaks features on purpose; each break in planted-breaks/ must turn its test red
 npm run db:types      # regenerate database.types.ts, after a migration
@@ -155,7 +155,7 @@ The layering is load-bearing. Respect it when adding code:
 
 - Browser journeys are in `frontend/e2e/tests/`, by domain (`.docs/how-it-works/browser-tests.md`). Use one only for what needs screen, server and database together, or a real browser; otherwise use the cheapest test that would catch the problem.
 - Vitest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
-- `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `nightly.yml` adds the slower journeys (`@nightly`) and every planted break. Merge only when it is green.
+- `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `full-run.yml` adds the slower journeys (`@full`), Safari's engine and every planted break, and runs only when asked: from the Actions tab, or by putting the label `full run` on a PR. Merge only when it is green.
 - A new or rewritten test counts once it has been seen to fail: break the feature and watch it go red. If the break matters (saving, recording, accounts, payment), keep it as a patch in `planted-breaks/`.
 - Give `beforeEach` a body in braces: Vitest calls whatever it returns as a clean-up. A stored snapshot that Vitest calls obsolete is no longer compared: fix its label, never write it again.
 - Never put real client names, people or upload titles in a test.

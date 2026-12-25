@@ -92,7 +92,7 @@ test('an upload that fails after stopping can be sent again', async ({ page, acc
   expect((await account.engineJobs())[0].audioBytes).toBeGreaterThan(SECONDS_OF_AUDIO)
 })
 
-test('a paused recording stands still, and carries on across pages', { tag: '@nightly' }, async ({ page, account }) => {
+test('a paused recording stands still, and carries on across pages', { tag: '@full' }, async ({ page, account }) => {
   await startRecording(page, 'Long meeting')
   await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(2)
   await page.getByRole('button', { name: 'Pause' }).click()
@@ -117,7 +117,7 @@ test('a paused recording stands still, and carries on across pages', { tag: '@ni
   expect((await account.engineJobs())[0].audioBytes).toBeGreaterThan(SECONDS_OF_AUDIO)
 })
 
-test('unplugging the microphone keeps what was recorded', { tag: '@nightly' }, async ({ page, account }) => {
+test('unplugging the microphone keeps what was recorded', { tag: '@full' }, async ({ page, account }) => {
   await page.addInitScript(() => {
     const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
     const streams: MediaStream[] = []

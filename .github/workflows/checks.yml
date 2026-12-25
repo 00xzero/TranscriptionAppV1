@@ -49,7 +49,7 @@ jobs:
       - run: npm ci
       - run: npm test
       # Breaks features on purpose and expects these tests to notice. The breaks
-      # that need a browser run in nightly.yml.
+      # that need a browser run in full-run.yml.
       - run: npm run test:breaks -- --quick
 
   database:

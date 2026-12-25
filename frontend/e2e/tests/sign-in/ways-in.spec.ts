@@ -35,7 +35,7 @@ async function signUp(page: Page) {
   return email
 }
 
-test('a new account is confirmed by the emailed code, and only the newest one', { tag: '@nightly' }, async ({ signedOut: page }) => {
+test('a new account is confirmed by the emailed code, and only the newest one', { tag: '@full' }, async ({ signedOut: page }) => {
   const email = await signUp(page)
   const first = (await inbox(email)).code!
   await lateFrames(page)
@@ -55,7 +55,7 @@ test('a new account is confirmed by the emailed code, and only the newest one', 
   await expect(page.getByRole('heading', { name: 'A page waiting for a voice' })).toBeVisible()
 })
 
-test('a code entered too late asks them to sign in again', { tag: '@nightly' }, async ({ signedOut: page }) => {
+test('a code entered too late asks them to sign in again', { tag: '@full' }, async ({ signedOut: page }) => {
   const email = await signUp(page)
   // What is left once the ten minutes are over: the browser drops the attempt.
   await page.context().clearCookies()
@@ -132,7 +132,7 @@ test('three first sign-ins at once make one account', async ({ browser, account 
   await Promise.all(pages.map((page) => page.context().close()))
 })
 
-test('a session that ends while text is unsaved still hands the text over', { tag: '@nightly' }, async ({ signedOut: page }) => {
+test('a session that ends while text is unsaved still hands the text over', { tag: '@full' }, async ({ signedOut: page }) => {
   await allowClipboard(page.context())
   const account = await Account.create({ tokenLife: '20s' })
   await page.goto('/auth')

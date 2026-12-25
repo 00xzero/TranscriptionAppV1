@@ -47,7 +47,7 @@ test('every format opens, holds every word, and is dated where the person is', a
   expect(cues).toEqual(said)
 })
 
-test('with a save failing, the export says so and can go ahead without it', { tag: '@nightly' }, async ({ page, account }) => {
+test('with a save failing, the export says so and can go ahead without it', { tag: '@full' }, async ({ page, account }) => {
   const id = await openNewTranscript(page, account)
   const said = await storedText(id)
   await page.route(SAVE_TEXT, (route) => route.fulfill({ status: 400, json: { code: '22023', message: 'refused by the test' } }))

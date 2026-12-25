@@ -17,7 +17,7 @@ test('a failed transcription says so in our words, and starting it again works',
   expect(await account.engineJobs()).toHaveLength(2)
 })
 
-test('an engine that turns the job down is asked again, then we say so', { tag: '@nightly' }, async ({ page, account }) => {
+test('an engine that turns the job down is asked again, then we say so', { tag: '@full' }, async ({ page, account }) => {
   test.setTimeout(300_000)
   await account.engine('refuse')
   await upload(page, 'Turned down')
