@@ -3,7 +3,14 @@ name: Nightly
 # The slower browser journeys, and the planted breaks that need a browser.
 on:
   schedule:
-    - cron: '30 2 * * *'
+    # Off the half hour, when GitHub is busiest and starts scheduled runs late or not at all.
+    - cron: '17 2 * * *'
+  # A change to this run itself shows its result before it is merged.
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - .github/actions/browser-tests/**
+      - frontend/scripts/planted-breaks.mjs
   workflow_dispatch:
 
 permissions:
