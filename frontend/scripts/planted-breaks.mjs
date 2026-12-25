@@ -8,6 +8,8 @@
 //   npm run test:breaks -- recording  # those whose file name contains "recording"
 //   npm run test:breaks -- --quick    # those a browser isn't needed for
 //   npm run test:breaks -- --part=1/3 # every third one, to share them between machines
+//   npm run test:breaks -- --browser  # the others, for the full run: without trying each test
+//                                     # unbroken first, as GitHub's other jobs do that
 //
 // A patch starts with a sentence on what a person would see, then:
 //   test: <runner> <arguments>   the command that should catch it (run with npx)
@@ -50,12 +52,13 @@ function failedAt(output, name, code) {
 }
 
 const quick = process.argv.includes('--quick')
+const browser = process.argv.includes('--browser')
 const filter = process.argv.slice(2).find((argument) => !argument.startsWith('--')) ?? ''
 const [part, parts] = (process.argv.find((argument) => argument.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number)
 if (!(part >= 1 && part <= parts)) throw new Error('--part takes the form 1/3')
 const needsBrowser = (name) => header(readFileSync(path.join(PATCHES, name), 'utf8'), 'test').startsWith('playwright')
 const names = readdirSync(PATCHES)
-  .filter((name) => name.endsWith('.patch') && name.includes(filter) && !(quick && needsBrowser(name)))
+  .filter((name) => name.endsWith('.patch') && name.includes(filter) && !(quick && needsBrowser(name)) && !(browser && !needsBrowser(name)))
   .sort()
   .filter((_, index) => index % parts === part - 1)
 if (names.length === 0) {
@@ -92,8 +95,8 @@ try {
     const expected = header(text, 'fails')
     const line = runner === 'playwright' ? header(text, 'at') : null
 
-    const before = outputUnbroken(runner, args)
-    if (!before.ok) {
+    const before = browser ? null : outputUnbroken(runner, args)
+    if (before && !before.ok) {
       missed += 1
       console.log(`✗ ${name.replace(/\.patch$/, '')}: its test already fails without the break\n${before.output.split('\n').slice(-80).join('\n')}`)
       continue

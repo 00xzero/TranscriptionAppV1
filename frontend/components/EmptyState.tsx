@@ -56,7 +56,7 @@ export function EmptyState({
       // Full size crops to the drawing, so it fills its box; compact keeps the margins.
       controlsRef.current = mountFigure(figure, host, { tight: !compact })
       controlsRef.current.arrive()
-    })
+    }, () => { /* The drawing didn't load, as when the page is left at once: the words are enough. */ })
     return () => {
       cancelled = true
       controlsRef.current?.destroy()

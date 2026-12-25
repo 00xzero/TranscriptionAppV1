@@ -5,6 +5,9 @@ inputs:
   command:
     description: The command to run.
     required: true
+  browser:
+    description: The browser to install, as Playwright names it.
+    default: chromium
   artifact:
     description: What to call the traces and logs. Each job of one run needs its own.
     default: browser-tests
@@ -23,9 +26,33 @@ runs:
     - run: npm ci
       shell: bash
       working-directory: frontend
-    - run: npx playwright install --with-deps chromium
+    # The database, the build and the browser take two minutes one after another,
+    # so they go side by side. Chromium needs nothing the runner lacks. WebKit
+    # needs 190 system packages, which can take minutes to come from Ubuntu, so it
+    # runs in Playwright's own image, which has them.
+    - run: |
+        node e2e/stack/stack.mjs services > "$RUNNER_TEMP/services.log" 2>&1 & services=$!
+        node e2e/stack/stack.mjs build > "$RUNNER_TEMP/build.log" 2>&1 & build=$!
+        if [ "$BROWSER" = webkit ]; then
+          version=$(node -p "require('@playwright/test/package.json').version")
+          docker run -d --network host --ipc host -v "$PWD/node_modules:/w/node_modules:ro" -w /w \
+            "mcr.microsoft.com/playwright:v$version-noble" \
+            node node_modules/playwright/cli.js run-server --port 3999 --host 127.0.0.1
+          echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3999/" >> "$GITHUB_ENV"
+        else
+          npx playwright install --only-shell "$BROWSER"
+        fi
+        echo "Browser ready: $(date -u +%T)"
+        wait $build && built=0 || built=$?
+        echo "App built: $(date -u +%T)"
+        wait $services && started=0 || started=$?
+        echo "Services up: $(date -u +%T)"
+        cat "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/services.log"
+        exit $((built || started))
       shell: bash
       working-directory: frontend
+      env:
+        BROWSER: ${{ inputs.browser }}
     - run: ${{ inputs.command }}
       shell: bash
       working-directory: frontend

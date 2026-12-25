@@ -20,6 +20,8 @@ PROJECT_ID="transcription-app-testdb"
 WORK="$(mktemp -d)"
 
 cleanup() {
+  # GitHub throws the whole machine away.
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then return; fi
   supabase stop --no-backup --workdir "$WORK" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }

@@ -3,7 +3,7 @@ import {
   FIRST_LINE, openNewTranscript, openTranscript, storedFirstParagraph, storedText, transcriptId, typeInFirstParagraph, upload,
 } from '../../steps'
 
-test('split, replace all, undo and redo are all stored', { tag: '@nightly' }, async ({ page, account }) => {
+test('split, replace all, undo and redo are all stored', { tag: '@full' }, async ({ page, account }) => {
   const id = await openNewTranscript(page, account)
   const original = await storedText(id)
   const undo = page.getByRole('button', { name: /^Undo/ }).first()
@@ -57,7 +57,7 @@ test("a tab left behind never overwrites another tab's words", async ({ page, ac
   expect(await storedFirstParagraph(id)).toBe('Typed in the first tab.')
 })
 
-test('typing goes on while offline, and is saved on coming back', { tag: '@nightly' }, async ({ page, account, context }) => {
+test('typing goes on while offline, and is saved on coming back', { tag: '@full' }, async ({ page, account, context }) => {
   const id = await openNewTranscript(page, account)
   await context.setOffline(true)
   await typeInFirstParagraph(page, 'Typed offline.')
@@ -71,7 +71,7 @@ test('typing goes on while offline, and is saved on coming back', { tag: '@night
   await expect(page.getByText('Typed offline, and then some more.')).toBeVisible()
 })
 
-test('a long transcript is searched, scrolled and brought back to the audio', { tag: '@nightly' }, async ({ page, account }) => {
+test('a long transcript is searched, scrolled and brought back to the audio', { tag: '@full' }, async ({ page, account }) => {
   await account.engine('long')
   await upload(page, 'All-day workshop')
   await page.goto(`/editor/${await transcriptId(account, 'All-day workshop')}`)

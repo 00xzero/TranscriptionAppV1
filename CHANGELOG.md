@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-25] - Browser journeys in Safari's engine, and a full run on request
+
+- `npm run e2e:safari` runs every journey but recording and playing the audio in WebKit. It found one fault: an empty page's drawing that didn't load threw an error nothing caught. Those two still have to be tried in Safari by hand.
+- The slow tests no longer run every night. The full run starts from GitHub's Actions tab, or with the label `full run` on a pull request. The checks on pull requests no longer repeat after the merge, and no job takes more than five minutes.
+
 ## [2026-12-24] - Fixes and stronger tests from an outside review
 
 - On a busy computer, the first digits of an emailed code could be lost while typing. The boxes now take every digit, and the first is ready to type in.

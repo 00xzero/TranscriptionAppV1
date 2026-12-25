@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises'
 import JSZip from 'jszip'
 import { db, expect, test } from '../../fixtures'
-import { download, openNewTranscript, SAVE_TEXT, storedText, typeInFirstParagraph } from '../../steps'
+import { contentOf, download, openNewTranscript, SAVE_TEXT, storedText, typeInFirstParagraph } from '../../steps'
 
 test.use({ timezoneId: 'Pacific/Auckland' })
 
@@ -48,7 +47,7 @@ test('every format opens, holds every word, and is dated where the person is', a
   expect(cues).toEqual(said)
 })
 
-test('with a save failing, the export says so and can go ahead without it', { tag: '@nightly' }, async ({ page, account }) => {
+test('with a save failing, the export says so and can go ahead without it', { tag: '@full' }, async ({ page, account }) => {
   const id = await openNewTranscript(page, account)
   const said = await storedText(id)
   await page.route(SAVE_TEXT, (route) => route.fulfill({ status: 400, json: { code: '22023', message: 'refused by the test' } }))
@@ -62,7 +61,7 @@ test('with a save failing, the export says so and can go ahead without it', { ta
 
   const downloading = page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Export anyway' }).click()
-  const text = await readFile(await (await downloading).path(), 'utf8')
+  const text = (await contentOf(await downloading)).toString('utf8')
   expect(text).toContain(said[0])
   expect(text).not.toContain('Never saved.')
 })

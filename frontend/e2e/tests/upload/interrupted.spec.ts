@@ -7,7 +7,7 @@ import { wav } from '../../audio'
 const LONG = () => wav(900, 'long-interview.wav')
 const PARTS = '**/storage/v1/upload/resumable/**'
 
-test('an upload that breaks off carries on from where it stopped', { tag: '@nightly' }, async ({ page, account }) => {
+test('an upload that breaks off carries on from where it stopped', { tag: '@full' }, async ({ page, account }) => {
   // The first 6 MB go up with the request that opens the upload; nothing after that gets through.
   await page.route(PARTS, (route) =>
     route.request().method() === 'PATCH' ? route.abort('connectionreset') : route.continue())
@@ -29,7 +29,7 @@ test('an upload that breaks off carries on from where it stopped', { tag: '@nigh
   expect(await account.engineJobs()).toHaveLength(1)
 })
 
-test('cancelling halfway through leaves nothing behind', { tag: '@nightly' }, async ({ page, account }) => {
+test('cancelling halfway through leaves nothing behind', { tag: '@full' }, async ({ page, account }) => {
   let parts = 0
   await page.route(PARTS, (route) => {
     if (route.request().method() !== 'PATCH' || ++parts === 1) return route.continue()

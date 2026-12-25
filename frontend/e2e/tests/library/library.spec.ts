@@ -96,7 +96,7 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   await expect(second.getByRole('listitem').filter({ hasText: 'Interview two' })).toHaveCount(0)
 })
 
-test('changing something another tab has deleted says what is gone', { tag: '@nightly' }, async ({ page, account, context }) => {
+test('changing something another tab has deleted says what is gone', { tag: '@full' }, async ({ page, account, context }) => {
   await createProject(page, 'Short lived')
   await page.goto('/')
   await upload(page, 'Old call')
@@ -129,7 +129,7 @@ test('changing something another tab has deleted says what is gone', { tag: '@ni
   await expect(rename.getByText('That project no longer exists.')).toBeVisible()
 })
 
-test('a list left open follows what another tab adds, renames and deletes', { tag: '@nightly' }, async ({ page, account, context }) => {
+test('a list left open follows what another tab adds, renames and deletes', { tag: '@full' }, async ({ page, account, context }) => {
   const second = await context.newPage()
   await second.goto('/transcripts')
   await upload(page, 'Draft name')
@@ -177,7 +177,7 @@ test('a project delete whose answer is lost can be finished by trying again', as
   expect(await storedFiles(account)).toEqual([])
 })
 
-test('a long name never covers the buttons beside it', { tag: '@nightly' }, async ({ page, account }) => {
+test('a long name never covers the buttons beside it', { tag: '@full' }, async ({ page, account }) => {
   // One unbroken word, as a file's name often is.
   const title = 'Recording_'.repeat(12)
   await upload(page, title)

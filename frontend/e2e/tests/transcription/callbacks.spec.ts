@@ -39,7 +39,7 @@ for (const [engine, name, firstWords] of [
   ['soniox', 'Soniox v5', /^Good morning, everyone\./],
   ['assemblyai', 'AssemblyAI Universal-3.5 Pro', /^So, um, I was thinking/],
 ] as const) {
-  test(`${name} transcribes, and its own copy is deleted`, { tag: '@nightly' }, async ({ page, account }) => {
+  test(`${name} transcribes, and its own copy is deleted`, { tag: '@full' }, async ({ page, account }) => {
     await upload(page, 'Other engine', undefined, name)
     const id = await transcriptId(account, 'Other engine')
     await page.goto(`/editor/${id}`)

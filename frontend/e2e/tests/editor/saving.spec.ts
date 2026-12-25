@@ -1,5 +1,5 @@
 import { expect, test } from '../../fixtures'
-import { openNewTranscript, SAVE_TEXT, storedFirstParagraph, typeInFirstParagraph } from '../../steps'
+import { allowClipboard, openNewTranscript, SAVE_TEXT, storedFirstParagraph, typeInFirstParagraph } from '../../steps'
 
 test('an edit is there after leaving, and after a reload', async ({ page, account }) => {
   const id = await openNewTranscript(page, account)
@@ -36,7 +36,7 @@ test('a save whose answer is lost is neither lost nor refused', async ({ page, a
 })
 
 test('leaving while a save fails offers to stay, copy the text or leave', async ({ page, account, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await allowClipboard(context)
   const id = await openNewTranscript(page, account)
   const before = await storedFirstParagraph(id)
   await page.route(SAVE_TEXT, (route) => route.fulfill({ status: 400, json: { code: '22023', message: 'refused by the test' } }))

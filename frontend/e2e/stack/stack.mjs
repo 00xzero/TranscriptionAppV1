@@ -6,9 +6,13 @@
 //   node e2e/stack/stack.mjs down   stop it and delete its database
 //
 // `up` starts only what is missing, and rebuilds the app only when its code
-// changed. Playwright calls it before every run.
+// changed. Playwright calls it before every run. On GitHub its two slow parts
+// are done side by side first, while the browser is installed:
+//
+//   node e2e/stack/stack.mjs services   everything but the app
+//   node e2e/stack/stack.mjs build      the app; needs nothing running
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, createHmac, generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -168,7 +172,21 @@ async function inngest() {
   await waitFor('Inngest', () => answers(`${INNGEST_URL}/dev`), 60)
 }
 
-async function app(keys) {
+/**
+ * The keys Supabase will have once it is up: its command line signs the same
+ * ones on every machine. Should that change, `up` builds again with the real ones.
+ */
+function expectedKeys() {
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const key = (role) => {
+    const body = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss: 'supabase-demo', role, exp: 1983812996 })}`
+    return `${body}.${createHmac('sha256', 'super-secret-jwt-token-with-at-least-32-characters-long').update(body).digest('base64url')}`
+  }
+  return { anonKey: key('anon'), serviceKey: key('service_role') }
+}
+
+/** Builds the app if its code or settings changed. Returns whether it did, and what to run it with. */
+function build(keys) {
   const settings = appEnv(keys)
   assertLocal(settings)
   // Only what a process needs from the shell: a setting left there for the
@@ -179,13 +197,20 @@ async function app(keys) {
   const hash = createHash('sha256').update(JSON.stringify(settings)).update(hashOf(FRONTEND, (file) => !notApp.test(file))).digest('hex')
   const code = changed('app', hash)
   if (code.yes) {
+    mkdirSync(LOGS, { recursive: true })
     code.forget()
     stop('app')
     log('Building the app')
     copyApp(APP)
     run(process.execPath, ['node_modules/next/dist/bin/next', 'build'], { cwd: APP, env })
     code.done()
-  } else if (await answers(`${APP_URL}/auth`)) return
+  }
+  return { built: code.yes, env }
+}
+
+async function app(keys) {
+  const { built, env } = build(keys)
+  if (!built && await answers(`${APP_URL}/auth`)) return
   log('Starting the app')
   await start('app', ['node_modules/next/dist/bin/next', 'start', '-p', String(PORTS.app), '-H', '0.0.0.0'], { cwd: APP, env, url: `${APP_URL}/auth` })
 }
@@ -207,12 +232,17 @@ async function register() {
   }, 20)
 }
 
-export async function up() {
+async function services() {
   mkdirSync(LOGS, { recursive: true })
   signingKey()
   await fakes()
   // Supabase reads the stand-in's signing keys as it starts, so it comes after.
   const [keys] = await Promise.all([database(), inngest()])
+  return keys
+}
+
+export async function up() {
+  const keys = await services()
   await app(keys)
   await register()
   return keys
@@ -227,14 +257,14 @@ export function down() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const command = { up, down }[process.argv[2]]
+  const command = { up, down, services, build: () => build(expectedKeys()) }[process.argv[2]]
   if (!command) {
-    console.error('Usage: node e2e/stack/stack.mjs up | down')
+    console.error('Usage: node e2e/stack/stack.mjs up | down | services | build')
     process.exit(2)
   }
   try {
     await command()
-    log(process.argv[2] === 'up' ? `Ready: ${APP_URL} (logs in ${LOGS})` : 'Stopped')
+    log({ up: `Ready: ${APP_URL} (logs in ${LOGS})`, down: 'Stopped' }[process.argv[2]] ?? `Done: ${process.argv[2]}`)
   } catch (error) {
     console.error(`[stack] ${error.message}`)
     process.exit(1)
