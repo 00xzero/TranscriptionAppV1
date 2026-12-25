@@ -1207,6 +1207,26 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     expect(supabaseQueries.setSegmentTexts).not.toHaveBeenCalled()
   })
 
+  test('a meeting date changed in another tab shows on coming back, and an open form never puts the old one back', async () => {
+    const user = userEventLib.setup()
+    const opened = makeTranscript({ meeting_date: '2026-05-06' })
+    ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValueOnce(opened)
+    renderEditorScreen(opened)
+    await waitForEditorContent()
+    // Everything the page reads as it opens is in.
+    await act(async () => {})
+    await user.click(screen.getByRole('button', { name: 'Meeting date, May 6, 2026. Change' }))
+    expect(screen.getByLabelText('When was this meeting?')).toHaveValue('2026-05-06')
+
+    ;(supabaseQueries.fetchTranscriptById as Mock).mockResolvedValueOnce(makeTranscript({ meeting_date: '2026-05-07' }))
+    act(() => { window.dispatchEvent(new Event('focus')) })
+
+    await waitFor(() => expect(screen.getByLabelText('When was this meeting?')).toHaveValue('2026-05-07'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('button', { name: 'Meeting date, May 7, 2026. Change' })).toBeInTheDocument()
+    expect(supabaseQueries.setTranscriptMeetingDate).not.toHaveBeenCalled()
+  })
+
   test('labels unassigned segments Unknown speaker', async () => {
     renderEditorScreen()
 

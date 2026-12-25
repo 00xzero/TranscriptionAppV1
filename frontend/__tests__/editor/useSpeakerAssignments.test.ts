@@ -70,7 +70,7 @@ function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
     const history = useEditorHistory({ enqueue, holds, reveal: () => {}, refresh: () => refreshRef.current(),
       isReconnecting: () => false, reconnecting: false })
     const hook = useSpeakerAssignments({ transcriptId: 't1', speakers, speakersStore, segments, segmentsStore, peopleContext,
-      setPeopleContext, enqueue, reloadSegments, isLoaded: () => loaded, send: sendOnce, history, holds })
+      setPeopleContext, enqueue, reloadSegments, refreshDate: async () => {}, isLoaded: () => loaded, send: sendOnce, history, holds })
     refreshRef.current = hook.refresh
     return { ...hook, segments, speakers, peopleContext, enqueue, segmentsStore, speakersStore, history, holds }
   })

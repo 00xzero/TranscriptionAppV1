@@ -34,7 +34,7 @@ Every editor write (text saves, speaker actions, splits, titles) runs through on
 
 ## Lost answers and refreshes
 
-Each write names what it expects to replace and recognises its own earlier success, so the editor resends one whose answer was lost until the database answers (`lib/editor/untilAnswered.ts`), showing "Reconnecting…" meanwhile; a resend that finds something else refreshes and clears the history. A refresh reads segments and speakers together (`get_editor_segment_snapshot`), so a segment never arrives without its speaker; the first load still reads them apart.
+Each write names what it expects to replace and recognises its own earlier success, so the editor resends one whose answer was lost until the database answers (`lib/editor/untilAnswered.ts`), showing "Reconnecting…" meanwhile; a resend that finds something else refreshes and clears the history. A refresh reads segments and speakers together (`get_editor_segment_snapshot`), so a segment never arrives without its speaker; the first load still reads them apart. Coming back to the tab refreshes these, the people and the meeting date.
 
 ## Exports
 

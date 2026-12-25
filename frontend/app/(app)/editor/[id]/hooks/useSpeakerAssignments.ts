@@ -57,7 +57,7 @@ function speakerStep(label: string, failure: string, ids: readonly string[], ops
 }
 
 export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, segments, segmentLayout = segments, segmentsStore, peopleContext,
-  setPeopleContext, enqueue, reloadSegments, isLoaded, send, history, holds }: {
+  setPeopleContext, enqueue, reloadSegments, refreshDate, isLoaded, send, history, holds }: {
   transcriptId: string
   speakers: Speaker[]
   /** The same speakers, live: actions change them, and reloading segments replaces them. */
@@ -74,6 +74,8 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
    * False if the database refused the read; throws SendClosed once the editor has closed.
    */
   reloadSegments: () => Promise<boolean>
+  /** Reads the meeting date again, when the user comes back to the tab. */
+  refreshDate: () => Promise<void>
   /** False until the editor's first load has shown segments. */
   isLoaded: () => boolean
   /** Sends a write or read until the database answers it. */
@@ -166,7 +168,11 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
       if (document.visibilityState === 'hidden' || refreshing) return
       refreshing = true
       void enqueue(async () => {
-        try { if (isLoaded()) await refresh() } finally { refreshing = false }
+        try {
+          if (!isLoaded()) return
+          await refresh()
+          await refreshDate()
+        } finally { refreshing = false }
       }, 'read')
     }
     window.addEventListener('focus', onReturn)
@@ -175,7 +181,7 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
       window.removeEventListener('focus', onReturn)
       document.removeEventListener('visibilitychange', onReturn)
     }
-  }, [enqueue, refresh, isLoaded])
+  }, [enqueue, refresh, refreshDate, isLoaded])
 
   const presentation = useMemo(() => resolveSpeakerPresentation(speakers, segmentLayout, peopleContext.people),
     [speakers, segmentLayout, peopleContext.people])

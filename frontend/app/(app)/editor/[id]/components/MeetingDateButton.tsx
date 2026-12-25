@@ -35,6 +35,8 @@ export function MeetingDateButton({ createdAt, meetingDate, onChange, blocked }:
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72" aria-label="Meeting date">
         <MeetingDateForm
+          // Starts again on a date that arrives while it is open, so Save can't put the old one back.
+          key={meetingDate}
           day={day}
           addedOn={createdAt}
           isSet={meetingDate !== null}

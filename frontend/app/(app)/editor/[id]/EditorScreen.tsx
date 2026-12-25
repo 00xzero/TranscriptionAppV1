@@ -179,6 +179,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     setPeopleContext: data.setPeopleContext,
     enqueue,
     reloadSegments: editing.reloadSegments,
+    refreshDate: meetingDate.refresh,
     isLoaded: data.isLoaded,
     send,
     history,

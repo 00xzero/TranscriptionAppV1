@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { setTranscriptMeetingDate } from '@/lib/supabase/queries'
-import type { Send } from '@/lib/editor/untilAnswered'
+import { fetchTranscriptById, setTranscriptMeetingDate } from '@/lib/supabase/queries'
+import { SendClosed, type Send } from '@/lib/editor/untilAnswered'
 import { changedSince } from '@/core/db-errors'
 import type { EditorHistory, HistoryStep } from './useEditorHistory'
 import type { SegmentHolds } from './useSegmentHolds'
@@ -50,5 +50,19 @@ export function useMeetingDateEditing({ transcriptId, meetingDate, setMeetingDat
     original(step, () => write(before, after))
   }, [blocked, original, send, transcriptId, setMeetingDate, onSaved])
 
-  return { change, blocked: blocked(TOUCHES) }
+  /** Reads the date again, for one changed in another tab. Runs inside the write queue. */
+  const refresh = useCallback(async () => {
+    try {
+      const row = await send(() => fetchTranscriptById(transcriptId))
+      if (!row) return
+      const changed = row.meeting_date !== current.current
+      current.current = row.meeting_date
+      setMeetingDate(row.meeting_date)
+      if (changed) onSaved(row.meeting_date)
+    } catch (error) {
+      if (!(error instanceof SendClosed)) console.error(`Failed to refresh the meeting date of transcript ${transcriptId}:`, error)
+    }
+  }, [send, transcriptId, setMeetingDate, onSaved])
+
+  return { change, refresh, blocked: blocked(TOUCHES) }
 }
