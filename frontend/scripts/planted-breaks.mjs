@@ -9,7 +9,7 @@
 //   npm run test:breaks -- --quick    # those a browser isn't needed for
 //   npm run test:breaks -- --part=1/3 # every third one, to share them between machines
 //   npm run test:breaks -- --broken-only # don't try each test without its break first;
-//                                     # for the full run, whose other jobs do that
+//                                     # for the full run, as GitHub's other jobs do that
 //
 // A patch starts with a sentence on what a person would see, then:
 //   test: <runner> <arguments>   the command that should catch it (run with npx)

@@ -23,7 +23,7 @@ env:
 
 jobs:
   journeys:
-    name: Every browser journey (${{ matrix.part }} of 2)
+    name: Slower browser journeys (${{ matrix.part }} of 2)
     if: github.event_name != 'pull_request' || github.event.label.name == 'full run'
     runs-on: ubuntu-latest
     strategy:
@@ -35,38 +35,38 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run e2e -- --shard=${{ matrix.part }}/2
-          artifact: browser-tests-${{ matrix.part }}
+          command: npm run e2e -- --grep @full --shard=${{ matrix.part }}/2
+          artifact: browser-tests-full-${{ matrix.part }}
 
   safari:
-    name: Safari's engine (${{ matrix.part }} of 3)
+    name: Safari's engine (${{ matrix.part }} of 4)
     if: github.event_name != 'pull_request' || github.event.label.name == 'full run'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run e2e:safari -- --shard=${{ matrix.part }}/3
+          command: npm run e2e:safari -- --shard=${{ matrix.part }}/4
           browser: webkit
           artifact: browser-tests-safari-${{ matrix.part }}
 
   breaks:
-    name: Planted breaks (${{ matrix.part }} of 5)
+    name: Planted breaks (${{ matrix.part }} of 7)
     if: github.event_name != 'pull_request' || github.event.label.name == 'full run'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5]
+        part: [1, 2, 3, 4, 5, 6, 7]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run test:breaks -- --broken-only --part=${{ matrix.part }}/5
+          command: npm run test:breaks -- --broken-only --part=${{ matrix.part }}/7
           artifact: planted-breaks-${{ matrix.part }}

@@ -72,11 +72,16 @@ jobs:
       - run: npm run test:db:clean
 
   browser:
-    name: Browser journeys
+    name: Browser journeys (${{ matrix.part }} of 2)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run e2e:pr
+          command: npm run e2e:pr -- --shard=${{ matrix.part }}/2
+          artifact: browser-tests-${{ matrix.part }}

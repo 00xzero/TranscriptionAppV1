@@ -39,7 +39,8 @@ export default defineConfig({
   use: {
     baseURL: APP_URL,
     actionTimeout: 15_000,
-    trace: 'retain-on-failure',
+    // On GitHub without the film of the screen, which costs every test a seventh of its time.
+    trace: { mode: 'retain-on-failure', screenshots: !process.env.CI },
   },
   projects: [process.env.E2E_BROWSER === 'webkit' ? webkit : chromium],
 })

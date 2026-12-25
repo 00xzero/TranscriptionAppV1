@@ -40,4 +40,4 @@ WebKit reports a request that begins as its page is left ("due to access control
 - No job on GitHub may take more than five minutes. When one gets near it, make the tests quicker or share them between more machines (`--shard`, `--part`); each machine costs about two minutes of setting up.
 - Nothing is retried. A test that fails now and then is fixed or taken out.
 - Every failed journey attaches "transcriptions": its account's jobs as the database and the engine stand-ins hold them. Read it first when a transcript never came back.
-- A failure keeps its trace: `npx playwright show-trace test-results/…/trace.zip`. In a pull request, traces and logs are in the run's artifacts.
+- A failure keeps its trace: `npx playwright show-trace test-results/…/trace.zip`. In a pull request, traces and logs are in the run's artifacts. Those traces have each page as it was, step by step, but no film.
