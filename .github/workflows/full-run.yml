@@ -1,7 +1,7 @@
 name: Full run
 
 # Everything the pull-request checks leave out: the slower browser journeys,
-# the journeys in Safari's engine, and the planted breaks. It takes most of
+# the journeys in Safari's engine, and the planted breaks that need a browser. It takes most of
 # an hour of GitHub's time, so it runs only when asked: "Run workflow" in the
 # Actions tab, or the label "full run" on a pull request. It is shared between
 # machines so that no job takes more than five minutes: add a part when one does.
@@ -56,17 +56,17 @@ jobs:
           artifact: browser-tests-safari-${{ matrix.part }}
 
   breaks:
-    name: Planted breaks (${{ matrix.part }} of 7)
+    name: Planted breaks (${{ matrix.part }} of 9)
     if: github.event_name != 'pull_request' || github.event.label.name == 'full run'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/browser-tests
         with:
-          command: npm run test:breaks -- --broken-only --part=${{ matrix.part }}/7
+          command: npm run test:breaks -- --browser --part=${{ matrix.part }}/9
           artifact: planted-breaks-${{ matrix.part }}
