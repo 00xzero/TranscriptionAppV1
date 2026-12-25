@@ -363,6 +363,7 @@ export async function stopAndFinalize(): Promise<void> {
     keyTerms: store.snapshot.keyTerms,
     transcriptionOptions: store.snapshot.transcriptionOptions,
     projectId: store.snapshot.projectId,
+    startedAt: store.snapshot.startedAt,
   }
   store.runtime.chunks = []
   store.runtime.bytesSoFar = 0

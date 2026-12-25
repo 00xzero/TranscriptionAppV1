@@ -47,7 +47,7 @@ vi.mock('@/components/ui/avatar', () => ({
 const drawn = () => [...new Set(mockDrawn.mock.calls.map(([id]) => id))]
 const STAMP = '2026-12-01T00:00:00Z'
 const summary = (id: string, overrides: Partial<TranscriptSummary> = {}): TranscriptSummary => ({
-  id, project_id: null, title: id, status: 'completed', duration_seconds: 60, created_at: STAMP, updated_at: STAMP, ...overrides,
+  id, project_id: null, title: id, status: 'completed', duration_seconds: 60, meeting_date: null, created_at: STAMP, updated_at: STAMP, ...overrides,
 })
 
 let rows: TranscriptSummary[]

@@ -24,6 +24,7 @@ import { SpeakerSummaryButton } from './components/SpeakerSummaryButton'
 import { SpeakersSidebar, SpeakersSidebarText, type SpeakersSidebarHandle } from './components/SpeakersSidebar'
 import { useEditorData, wordTimingsFailedToast } from './hooks/useEditorData'
 import { useTranscriptTitleEditing } from './hooks/useTranscriptTitleEditing'
+import { useMeetingDateEditing } from './hooks/useMeetingDateEditing'
 import { useTranscriptTags } from './hooks/useTranscriptTags'
 import { EditorTagRow } from './components/EditorTagRow'
 import { useTranscriptMutations } from './hooks/useTranscriptMutations'
@@ -142,6 +143,21 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     holds,
   })
 
+  const handleMeetingDateSaved = useCallback((date: string | null) => {
+    mutateTranscripts((current) => current.map((transcript) =>
+      transcript.id === transcriptId ? { ...transcript, meeting_date: date } : transcript))
+  }, [mutateTranscripts, transcriptId])
+
+  const meetingDate = useMeetingDateEditing({
+    transcriptId,
+    meetingDate: data.transcriptMeetingDate,
+    setMeetingDate: data.setTranscriptMeetingDate,
+    onSaved: handleMeetingDateSaved,
+    send,
+    history,
+    holds,
+  })
+
   // Leaving waits for what the editor has not saved yet.
   const leaving = useLeaveEditor({ queue: enqueue, editing, unsavedTitle: title.unsavedTitle, reconnecting })
   const { abandon } = leaving
@@ -221,10 +237,12 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
         const [peopleRead, row, tagsRead] = await Promise.all([
           speakerHook.refreshPeople(), titleRead, transcriptTags.reload(),
         ])
-        // A title that was read is shown even when another read failed.
+        // A title and meeting date that were read are shown even when another read failed.
         if (row) {
           data.setTranscriptTitle(row.title)
           handleTitleSaved(row.title)
+          data.setTranscriptMeetingDate(row.meeting_date)
+          handleMeetingDateSaved(row.meeting_date)
         }
         const read = peopleRead && !!row && tagsRead
         if (!recovered) return read
@@ -536,6 +554,9 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
             <EditorHeader
               displayTitle={actionTarget.title}
               transcriptCreatedAt={data.transcriptCreatedAt}
+              meetingDate={data.transcriptMeetingDate}
+              onMeetingDateChange={meetingDate.change}
+              meetingDateBlocked={meetingDate.blocked}
               transcriptDurationSecs={data.transcriptDurationSecs}
               engineLabel={data.transcriptEngine ? engineLabel(data.transcriptEngine, data.transcriptEngineModel) : null}
               speakerSummary={speakerOverview.rows.length > 0 ? (

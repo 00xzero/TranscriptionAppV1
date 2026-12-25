@@ -110,3 +110,21 @@ test.each([
   expect(getDownloadFilename(response.headers.get('Content-Disposition'))).toBe(`Team_notes_TXT_${date}.txt`)
   expect(generateTxt).toHaveBeenCalledWith(expect.objectContaining({ timeZone: used }))
 })
+
+test.each(['America/Los_Angeles', 'Asia/Tokyo'])('a meeting date is that day in every file and name, read in %s', async (timeZone) => {
+  vi.mocked(fetchExportData).mockResolvedValue({ success: true, data: {
+    ...data, transcript: { ...data.transcript, meeting_date: '2026-05-06' },
+  } })
+  const real = await vi.importActual<typeof import('@/core/exports')>('@/core/exports')
+  vi.mocked(generateTxt).mockImplementation(real.generateTxt)
+  vi.mocked(generateMarkdown).mockImplementation(real.generateMarkdown)
+  const asked = new NextRequest(`${request.url}?time_zone=${encodeURIComponent(timeZone)}`)
+  for (const { format, GET } of routes) {
+    const response = await GET(asked, context)
+    expect(getDownloadFilename(response.headers.get('Content-Disposition'))).toBe(`Team_notes_${format.toUpperCase()}_2026-05-06.${format}`)
+    if (format === 'txt' || format === 'md') expect(await response.text()).toContain('May 6, 2026')
+  }
+  expect(generateDocx).toHaveBeenCalledWith(expect.objectContaining({
+    transcriptionDate: new Date('2026-05-06T00:00:00Z'), timeZone: 'UTC', dayOnly: true,
+  }))
+})

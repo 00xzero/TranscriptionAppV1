@@ -193,6 +193,7 @@ export async function probeRecoverableSessions(
           codecExtension: row.codecExtension,
           bytesSoFar: audio.bytes,
           createdAt: row.createdAt ?? now,
+          startedAt: row.startedAt ?? row.createdAt,
           remainingCount: valid.length - index - 1,
           mayBeTruncated: assessTruncation(row, presence),
         },

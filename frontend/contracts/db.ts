@@ -14,6 +14,9 @@ export const JobStatusSchema = z.enum(['queued', 'processing', 'completed', 'err
 export const TranscriptStatusSchema = z.enum(['created', 'queued', 'processing', 'completed', 'error'])
 export const WaveformStatusSchema = z.enum(['pending', 'processing', 'ready', 'error', 'skipped'])
 
+export const CaptureSourceSchema = z.enum(['recording', 'file'])
+export type CaptureSource = z.infer<typeof CaptureSourceSchema>
+
 // === Load-bearing schemas (used at validation boundaries) ===
 
 export const TranscriptSchema = z.object({
@@ -23,6 +26,8 @@ export const TranscriptSchema = z.object({
   title: z.string().nullable(),
   status: TranscriptStatusSchema,
   source_object_key: z.string().nullable(),
+  // Recorded in the app or chosen as a file; null before this was kept.
+  capture_source: CaptureSourceSchema.nullable(),
   upload_intent_id: z.string().nullable(),
   // How the transcript was made (contracts/transcription-options.ts). Filler
   // words are null on transcripts completed before they were recorded.
@@ -37,6 +42,8 @@ export const TranscriptSchema = z.object({
   // Words the engine should listen for, as the create route accepted them.
   key_terms: z.array(z.string()),
   duration_seconds: z.number().nullable(),
+  // YYYY-MM-DD. Null means the day it was added (core/transcripts/meeting-date.ts).
+  meeting_date: z.string().nullable(),
   waveform_object_key: z.string().nullable(),
   waveform_status: WaveformStatusSchema,
   waveform_points_per_second: z.number().nullable(),
@@ -54,6 +61,7 @@ export const TranscriptSummarySchema = TranscriptSchema.pick({
   title: true,
   status: true,
   duration_seconds: true,
+  meeting_date: true,
   created_at: true,
   updated_at: true,
 })

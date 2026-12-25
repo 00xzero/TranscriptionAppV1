@@ -1,4 +1,5 @@
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
+import type { CaptureSource } from '@/contracts/db'
 import type { CreateTranscriptWarning } from '@/contracts/api'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { getAccessToken } from '@/infra/workos/access-token'
@@ -8,9 +9,9 @@ import type { TransferHandle } from './storageTransfer'
 export interface CaptureSubmission {
   userId: string
   uploadIntentId: string
-  source: 'file' | 'recording'
+  source: CaptureSource
   file: File
-  metadata?: { title: string; keyTerms: string[]; projectId?: string | null; transcriptionOptions?: TranscriptionOptions }
+  metadata?: { title: string; keyTerms: string[]; projectId?: string | null; meetingDate?: string; transcriptionOptions?: TranscriptionOptions }
   canonical?: { id: string; path: string; pageOwned: boolean }
   warning?: CreateTranscriptWarning
   linkingBegan: boolean

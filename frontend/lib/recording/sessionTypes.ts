@@ -37,6 +37,8 @@ export interface RecoverableInfo {
   codecExtension: 'webm' | 'mp4' | null
   bytesSoFar: number
   createdAt: number
+  /** When recording began, as far as the saved session says. */
+  startedAt: number | null
   /** Number of other valid orphans waiting (for "1 of N" display). */
   remainingCount: number
   /** Audio is readable, but its saved options, format or marker prohibit upload. */
@@ -104,6 +106,8 @@ export interface FinalizedRecording {
   keyTerms: string[]
   transcriptionOptions: TranscriptionOptions
   projectId: string | null
+  /** When recording began: its day is the meeting's, however late it uploads. */
+  startedAt: number | null
 }
 
 export interface LiveCaptureRuntime {

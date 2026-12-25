@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from '../../fixtures'
+import { db, expect, signIn, test } from '../../fixtures'
 import { openCapture, openTranscript, startRecording, storedSound, transcriptId } from '../../steps'
 
 /** More than a fragment: the shortest recording these tests make is a few seconds. */
@@ -17,6 +17,8 @@ test('a recording becomes a transcript to read', async ({ page, account }) => {
   expect(sound.inOrder, 'the pieces are in the order they were recorded').toBe(true)
   expect(sound.seconds).toBeGreaterThan(clock - 1)
   expect(sound.seconds).toBeLessThan(clock + 4)
+  const { data } = await db.from('transcripts').select('capture_source, meeting_date').eq('id', id).single()
+  expect(data).toEqual({ capture_source: 'recording', meeting_date: await page.evaluate(() => new Date().toLocaleDateString('sv-SE')) })
   await openTranscript(page, id)
   // Drawn from the sound itself, so it could be read.
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()

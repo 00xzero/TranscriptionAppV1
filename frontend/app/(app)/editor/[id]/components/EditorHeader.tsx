@@ -4,18 +4,15 @@ import { CharacterCount } from '@/components/ui/character-count'
 import { Separator } from '@/components/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
-import { formatTranscriptDate } from '../utils'
 import { formatClockTime } from '@/lib/utils'
-import { useClockText } from '@/lib/clock'
-
-/** The day it was made, where the reader is. The server can't know that, so UTC's stands in until the page has hydrated. */
-function CreatedOn({ date }: { date: string }) {
-  return <span>{useClockText(() => formatTranscriptDate(date), formatTranscriptDate(date, 'UTC'))}</span>
-}
+import { MeetingDateButton } from './MeetingDateButton'
 
 export default function EditorHeader({
   displayTitle,
   transcriptCreatedAt,
+  meetingDate,
+  onMeetingDateChange,
+  meetingDateBlocked,
   transcriptDurationSecs,
   engineLabel,
   speakerSummary,
@@ -33,6 +30,10 @@ export default function EditorHeader({
 }: {
   displayTitle: string
   transcriptCreatedAt: string | null
+  /** The day set for the meeting; null shows the day the transcript was added. */
+  meetingDate: string | null
+  onMeetingDateChange: (date: string | null) => void
+  meetingDateBlocked: boolean
   transcriptDurationSecs: number | null
   /** The engine that made the transcript, after the duration. */
   engineLabel?: string | null
@@ -104,7 +105,12 @@ export default function EditorHeader({
           <div className="flex items-center gap-4 min-w-0 flex-1 flex-wrap text-xs font-mono uppercase tracking-wider text-muted dark:text-paper/40">
             {transcriptCreatedAt && (
               <>
-                <CreatedOn date={transcriptCreatedAt} />
+                <MeetingDateButton
+                  createdAt={transcriptCreatedAt}
+                  meetingDate={meetingDate}
+                  onChange={onMeetingDateChange}
+                  blocked={meetingDateBlocked}
+                />
                 {transcriptDurationSecs !== null && <span>&bull;</span>}
               </>
             )}

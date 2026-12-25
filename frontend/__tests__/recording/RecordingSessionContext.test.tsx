@@ -323,7 +323,7 @@ describe('RecordingSessionContext', () => {
           title: 'Next recording', generatedTitle: null, keyTerms: [],
           transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS,
           codecMime: 'audio/webm', codecExtension: 'webm', bytesSoFar: 8192,
-          createdAt: 1000, remainingCount: 0, mayBeTruncated: false,
+          createdAt: 1000, startedAt: 1000, remainingCount: 0, mayBeTruncated: false,
         },
       })
     })

@@ -10,6 +10,7 @@ import type { CreateTranscriptBody, CreateTranscriptWarning } from '@/contracts/
 import { getMediaPath } from '@/infra/supabase/storage-files'
 import { isProjectGoneError } from '@/core/db-errors'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
+import { storableMeetingDate } from '@/core/transcripts/meeting-date'
 import {
     resolveTranscriptionOptions,
     type SavedTranscriptionOptions,
@@ -71,7 +72,7 @@ export async function createTranscript(
     userId: string,
     input: CreateTranscriptBody
 ): Promise<CreateTranscriptResult> {
-    const { title, filename, key_terms, upload_intent_id, project_id, transcription_options } = input
+    const { title, filename, key_terms, upload_intent_id, project_id, meeting_date, capture_source, transcription_options } = input
 
     const buildResult = (
         transcript: TranscriptRow,
@@ -122,6 +123,8 @@ export async function createTranscript(
                 key_terms: key_terms ?? [],
                 ...(upload_intent_id ? { upload_intent_id } : {}),
                 ...(projectId !== undefined ? { project_id: projectId } : {}),
+                capture_source: capture_source ?? null,
+                meeting_date: storableMeetingDate(meeting_date),
                 // Unset leaves the column defaults, which are the default options.
                 ...(transcription_options ? recordedOptions(transcription_options) : {}),
             })

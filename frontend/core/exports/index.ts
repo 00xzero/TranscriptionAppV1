@@ -245,6 +245,8 @@ export interface GenerateDocxParams {
     durationSeconds?: number | null
     /** The reader's own (IANA name); UTC when left out, never the server's. */
     timeZone?: string
+    /** The date is a plain calendar day, with no time of day to show. */
+    dayOnly?: boolean
 }
 
 /**
@@ -259,6 +261,7 @@ export async function generateDocx({
     transcriptionDate,
     durationSeconds,
     timeZone = 'UTC',
+    dayOnly = false,
 }: GenerateDocxParams): Promise<Buffer> {
     const children: Paragraph[] = []
 
@@ -282,9 +285,7 @@ export async function generateDocx({
         year: 'numeric',
         month: 'long',
         day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
+        ...(dayOnly ? {} : { hour: 'numeric', minute: '2-digit', hour12: true }),
     })
 
     const metaRuns: TextRun[] = [

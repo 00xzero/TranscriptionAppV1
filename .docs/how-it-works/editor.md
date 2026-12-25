@@ -38,7 +38,7 @@ Each write names what it expects to replace and recognises its own earlier succe
 
 ## Exports
 
-Export shaping is in `core/exports/`. An export reads the database, so the editor's dialog first saves what is waiting (`saveAll` in `useLeaveEditor`) and offers to export without what couldn't be saved. Dates in the file and its name are in the person's own time zone, which the dialog sends as `time_zone`; without one they are in UTC, never the server's zone.
+Export shaping is in `core/exports/`. An export reads the database, so the editor's dialog first saves what is waiting (`saveAll` in `useLeaveEditor`) and offers to export without what couldn't be saved. Dates in the file and its name are in the person's own time zone, which the dialog sends as `time_zone`; without one they are in UTC, never the server's zone. A transcript with a meeting date shows that day instead, the same in every zone and without a time of day.
 
 ## Chosen limits
 

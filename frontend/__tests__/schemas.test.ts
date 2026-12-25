@@ -33,6 +33,7 @@ describe('TranscriptSummarySchema', () => {
     source_object_key: 'user/media.webm',
     upload_intent_id: 'intent-1',
     duration_seconds: 90,
+    meeting_date: '2026-09-11',
     waveform_object_key: null,
     waveform_status: 'ready',
     waveform_points_per_second: 50,
@@ -42,13 +43,14 @@ describe('TranscriptSummarySchema', () => {
     updated_at: '2026-09-12T00:00:00Z',
   }
 
-  test('reduces a complete transcript row to the seven summary fields', () => {
+  test('reduces a complete transcript row to the summary fields', () => {
     expect(TranscriptSummarySchema.parse(fullRow)).toEqual({
       id: VALID_UUID,
       project_id: null,
       title: 'Standup',
       status: 'completed',
       duration_seconds: 90,
+      meeting_date: '2026-09-11',
       created_at: '2026-09-12T00:00:00Z',
       updated_at: '2026-09-12T00:00:00Z',
     })
@@ -162,6 +164,7 @@ describe('project schemas', () => {
         title: null,
         status: 'created',
         source_object_key: null,
+        capture_source: null,
         upload_intent_id: null,
         engine: 'deepgram',
         engine_model: null,
@@ -171,6 +174,7 @@ describe('project schemas', () => {
         mask_profanity: false,
         key_terms: [],
         duration_seconds: null,
+        meeting_date: null,
         waveform_object_key: null,
         waveform_status: 'skipped',
         waveform_points_per_second: null,

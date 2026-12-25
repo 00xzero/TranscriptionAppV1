@@ -25,6 +25,7 @@ export const EditorTranscriptSchema = TranscriptSchema.pick({
   title: true,
   project_id: true,
   created_at: true,
+  meeting_date: true,
   engine: true,
   engine_model: true,
   duration_seconds: true,

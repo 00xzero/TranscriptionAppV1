@@ -1953,6 +1953,30 @@ describe('recording session durability mirror', () => {
     expect(await persistence.listSessions()).toEqual([])
   })
 
+  test('a recording is dated the day it started, even when it ends after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 4, 23, 59, 55) })
+    try {
+      mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'transcript-1', outcome: 'started' })
+      await attachRecording({ maxBytes: 1024 * 1024 })
+      recordChunk(new Blob([new Uint8Array(4096)]))
+      vi.setSystemTime(new Date(2026, 4, 5, 0, 0, 5))
+      await stopAndFinalize()
+      await flushAsync()
+      expect(mockRunCaptureUpload.mock.calls[0][3].meetingDate).toBe('2026-05-04')
+    } finally { vi.useRealTimers() }
+  })
+
+  test.each([
+    ['started', { startedAt: new Date(2026, 4, 4, 9).getTime() }, '2026-05-04'],
+    ['was made, when its start was not kept', { startedAt: null }, '2026-05-03'],
+  ])('a recovered recording is dated the day it %s', async (_name, kept, day) => {
+    await seedRecovery('left-behind', { createdAt: new Date(2026, 4, 3, 9).getTime(), ...kept })
+    mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'transcript-1', outcome: 'started' })
+    expect(await runRecoveryProbe()).toBe(true)
+    await expect(saveRecovered('Recovered title')).resolves.toEqual({ ok: true })
+    expect(mockRunCaptureUpload.mock.calls[0][3].meetingDate).toBe(day)
+  })
+
   test('successful recovered save clears the recoverable payload', async () => {
     const presence = new FakeRecordingPresence()
     __setPresenceForTesting(presence)

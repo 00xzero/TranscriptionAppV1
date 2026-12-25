@@ -356,6 +356,11 @@ describe('dates', () => {
         vi.stubEnv('TZ', 'Asia/Tokyo')
         expect(generateTxt(params)).toContain('July 4, 2026')
     })
+
+    it('leave out the time of day when only the day is known', async () => {
+        const zip = await JSZip.loadAsync(await generateDocx({ ...params, dayOnly: true }))
+        expect(await zip.file('word/document.xml')!.async('string')).toContain('>July 4, 2026<')
+    })
 })
 
 describe('buildExportMetaLine', () => {

@@ -1,0 +1,15 @@
+What a person sees: a recording saved days later is dated the day it was saved, not the day of the meeting.
+test: vitest run __tests__/recording/session.test.ts
+fails: a recording is dated the day it started, even when it ends after midnight
+
+diff --git a/lib/recording/sessionUpload.ts b/lib/recording/sessionUpload.ts
+--- a/lib/recording/sessionUpload.ts
++++ b/lib/recording/sessionUpload.ts
+@@ -102,7 +102,6 @@
+       submission,
+       recoveredTitle,
+       projectId: recording.projectId,
+-      meetingDate: recording.startedAt === null ? undefined : calendarDay(recording.startedAt),
+       transcriptionOptions: recording.transcriptionOptions,
+       signal: controller.signal,
+       onProgress: (stage) => {
