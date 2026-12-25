@@ -2,6 +2,7 @@ import 'server-only'
 import { NextResponse, type NextRequest } from 'next/server'
 import { generateDocx, generateMarkdown, generateTxt, generateVtt, normalizeFilename } from '@/core/exports'
 import { createClient } from '@/infra/supabase/server'
+import { dayAtUtc, meetingDay } from '@/core/transcripts/meeting-date'
 import { fetchExportData, type ExportData } from '@/lib/supabase/export-data'
 import { normalizeDownloadTitle } from './filename'
 
@@ -16,9 +17,6 @@ function requestedTimeZone(request: NextRequest): string {
   }
 }
 
-/** YYYY-MM-DD, as Swedish writes dates. */
-const isoDate = (createdAt: string, timeZone: string) => new Date(createdAt).toLocaleDateString('sv-SE', { timeZone })
-
 interface RenderOptions { transcriptId: string; timeZone: string }
 
 function documentOptions({ transcript, exportSegments, speakers }: ExportData, { timeZone }: RenderOptions) {
@@ -26,9 +24,11 @@ function documentOptions({ transcript, exportSegments, speakers }: ExportData, {
     transcriptTitle: transcript.title || 'Transcript',
     segments: exportSegments,
     speakers,
-    transcriptionDate: new Date(transcript.created_at),
     durationSeconds: transcript.duration_seconds,
-    timeZone,
+    // A meeting date is a day, not a moment: the same one in every time zone.
+    ...(transcript.meeting_date
+      ? { transcriptionDate: dayAtUtc(transcript.meeting_date), timeZone: 'UTC', dayOnly: true }
+      : { transcriptionDate: new Date(transcript.created_at), timeZone }),
   }
 }
 
@@ -75,7 +75,7 @@ export function createExportHandler(format: keyof typeof formats) {
 
     const title = result.data.transcript.title || 'Transcript'
     const timeZone = requestedTimeZone(request)
-    const date = isoDate(result.data.transcript.created_at, timeZone)
+    const date = meetingDay(result.data.transcript, timeZone)
     const suffix = `_${config.label}_${date}.${format}`
     const fallback = `${normalizeFilename(title) || 'Transcript'}${suffix}`
     const filename = `${normalizeDownloadTitle(title)}${suffix}`

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { TEXT_LIMITS } from './limits'
 import { UuidSchema } from './primitives'
-import { WaveformStatusSchema } from './db'
+import { CaptureSourceSchema, WaveformStatusSchema } from './db'
 import { SavedTranscriptionOptionsSchema } from './transcription-options'
 
 export const MAX_KEY_TERMS = 100
@@ -26,6 +26,11 @@ export const CreateTranscriptBodySchema = z.object({
   // server dedupes transcript creation by (user_id, upload_intent_id).
   upload_intent_id: z.string().min(1).max(200).optional(),
   project_id: UuidSchema.optional(),
+  // The day a recording started, on the device's calendar (YYYY-MM-DD). Files
+  // send none. One the database would refuse is left out, never an error.
+  meeting_date: z.string().max(20).optional(),
+  // Unset by a tab opened before it was kept.
+  capture_source: CaptureSourceSchema.optional(),
   // Saved shape: a tab opened before the engine could be chosen sends no engine.
   transcription_options: SavedTranscriptionOptionsSchema.optional(),
 })

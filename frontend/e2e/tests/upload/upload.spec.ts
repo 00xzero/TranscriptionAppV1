@@ -19,6 +19,8 @@ test('an uploaded file becomes a transcript to read', async ({ page, account }) 
   expect(jobs[0].audioBytes).toBeGreaterThan(1000)
   // The audio, its waveform and the engine's own result.
   await expect.poll(() => storedFiles(account)).toHaveLength(3)
+  const { data } = await db.from('transcripts').select('capture_source, meeting_date').eq('id', id).single()
+  expect(data).toEqual({ capture_source: 'file', meeting_date: null })
 })
 
 test('pressing start twice makes one transcript', async ({ page, account }) => {

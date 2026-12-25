@@ -518,6 +518,7 @@ export type Database = {
       }
       transcripts: {
         Row: {
+          capture_source: string | null
           created_at: string
           detect_speakers: boolean
           duration_seconds: number | null
@@ -528,6 +529,7 @@ export type Database = {
           key_terms: string[]
           language: string
           mask_profanity: boolean
+          meeting_date: string | null
           project_id: string | null
           source_object_key: string | null
           status: string
@@ -542,6 +544,7 @@ export type Database = {
           waveform_version: number | null
         }
         Insert: {
+          capture_source?: string | null
           created_at?: string
           detect_speakers?: boolean
           duration_seconds?: number | null
@@ -552,6 +555,7 @@ export type Database = {
           key_terms?: string[]
           language?: string
           mask_profanity?: boolean
+          meeting_date?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -566,6 +570,7 @@ export type Database = {
           waveform_version?: number | null
         }
         Update: {
+          capture_source?: string | null
           created_at?: string
           detect_speakers?: boolean
           duration_seconds?: number | null
@@ -576,6 +581,7 @@ export type Database = {
           key_terms?: string[]
           language?: string
           mask_profanity?: boolean
+          meeting_date?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -1123,6 +1129,45 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_transcript_meeting_date: {
+        Args: {
+          p_expected_date: string
+          p_meeting_date: string
+          p_transcript_id: string
+        }
+        Returns: {
+          capture_source: string | null
+          created_at: string
+          detect_speakers: boolean
+          duration_seconds: number | null
+          engine: string
+          engine_model: string | null
+          id: string
+          keep_filler_words: boolean | null
+          key_terms: string[]
+          language: string
+          mask_profanity: boolean
+          meeting_date: string | null
+          project_id: string | null
+          source_object_key: string | null
+          status: string
+          title: string | null
+          updated_at: string
+          upload_intent_id: string | null
+          user_id: string
+          waveform_object_key: string | null
+          waveform_points_per_second: number | null
+          waveform_retries: number
+          waveform_status: string
+          waveform_version: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "transcripts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       sorted_distinct: { Args: { p_values: unknown }; Returns: unknown }
       speaker_palette: { Args: never; Returns: string[] }
       split_segment: {
@@ -1207,6 +1252,7 @@ export type Database = {
           p_transcript_id: string
         }
         Returns: {
+          capture_source: string | null
           created_at: string
           detect_speakers: boolean
           duration_seconds: number | null
@@ -1217,6 +1263,7 @@ export type Database = {
           key_terms: string[]
           language: string
           mask_profanity: boolean
+          meeting_date: string | null
           project_id: string | null
           source_object_key: string | null
           status: string

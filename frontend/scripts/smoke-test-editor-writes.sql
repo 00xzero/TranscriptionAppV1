@@ -1,6 +1,6 @@
 -- Behavioural coverage for the editor's guarded writes that had none:
--- split_segment, rejoin_segments and update_transcript_title_guarded. Each
--- applies once, recognises its own replay, refuses a stale revision or title,
+-- split_segment, rejoin_segments, update_transcript_title_guarded and
+-- set_transcript_meeting_date. Each applies once, recognises its own replay, refuses a stale revision or title,
 -- and refuses another account. (set_segment_texts_guarded is covered in
 -- smoke-test-segment-save-guard.sql.) Run with psql -v ON_ERROR_STOP=1; all
 -- fixtures are rolled back.
@@ -29,8 +29,9 @@ GRANT EXECUTE ON FUNCTION pg_temp.assert_sqlstate(text, text) TO authenticated;
 SELECT pg_temp.assert_true(
   (SELECT bool_and(prosecdef) FROM pg_proc WHERE oid IN (
     'public.set_segment_texts_guarded(jsonb)'::regprocedure,
-    'public.update_transcript_title_guarded(uuid,text,text)'::regprocedure)),
-  'the guarded text and title writes are definer functions'
+    'public.update_transcript_title_guarded(uuid,text,text)'::regprocedure,
+    'public.set_transcript_meeting_date(uuid,date,date)'::regprocedure)),
+  'the guarded text, title and meeting date writes are definer functions'
 );
 
 -- -------------------------------------------------------------- fixtures ----
@@ -78,7 +79,17 @@ INSERT INTO calls VALUES
   ('title stale', $sql$SELECT count(*) FROM public.update_transcript_title_guarded(
      'e1100000-0000-4000-8000-000000000001', 'Old', 'Other')$sql$),
   ('title by B', $sql$SELECT count(*) FROM public.update_transcript_title_guarded(
-     'e1100000-0000-4000-8000-000000000001', 'New', 'Taken')$sql$);
+     'e1100000-0000-4000-8000-000000000001', 'New', 'Taken')$sql$),
+  ('date', $sql$SELECT count(*) FROM public.set_transcript_meeting_date(
+     'e1100000-0000-4000-8000-000000000001', NULL, '2026-05-06')$sql$),
+  ('date stale', $sql$SELECT count(*) FROM public.set_transcript_meeting_date(
+     'e1100000-0000-4000-8000-000000000001', NULL, '2026-05-07')$sql$),
+  ('date too late', $sql$SELECT count(*) FROM public.set_transcript_meeting_date(
+     'e1100000-0000-4000-8000-000000000001', '2026-05-06', (now() AT TIME ZONE 'UTC')::date + 2)$sql$),
+  ('date cleared', $sql$SELECT count(*) FROM public.set_transcript_meeting_date(
+     'e1100000-0000-4000-8000-000000000001', '2026-05-06', NULL)$sql$),
+  ('date by B', $sql$SELECT count(*) FROM public.set_transcript_meeting_date(
+     'e1100000-0000-4000-8000-000000000001', NULL, '2026-05-08')$sql$);
 
 CREATE FUNCTION pg_temp.call(p_name text) RETURNS text LANGUAGE sql AS $$
   SELECT statement FROM calls WHERE name = p_name
@@ -149,6 +160,21 @@ SELECT pg_temp.assert_true(
   'the title changes, and a replay that finds the new title passes'
 );
 SELECT pg_temp.assert_sqlstate(pg_temp.call('title stale'), 'SP002');
+
+-- ----------------------------------------------------------- meeting date ----
+DO $$ BEGIN EXECUTE pg_temp.call('date'); END $$;
+DO $$ BEGIN EXECUTE pg_temp.call('date'); END $$;
+SELECT pg_temp.assert_sqlstate(pg_temp.call('date stale'), 'SP002');
+SELECT pg_temp.assert_sqlstate(pg_temp.call('date too late'), '23514');
+SELECT pg_temp.assert_true(
+  (SELECT meeting_date = '2026-05-06' FROM public.transcripts WHERE id = 'e1100000-0000-4000-8000-000000000001'),
+  'the date changes, a replay passes, and a stale or future one changes nothing'
+);
+DO $$ BEGIN EXECUTE pg_temp.call('date cleared'); END $$;
+SELECT pg_temp.assert_true(
+  (SELECT meeting_date IS NULL FROM public.transcripts WHERE id = 'e1100000-0000-4000-8000-000000000001'),
+  'the date goes back to the day the transcript was added'
+);
 RESET ROLE;
 
 -- ---------------------------------------------------------- other account ----
@@ -192,6 +218,7 @@ SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.rejoin_segments(
   'e1200000-0000-4000-8000-000000000001', 3, 'e1200000-0000-4000-8000-000000000004', 0,
   'e1300000-0000-4000-8000-000000000003', 'Joined.', 'One two.', 'Three four.', NULL, NULL)$sql$, 'SP001');
 SELECT pg_temp.assert_sqlstate(pg_temp.call('title by B'), 'SP002');
+SELECT pg_temp.assert_sqlstate(pg_temp.call('date by B'), 'SP002');
 SELECT pg_temp.assert_sqlstate($sql$SELECT count(*) FROM public.set_segment_texts_guarded(jsonb_build_array(
   jsonb_build_object('segment_id', 'e1200000-0000-4000-8000-000000000001', 'expected_revision', 3,
                      'expected_text', 'One two.', 'text', 'Taken.')))$sql$, 'SP002');
@@ -204,7 +231,7 @@ RESET ROLE;
 
 SELECT pg_temp.assert_true(
   pg_temp.shape() = '01 r3 One two. 0-900 [1,2] | 04 r0 Three four. 1000-2000 [3,4]'
-  AND (SELECT title = 'New' FROM public.transcripts WHERE id = 'e1100000-0000-4000-8000-000000000001'),
+  AND (SELECT title = 'New' AND meeting_date IS NULL FROM public.transcripts WHERE id = 'e1100000-0000-4000-8000-000000000001'),
   'another account changes nothing: ' || pg_temp.shape()
 );
 

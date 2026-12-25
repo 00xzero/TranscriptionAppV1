@@ -1,12 +1,16 @@
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from '../../fixtures'
+import { db, expect, signIn, test } from '../../fixtures'
 import { openCapture, openTranscript, startRecording, storedSound, transcriptId } from '../../steps'
 
 /** More than a fragment: the shortest recording these tests make is a few seconds. */
 const SECONDS_OF_AUDIO = 5_000
 
 test('a recording becomes a transcript to read', async ({ page, account }) => {
+  // Either side of the start, in case midnight falls between them.
+  const today = () => page.evaluate(() => new Date().toLocaleDateString('sv-SE'))
+  const days = [await today()]
   await startRecording(page, 'Standup')
+  days.push(await today())
   // Long enough to reach us in several pieces.
   await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(5)
   const clock = await seconds(page)
@@ -17,6 +21,9 @@ test('a recording becomes a transcript to read', async ({ page, account }) => {
   expect(sound.inOrder, 'the pieces are in the order they were recorded').toBe(true)
   expect(sound.seconds).toBeGreaterThan(clock - 1)
   expect(sound.seconds).toBeLessThan(clock + 4)
+  const { data } = await db.from('transcripts').select('capture_source, meeting_date').eq('id', id).single()
+  expect(data?.capture_source).toBe('recording')
+  expect(days).toContain(data?.meeting_date)
   await openTranscript(page, id)
   // Drawn from the sound itself, so it could be read.
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()

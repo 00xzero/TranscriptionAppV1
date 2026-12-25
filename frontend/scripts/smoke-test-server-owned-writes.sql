@@ -94,6 +94,10 @@ SELECT pg_temp.assert_true(
   AND NOT has_table_privilege('authenticated', 'public.segments', 'DELETE')
   AND has_column_privilege('authenticated', 'public.transcripts', 'key_terms', 'INSERT')
   AND NOT has_column_privilege('authenticated', 'public.transcripts', 'key_terms', 'UPDATE')
+  AND has_column_privilege('authenticated', 'public.transcripts', 'meeting_date', 'INSERT')
+  AND NOT has_column_privilege('authenticated', 'public.transcripts', 'meeting_date', 'UPDATE')
+  AND has_column_privilege('authenticated', 'public.transcripts', 'capture_source', 'INSERT')
+  AND NOT has_column_privilege('authenticated', 'public.transcripts', 'capture_source', 'UPDATE')
   AND to_regclass('public.watchlist') IS NULL,
   'the authenticated role keeps only the writes the app makes'
 );
@@ -162,6 +166,15 @@ SELECT pg_temp.assert_true(
   AND (SELECT project_id IS NULL FROM public.transcripts WHERE id = 'f3000000-0000-4000-8000-000000000002'),
   'a transcript moves back to Unfiled; text and title are untouched'
 );
+
+-- --------------------------------------------------------- meeting date ----
+-- Set with the row: as far ahead as the day it is at UTC+14, and no later.
+
+INSERT INTO public.transcripts (user_id, title, meeting_date)
+  VALUES ('f1000000-0000-4000-8000-000000000001', 'M ahead', (now() AT TIME ZONE 'UTC')::date + 1);
+SELECT pg_temp.assert_sqlstate(format('INSERT INTO public.transcripts (user_id, title, meeting_date) VALUES (%L, %L, %s)',
+  'f1000000-0000-4000-8000-000000000001', 'M refused', day), '23514')
+FROM (VALUES ('(now() AT TIME ZONE ''UTC'')::date + 2'), ('''1899-12-31'''), ('''-infinity'''), ('''infinity''')) AS v(day);
 
 -- ------------------------------------------------------------ key terms ----
 -- The create route's limits, held by the database too: at most 100 terms, each

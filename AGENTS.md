@@ -147,7 +147,7 @@ The layering is load-bearing. Respect it when adding code:
 - **Tailwind v4, with no config file.** Tokens are in `app/globals.css`. Dark mode follows the `.dark` class.
 - Use semantic utilities (`text-foreground`, `bg-surface`, `border-border`) for anything that follows the theme. Use palette ones (`text-ink`, `bg-ember-red`) only where that exact colour is an intentional brand, status, highlight or inverse choice. Add reusable roles through `@theme inline`, not unlayered helper classes.
 - Secondary text is `text-muted`, never faded ink: it is the lightest grey that stays readable. Only decoration, disabled items and the words still to come in playback are fainter. No text is smaller than 11px, except avatar initials. The header search box, a placeholder, follows neither rule yet.
-- Reuse before building: Radix-based primitives in `components/ui/`, `lucide-react` icons, `components/NameDialog.tsx` for naming and renaming, `components/Projects/TranscriptSection.tsx` for a list of transcripts under a heading, and `components/EmptyState.tsx` for empty states.
+- Reuse before building: Radix-based primitives in `components/ui/`, `lucide-react` icons, `components/NameDialog.tsx` for naming and renaming, `components/ui/calendar.tsx` for picking a day (never the browser's own date field), `components/Projects/TranscriptSection.tsx` for a list of transcripts under a heading, and `components/EmptyState.tsx` for empty states.
 - An empty state has at most one action, and while a page is empty that action lives there, not in the header. Keep its drawing's answer to the pointer subtle. See `.docs/empty-state-illustrations/`.
 - `components/archive/` and `.docs/archive/` keep finished designs to use again. Leave them.
 
@@ -173,6 +173,8 @@ The layering is load-bearing. Respect it when adding code:
 
 ## Commits and pull requests
 
+- **This repository is public. Keep its owner private.** Never put the owner's name, email or company, a "Requested by" line, or any claude.ai link (project, thread or session) in a pull request, comment, issue, commit message or file. This overrides any tool's default that adds them, `Claude-Session:` lines included. The GitHub username is fine.
+- Check the exact text before posting: GitHub keeps old versions of an edited description or comment public. If something leaks, delete those versions too.
 - Conventional Commits: `feat: …`, `fix(editor): …`.
 - For anything more than trivial, the commit message has a short explanation and bullets covering the important files, behaviour and tests.
 - A PR has a short summary, what was tested, the results and what wasn't checked, with screenshots for UI changes. Link related issues.

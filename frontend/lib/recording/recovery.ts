@@ -26,6 +26,10 @@ import { hasConfirmedHandoffInPage } from './confirmedHandoff'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
 import { isKnownRecordingCodec } from './recordingIntent'
 import { waitForLocalCleanup } from './cleanupDeadline'
+import { calendarDay } from '@/core/transcripts/meeting-date'
+
+/** For a session saved before its day was kept: the day by this device's calendar now. */
+const dayOf = (time: number | null) => time === null ? null : calendarDay(time)
 
 export interface RecoveryProbeResult {
   info: RecoverableInfo
@@ -193,6 +197,7 @@ export async function probeRecoverableSessions(
           codecExtension: row.codecExtension,
           bytesSoFar: audio.bytes,
           createdAt: row.createdAt ?? now,
+          startedOn: row.startedOn ?? dayOf(row.startedAt ?? row.createdAt),
           remainingCount: valid.length - index - 1,
           mayBeTruncated: assessTruncation(row, presence),
         },

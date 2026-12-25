@@ -57,7 +57,7 @@ function speakerStep(label: string, failure: string, ids: readonly string[], ops
 }
 
 export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, segments, segmentLayout = segments, segmentsStore, peopleContext,
-  setPeopleContext, enqueue, reloadSegments, isLoaded, send, history, holds }: {
+  setPeopleContext, enqueue, reloadSegments, refreshDate, isLoaded, send, history, holds }: {
   transcriptId: string
   speakers: Speaker[]
   /** The same speakers, live: actions change them, and reloading segments replaces them. */
@@ -74,6 +74,8 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
    * False if the database refused the read; throws SendClosed once the editor has closed.
    */
   reloadSegments: () => Promise<boolean>
+  /** Reads the meeting date again, when the user comes back to the tab. */
+  refreshDate: () => Promise<void>
   /** False until the editor's first load has shown segments. */
   isLoaded: () => boolean
   /** Sends a write or read until the database answers it. */
@@ -157,25 +159,40 @@ export function useSpeakerAssignments({ transcriptId, speakers, speakersStore, s
   }, [store, enqueue, refreshPeople])
 
   // Refresh when the user comes back to the tab. A tab switch fires both
-  // events; the refresh the first one starts covers the second. Not before the
+  // events; the refresh the first one starts covers the second. Leaving again
+  // while it runs means it may have read too early, so that return gets one
+  // more. Not before the
   // first load has shown segments: that load is the freshest data, and its
   // rows, read a moment earlier, would land over whatever this reloaded.
   useEffect(() => {
-    let refreshing = false
+    let queued = false
+    let running = false
+    let leftAgain = false
+    const onLeave = () => { leftAgain = true }
     const onReturn = () => {
-      if (document.visibilityState === 'hidden' || refreshing) return
-      refreshing = true
+      if (document.visibilityState === 'hidden') return onLeave()
+      if (queued || (running && !leftAgain)) return
+      queued = true
+      leftAgain = false
       void enqueue(async () => {
-        try { if (isLoaded()) await refresh() } finally { refreshing = false }
+        queued = false
+        running = true
+        try {
+          if (!isLoaded()) return
+          await refresh()
+          await refreshDate()
+        } finally { running = false }
       }, 'read')
     }
     window.addEventListener('focus', onReturn)
+    window.addEventListener('blur', onLeave)
     document.addEventListener('visibilitychange', onReturn)
     return () => {
       window.removeEventListener('focus', onReturn)
+      window.removeEventListener('blur', onLeave)
       document.removeEventListener('visibilitychange', onReturn)
     }
-  }, [enqueue, refresh, isLoaded])
+  }, [enqueue, refresh, refreshDate, isLoaded])
 
   const presentation = useMemo(() => resolveSpeakerPresentation(speakers, segmentLayout, peopleContext.people),
     [speakers, segmentLayout, peopleContext.people])
