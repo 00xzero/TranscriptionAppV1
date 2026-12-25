@@ -6,7 +6,10 @@ test('an uploaded file becomes a transcript to read', async ({ page, account }) 
 
   // The list says when it is ready, without a reload.
   const id = await transcriptId(account, 'Site visit')
-  await page.getByRole('link', { name: /Site visit/ }).click()
+  const row = page.getByRole('link', { name: /Site visit/ })
+  // Until the list has heard, the row leads to the list of transcripts instead.
+  await expect(row).toHaveAttribute('href', `/editor/${id}`)
+  await row.click()
   await expect(page).toHaveURL(`/editor/${id}`)
   await expect(page.getByRole('heading', { name: 'Site visit' })).toBeVisible()
   await expect(page.getByText(FIRST_LINE)).toBeVisible()

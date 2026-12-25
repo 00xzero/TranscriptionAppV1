@@ -2,13 +2,11 @@ name: Checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 # A newer push to the same branch replaces the run in progress.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
