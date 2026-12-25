@@ -40,7 +40,9 @@ test('a speaker given a name has it everywhere, exports and other transcripts in
   await expect(page.getByRole('region', { name: 'People' }).getByRole('link', { name: /Robin/ })).toHaveCount(1)
 })
 
-test('the audio plays, and jumps to the words clicked', { tag: '@full' }, async ({ page, account }) => {
+// WebKit on Linux has its own sound system, not Safari's, and it often takes the
+// recording to end after a quarter of a second.
+test('the audio plays, and jumps to the words clicked', { tag: ['@full', '@not-webkit'] }, async ({ page, account }) => {
   await upload(page, 'With sound', wav(90))
   await openTranscript(page, await transcriptId(account, 'With sound'))
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()

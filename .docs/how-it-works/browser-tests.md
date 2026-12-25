@@ -10,6 +10,7 @@ Playwright drives a production build of the app in Chromium, against real Supaba
 - The app is built from a copy that leaves out every `.env` file, with settings from `e2e/stack/config.mjs` only. It refuses to start if any address is not on this machine and one of these ports.
 - It rebuilds the app only when its code or settings changed, and Supabase only when the migrations or `config.toml` did.
 - Every start checks that Inngest can reach the app (`host.docker.internal`, not `127.0.0.1`, from its container). Without that link every transcript stays queued.
+- On GitHub, `services` and `build` do its slow parts side by side before the first test (`.github/actions/browser-tests`).
 - Its key, build, logs and process ids are in `~/.cache/transcription-app-e2e`.
 
 Supabase reads the WorkOS stand-in's signing keys while it starts, from the machine rather than from a container, so the stand-ins start first and the key is kept between runs.
@@ -24,7 +25,7 @@ Whether the real engines still behave this way is not something these tests can 
 
 ## Safari
 
-`npm run e2e:safari` runs the same journeys in WebKit, the engine Safari is built on (`npx playwright install webkit` first). It is part of the full run, not of every pull request. It leaves out recording, since WebKit has no pretend microphone, and it is not Safari itself: the Mac's audio, microphone and file handling still need a person to try them.
+`npm run e2e:safari` runs the same journeys in WebKit, the engine Safari is built on (`npx playwright install webkit` first). It is part of the full run, not of every pull request. It leaves out recording, since WebKit has no pretend microphone, and playing the audio (`@not-webkit`): on Linux WebKit has a sound system of its own, which often takes a recording to end after a quarter of a second. The pages are asked for no movement there, because without a graphics card WebKit redraws the whole page for every frame of it. It is not Safari itself: the Mac's audio, microphone and file handling still need a person to try them.
 
 WebKit reports a request that begins as its page is left ("due to access control checks") as a page error even when the page catches it, so the journeys ignore that one message there.
 
@@ -36,6 +37,7 @@ WebKit reports a request that begins as its page is left ("due to access control
 - Spoil a request with `page.route` to test a failed or lost save.
 - Tag a slow or rarely broken journey `@full`: it stays out of the pull-request run and in the full one.
 - Every journey fails if the page throws an error that nothing catches, such as a server page that doesn't match the browser's.
+- No job on GitHub may take more than five minutes. When one gets near it, make the tests quicker or share them between more machines (`--shard`, `--part`); each machine costs about two minutes of setting up.
 - Nothing is retried. A test that fails now and then is fixed or taken out.
 - Every failed journey attaches "transcriptions": its account's jobs as the database and the engine stand-ins hold them. Read it first when a transcript never came back.
 - A failure keeps its trace: `npx playwright show-trace test-results/…/trace.zip`. In a pull request, traces and logs are in the run's artifacts.

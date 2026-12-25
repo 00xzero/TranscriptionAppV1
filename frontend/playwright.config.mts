@@ -15,7 +15,15 @@ const chromium = {
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
 }
-const webkit = { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: '**/recording/**' }
+const webkit = {
+  name: 'webkit',
+  // Without a graphics card WebKit redraws the whole page for each frame of any
+  // movement, even the dot that pulses in the header. So no movement here, and
+  // not a Mac's two pixels for one.
+  use: { ...devices['Desktop Safari'], deviceScaleFactor: 1, contextOptions: { reducedMotion: 'reduce' as const } },
+  testIgnore: '**/recording/**',
+  grepInvert: /@not-webkit/,
+}
 
 export default defineConfig({
   testDir: './e2e/tests',
@@ -24,7 +32,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // A test that fails now and then is fixed or taken out, never retried.
   retries: 0,
-  workers: process.env.CI ? 2 : 3,
+  workers: process.env.CI ? 4 : 3,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

@@ -155,7 +155,7 @@ The layering is load-bearing. Respect it when adding code:
 
 - Browser journeys are in `frontend/e2e/tests/`, by domain (`.docs/how-it-works/browser-tests.md`). Use one only for what needs screen, server and database together, or a real browser; otherwise use the cheapest test that would catch the problem.
 - Vitest and React Testing Library, in `frontend/__tests__/`. Run the tests near your change as you go, and type check, lint and the full suite before a PR.
-- `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `full-run.yml` adds the slower journeys (`@full`), Safari's engine and every planted break, and runs only when asked: from the Actions tab, or by putting the label `full run` on a PR. Merge only when it is green.
+- `.github/workflows/checks.yml` runs types, lint, tests, the database tests and the browser journeys on every PR; `full-run.yml` adds the slower journeys (`@full`), Safari's engine and every planted break, and runs only when asked: from the Actions tab, or by putting the label `full run` on a PR. No job may take more than five minutes. Merge only when it is green.
 - A new or rewritten test counts once it has been seen to fail: break the feature and watch it go red. If the break matters (saving, recording, accounts, payment), keep it as a patch in `planted-breaks/`.
 - Give `beforeEach` a body in braces: Vitest calls whatever it returns as a clean-up. A stored snapshot that Vitest calls obsolete is no longer compared: fix its label, never write it again.
 - Never put real client names, people or upload titles in a test.

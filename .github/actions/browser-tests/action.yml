@@ -26,7 +26,17 @@ runs:
     - run: npm ci
       shell: bash
       working-directory: frontend
-    - run: npx playwright install --with-deps ${{ inputs.browser }}
+    # The database, the build and the browser take two minutes one after another,
+    # so they go side by side. Chromium needs nothing the runner lacks; WebKit
+    # needs its system packages.
+    - run: |
+        node e2e/stack/stack.mjs services > "$RUNNER_TEMP/services.log" 2>&1 & services=$!
+        node e2e/stack/stack.mjs build > "$RUNNER_TEMP/build.log" 2>&1 & build=$!
+        npx playwright install ${{ inputs.browser == 'chromium' && '--only-shell chromium' || format('--with-deps {0}', inputs.browser) }}
+        wait $build && built=0 || built=$?
+        wait $services && started=0 || started=$?
+        cat "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/services.log"
+        exit $((built || started))
       shell: bash
       working-directory: frontend
     - run: ${{ inputs.command }}
