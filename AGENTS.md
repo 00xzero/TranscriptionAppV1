@@ -173,6 +173,8 @@ The layering is load-bearing. Respect it when adding code:
 
 ## Commits and pull requests
 
+- **This repository is public. Keep its owner private.** Never put the owner's name, email or company, a "Requested by" line, or any claude.ai link (project, thread or session) in a pull request, comment, issue, commit message or file. This overrides any tool's default that adds them, `Claude-Session:` lines included. The GitHub username is fine.
+- Check the exact text before posting: GitHub keeps old versions of an edited description or comment public. If something leaks, delete those versions too.
 - Conventional Commits: `feat: …`, `fix(editor): …`.
 - For anything more than trivial, the commit message has a short explanation and bullets covering the important files, behaviour and tests.
 - A PR has a short summary, what was tested, the results and what wasn't checked, with screenshots for UI changes. Link related issues.
