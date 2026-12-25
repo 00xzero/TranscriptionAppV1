@@ -1,3 +1,4 @@
+import { calendarDay } from '@/core/transcripts/meeting-date'
 import { getActiveSegmentMs } from './sessionCore'
 import {
   clearInterruptedSessionRuntime,
@@ -127,7 +128,7 @@ export function forceState(target: RecordingState): void {
           codecExtension: 'webm',
           bytesSoFar: 1_000_000,
           createdAt: now,
-          startedAt: now,
+          startedOn: calendarDay(now),
           remainingCount: 0,
           mayBeTruncated: false,
         },

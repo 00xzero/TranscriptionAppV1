@@ -30,6 +30,8 @@ const SessionWriteSchema = z.object({
   deviceId: z.string().nullable(),
   createdAt: z.number(),
   startedAt: z.number().nullable(),
+  // The local day it started. Sessions saved before this was kept have none.
+  startedOn: z.iso.date().optional(),
   lastResumeAt: z.number().nullable(),
   pausedAccumulatedMs: z.number(),
   // Advisory counters — the chunk stream is authoritative for recoverability.
@@ -65,6 +67,7 @@ export const PersistedSessionSchema = SessionWriteSchema.extend({
   deviceId: nullableText,
   createdAt: nullableTime,
   startedAt: nullableTime,
+  startedOn: z.iso.date().optional().catch(undefined),
   lastResumeAt: nullableTime,
   pausedAccumulatedMs: z.number().finite().nonnegative().catch(0),
   bytesSoFar: z.number().finite().nonnegative().catch(0),

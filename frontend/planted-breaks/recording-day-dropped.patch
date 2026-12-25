@@ -5,11 +5,11 @@ fails: a recording is dated the day it started, even when it ends after midnight
 diff --git a/lib/recording/sessionUpload.ts b/lib/recording/sessionUpload.ts
 --- a/lib/recording/sessionUpload.ts
 +++ b/lib/recording/sessionUpload.ts
-@@ -102,7 +102,6 @@
+@@ -101,7 +101,6 @@
        submission,
        recoveredTitle,
        projectId: recording.projectId,
--      meetingDate: recording.startedAt === null ? undefined : calendarDay(recording.startedAt),
+-      meetingDate: recording.startedOn ?? undefined,
        transcriptionOptions: recording.transcriptionOptions,
        signal: controller.signal,
        onProgress: (stage) => {

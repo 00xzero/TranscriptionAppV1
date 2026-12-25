@@ -1959,6 +1959,9 @@ describe('recording session durability mirror', () => {
       mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'transcript-1', outcome: 'started' })
       await attachRecording({ maxBytes: 1024 * 1024 })
       recordChunk(new Blob([new Uint8Array(4096)]))
+      await flushAsync()
+      // Kept with the audio, for a recovery that may be in another time zone.
+      expect((await persistence.listSessions())[0].startedOn).toBe('2026-05-04')
       vi.setSystemTime(new Date(2026, 4, 5, 0, 0, 5))
       await stopAndFinalize()
       await flushAsync()
@@ -1969,6 +1972,9 @@ describe('recording session durability mirror', () => {
   test.each([
     ['started', { startedAt: new Date(2026, 4, 4, 9).getTime() }, '2026-05-04'],
     ['was made, when its start was not kept', { startedAt: null }, '2026-05-03'],
+    // Started somewhere it was already the next day.
+    ['was where it started', { startedAt: new Date(2026, 4, 4, 9).getTime(), startedOn: '2026-05-05' }, '2026-05-05'],
+    ['started, when the day kept is unreadable', { startedAt: new Date(2026, 4, 4, 9).getTime(), startedOn: 'x' }, '2026-05-04'],
   ])('a recovered recording is dated the day it %s', async (_name, kept, day) => {
     await seedRecovery('left-behind', { createdAt: new Date(2026, 4, 3, 9).getTime(), ...kept })
     mockRunCaptureUpload.mockResolvedValue({ kind: 'success', transcriptId: 'transcript-1', outcome: 'started' })

@@ -31,7 +31,7 @@ function makeInfo(overrides: Partial<RecoverableInfo> = {}): RecoverableInfo {
     codecMime: 'audio/webm',
     codecExtension: 'webm',
     bytesSoFar: 2_000_000,
-    createdAt: 1000, startedAt: 1000,
+    createdAt: 1000, startedOn: null,
     remainingCount: 0,
     mayBeTruncated: false,
     ...overrides,

@@ -34,7 +34,7 @@ Every table is protected by RLS, and `anon` can reach none of them; `scripts/db-
 
 ## The meeting date
 
-`transcripts.meeting_date` is the day the meeting took place, a plain calendar day. NULL means the day the row was added in the reader's own time zone, which the database can't know, so nothing was backfilled. `core/transcripts/meeting-date.ts` alone says which day to show. A recording sends the day it started, by the device's calendar, so one saved days later keeps its day; a file sends none. A CHECK allows one day past UTC's today (UTC+14 is ahead) and nothing before 1900. The create route leaves out a day the CHECK would refuse, so a device with a wrong clock can still save its recording. Lists stay in `created_at` order.
+`transcripts.meeting_date` is the day the meeting took place, a plain calendar day. NULL means the day the row was added in the reader's own time zone, which the database can't know, so nothing was backfilled. `core/transcripts/meeting-date.ts` alone says which day to show. A recording keeps the day it started, by the device's calendar at that moment (`startedOn`), so one saved days later or after a flight keeps its day; a file sends none. A CHECK allows one day past UTC's today (UTC+14 is ahead) and nothing before 1900. The create route leaves out a day the CHECK would refuse, so a device with a wrong clock can still save its recording. Lists stay in `created_at` order.
 
 `transcripts.capture_source` says whether the audio was a `recording` made in the app or a `file`. It is set with the row and never changes. It is NULL on rows made before it was kept, since nothing stored told the two apart for certain. Nothing in the app reads it yet.
 

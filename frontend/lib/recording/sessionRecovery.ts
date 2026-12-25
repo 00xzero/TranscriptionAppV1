@@ -264,7 +264,7 @@ export async function saveRecovered(editedTitle: string, expectedSessionId?: str
       title,
       keyTerms: info.keyTerms,
       projectId: info.projectId,
-      startedAt: info.startedAt,
+      startedOn: info.startedOn,
       transcriptionOptions: info.transcriptionOptions,
     }, userId, info.uploadIntentId, controller,
       ((titleEdited ?? editedTitle.trim() !== (info.title ?? info.generatedTitle ?? '').trim()) || changedSinceCreate) ? title : undefined)

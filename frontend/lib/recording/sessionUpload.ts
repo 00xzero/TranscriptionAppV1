@@ -1,6 +1,5 @@
 import { cancelableRead } from './readCancellation'
 import { createCaptureSubmission } from '@/lib/capture/submission'
-import { calendarDay } from '@/core/transcripts/meeting-date'
 /**
  * Shared recording submission and the live session's upload transitions.
  * Recovered attempts use the same executor and keep their own claim and cleanup.
@@ -102,7 +101,7 @@ export async function runRecordingSubmission(
       submission,
       recoveredTitle,
       projectId: recording.projectId,
-      meetingDate: recording.startedAt === null ? undefined : calendarDay(recording.startedAt),
+      meetingDate: recording.startedOn ?? undefined,
       transcriptionOptions: recording.transcriptionOptions,
       signal: controller.signal,
       onProgress: (stage) => {
