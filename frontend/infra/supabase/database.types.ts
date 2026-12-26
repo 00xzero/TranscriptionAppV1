@@ -1105,6 +1105,10 @@ export type Database = {
         Returns: Record<string, unknown>
       }
       search_text: { Args: { p_text: string }; Returns: string }
+      search_title_matches: {
+        Args: { p_plain: string[]; p_query: unknown; p_title: string }
+        Returns: boolean
+      }
       search_transcripts: {
         Args: {
           p_filters: Json

@@ -95,8 +95,8 @@ export const SearchAnswerSchema = z.object({
   speakers: z.array(SearchSpeakerSchema),
   // Matching lines of voices nobody has named; null without a people filter.
   unnamed_line_count: z.number().int().nullable(),
-  // What there is without the filters, when they leave nothing.
-  unfiltered: z.object(totals).nullable(),
+  // What there is without the filters, when they leave nothing: said, and whether any title matches.
+  unfiltered: z.object({ ...totals, title_match: z.boolean() }).nullable(),
 })
 export type SearchAnswer = z.infer<typeof SearchAnswerSchema>
 export type SearchTranscript = SearchAnswer['transcripts'][number]

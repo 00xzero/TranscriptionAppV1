@@ -10,7 +10,9 @@ The two are `SECURITY DEFINER` because row security keeps Postgres off the word 
 
 ## How words match
 
-- `core/search/query.ts` separates quotes and spaces, adds simple English endings and leaves out common words. It splits nothing else.
+- `core/search/query.ts` separates quotes and spaces, adds simple English endings and leaves out common words and single letters. It splits nothing else.
+- A number from 0 to 9 is looked for as a digit and as a word, because engines write either. One digit is never taken as the start of a longer number.
+- At most 12 terms are looked for. The dialog says so when a search has more, and still shows what the first 12 find.
 - `search_text` separates "Q3/Q4", "sign-off" and "kestrel.com", in lines and searches alike. The index stores its answers, so a migration that changes it must rebuild `segments_search_idx`, and `core/search/marks.ts` splits the same way.
 - What a word means is settled over the whole account, so a filter never changes it: its own forms; else, for the last word still being typed, words starting with it; else, only when asked with `p_near`, the closest spellings. A phrase is never widened.
 - Japanese has no spaces, so it is compared as plain text, without spellings.
@@ -42,6 +44,7 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - A project page sets its project as the filter once per visit to the page.
 - Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
 - Projects, people and organisations are matched by name in the browser (`core/search/names.ts`), and offered only while no filter is on, because no filter applies to them.
+- When filters leave nothing, it says what there is without them: the matches in what was said, or else that a title (`title_match`) or one of those names matches.
 - The date filter is a draft until Apply. Ready-made ranges are kept by name, so "Last 7 days" moves on with the calendar.
 - The editor's own shortcuts, and ⌘K, do nothing while another dialog is open (`lib/dialogOpen.ts`). The browser's own undo reaches the text field behind a dialog too, so the field refuses it then.
 - What is being read belongs to one answer, known by its `terms` object. A fresh answer to the same search starts without any.

@@ -96,6 +96,9 @@ FROM (VALUES
   (3, 31, 0, 'Nobody is named here, but the budget is late.'),
   (3, null, 2000, 'An orphan budget line.'),
   (3, 31, 4000, '来期の予算を決めましょう。'),
+  (3, null, 6000, 'Phase 1 is done.'),
+  (3, null, 8000, 'Phase two is next.'),
+  (3, null, 10000, 'Phase 20 is far off.'),
   (4, null, 0, 'An unfinished platypus.'),
   (9, null, 0, 'The foreign kestrel wants a walrus and a kestrol.'),
   (9, null, 2000, '決算の話。')
@@ -129,6 +132,8 @@ SELECT pg_temp.assert_eq(pg_temp.find(pg_temp.typing('sign')) ->> 'line_count', 
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(jsonb_build_array(pg_temp.word('contract'), pg_temp.word('–')))),
   'We signed the kestrel contract.', 'punctuation alone is ignored');
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(pg_temp.word('–'))), '', 'and finds nothing by itself');
+SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(jsonb_build_array(pg_temp.word('phase'), pg_temp.word('1', '1', 'one')))), 'Phase 1 is done.', 'a number of one digit');
+SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(jsonb_build_array(pg_temp.word('phase'), pg_temp.word('2', '2', 'two')))), 'Phase two is next.', 'one written as a word, and never the start of a longer one');
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find('{"plain":"予算"}')), '来期の予算を決めましょう。', 'Japanese');
 SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find('[{"plain":"予算"},{"plain":"決算"}]')), '', 'every Japanese term is needed');
 SELECT pg_temp.assert_eq((SELECT string_agg(t ->> 'found', ',') FROM jsonb_array_elements(pg_temp.find('[{"plain":"予算"},{"plain":"決算"}]') -> 'terms') AS t), 'true,false', 'and the one only another account said is not found');
@@ -153,6 +158,18 @@ SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.typing('zepp')), 't
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('kestrel')), 'titles'), '', 'not another account''s, nor an unfinished one');
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('plan', 'plans'), '{"person_ids":["91000000-0000-0000-0000-000000000001"]}'), 'titles'), 'Zeppelin plans', 'someone chosen speaks in it');
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('plan', 'plans'), '{"person_ids":["91000000-0000-0000-0000-000000000002"]}'), 'titles'), '', 'a speaker whose last line was reassigned does not');
+
+-- Filters that leave nothing say whether a title would match without them.
+CREATE FUNCTION pg_temp.hidden(terms jsonb) RETURNS text LANGUAGE sql AS $$
+  SELECT (r ->> 'line_count') || '/' || (r ->> 'transcript_count') || ' ' || (r ->> 'title_match')
+  FROM (SELECT pg_temp.find(terms, '{"tag_ids":[]}') -> 'unfiltered' AS r) AS x $$;
+SELECT pg_temp.assert_eq(pg_temp.hidden(pg_temp.word('zeppelin')), '0/0 true', 'a title word nobody said');
+SELECT pg_temp.assert_eq(pg_temp.hidden('{"phrase":"pricing review"}'), '0/0 true', 'a phrase of one');
+SELECT pg_temp.assert_eq(pg_temp.hidden(pg_temp.word('budget')), '5/3 false', 'said, and in no title');
+SELECT pg_temp.assert_eq(pg_temp.hidden(pg_temp.word('foreign')), '0/0 false', 'not another account''s title');
+SELECT pg_temp.assert_eq(pg_temp.hidden(pg_temp.word('unfinished')), '0/0 false', 'nor an unfinished one');
+SELECT pg_temp.assert_eq(pg_temp.hidden(pg_temp.word('–')), '0/0 false', 'punctuation alone matches no title');
+SELECT pg_temp.assert_eq(pg_temp.hidden('[]'), '0/3 false', 'nor do no words');
 
 -- ---------------------------------------------------------------- filters ----
 CREATE FUNCTION pg_temp.budget(filters jsonb) RETURNS text LANGUAGE sql AS $$

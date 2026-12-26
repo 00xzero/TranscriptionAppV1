@@ -45,11 +45,11 @@ export type JumpTargets = {
   organisations: readonly DirectoryOrganisation[]
 }
 
-/** Pages to go straight to. Those of projects, people and organisations pass no filter, so they are left out while there is one. */
-function jumpRows({ typed, request, answer }: SearchResults, targets: JumpTargets): SearchRow[] {
+/** Projects, people and organisations whose name matches, whatever the filters. */
+export function namedRows({ typed, request, answer }: SearchResults, targets: JumpTargets): SearchRow[] {
   const matching = <T extends { name: string }>(entries: readonly T[]) =>
     byNameStart(entries.filter(({ name }) => nameMatches(name, request.terms, answer.terms)), typed)
-  const named: SearchRow[] = Object.keys(request.filters).length > 0 ? [] : [
+  return [
     ...matching(targets.projects.filter((project) => !project.deleting_at))
       .map((project) => ({ key: `project:${project.id}`, kind: 'project' as const, project })),
     ...matching(targets.people.filter((person) => !person.hidden))
@@ -57,7 +57,12 @@ function jumpRows({ typed, request, answer }: SearchResults, targets: JumpTarget
     ...matching(targets.organisations)
       .map((organisation) => ({ key: `organisation:${organisation.id}`, kind: 'organisation' as const, organisation })),
   ]
-  return [...named, ...answer.titles.map(transcriptRow)].slice(0, MAX_JUMPS)
+}
+
+/** Pages to go straight to. Those of projects, people and organisations pass no filter, so they are left out while there is one. */
+function jumpRows(results: SearchResults, targets: JumpTargets): SearchRow[] {
+  const named = Object.keys(results.request.filters).length > 0 ? [] : namedRows(results, targets)
+  return [...named, ...results.answer.titles.map(transcriptRow)].slice(0, MAX_JUMPS)
 }
 
 const inOrder = (a: SearchLine, b: SearchLine) => a.start_ms - b.start_ms || (a.id < b.id ? -1 : 1)

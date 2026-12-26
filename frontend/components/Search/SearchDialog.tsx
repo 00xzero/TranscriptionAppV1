@@ -10,10 +10,11 @@ import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/compone
 import { StepArrows, usePressedKey } from '@/components/ui/step-arrows'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { TryAgainLink } from '@/components/ui/try-again'
-import { MAX_SEARCH_LENGTH } from '@/contracts/search'
+import { MAX_SEARCH_LENGTH, MAX_SEARCH_TERMS } from '@/contracts/search'
 import { filterKey } from '@/core/search/filters'
 import { lineHref } from '@/core/search/line-address'
 import { markLine } from '@/core/search/marks'
+import { leavesTermsOut } from '@/core/search/query'
 import { personHref } from '@/lib/people/routes'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { foundWords, handOverWords, openHere, type FoundWords } from '@/lib/search/openLine'
@@ -288,22 +289,27 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
 
 const NOBODY: NonNullable<Search['directory']['data']>['people'] = []
 
+const LEFT_OUT = `Only the first ${MAX_SEARCH_TERMS} words or phrases were searched, not counting common ones.`
+
 /** The line above the results, and what a screen reader hears of it. */
 function summaryOf({ answer: { phase, results, retry } }: Search, nothing: boolean): { shown: ReactNode; said: string } {
   if (phase === 'idle') return { shown: null, said: '' }
   if (phase === 'searching') return { shown: 'Searching…', said: '' }
   if (phase === 'spelling') return { shown: 'Checking spellings…', said: '' }
   if (phase === 'failed' || !results) return { shown: <span role="alert">That search didn’t work. <TryAgainLink onRetry={retry} /></span>, said: '' }
-  const { answer, request } = results
-  if (nothing) return { shown: null, said: 'Nothing found' }
+  const { answer, request, typed } = results
+  const leftOut = leavesTermsOut(typed)
+  const said = (text: string) => leftOut ? `${text}. ${LEFT_OUT}` : text
+  const shown = (text: ReactNode) => leftOut ? <>{text}<span className="mt-0.5 block">{LEFT_OUT}</span></> : text
+  if (nothing) return { shown: null, said: said('Nothing found') }
   if (!request.terms.length) {
     const meetings = plural(answer.transcript_count, 'meeting', 'meetings')
     return { shown: <><b className="font-semibold text-foreground">{meetings}</b>, newest first. Type to search what was said.</>, said: meetings }
   }
-  if (!answer.line_count) return { shown: 'No matches in what was said', said: 'No matches in what was said' }
+  if (!answer.line_count) return { shown: shown('No matches in what was said'), said: said('No matches in what was said') }
   const matches = plural(answer.line_count, 'match', 'matches')
   const where = plural(answer.transcript_count, 'transcript', 'transcripts')
-  return { shown: <><b className="font-semibold text-foreground">{matches}</b> in {where}</>, said: `${matches} in ${where}` }
+  return { shown: shown(<><b className="font-semibold text-foreground">{matches}</b> in {where}</>), said: said(`${matches} in ${where}`) }
 }
 
 function NothingFound({ search, onCleared }: { search: Search; onCleared: () => void }) {
@@ -314,10 +320,12 @@ function NothingFound({ search, onCleared }: { search: Search; onCleared: () => 
   const words = results.request.terms.length > 0
   let next = 'Check the spelling, or try fewer words.'
   if (filtered) {
-    next = !without?.transcript_count ? 'Nothing matches without them either.'
+    next = !without?.transcript_count
+      ? words && (without?.title_match || search.matchesName()) ? 'Without them, it matches a title or a name.' : 'Nothing matches without them either.'
       : words ? `Without them there ${without.line_count === 1 ? 'is' : 'are'} ${plural(without.line_count, 'match', 'matches')} in ${plural(without.transcript_count, 'transcript', 'transcripts')}.`
         : `Without them there ${without.transcript_count === 1 ? 'is' : 'are'} ${countLabel(without.transcript_count, 'meeting', 'meetings')}.`
   }
+  if (leavesTermsOut(results.typed)) next = `${LEFT_OUT} ${next}`
   return (
     <EmptyPane>
       <EmptyState

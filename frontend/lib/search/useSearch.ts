@@ -11,7 +11,7 @@ import { usePeopleDirectory } from '@/lib/people/usePeopleData'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { projectIdFromPathname } from '@/lib/projects/routes'
 import { useTags } from '@/lib/tags/TagsProvider'
-import { firstRow, idleSections, knownLines, lineKey, openFurther, openThrough, resultSections, type Opened, type SearchRow } from './rows'
+import { firstRow, idleSections, knownLines, lineKey, namedRows, openFurther, openThrough, resultSections, type Opened, type SearchRow } from './rows'
 import { useSearchAnswer } from './useSearchAnswer'
 
 const RECENT = 5
@@ -86,9 +86,10 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
   const reached = results ? openThrough(opened, results, chosen) : opened
   if (reached !== opened) setOpened(reached)
 
+  const targets = useMemo(() => ({ projects: [...tree.byId.values()], ...(directory.data ?? NOBODY) }), [directory.data, tree])
   const sections = useMemo(() => results
-    ? resultSections(results, opened, { projects: [...tree.byId.values()], ...(directory.data ?? NOBODY) })
-    : idleSections(recent, transcripts), [directory.data, opened, recent, results, transcripts, tree])
+    ? resultSections(results, opened, targets)
+    : idleSections(recent, transcripts), [opened, recent, results, targets, transcripts])
   const rows = useMemo(() => sections.flatMap((section) => section.rows), [sections])
   const current: SearchRow | undefined = rows.find(({ key }) => key === chosen) ?? firstRow(rows)
   /** The rows answer an earlier search: they are only for looking at. */
@@ -173,6 +174,8 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
     /** The project of the page underneath, when it is the one being searched. */
     pageProject: pageProject ?? null,
     answer,
+    /** Whether a project, person or organisation matches by name. No filter applies to those, so none is listed while there is one. */
+    matchesName: () => !!results && namedRows(results, targets).length > 0,
     sections,
     rows,
     current,

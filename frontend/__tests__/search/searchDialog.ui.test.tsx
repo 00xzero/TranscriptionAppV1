@@ -742,7 +742,7 @@ describe('filters', () => {
     mocks.pathname = `/projects/${project.id}`
     mocks.projects = projectProviderData([project])
     search.mockImplementation(async ({ filters }) => filters.project_id
-      ? answerWith({ terms: [{ word: 'risk', found: true, words: ['risk'] }], unfiltered: { line_count: 3, transcript_count: 2 } })
+      ? answerWith({ terms: [{ word: 'risk', found: true, words: ['risk'] }], unfiltered: { line_count: 3, transcript_count: 2, title_match: true } })
       : said('risk', [meeting('a', [line('l1', 0, 'the risk')])]))
     const { user } = await openWith('risk')
     expect(await screen.findByText('Without them there are 3 matches in 2 transcripts.')).toBeInTheDocument()
@@ -750,6 +750,36 @@ describe('filters', () => {
     expect(await screen.findByRole('option', { name: /the risk/ })).toBeInTheDocument()
     expect(box()).toHaveFocus()
   })
+
+  test.each([
+    ['a title', true, 'Launch', 'Without them, it matches a title or a name.'],
+    ['a name', false, 'Zeppelin works', 'Without them, it matches a title or a name.'],
+    ['nothing', false, 'Launch', 'Nothing matches without them either.'],
+  ])('when they hide a match that nobody said, it says so: %s', async (_, title_match, name, shown) => {
+    mocks.pathname = `/projects/${project.id}`
+    mocks.projects = projectProviderData([project, makeProject({ id: 'p2', name })])
+    search.mockResolvedValue(answerWith({ terms: [{ word: 'zeppelin', found: false }], unfiltered: { line_count: 0, transcript_count: 0, title_match } }))
+    await openWith('zeppelin')
+    expect(await screen.findByText(shown)).toBeInTheDocument()
+  })
+})
+
+test('says so when a search has more words than are looked for, whether it found something or not', async () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => `word${i}`).join(' ')
+  const note = /Only the first 12 words or phrases were searched/
+  search.mockImplementation(async ({ terms }) => 'word' in terms[0] && terms[0].word === 'word0'
+    ? said('word0', [meeting('a', [line('l1', 0, 'word0 and the rest')])]) : answerWith())
+  const { user } = await openWith()
+  await user.click(box())
+  await user.paste(twelve)
+  await screen.findByRole('option', { name: /and the rest/ })
+  expect(screen.queryByText(note)).not.toBeInTheDocument()
+  await user.paste(' extra')
+  expect(await screen.findByText(note, { selector: 'span' })).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent(note)
+  await user.clear(box())
+  await user.paste(`nobody ${twelve}`)
+  expect(await screen.findByText(/^Only the first 12.*Check the spelling/)).toBeInTheDocument()
 })
 
 test('before typing it lists the newest finished transcripts', async () => {

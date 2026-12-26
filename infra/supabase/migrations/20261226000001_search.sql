@@ -198,6 +198,17 @@ CREATE FUNCTION public.search_said(p_user uuid, p_query tsquery) RETURNS boolean
       AND pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_text(s.text)) @@ p_query)
 $$;
 
+-- Whether a title matches a search. Without words or Japanese in the search, every title does.
+CREATE FUNCTION public.search_title_matches(p_title text, p_query tsquery, p_plain text[]) RETURNS boolean
+  LANGUAGE sql STABLE
+  AS $$
+  SELECT p_title IS NOT NULL
+    AND (p_query IS NULL
+      OR pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_text(p_title)) @@ p_query)
+    AND (p_plain IS NULL OR NOT EXISTS (
+      SELECT 1 FROM unnest(p_plain) AS w WHERE strpos(lower(p_title), w) = 0))
+$$;
+
 -- What is left of a word without its simple English ending, to tell that
 -- "kestrels" goes with "kestrel".
 CREATE FUNCTION public.search_stem(p_word text) RETURNS text
@@ -382,6 +393,7 @@ REVOKE ALL ON FUNCTION public.search_scope(uuid, text, uuid[], uuid[], date, dat
 REVOKE ALL ON FUNCTION public.search_meetings(uuid, text, uuid[], uuid[], date, date, uuid[], boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_lines(uuid, text, uuid[], uuid[], date, date, uuid[], boolean, tsquery, text[], boolean) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_said(uuid, tsquery) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.search_title_matches(text, tsquery, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_stem(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.near_words(text, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.search_terms(uuid, jsonb, boolean) FROM PUBLIC;
@@ -490,16 +502,12 @@ BEGIN
     FROM (
       SELECT * FROM public.search_meetings(v_user, p_time_zone, v_filters.project_ids, v_filters.tag_ids,
         v_filters.from_day, v_filters.to_day, v_filters.person_ids, v_filters.include_unnamed) AS t
-      WHERE t.title IS NOT NULL
-        AND (v_terms.title_query IS NULL
-          OR pg_catalog.to_tsvector('pg_catalog.simple', public.search_text(t.title)) @@ v_terms.title_query)
-        AND (v_terms.plain IS NULL OR NOT EXISTS (
-          SELECT 1 FROM unnest(v_terms.plain) AS w WHERE strpos(lower(t.title), w) = 0))
+      WHERE public.search_title_matches(t.title, v_terms.title_query, v_terms.plain)
       ORDER BY t.day DESC, t.created_at DESC, t.id LIMIT 5
     ) AS m;
   END IF;
 
-  -- Filters left nothing: say what there is without them.
+  -- Filters left nothing: say what there is without them, in what was said and in titles.
   IF p_filters <> '{}' AND (v_result ->> 'transcript_count')::bigint = 0 AND v_titles = '[]' AND p_transcript_id IS NULL THEN
     IF jsonb_array_length(p_terms) = 0 THEN
       SELECT jsonb_build_object('line_count', 0, 'transcript_count', count(*)) INTO v_unfiltered
@@ -510,6 +518,10 @@ BEGIN
     ELSE
       v_unfiltered := '{"line_count": 0, "transcript_count": 0}';
     END IF;
+    v_unfiltered := v_unfiltered || jsonb_build_object('title_match',
+      (v_terms.title_query IS NOT NULL OR v_terms.plain IS NOT NULL) AND EXISTS (
+        SELECT 1 FROM public.search_scope(v_user, p_time_zone, NULL, NULL, NULL, NULL) AS t
+        WHERE public.search_title_matches(t.title, v_terms.title_query, v_terms.plain)));
   END IF;
 
   -- The speakers with a line in those transcripts, in the order they first

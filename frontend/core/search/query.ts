@@ -15,11 +15,21 @@ const COMMON: ReadonlySet<string> = new Set((
   'there what which who when where how will would can could should just about'
 ).split(' '))
 
+/** Engines write a small number either way, "section 5" or "section five", so each finds the other. */
+const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
+/** The digit of a word that is one digit alone, whatever punctuation is around it: "5", "#5", "5?". */
+const loneDigit = (word: string) => /^[^\p{L}\p{N}]*([0-9])[^\p{L}\p{N}]*$/u.exec(word)?.[1]
+
 /** Whether a word is too common to be searched for beside others, given in lower case. */
 export const isCommonWord = (word: string) => COMMON.has(word)
 
 /** The terms of a search, at most as many as the database takes. Empty when there is nothing to look for. */
-export function searchTerms(typed: string): SearchTerm[] {
+export const searchTerms = (typed: string): SearchTerm[] => allTerms(typed).slice(0, MAX_SEARCH_TERMS)
+
+/** Whether a search has more terms than are looked for: the last ones are left out. */
+export const leavesTermsOut = (typed: string): boolean => allTerms(typed).length > MAX_SEARCH_TERMS
+
+function allTerms(typed: string): SearchTerm[] {
   const text = typed.normalize('NFC').slice(0, MAX_SEARCH_LENGTH)
   const terms: SearchTerm[] = []
   // A quote still open is not a phrase yet: its words are looked for one by one.
@@ -33,13 +43,16 @@ export function searchTerms(typed: string): SearchTerm[] {
     // Japanese has no spaces between words, so one can't be looked for as a word.
     if (NO_SPACE_CHAR.test(word)) terms.push({ plain: word })
     else if (phrase !== undefined) terms.push({ phrase })
-    else if ([...word].length > 1) {
-      terms.push({ word, forms: endings(word), unfinished: stillTyping && index === parts.length - 1 })
+    // A letter alone says too little, but a number is what tells "phase 1" from "phase 2".
+    else if ([...word].length > 1 || /\p{N}/u.test(word)) {
+      // One digit is never the start of a longer number: "phase 2" is not "phase 20".
+      const unfinished = stillTyping && index === parts.length - 1 && !loneDigit(word)
+      terms.push({ word, forms: endings(word), unfinished })
     }
   })
 
   const telling = terms.filter((term) => !('word' in term) || !COMMON.has(term.word.toLowerCase()))
-  return (telling.length ? telling : terms).slice(0, MAX_SEARCH_TERMS)
+  return telling.length ? telling : terms
 }
 
 /** One syllable ending in a single consonant after a single vowel: "plan" makes "planned". */
@@ -49,12 +62,16 @@ const ENDS_LIKE_IT = /[aeiou][^aeiouwxy]$/
 /**
  * The word with its simple English endings, whichever of them it has now:
  * sign, signs, signed, signing. "Decided" doesn't lead to "decision". Some are
- * no real words, which is harmless: nobody has said them.
+ * no real words, which is harmless: nobody has said them. A number from 0 to 9
+ * comes as a digit and as a word.
  */
 export function endings(word: string): string[] {
   const typed = word.toLowerCase()
+  const digit = loneDigit(typed)
+  if (digit) return [digit, DIGITS[Number(digit)]]
   if (!/^[a-z]{3,}$/.test(typed)) return [typed]
   const forms = new Set([typed])
+  if (DIGITS.includes(typed)) forms.add(String(DIGITS.indexOf(typed)))
   for (const base of bases(typed)) for (const form of inflected(base)) forms.add(form)
   return [...forms]
 }
