@@ -15,12 +15,13 @@ vi.mock('@/infra/supabase/client', () => ({
 }))
 
 const {
-  addTranscriptsToProject,
   createProject,
   fetchProjectBranchTranscriptCount,
   fetchProjects,
   fetchTranscriptSummaries,
+  moveTranscripts,
   moveTranscriptToProject,
+  returnTranscriptsToProject,
   renameProject,
 } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
@@ -152,7 +153,7 @@ describe('project list queries', () => {
     expect(renameBuilder.eq).toHaveBeenCalledWith('id', 'project-new')
   })
 
-  test('moves one transcript, and adds many in one request whose ids are not in its address', async () => {
+  test('moves one transcript, and many in one request whose ids are not in its address', async () => {
     const moveBuilder: Record<string, Mock> = {}
     moveBuilder.update = vi.fn(() => moveBuilder)
     moveBuilder.eq = vi.fn(() => moveBuilder)
@@ -169,16 +170,16 @@ describe('project list queries', () => {
     expect(moveBuilder.select).toHaveBeenCalledWith('id')
 
     const ids = Array.from({ length: 500 }, (_, index) => summaryId(index))
-    mockRpc.mockResolvedValueOnce({ data: [...ids].reverse(), error: null })
+    const answer = { moved: ids.map((id) => ({ id, from_project_id: null })), already_there: [], missing: [] }
+    mockRpc.mockResolvedValueOnce({ data: answer, error: null })
 
-    await expect(addTranscriptsToProject([...ids, ids[0]], 'project-a'))
-      .resolves.toEqual({ addedIds: ids, missingIds: [] })
+    await expect(moveTranscripts([...ids, ids[0]], 'project-a')).resolves.toEqual(answer)
     expect(mockRpc.mock.calls).toEqual([
-      ['move_transcripts_to_project', { p_ids: ids, p_project_id: 'project-a' }],
+      ['move_transcripts', { p_ids: ids, p_project_id: 'project-a' }],
     ])
   })
 
-  test('rejects a missing move and reports transcripts a batched add could not find', async () => {
+  test('rejects a missing move, and throws what refuses a move of many', async () => {
     const moveBuilder: Record<string, Mock> = {}
     moveBuilder.update = vi.fn(() => moveBuilder)
     moveBuilder.eq = vi.fn(() => moveBuilder)
@@ -190,14 +191,19 @@ describe('project list queries', () => {
       moveTranscriptToProject('missing-transcript', 'project-a')
     ).rejects.toThrow('no longer available')
 
-    const [kept, gone] = [summaryId(1), summaryId(2)]
-    mockRpc.mockResolvedValueOnce({ data: [kept], error: null })
-    await expect(addTranscriptsToProject([kept, gone], 'project-a'))
-      .resolves.toEqual({ addedIds: [kept], missingIds: [gone] })
-
     const refusal = { code: 'PJ002', message: 'project is being deleted' }
     mockRpc.mockResolvedValueOnce({ data: null, error: refusal })
-    await expect(addTranscriptsToProject([kept], 'project-a')).rejects.toBe(refusal)
+    await expect(moveTranscripts([summaryId(1)], 'project-a')).rejects.toBe(refusal)
+  })
+
+  test('undoes a move by naming where it moved to and where each came from', async () => {
+    const [back, moved, gone] = [summaryId(1), summaryId(2), summaryId(3)]
+    const answer = { returned: [back], elsewhere: [moved], missing: [gone] }
+    mockRpc.mockResolvedValueOnce({ data: answer, error: null })
+    await expect(returnTranscriptsToProject([back, moved, gone, back], 'project-a', null)).resolves.toEqual(answer)
+    expect(mockRpc).toHaveBeenLastCalledWith('return_transcripts_to_project', {
+      p_ids: [back, moved, gone], p_from: 'project-a', p_to: null,
+    })
   })
 
   test('reads the recursive branch count RPC result', async () => {

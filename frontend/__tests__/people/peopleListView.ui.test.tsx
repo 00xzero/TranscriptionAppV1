@@ -35,7 +35,7 @@ const TRANSCRIPT_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
 const person = (overrides: Partial<DirectoryPerson> & { id: string; name: string }): DirectoryPerson => ({
   user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
-  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_seen_at: null,
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_meeting_date: null, last_undated_at: null,
   ...overrides,
 })
 const organisation = (id: string, name: string, personCount: number): DirectoryOrganisation => ({
@@ -43,9 +43,9 @@ const organisation = (id: string, name: string, personCount: number): DirectoryO
 })
 
 const alex = person({ id: 'alex', name: 'Alex Morgan', organisation_id: 'acme', organisation_name: 'ACME',
-  transcript_count: 2, last_seen_at: '2026-09-10T00:00:00Z' })
-const blair = person({ id: 'blair', name: 'Blair', transcript_count: 1, last_seen_at: '2026-09-20T00:00:00Z' })
-const casey = person({ id: 'casey', name: 'Casey', hidden: true, transcript_count: 1, last_seen_at: '2026-09-15T00:00:00Z' })
+  transcript_count: 2, last_meeting_date: null, last_undated_at: '2026-09-10T00:00:00Z' })
+const blair = person({ id: 'blair', name: 'Blair', transcript_count: 1, last_meeting_date: null, last_undated_at: '2026-09-20T00:00:00Z' })
+const casey = person({ id: 'casey', name: 'Casey', hidden: true, transcript_count: 1, last_meeting_date: null, last_undated_at: '2026-09-15T00:00:00Z' })
 const directory: PeopleDirectory = {
   people: [alex, blair, casey],
   organisations: [organisation('acme', 'ACME', 1)],
@@ -160,7 +160,7 @@ describe('the organisation filter', () => {
   test('chips turn on and off, and several on show anyone in any of them', async () => {
     const globex = organisation('globex', 'Globex', 1)
     const dana = person({ id: 'dana', name: 'Dana', organisation_id: 'globex', organisation_name: 'Globex',
-      transcript_count: 1, last_seen_at: '2026-09-05T00:00:00Z' })
+      transcript_count: 1, last_meeting_date: null, last_undated_at: '2026-09-05T00:00:00Z' })
     const user = await renderPage({ people: [alex, blair, casey, dana], organisations: [organisation('acme', 'ACME', 1), globex] })
 
     await user.click(chip(/^ACME/))

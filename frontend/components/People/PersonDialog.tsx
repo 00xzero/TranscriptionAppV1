@@ -18,7 +18,7 @@ import { UNDO_WINDOW_MS } from '@/lib/undo'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import type { Organisation, Person, PersonAppearance, SegmentSpeakerChange } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import { appearanceTotals, mergeDirectoryPeople, updateDirectoryPerson } from '@/core/people/directory'
+import { appearanceTotals, mergeDirectoryPeople, sortAppearances, updateDirectoryPerson } from '@/core/people/directory'
 import { reverseSpeakerChange } from '@/core/speakers/changes'
 import { clearPersonDialogHandoff, isPersonDialogHandoff } from '@/lib/people/dialogHandoff'
 import { isConflict, isGone, isNotReady } from '@/core/db-errors'
@@ -27,7 +27,7 @@ import { refreshAfterConflict } from '@/lib/people/refreshAfterConflict'
 import { usePeopleDirectoryContext } from '@/lib/people/PeopleDirectoryContext'
 import { fromTranscriptId, peopleHref } from '@/lib/people/routes'
 import { usePersonAppearances } from '@/lib/people/usePeopleData'
-import { useProjectsData } from '@/lib/projects/ProjectsProvider'
+import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { SPEAKER_COLOR_NAMES, type SpeakerColor } from '@/lib/speakers/palette'
 import {
   deletePerson,
@@ -46,7 +46,6 @@ import { MergePeopleDialog } from './MergePeopleDialog'
 import { ColourPicker } from '@/components/ColourPicker'
 import { OrganisationPicker } from './OrganisationPicker'
 import { PersonHeading, PersonHeadingSkeleton } from './PersonHeading'
-import { formatPeopleDate } from './format'
 import { useDates } from '@/lib/settings/DateFormats'
 
 type NestedDialog = 'rename' | 'merge' | 'delete' | null
@@ -168,6 +167,7 @@ export function PersonDialog({ personId }: { personId: string }) {
   const { directory } = usePeopleDirectoryContext()
   const appearances = usePersonAppearances(personId)
   const { tree } = useProjectsData()
+  const { transcripts } = useTranscriptsData()
   const [dialog, setDialog] = useState<NestedDialog>(null)
   const [picker, setPicker] = useState<Picker>(null)
   const [hiding, setHiding] = useState(false)
@@ -254,14 +254,12 @@ export function PersonDialog({ personId }: { personId: string }) {
     }
   }
 
-  // The row as the database last had it, in list_person_appearances' order, so
-  // the dialog never shows a different state if the reload after a write fails.
+  // The row as the database last had it, in the order a read gives, so the
+  // dialog never shows a different state if the reload after a write fails.
   function showAppearance(appearance: PersonAppearance) {
     appearances.update((current) => current.some((row) => row.transcript_id === appearance.transcript_id)
       ? current
-      : [...current, appearance].sort((a, b) =>
-        Date.parse(b.created_at) - Date.parse(a.created_at) ||
-        (a.transcript_id < b.transcript_id ? -1 : a.transcript_id > b.transcript_id ? 1 : 0)))
+      : sortAppearances([...current, appearance]))
   }
 
   async function removeFrom(appearance: PersonAppearance, name: string) {
@@ -386,7 +384,7 @@ export function PersonDialog({ personId }: { personId: string }) {
         <p className="mt-3 min-h-4 font-mono text-xs text-muted">
           {totals === null ? '' : totals.transcripts === 0 ? 'Not in any transcript yet'
             : `${countLabel(totals.transcripts, 'transcript', 'transcripts')} · ${formatDuration(totals.talkMs / 1000)} speaking`
-              + (totals.lastSeen ? ` · last seen ${formatPeopleDate(totals.lastSeen, dates)}` : '')}
+              + (totals.lastSeen ? ` · last seen ${dates.calendarDay(totals.lastSeen)}` : '')}
         </p>
       </div>
 
@@ -431,7 +429,7 @@ export function PersonDialog({ personId }: { personId: string }) {
           onOpenChange={closeDialog}
           onMerge={async (personIds, preview) => {
             const saved = await mergePeople(personId, personIds, preview)
-            directory.update((data) => mergeDirectoryPeople(data, saved, preview))
+            directory.update((data) => mergeDirectoryPeople(data, saved, preview, transcripts))
             // The preview lacks project ids and transcript speaking totals, so
             // these rows need a read before they can describe the merged person.
             appearances.invalidate()

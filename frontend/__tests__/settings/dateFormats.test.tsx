@@ -59,7 +59,7 @@ describe('dates and times', () => {
           transcript={makeTranscript({ created_at: iso })} tags={[]} error={undefined} starting={false}
           onStart={vi.fn()} onRetryErrorDetails={vi.fn()} onMove={vi.fn()} onDelete={vi.fn()}
         />
-        <PersonRow person={{ id: 'p1', name: 'Priya', preferred_color: null, organisation_name: null, hidden: false, transcript_count: 1, last_seen_at: iso } as never} href="/people/p1" onOpen={vi.fn()} />
+        <PersonRow person={{ id: 'p1', name: 'Priya', preferred_color: null, organisation_name: null, hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: iso } as never} href="/people/p1" onOpen={vi.fn()} />
       </DateFormatsProvider></TooltipProvider>
     )
     act(() => { updatePreferences('date-person', { dateFormat: 'month-first', timeFormat: '24-hour' }) })

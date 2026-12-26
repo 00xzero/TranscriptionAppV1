@@ -10,16 +10,17 @@ import {
     createProject as createProjectQuery,
     renameProject as renameProjectQuery,
     moveTranscriptToProject,
-    addTranscriptsToProject,
+    moveTranscripts,
 } from './queries'
 import { buildProjectTree } from '@/core/projects/tree'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
 import { randomId } from '@/lib/ids'
 import type {
+    MoveTranscriptsResult,
     TranscriptSummary,
     Project,
 } from '@/contracts/db'
-import type { AddTranscriptsResult, CreateProjectInput } from './queries'
+import type { CreateProjectInput } from './queries'
 
 // ============================================================================
 // Transcripts Hook
@@ -125,12 +126,12 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
     )
 
     const addTranscripts = useCallback(
-        async (ids: string[], projectId: string): Promise<AddTranscriptsResult> => {
+        async (ids: string[], projectId: string): Promise<MoveTranscriptsResult> => {
             assertCurrentScope()
             if (!userId) throw new Error('You must be signed in to add transcripts.')
 
             const idSet = new Set(ids)
-            if (idSet.size === 0) return { addedIds: [], missingIds: [] }
+            if (idSet.size === 0) return { moved: [], already_there: [], missing: [] }
             const previousProjects = new Map(
                 data
                     .filter((transcript) => idSet.has(transcript.id))
@@ -145,9 +146,9 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
                 )
             )
 
-            let result: AddTranscriptsResult
+            let result: MoveTranscriptsResult
             try {
-                result = await addTranscriptsToProject(ids, projectId)
+                result = await moveTranscripts(ids, projectId)
             } catch (err) {
                 assertCurrentScope()
                 mutate((current) =>
@@ -167,10 +168,10 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
 
             assertCurrentScope()
 
-            if (result.missingIds.length > 0) {
+            if (result.missing.length > 0) {
                 // Deleted since they were selected; the signal may not have reached this tab yet.
-                const missingIds = new Set(result.missingIds)
-                mutate((current) => current.filter((transcript) => !missingIds.has(transcript.id)))
+                const missing = new Set(result.missing)
+                mutate((current) => current.filter((transcript) => !missing.has(transcript.id)))
             }
             runBackgroundRealtimeRefetch(refetch, 'batch transcript move')
             return result

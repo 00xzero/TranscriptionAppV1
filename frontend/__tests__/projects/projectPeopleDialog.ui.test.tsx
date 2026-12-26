@@ -51,7 +51,7 @@ const answer = (people: ProjectPerson[] = [alice, bob]): ProjectPeople => ({
 })
 
 const appearance = (id: string, projectId: string | null, title: string): PersonAppearance => ({
-  transcript_id: id, title, project_id: projectId, created_at: '2026-10-12T00:00:00Z',
+  transcript_id: id, title, project_id: projectId, meeting_date: null, created_at: '2026-10-12T00:00:00Z',
   talk_ms: 120_000, transcript_talk_ms: 480_000,
 })
 

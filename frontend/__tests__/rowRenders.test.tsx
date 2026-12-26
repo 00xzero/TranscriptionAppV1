@@ -130,7 +130,7 @@ test('a person row redraws only when that person changed', async () => {
   const directory = (): PeopleDirectory => ({
     people: Object.entries(names).map(([id, name]) => ({
       id, name, user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
-      created_at: STAMP, updated_at: STAMP, transcript_count: 1, last_seen_at: STAMP,
+      created_at: STAMP, updated_at: STAMP, transcript_count: 1, last_meeting_date: null, last_undated_at: STAMP,
     })),
     organisations: [],
   })
