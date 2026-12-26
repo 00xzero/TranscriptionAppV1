@@ -24,7 +24,7 @@ const NO_MEANINGS: readonly SearchMeaning[] = []
  * the focus and points here. Clicks are handled for the whole list, so a row's
  * props stay the same and only the rows that change are drawn again.
  */
-export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANINGS, details, reads, stale, onChoose, onOpen, onScroll, ref }: {
+export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANINGS, details, reads, stale, onChoose, onScroll, ref }: {
   id: string
   sections: readonly RowSection[]
   currentKey: string | undefined
@@ -33,7 +33,6 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
   reads: Readonly<Record<string, 'reading' | 'failed'>>
   stale: boolean
   onChoose: (row: SearchRow) => void
-  onOpen: (row: SearchRow) => void
   onScroll: (top: number) => void
   ref: Ref<HTMLDivElement>
 }) {
@@ -49,13 +48,10 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
     row?.scrollIntoView({ block: 'nearest' })
   }, [currentKey, id])
 
+  const lastClicked = useRef<string | undefined>(undefined)
   const rowAt = (target: EventTarget) => {
     const key = target instanceof Element ? target.closest<HTMLElement>('[data-key]')?.dataset.key : undefined
     return sections.flatMap(({ rows }) => rows).find((row) => row.key === key)
-  }
-  const on = (act: (row: SearchRow) => void) => (event: React.MouseEvent) => {
-    const row = rowAt(event.target)
-    if (row) act(row)
   }
 
   return (
@@ -67,8 +63,13 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
       aria-busy={stale || undefined}
       // The search box keeps the focus.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={on(onChoose)}
-      onDoubleClick={on(onOpen)}
+      onClick={(event) => {
+        const row = rowAt(event.target)
+        // One that shows more puts a result where it was, which a double-click on it isn't meant for.
+        if (event.detail > 1 && lastClicked.current?.startsWith('more')) return
+        lastClicked.current = row?.key
+        if (row) onChoose(row)
+      }}
       onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
       className={cn('min-h-0 flex-1 overflow-y-auto px-2.5 pb-3.5 pt-1.5 transition-opacity duration-150 empty:hidden', stale && 'opacity-45 delay-100')}
     >
