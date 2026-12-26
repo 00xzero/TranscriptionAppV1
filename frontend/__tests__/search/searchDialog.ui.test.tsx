@@ -303,6 +303,30 @@ describe('the list', () => {
     expect(current()).toHaveTextContent('risk number 100;')
   })
 
+  test('a click chooses a result and one on the chosen opens it, picked in the preview or not', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all : all.slice(0, 3), 28)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /risk number 2;/ }))
+    expect(mocks.push).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('option', { name: /Meeting a/ }))
+    await user.click(await screen.findByRole('button', { name: /risk number 14;/ }))
+    expect(mocks.push).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('option', { name: /risk number 14;/ }))
+    expect(mocks.push.mock.calls).toEqual([['/editor/a?line=l14&t=14000']])
+  })
+
+  test('a double-click on the button that lists more opens none of what it lists', async () => {
+    const all = Array.from({ length: 5 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all : all.slice(0, 3), 5)]))
+    await openWith('risk')
+    fireEvent.click(await screen.findByRole('option', { name: '+ 2 more in this meeting' }), { detail: 1 })
+    // Where the button was, by the time of the second click.
+    fireEvent.click(await screen.findByRole('option', { name: /risk number 3;/ }), { detail: 2 })
+    expect(current()).toHaveTextContent('risk number 3;')
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
   test('lines that arrive late open up nothing in the next search', async () => {
     const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk and budget ${i};`))
     const late = held()
@@ -626,11 +650,27 @@ describe('filters', () => {
     expect(screen.getByText('In Atlas')).toBeInTheDocument()
   })
 
+  test('Clear starts over: no words, no filters, and the box ready for the next search', async () => {
+    mocks.pathname = '/projects/p1'
+    mocks.projects = projectProviderData([makeProject({ id: 'p1', name: 'Offsite' })])
+    search.mockResolvedValue(said('budget', [meeting('a', [line('l1', 0, 'The budget holds.')])]))
+    const { user } = await openWith('budget')
+    await screen.findByRole('option', { name: /The budget holds/ })
+    expect(screen.getByRole('button', { name: /^Remove filter: .*Offsite/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(box()).toHaveValue('')
+    expect(box()).toHaveFocus()
+    expect(screen.queryByRole('button', { name: /^Remove filter/ })).toBeNull()
+    expect(screen.queryByRole('option', { name: /The budget holds/ })).toBeNull()
+    // Nothing left to clear.
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
+  })
+
   test('projects are offered to jump to only while no filter is on', async () => {
     mocks.projects = projectProviderData([project])
     search.mockResolvedValue(answerWith({ terms: [{ word: 'atlas', found: false }] }))
     const { user } = await openWith('atlas')
-    await user.click(await screen.findByRole('option', { name: /Atlas/ }))
+    await screen.findByRole('option', { name: /Atlas/ })
     await user.keyboard('{Backspace}s')
     await screen.findByRole('option', { name: /Atlas/ })
     await user.click(screen.getByRole('button', { name: 'Date' }))

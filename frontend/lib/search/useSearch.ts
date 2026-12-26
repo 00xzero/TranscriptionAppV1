@@ -196,6 +196,11 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
       changeFilters(id ? withFilter(chosenFilters, { kind: 'project', id }) : chosenFilters.filter(({ kind }) => kind !== 'project'))
     },
     clearFilters: () => changeFilters([]),
+    /** Starts over: the words and every filter. */
+    clear: () => {
+      setTyped('')
+      changeFilters([])
+    },
     /** Turns a name that was searched for into the filter it stands for. */
     narrowTo: (filter: SearchFilter) => {
       setTyped('')

@@ -5,6 +5,7 @@ import { Search as SearchIcon } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
 import { EmptyState } from '@/components/EmptyState'
 import { Button, buttonClassName } from '@/components/ui/button'
+import { ClearButton } from '@/components/ui/clear-button'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { StepArrows, usePressedKey } from '@/components/ui/step-arrows'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
@@ -204,6 +205,12 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
             onKeyDown={onKeyDown}
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-serif text-base italic text-foreground outline-none placeholder:text-muted focus:ring-0"
           />
+          {(search.typed || search.filters.length > 0) && (
+            <ClearButton onClick={() => {
+              search.clear()
+              input.current?.focus()
+            }} />
+          )}
           <DialogCloseButton />
         </div>
         <SearchFilters search={search} inputRef={input} />
@@ -226,10 +233,11 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
               stale={stale}
               onChoose={(row) => {
                 const beside = window.matchMedia('(min-width: 768px)').matches
+                // A second click opens it, however long after the first, and so does one on a match picked in the preview.
+                const again = row.key === current?.key
                 search.choose(row.key)
-                if (ACTS_AT_ONCE.has(row.kind) || !beside) act(row)
+                if (again || ACTS_AT_ONCE.has(row.kind) || !beside) act(row)
               }}
-              onOpen={(row) => { if (!ACTS_AT_ONCE.has(row.kind)) act(row) }}
               onScroll={(top) => { scrolledTo.current = top }}
             />
           </div>

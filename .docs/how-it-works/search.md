@@ -35,8 +35,9 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - It asks 200 ms after typing stops, and at once for a filter, Enter or search being opened. Spellings wait 500 ms. Nothing is asked while an input method is building a word.
 - **Back finds it open again** on the page it was left from. That page's history entry is marked as the reader leaves (`lib/search/returnToSearch.ts`), and closing search there takes the mark off. It shows the latest search, filters untouched. Back or Forward to any other page closes it.
 - Opened again, it reads as many pages as were loaded before it shows them.
-- It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`) and its arrow buttons (`components/ui/step-arrows.tsx`), the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
+- It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`), its arrow buttons (`components/ui/step-arrows.tsx`) and its Clear (`components/ui/clear-button.tsx`), which takes off the words and every filter, the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
 - The preview of a transcript with matches lists them. Any other reads who spoke and the first lines with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.
+- A click chooses a result, and a click on the chosen one opens it, as Enter does: there is no double-click to time, which a match picked in the preview would need for no visible reason.
 - The box keeps the focus and points at the chosen row. Only totals are announced.
 - A project page sets its project as the filter once per visit to the page.
 - Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
@@ -50,7 +51,7 @@ The reader's time zone is always needed: a transcript without a meeting date has
 
 A line opens at `/editor/{transcript}?line={segment id}&t={start ms}` (`core/search/line-address.ts`), so it also works in a new tab, after a reload and as a link. The address never holds the words.
 
-- `useOpenAtLine` waits until the list has measured its first rows, because a scroll asked for before that is lost. In a tab opened behind this one it also waits to be looked at. Then it goes there once, at once, and moves the audio without playing it.
+- `useOpenAtLine` waits until the list has its full height, because a scroll asked for before that can be lost: Virtuoso first draws a single row to measure it. In a tab opened behind this one it also waits to be looked at. Then it goes there once, at once, and moves the audio without playing it.
 - If that line is gone, it goes to the one now spoken at that time. If there is none, the transcript opens at its top and says the line has moved.
 - The words go to the editor in memory (`lib/search/openLine.ts`), claimed by the editor of that line as it opens, and handed over only once the reader really leaves: someone who stays to save has cancelled it. They are used once, while the line still reads as it was searched and nothing was typed in Find meanwhile. Find is then set to them and to that very match in one step (`selectAt`); typing them would wait and go to the first match. They must stand together, or have only common words between them. Otherwise, and in a new tab, the line lights up instead.
 - Find set this way leaves the page following the audio, unlike a search typed there.

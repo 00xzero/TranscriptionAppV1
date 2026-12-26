@@ -5,6 +5,7 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ClearButton } from '@/components/ui/clear-button'
 import { foundTextClassName, resultClassName } from '@/components/ui/found'
 import { IconButton } from '@/components/ui/icon-button'
 import { StepArrows, usePressedKey } from '@/components/ui/step-arrows'
@@ -338,14 +339,7 @@ export default function FindReplaceModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClear}
-              title="Clear search"
-              className="text-[11px] font-mono text-muted transition-colors hover:text-ink dark:text-paper/40 dark:hover:text-paper"
-            >
-              Clear
-            </button>
+            <ClearButton onClick={onClear} />
             <button
               type="button"
               onClick={() => handleClose()}
