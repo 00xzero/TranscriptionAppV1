@@ -859,6 +859,10 @@ export type Database = {
         Args: { p_ids: string[]; p_project_id: string }
         Returns: string[]
       }
+      near_words: {
+        Args: { p_word: string; p_words: string[] }
+        Returns: string[]
+      }
       people_directory: { Args: never; Returns: Json }
       project_branch_ids: {
         Args: { p_id: string; p_user: string }
@@ -1014,6 +1018,103 @@ export type Database = {
       }
       save_transcript_segments: {
         Args: { p_job_id: string; p_payload: Json; p_transcript_id: string }
+        Returns: Json
+      }
+      search_check_time_zone: {
+        Args: { p_time_zone: string }
+        Returns: undefined
+      }
+      search_filters: {
+        Args: { p_filters: Json; p_user: string }
+        Returns: Record<string, unknown>
+      }
+      search_lines: {
+        Args: {
+          p_from: string
+          p_people: string[]
+          p_plain: string[]
+          p_projects: string[]
+          p_query: unknown
+          p_ranked: boolean
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_unnamed: boolean
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          id: string
+          rank: number
+          said: boolean
+          start_ms: number
+          transcript_id: string
+          unnamed: boolean
+        }[]
+      }
+      search_meeting_days: {
+        Args: { p_filters: Json; p_time_zone: string }
+        Returns: Json
+      }
+      search_meetings: {
+        Args: {
+          p_from: string
+          p_people: string[]
+          p_projects: string[]
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_unnamed: boolean
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          duration_seconds: number
+          id: string
+          meeting_date: string
+          title: string
+        }[]
+      }
+      search_said: {
+        Args: { p_query: unknown; p_user: string }
+        Returns: boolean
+      }
+      search_scope: {
+        Args: {
+          p_from: string
+          p_projects: string[]
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          duration_seconds: number
+          id: string
+          meeting_date: string
+          title: string
+        }[]
+      }
+      search_stem: { Args: { p_word: string }; Returns: string }
+      search_terms: {
+        Args: { p_near: boolean; p_terms: Json; p_user: string }
+        Returns: Record<string, unknown>
+      }
+      search_text: { Args: { p_text: string }; Returns: string }
+      search_transcripts: {
+        Args: {
+          p_filters: Json
+          p_line_offset?: number
+          p_near?: boolean
+          p_terms: Json
+          p_time_zone: string
+          p_transcript_id?: string
+          p_transcript_offset?: number
+        }
         Returns: Json
       }
       set_person_color: {
