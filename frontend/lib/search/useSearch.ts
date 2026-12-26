@@ -21,7 +21,7 @@ const NOBODY: PeopleDirectory = { people: [], organisations: [] }
  * Everything search remembers between openings, and what it shows now. Rows
  * are chosen by key, not place, so the choice survives a list that changed.
  */
-export function useSearch({ open, visit }: { open: boolean; visit: number }) {
+export function useSearch({ open, visit, returned }: { open: boolean; visit: number; returned: boolean }) {
   const directory = usePeopleDirectory()
   // Someone may have been named since search was last open.
   const { reload: reloadNames } = directory
@@ -45,8 +45,10 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
   const [seededProject, setSeededProject] = useState<string | null>(null)
   if (seededProject && seededProject !== pageProject) setSeededProject(null)
   const project = pageProject && tree.byId.get(pageProject)
+  // Come back to, the search is as it was left. The page may change only after search opens.
+  if (open && returned && pageProject && seededProject !== pageProject) setSeededProject(pageProject)
   // Opened before the projects are in, it waits for them.
-  if (open && seenVisit !== visit && (project || !pageProject || !projectsLoading)) {
+  if (open && !returned && seenVisit !== visit && (project || !pageProject || !projectsLoading)) {
     setSeenVisit(visit)
     if (project && !project.deleting_at && seededProject !== project.id) {
       setSeededProject(project.id)

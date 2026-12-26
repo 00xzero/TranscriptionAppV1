@@ -56,6 +56,20 @@ test('a search opens the transcript at the words found, and is still there after
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
+  // Back finds search open on the page it was left from, and closing it there is remembered.
+  await page.goBack()
+  await expect(page).not.toHaveURL(/\/editor\//)
+  await expect(box).toHaveValue('budget')
+  await expect(page.getByRole('option', { name: /What about the budget/ }).nth(12)).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('option', { name: /What about the budget/ }).nth(12)).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/editor\//)
+  await page.goBack()
+  await expect(page).not.toHaveURL(/\/editor\//)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
   // Without the project, the other transcript opens there too, its audio waiting at the line.
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByRole('button', { name: /^Remove filter: .*Offsite/ }).click()

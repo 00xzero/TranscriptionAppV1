@@ -626,6 +626,79 @@ test('a transcript opened from a person’s preview closes search', async () => 
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
+describe('Back to the page it was left from', () => {
+  // What the router does with a push, and the browser with Back.
+  const goBack = () => act(async () => {
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    window.history.back()
+    await back
+  })
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/')
+    mocks.push.mockImplementation((href: string) => window.history.pushState(null, '', href))
+    search.mockResolvedValue(said('budget', [meeting('a', [line('l1', 0, 'The budget holds.'), line('l2', 9000, 'Another budget.')])]))
+  })
+
+  test('opens it again as it was, and closed there it stays closed', async () => {
+    const { user } = await openWith('budget')
+    await screen.findByRole('option', { name: /Another budget/ })
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(window.location.pathname).toBe('/editor/a')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await goBack()
+    expect(box()).toHaveValue('budget')
+    await waitFor(() => expect(current()).toHaveTextContent('Another budget.'))
+    await user.keyboard('{Escape}')
+    window.history.pushState(null, '', '/elsewhere')
+    await goBack()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test.each(['before', 'after'])('leaves off a project filter that was taken off, the page changing %s it opens', async (order) => {
+    const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+    mocks.projects = projectProviderData([project])
+    mocks.pathname = `/projects/${project.id}`
+    const { user, rerender } = await openWith('budget')
+    await user.click(screen.getByRole('button', { name: 'Remove filter: In Atlas' }))
+    await screen.findByRole('option', { name: /The budget holds/ })
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Open at/ })).toBeInTheDocument())
+    await user.keyboard('{Enter}')
+    mocks.pathname = '/editor/a'
+    rerender(app())
+    const changePage = () => {
+      mocks.pathname = `/projects/${project.id}`
+      rerender(app())
+    }
+    if (order === 'before') changePage()
+    await goBack()
+    if (order === 'after') changePage()
+    expect(box()).toHaveValue('budget')
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
+  })
+})
+
+test('a preview’s link to the transcript already open only closes search', async () => {
+  const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+  mocks.projects = projectProviderData([project])
+  mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'a', title: 'Kick-off', project_id: project.id })])
+  search.mockResolvedValue(answerWith({ terms: [{ word: 'atlas', found: false }] }))
+  const close = setOpenTranscript({ transcriptId: 'a', goTo: vi.fn() })
+  try {
+    const { user } = await openWith('atlas')
+    const link = await screen.findByRole('link', { name: /Kick-off/ })
+    let followed = true
+    link.addEventListener('click', (event) => { followed = !event.defaultPrevented })
+    await user.click(link)
+    expect(followed).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  } finally {
+    close()
+  }
+})
+
 test('⌘K leaves another dialog alone', async () => {
   const user = userEvent.setup()
   render(app(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Another</DialogTitle></DialogContent></Dialog>))

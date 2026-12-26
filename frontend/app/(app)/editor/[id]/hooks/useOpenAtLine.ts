@@ -23,14 +23,14 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
   flash: (ids: readonly string[]) => void
 }) {
   // `late` when it had to wait: what the reader did in Find since then is newer.
-  const waiting = useRef<{ address: LineAddress; words: FoundWords | null; late: boolean } | null>(null)
+  const waiting = useRef<{ address: LineAddress; words: FoundWords | null; late: boolean; findUsed?: boolean } | null>(null)
 
   const goToWaiting = useCallback(() => {
     const wanted = waiting.current
     // In a tab not looked at yet, the line would light up for nobody.
     if (!wanted || !ready || document.hidden) return
     waiting.current = null
-    const { address, words, late } = wanted
+    const { address, words, late, findUsed } = wanted
     const line = lineAt(getSegments(), address)
     if (!line) {
       toast({ title: 'That line has moved', description: 'The transcript has changed since the search.' })
@@ -38,7 +38,7 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
     }
     // At once: a smooth scroll gives way to the page still settling around it.
     jumpToSegment(line.id, 'instant')
-    const canSelect = words && line.id === words.lineId && line.text === words.text && !(late && findInUse)
+    const canSelect = words && line.id === words.lineId && line.text === words.text && !(late && (findInUse || findUsed))
     if (!canSelect || !selectInFind(line.id, words.place.start, words.place.end)) flash([line.id])
   }, [ready, getSegments, jumpToSegment, findInUse, selectInFind, flash])
 
@@ -49,6 +49,9 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
     opened.current = true
     if (openAt) waiting.current = { address: openAt, words: takeWords(openAt.lineId), late: true }
   }, [openAt])
+
+  // Typed in Find and cleared again while it waits: newer all the same.
+  useEffect(() => { if (findInUse && waiting.current) waiting.current.findUsed = true }, [findInUse])
 
   useEffect(() => {
     goToWaiting()

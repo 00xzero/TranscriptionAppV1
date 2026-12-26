@@ -32,6 +32,7 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - **Rows are chosen by key, not place**, so the choice survives a list that changed. `lib/search/rows.ts` is the one place that decides what is listed.
 - **Only `phase: 'ready'` answers what is asked now.** Until then the earlier results stay, dimmed, and nothing may open them. The same goes after a failure.
 - It asks 200 ms after typing stops, and at once for a filter, Enter or search being opened. Spellings wait 500 ms. Nothing is asked while an input method is building a word.
+- **Back finds it open again** on the page it was left from. That page's history entry is marked as the reader leaves (`lib/search/returnToSearch.ts`), and closing search there takes the mark off. It shows the latest search, filters untouched. Back or Forward to any other page closes it.
 - Opened again, it reads as many pages as were loaded before it shows them.
 - It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`), the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
 - The preview of a transcript with matches lists them. Any other reads who spoke and the first lines with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.

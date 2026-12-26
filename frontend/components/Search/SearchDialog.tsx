@@ -14,7 +14,8 @@ import { lineHref } from '@/core/search/line-address'
 import { markLine } from '@/core/search/marks'
 import { personHref } from '@/lib/people/routes'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
-import { foundWords, handOverWords, openHere } from '@/lib/search/openLine'
+import { foundWords, handOverWords, openHere, type FoundWords } from '@/lib/search/openLine'
+import { markSearchLeft } from '@/lib/search/returnToSearch'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { foundNothing, type SearchRow } from '@/lib/search/rows'
 import type { Search } from '@/lib/search/useSearch'
@@ -78,14 +79,20 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
     onClose()
   }
 
+  /** Goes to another page, once nothing unsaved holds it. Back finds search open here again. */
+  const follow = (href: string, words: FoundWords | null = null) => push(href, () => {
+    handOverWords(words)
+    markSearchLeft()
+  })
+
   /** Leaves for a row's page, or for its place in the transcript already open. */
   const goTo = (row: SearchRow, href: string) => {
     leave()
     if (row.kind === 'line') {
       const words = foundWords(row.line, markLine(row.line.text, results?.answer.terms ?? []).together)
-      if (!openHere(row.transcript.id, { lineId: row.line.id, startMs: row.line.start_ms }, words)) push(href, () => handOverWords(words))
+      if (!openHere(row.transcript.id, { lineId: row.line.id, startMs: row.line.start_ms }, words)) follow(href, words)
     } else if ((row.kind !== 'group' && row.kind !== 'transcript') || !openHere(row.transcript.id, null)) {
-      push(href)
+      follow(href)
     }
   }
 
@@ -226,10 +233,14 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
           {!empty && (
             <div
               className={cn('hidden min-h-0 min-w-0 overflow-y-auto transition-opacity duration-150 md:block', stale && 'opacity-45 delay-100')}
-              // Following a link in the preview leaves search for that page.
-              onClick={(event) => {
+              // Following a link in the preview leaves search for that page, or for the transcript already open.
+              onClickCapture={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                if (event.target instanceof Element && event.target.closest('a[href]')) leave()
+                const href = event.target instanceof Element && event.target.closest('a[href]')?.getAttribute('href')
+                if (!href) return
+                event.preventDefault()
+                leave()
+                if (!openHere(href.replace(/^\/editor\//, ''), null)) follow(href)
               }}
             >
               <SearchPreview row={current} search={search} details={details} />

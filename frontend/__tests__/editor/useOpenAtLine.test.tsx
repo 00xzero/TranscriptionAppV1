@@ -107,6 +107,16 @@ describe('while it loads', () => {
     expect(flash).toHaveBeenCalledWith(['l3'])
   })
 
+  it('leaves Find empty when it was typed in and cleared meanwhile', () => {
+    found('l3', LINES[2].text, 4, 10)
+    const { result, rerender } = openEditor({ lineId: 'l3', startMs: 10_000 }, { ready: false })
+    act(() => { result.current.setFindInput('first') })
+    act(() => { result.current.setFindInput('') })
+    rerender({ ready: true })
+    expect(result.current.findInput).toBe('')
+    expect(flash).toHaveBeenCalledWith(['l3'])
+  })
+
   it('waits in a tab nobody has looked at yet', () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     try {
