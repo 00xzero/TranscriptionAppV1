@@ -13,6 +13,8 @@ import EditorScreen from '../../app/(app)/editor/[id]/EditorScreen'
 import * as supabaseQueries from '../../lib/supabase/queries'
 import { TooltipProvider } from '../../components/ui/tooltip'
 import { makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
+import { resetTestAuth, setTestAuth } from '../helpers/auth'
+import { updatePreferences } from '../../lib/settings/preferences'
 import { LONG_TRANSCRIPT_ID, makeLongTranscript } from '../helpers/longTranscript'
 
 // The real list, not the render-everything mock: virtualisation is what keeps
@@ -171,6 +173,19 @@ describe('editor render cost on a 10-hour transcript', () => {
   afterAll(() => {
     if (REPORT) console.log(`\nEditor render cost (${fixture.segments.length} segments, ${fixture.wordSets.length * 20} words)\n` +
       Object.entries(report).map(([k, v]) => `  ${k.padEnd(52)} ${v}`).join('\n'))
+  })
+
+  test('a new text size, font or width draws no segment again', async () => {
+    setTestAuth({ userId: 'reader', ready: true })
+    await renderLongEditor()
+    const list = screen.getAllByTestId('segment-card')[0].closest<HTMLElement>('[style*="--transcript-size"]')!
+    const changed = await measure(() => {
+      act(() => { updatePreferences('reader', { textSize: 'large', textFont: 'serif', textWidth: 'wide' }) })
+    })
+    expect(list.style.getPropertyValue('--transcript-size')).toBe('1.25rem')
+    expect(list).toHaveClass('max-w-7xl')
+    expect(changed.cards).toBe(0)
+    resetTestAuth()
   })
 
   test('mounted cards', async () => {

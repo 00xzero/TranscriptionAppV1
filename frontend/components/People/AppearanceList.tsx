@@ -7,6 +7,7 @@ import type { PersonAppearance } from '@/contracts/db'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { formatPeopleDate, formatTalk } from './format'
+import { useDates } from '@/lib/settings/DateFormats'
 
 /**
  * The transcripts a person appears in, newest first, each opening the editor:
@@ -23,6 +24,7 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
   projectLabel: (projectId: string | null) => TranscriptProjectLabel | null
   action?: (appearance: PersonAppearance, title: string) => ReactNode
 }) {
+  const dates = useDates()
   if (rows === null) {
     return error ? (
       <ProjectList>
@@ -56,7 +58,7 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
               </p>
               <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">
                 {project && <span title={project.full}>{project.label} · </span>}
-                {formatPeopleDate(appearance.created_at)} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
+                {formatPeopleDate(appearance.created_at, dates)} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
               </p>
             </Link>
             {action?.(appearance, title)}

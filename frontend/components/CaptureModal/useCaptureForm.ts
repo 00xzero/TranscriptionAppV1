@@ -17,12 +17,21 @@ interface UseCaptureFormParams {
   closeCaptureModal: () => void
   /** Where the dialog was opened from, if anywhere: the default destination. */
   intentProjectId?: string | null
+  /** The terms kept in Settings; null until it is known whose they are. */
+  savedKeyTerms: string[] | null
+  /** The defaults set in Settings. Null starts with the options this browser used last. */
+  defaultOptions?: TranscriptionOptions | null
+  /** The destination set in Settings, for a capture not opened from inside a project. */
+  defaultProjectId?: string | null
 }
 
 export function useCaptureForm({
   isCaptureModalOpen,
   closeCaptureModal,
   intentProjectId,
+  savedKeyTerms,
+  defaultOptions,
+  defaultProjectId,
 }: UseCaptureFormParams) {
   const guardedNav = useGuardedNavigate()
   const { upload, isUploading, error, progress, uploadBytes, resetError, cancel, canCancel,
@@ -32,6 +41,11 @@ export function useCaptureForm({
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [keyTerms, setKeyTerms] = useState<string[]>([])
+  // What Settings holds is filled in once each time the dialog opens, before
+  // anything can be added or sent. From then on it belongs to this capture:
+  // nothing here changes Settings, or the other way round.
+  const [keyTermsReady, setKeyTermsReady] = useState(false)
+  const [startingProjectId, setStartingProjectId] = useState<string | null>(null)
   // The options of the last transcript begun in this browser, read as the
   // dialog opens: another tab may have begun one since, and a change made here
   // but never used is dropped.
@@ -41,6 +55,13 @@ export function useCaptureForm({
     // Set while rendering the opening, so its first frame already shows them.
     setOptionsReadForOpen(isCaptureModalOpen)
     if (isCaptureModalOpen) setTranscriptionOptions(readTranscriptionPreferences())
+  }
+  // After the last options are read, as defaults set in Settings replace them.
+  if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
+    setKeyTermsReady(true)
+    setKeyTerms(savedKeyTerms)
+    setStartingProjectId(defaultProjectId ?? null)
+    if (defaultOptions) setTranscriptionOptions(defaultOptions)
   }
   const [fileError, setFileError] = useState<string | null>(null)
   const [titleSubmitBlocked, setTitleSubmitBlocked] = useState(false)
@@ -64,6 +85,7 @@ export function useCaptureForm({
       setSelectedFile(null)
       setTitle('')
       setKeyTerms([])
+      setKeyTermsReady(false)
       setKeyTermInput('')
       setKeyTermsError(null)
       setFileError(null)
@@ -101,7 +123,7 @@ export function useCaptureForm({
     setTitleSubmitBlocked(false)
   }, [resetError])
 
-  const chosenProjectId = pickedProjectId !== undefined ? pickedProjectId : (intentProjectId ?? null)
+  const chosenProjectId = pickedProjectId !== undefined ? pickedProjectId : (intentProjectId ?? startingProjectId)
   // Only a successfully loaded tree can show the project is gone: a failed first
   // fetch leaves the tree empty. Otherwise the choice stands, and the server
   // files the transcript Unfiled if its project has disappeared.
@@ -121,7 +143,7 @@ export function useCaptureForm({
   }, [title])
 
   const handleSubmit = useCallback(async () => {
-    if (!selectedFile || isUploading) return
+    if (!selectedFile || !keyTermsReady || isUploading) return
     if (blockOverLongTitle()) return
 
     // A cleared title is sent empty so the upload's filename fallback, which fits
@@ -144,12 +166,12 @@ export function useCaptureForm({
       }
       guardedNav.push(`/transcripts?${params.toString()}`)
     }
-  }, [selectedFile, title, keyTerms, projectId, transcriptionOptions, isUploading, upload, closeCaptureModal, guardedNav, blockOverLongTitle])
+  }, [selectedFile, title, keyTerms, keyTermsReady, projectId, transcriptionOptions, isUploading, upload, closeCaptureModal, guardedNav, blockOverLongTitle])
 
   // Clears itself once the title fits again.
   const titleError = titleSubmitBlocked && transcriptTitleTooLong(title) ? TRANSCRIPT_TITLE_TOO_LONG : null
 
-  const canSubmit = Boolean(selectedFile && !isUploading && !fileError && online !== false)
+  const canSubmit = Boolean(selectedFile && keyTermsReady && !isUploading && !fileError && online !== false)
   const displayError = fileError ?? error ?? null
   const maxFileSizeLabel = formatFileSize(MAX_FILE_SIZE_BYTES)
 
@@ -174,6 +196,7 @@ export function useCaptureForm({
     titleError,
     blockOverLongTitle,
     keyTerms,
+    keyTermsReady,
     keyTermInput,
     setKeyTermInput,
     keyTermsError,

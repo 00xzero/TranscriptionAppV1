@@ -7,10 +7,12 @@ import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { formatTranscriptDate } from '../utils'
 import { formatClockTime } from '@/lib/utils'
 import { useClockText } from '@/lib/clock'
+import { useDates } from '@/lib/settings/DateFormats'
 
 /** The day it was made, where the reader is. The server can't know that, so UTC's stands in until the page has hydrated. */
 function CreatedOn({ date }: { date: string }) {
-  return <span>{useClockText(() => formatTranscriptDate(date), formatTranscriptDate(date, 'UTC'))}</span>
+  const { dateFormat } = useDates()
+  return <span>{useClockText(() => formatTranscriptDate(date, undefined, dateFormat), formatTranscriptDate(date, 'UTC'))}</span>
 }
 
 export default function EditorHeader({

@@ -1,6 +1,7 @@
 'use client'
 
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, useImperativeHandle } from 'react'
+import { PLAYBACK_RATES } from '@/contracts/preferences'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
@@ -637,7 +638,7 @@ const AudioPlayer = forwardRef<AudioPlayerRef, AudioPlayerProps>(function AudioP
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(r => (
+                    {PLAYBACK_RATES.map(r => (
                       <SelectItem key={r} value={String(r)}>{r.toFixed(2)}x</SelectItem>
                     ))}
                   </SelectContent>

@@ -1,8 +1,5 @@
-import MicLevelMeter from './MicLevelMeter'
-import { useMemo } from 'react'
 import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MicrophoneSelect, MicrophoneTest } from './MicrophoneControls'
 import CaptureMetadataFields from './CaptureMetadataFields'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import type { MicTestApi } from '@/lib/recording/useMicTest'
@@ -16,6 +13,7 @@ interface RecordAudioPanelProps {
   setTitle: (value: string) => void
   titleError: string | null
   keyTerms: string[]
+  keyTermsReady: boolean
   keyTermInput: string
   setKeyTermInput: (value: string) => void
   keyTermsError: string | null
@@ -39,6 +37,7 @@ export default function RecordAudioPanel({
   setTitle,
   titleError,
   keyTerms,
+  keyTermsReady,
   keyTermInput,
   setKeyTermInput,
   keyTermsError,
@@ -53,102 +52,17 @@ export default function RecordAudioPanel({
   codecSupported,
   recordingActive,
 }: RecordAudioPanelProps) {
-  const selectValue = micTest.selectedDeviceId ?? 'default'
-  const selectItems = useMemo(() => {
-    if (!micTest.permissionGranted || micTest.devices.length === 0) {
-      return [{ value: 'default', label: 'Default microphone' }]
-    }
-    return micTest.devices.map((d) => ({ value: d.deviceId, label: d.label }))
-  }, [micTest.devices, micTest.permissionGranted])
-
-  const handleDeviceChange = (value: string) => {
-    void micTest.changeDevice(value === 'default' ? null : value)
-  }
-
-  const handleTestClick = () => {
-    void micTest.request()
-  }
-
-  const micControlsDisabled =
-    isUploading || recordingActive || codecSupported === false
+  const micControlsDisabled = isUploading || recordingActive || codecSupported === false
 
   return (
     <div className="space-y-6">
       <div className="space-y-3">
         <p className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60">Microphone</p>
-
-        {codecSupported === false && (
-          <div
-            role="alert"
-            className="rounded-sm border border-ember-red/40 bg-ember-red/10 px-3 py-2 text-xs text-ink dark:text-paper"
-          >
-            Audio recording isn&apos;t supported in this browser.
-          </div>
-        )}
-
         <div className="space-y-1">
           <Label className="text-xs font-medium opacity-80" htmlFor={micSelectId}>Input device</Label>
-          <Select
-            value={selectValue}
-            onValueChange={handleDeviceChange}
-            disabled={micControlsDisabled}
-          >
-            <SelectTrigger
-              id={micSelectId}
-              aria-label="Microphone input device"
-              className="w-full bg-(--field)/50 border-(--border) rounded-sm px-3 py-2 text-sm"
-            >
-              <SelectValue placeholder="Default microphone" />
-            </SelectTrigger>
-            <SelectContent>
-              {selectItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <MicrophoneSelect id={micSelectId} micTest={micTest} disabled={micControlsDisabled} className="bg-(--field)/50" />
         </div>
-
-        <div className="flex items-center justify-between gap-3 pt-1">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={handleTestClick}
-            disabled={micControlsDisabled || micTest.requesting || micTest.prewarming}
-            aria-label="Test microphone"
-            className="py-2"
-          >
-            {micTest.requesting
-              ? 'Requesting…'
-              : micTest.prewarming
-                ? 'Preparing…'
-                : 'Test microphone'}
-          </Button>
-          <div className="flex-1 ml-3">
-            <MicLevelMeter monitor={micTest.meter} stream={micTest.requesting ? null : micTest.stream} connect={micTest.connectMeter} />
-          </div>
-        </div>
-
-        {micTest.prewarming && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-sm border border-trust-blue/30 bg-trust-blue/10 px-3 py-2 text-xs text-ink dark:text-paper"
-          >
-            Preparing microphone…
-          </div>
-        )}
-
-        {micTest.error && (
-          <div
-            role="alert"
-            className="rounded-sm border border-ember-red/40 bg-ember-red/10 px-3 py-2 text-xs text-ink dark:text-paper"
-          >
-            {micTest.error.message}
-          </div>
-        )}
+        <MicrophoneTest micTest={micTest} disabled={micControlsDisabled} codecSupported={codecSupported} />
       </div>
 
       <CaptureMetadataFields
@@ -158,6 +72,7 @@ export default function RecordAudioPanel({
         setTitle={setTitle}
         titleError={titleError}
         keyTerms={keyTerms}
+        keyTermsReady={keyTermsReady}
         keyTermInput={keyTermInput}
         setKeyTermInput={setKeyTermInput}
         keyTermsError={keyTermsError}

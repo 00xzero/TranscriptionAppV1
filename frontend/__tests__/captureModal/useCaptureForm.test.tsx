@@ -6,6 +6,7 @@ import { makeProject, projectProviderData } from '../projects/fixtures'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 import { TRANSCRIPTION_PREFERENCES_KEY } from '@/lib/capture/transcriptionPreferences'
 
+const NO_TERMS: string[] = []
 const pushMock = vi.fn()
 const uploadMock = vi.fn()
 const resetErrorMock = vi.fn()
@@ -52,7 +53,7 @@ async function submitFile(intentProjectId?: string | null) {
   const closeCaptureModal = vi.fn()
   const file = new File(['audio'], 'sample.wav', { type: 'audio/wav' })
   const { result } = renderHook(() =>
-    useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal, intentProjectId })
+    useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal, intentProjectId })
   )
 
   act(() => {
@@ -65,6 +66,103 @@ async function submitFile(intentProjectId?: string | null) {
   return closeCaptureModal
 }
 
+describe('the key terms kept in Settings', () => {
+  type Props = { isCaptureModalOpen: boolean; savedKeyTerms: string[] | null }
+  const openForm = (savedKeyTerms: string[] | null) => renderHook((props: Props) =>
+    useCaptureForm({ closeCaptureModal: vi.fn(), ...props }), { initialProps: { isCaptureModalOpen: true, savedKeyTerms } })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    mockUseProjectsData.mockReturnValue(projectProviderData(loadedProjects))
+  })
+
+  test('are filled in as the dialog opens and sent with the upload', async () => {
+    uploadMock.mockResolvedValue({ transcriptId: 't1', outcome: 'started' })
+    const { result } = openForm(['Acme', 'Priya'])
+    expect(result.current.keyTerms).toEqual(['Acme', 'Priya'])
+    act(() => result.current.removeTerm(0))
+    act(() => result.current.handleFileSelect(new File(['audio'], 'sample.wav', { type: 'audio/wav' })))
+    await act(async () => { await result.current.handleSubmit() })
+    expect(uploadMock.mock.calls[0][2]).toEqual(['Priya'])
+  })
+
+  test('are filled in once: a change made since never comes back or goes missing', () => {
+    const { result, rerender } = openForm(['Acme'])
+    act(() => result.current.removeTerm(0))
+    rerender({ isCaptureModalOpen: true, savedKeyTerms: ['Acme', 'Priya'] })
+    expect(result.current.keyTerms).toEqual([])
+    rerender({ isCaptureModalOpen: false, savedKeyTerms: ['Acme', 'Priya'] })
+    rerender({ isCaptureModalOpen: true, savedKeyTerms: ['Acme', 'Priya'] })
+    expect(result.current.keyTerms).toEqual(['Acme', 'Priya'])
+  })
+
+  test('hold the upload until it is known whose they are', async () => {
+    const { result, rerender } = openForm(null)
+    act(() => result.current.handleFileSelect(new File(['audio'], 'sample.wav', { type: 'audio/wav' })))
+    expect(result.current).toMatchObject({ keyTermsReady: false, canSubmit: false })
+    await act(async () => { await result.current.handleSubmit() })
+    expect(uploadMock).not.toHaveBeenCalled()
+    rerender({ isCaptureModalOpen: true, savedKeyTerms: ['Acme'] })
+    expect(result.current).toMatchObject({ keyTermsReady: true, canSubmit: true, keyTerms: ['Acme'] })
+  })
+})
+
+describe('the defaults set in Settings', () => {
+  const LAST: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox', language: 'fr' }
+  const DEFAULTS: TranscriptionOptions = { engine: 'assemblyai', language: 'es', detect_speakers: false, keep_filler_words: false, mask_profanity: true }
+  type Props = Partial<Parameters<typeof useCaptureForm>[0]>
+  const openForm = (props: Props) => renderHook((next: Props) =>
+    useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), savedKeyTerms: NO_TERMS, ...next }), { initialProps: props })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    window.localStorage.setItem(TRANSCRIPTION_PREFERENCES_KEY, JSON.stringify(LAST))
+    mockUseProjectsData.mockReturnValue(projectProviderData(loadedProjects))
+    uploadMock.mockResolvedValue({ transcriptId: 't1', outcome: 'started' })
+  })
+
+  test('replace the last options, each time the dialog opens, and are sent', async () => {
+    const { result, rerender } = openForm({ defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions).toEqual(DEFAULTS)
+    act(() => result.current.setTranscriptionOptions({ ...DEFAULTS, language: 'de' }))
+    rerender({ defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions.language).toBe('de')
+    rerender({ defaultOptions: DEFAULTS, isCaptureModalOpen: false })
+    rerender({ defaultOptions: DEFAULTS, isCaptureModalOpen: true })
+    act(() => result.current.handleFileSelect(new File(['audio'], 'sample.wav', { type: 'audio/wav' })))
+    await act(async () => { await result.current.handleSubmit() })
+    expect(uploadMock.mock.calls[0][4]).toEqual(DEFAULTS)
+  })
+
+  test('give way to the last options while those are remembered', () => {
+    expect(openForm({ defaultOptions: null }).result.current.transcriptionOptions).toEqual(LAST)
+  })
+
+  test('arrive with the account when the dialog opens before it is known', () => {
+    const { result, rerender } = openForm({ savedKeyTerms: null, defaultOptions: null })
+    expect(result.current.keyTermsReady).toBe(false)
+    rerender({ savedKeyTerms: NO_TERMS, defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions).toEqual(DEFAULTS)
+  })
+
+  test('file the capture in the default project, unless it was opened in one or another is picked', () => {
+    expect(openForm({ defaultProjectId: 'project-2' }).result.current.projectId).toBe('project-2')
+    expect(openForm({ defaultProjectId: 'project-2', intentProjectId: 'project-1' }).result.current.projectId).toBe('project-1')
+    expect(openForm({ defaultProjectId: 'gone' }).result.current.projectId).toBeNull()
+    const { result, rerender } = openForm({ defaultProjectId: 'project-2' })
+    // Changed in another tab meanwhile: it counts from the next time.
+    rerender({ defaultProjectId: 'project-1' })
+    expect(result.current.projectId).toBe('project-2')
+    rerender({ defaultProjectId: 'project-1', isCaptureModalOpen: false })
+    rerender({ defaultProjectId: 'project-1', isCaptureModalOpen: true })
+    expect(result.current.projectId).toBe('project-1')
+    act(() => result.current.setProjectId(null))
+    expect(result.current.projectId).toBeNull()
+  })
+})
+
 describe('useCaptureForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -73,7 +171,7 @@ describe('useCaptureForm', () => {
   })
 
   test('replacing a selected file retires prior retry state, including an invalid replacement', () => {
-    const { result } = renderHook(() => useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn() }))
+    const { result } = renderHook(() => useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal: vi.fn() }))
     const file = new File(['audio'], 'first.wav', { type: 'audio/wav' })
     act(() => result.current.handleFileSelect(file))
     resetErrorMock.mockClear()
@@ -128,7 +226,7 @@ describe('useCaptureForm', () => {
     const longName = 'z'.repeat(130)
     const file = new File(['audio'], `${longName}.wav`, { type: 'audio/wav' })
     const { result } = renderHook(() =>
-      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
+      useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
     )
 
     act(() => {
@@ -153,7 +251,7 @@ describe('useCaptureForm', () => {
     uploadMock.mockResolvedValue({ outcome: 'started', transcriptId: 'transcript-1' })
     const file = new File(['audio'], 'sample.wav', { type: 'audio/wav' })
     const { result } = renderHook(() =>
-      useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
+      useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
     )
 
     act(() => {
@@ -172,7 +270,7 @@ describe('useCaptureForm', () => {
   describe('the title follows the file', () => {
     function renderForm() {
       return renderHook(() =>
-        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
+        useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
       )
     }
     const fileNamed = (name: string) => new File(['audio'], name, { type: 'audio/wav' })
@@ -216,7 +314,7 @@ describe('useCaptureForm', () => {
     function renderForm(intentProjectId: string | null) {
       return renderHook(
         ({ open }: { open: boolean }) =>
-          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId }),
+          useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId }),
         { initialProps: { open: true } }
       )
     }
@@ -289,7 +387,7 @@ describe('useCaptureForm', () => {
   describe('clearing the file', () => {
     function renderForm() {
       return renderHook(() =>
-        useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
+        useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: true, closeCaptureModal: vi.fn(), intentProjectId: null })
       )
     }
     const fileNamed = (name: string) => new File(['audio'], name, { type: 'audio/wav' })
@@ -365,7 +463,7 @@ describe('useCaptureForm', () => {
     function renderForm() {
       return renderHook(
         ({ open }: { open: boolean }) =>
-          useCaptureForm({ isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId: null }),
+          useCaptureForm({ savedKeyTerms: NO_TERMS, isCaptureModalOpen: open, closeCaptureModal: vi.fn(), intentProjectId: null }),
         { initialProps: { open: true } }
       )
     }

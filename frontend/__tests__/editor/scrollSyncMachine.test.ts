@@ -3,8 +3,51 @@ import { act, renderHook } from '@testing-library/react'
 import { useScrollSyncMachine } from '@/app/(app)/editor/[id]/hooks/useScrollSyncMachine'
 import {
   createInitialScrollSyncState,
+  type ScrollSyncState,
   transitionScrollSyncState,
 } from '@/app/(app)/editor/[id]/scrollSyncMachine'
+
+describe('the setting to follow the audio', () => {
+  const shown = { ...createInitialScrollSyncState(), activeSegId: 's1' }
+  const set = (state: ScrollSyncState, on: boolean) => transitionScrollSyncState(state, { type: 'AUTO_FOLLOW_SET', now: 10, on })
+  const off = set(shown, false).state
+  const tick = (state: ScrollSyncState) => transitionScrollSyncState(state, { type: 'AUDIO_TICK', now: 20, segId: 's2' })
+  const jump = (state: ScrollSyncState) => transitionScrollSyncState(state, { type: 'SEGMENT_JUMP', now: 20, segId: 's3', lockSeekUntil: 30 })
+
+  it('stops the scrolling when it is turned off, and still scrolls to a jump, once', () => {
+    expect(tick(shown).commands).toEqual([{ type: 'SCROLL_TO_ACTIVE', behavior: 'smooth' }])
+    expect(tick(off).commands).toEqual([])
+    const jumped = jump(off)
+    expect(jumped.commands).toContainEqual({ type: 'SCROLL_TO_ACTIVE', behavior: 'smooth' })
+    expect(jumped.state.mode).toBe('idle')
+  })
+
+  it('leaves Sync to audio working while it is off, through a jump too', () => {
+    const asked = transitionScrollSyncState(off, { type: 'FOLLOW_REQUESTED', now: 12 }).state
+    expect(tick(asked).commands).toEqual([{ type: 'SCROLL_TO_ACTIVE', behavior: 'smooth' }])
+    expect(jump(asked).state.mode).toBe('following')
+  })
+
+  it('shows the current passage at once when it is turned on, unless something is being edited', () => {
+    const scrolled = transitionScrollSyncState(off, { type: 'USER_SCROLL', now: 11 }).state
+    for (const state of [off, scrolled]) {
+      const on = set(state, true)
+      expect(on.state).toMatchObject({ mode: 'following', autoFollow: true })
+      expect(on.commands).toEqual([{ type: 'ENSURE_ACTIVE_VISIBLE' }])
+    }
+    const editing = transitionScrollSyncState(off, { type: 'EDIT_BLOCKED', now: 11 }).state
+    expect(set(editing, true)).toMatchObject({ state: { mode: 'idle', autoFollow: true }, commands: [] })
+  })
+
+  it('takes effect once a seek under way ends', () => {
+    const start = (state: ScrollSyncState) => transitionScrollSyncState(state, { type: 'SEEK_STARTED', now: 11 }).state
+    const end = (state: ScrollSyncState) => transitionScrollSyncState(state, { type: 'SEEK_COMMITTED', now: 12 }).state
+    expect(end(set(start(shown), false).state).mode).toBe('idle')
+    expect(end(set(start(off), true).state).mode).toBe('following')
+    const editing = transitionScrollSyncState(start(off), { type: 'EDIT_BLOCKED', now: 11 }).state
+    expect(end(set(editing, true).state).mode).toBe('idle')
+  })
+})
 
 describe('scrollSyncMachine', () => {
   it('reuses the same state on an unchanged tick or repeated user scroll', () => {

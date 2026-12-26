@@ -11,6 +11,7 @@ import type { BusyKind } from '../hooks/useSegmentHolds'
 import type { CaretHint } from '../hooks/useTranscriptMutations'
 import type { TextInput } from '@/core/editor/typing-steps'
 import { useSegmentTextInput } from '../hooks/useSegmentTextInput'
+import { TRANSCRIPT_TEXT_CLASS, type TranscriptLook } from '@/lib/settings/transcriptLook'
 import { formatElapsedTime } from '@/lib/utils'
 
 type SpeakerFields = {
@@ -162,7 +163,7 @@ function SegmentHeaderRow({
 
 // Typography shared by the read and edit states so toggling the editor never
 // reflows the text. Line breaks and runs of spaces show as the field shows them.
-const SEGMENT_TEXT_TYPE = 'whitespace-pre-wrap font-sans text-lg leading-relaxed text-ink/90 dark:text-paper/80'
+const SEGMENT_TEXT_TYPE = `whitespace-pre-wrap ${TRANSCRIPT_TEXT_CLASS} text-ink/90 dark:text-paper/80`
 
 // The card itself becomes the input surface while editing, so the field's padding is
 // the card's own padding and nothing has to be inset or bled to line up. It reads as a
@@ -238,6 +239,8 @@ export type TranscriptSegmentCardProps = SpeakerFields & {
   endDrag?: () => void
   /** Undo or redo in the editor's history. */
   onHistory: (dir: 'undo' | 'redo') => void
+  /** The look of the text, only while this segment is edited. */
+  editingLook?: TranscriptLook
 }
 
 function TranscriptSegmentCard({
@@ -269,12 +272,13 @@ function TranscriptSegmentCard({
   sealTyping,
   endDrag,
   onHistory,
+  editingLook,
 }: TranscriptSegmentCardProps) {
   // Where keyboard focus returns when Escape closes the editor.
   const cardRef = React.useRef<HTMLDivElement | null>(null)
   const { ref: textAreaRef, text, caret, splitAtCaret, isComposing, focus, handlers } = useSegmentTextInput({
     segment: s, isEditing, cardRef, caretHint, setEditingId, getCurrentSegment,
-    onTextInput, scheduleSave, sealTyping, endDrag, onHistory, onSplit,
+    onTextInput, scheduleSave, sealTyping, endDrag, onHistory, onSplit, editingLook,
   })
   // Align the field's current text so the split button follows the caret.
   const tokens = React.useMemo(

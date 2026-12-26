@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { useScrubberFocus } from '@/lib/audio/useScrubberFocus'
 import AudioPlayer from '@/components/AudioPlayer'
@@ -47,6 +47,7 @@ import LeaveEditorDialog from './components/LeaveEditorDialog'
 import WaveformNotice from './components/WaveformNotice'
 import { SendClosed, useUntilAnswered } from '@/lib/editor/untilAnswered'
 import { publishUndoControls } from '@/lib/editor/undoControls'
+import { usePreferences } from '@/lib/settings/usePreferences'
 import { fetchTranscriptById } from '@/lib/supabase/queries'
 import { STALE_TOAST } from '@/lib/people/errors'
 import { engineLabel } from '@/core/transcription/engines/capabilities'
@@ -61,6 +62,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
 }) {
   const router = useRouter()
   const { mutateTranscripts } = useTranscriptsData()
+  const { preferences, ready: preferencesReady } = usePreferences()
 
   // 1. Data layer. Words that arrive out of step with the segments shown, or
   // that failed to load, come back with a reload of both, set up below once
@@ -196,6 +198,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     segments: segmentLayout,
     editingId: editing.editingId,
     speakerPopover: speakerHook.speakerPopover,
+    followAudio: preferences.followAudio,
   })
 
   // Undo and redo show where they changed something: the page scrolls there if
@@ -270,6 +273,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     onSegmentSeek: sync.onSegmentSeek,
     setWaveformCollapsed: sync.setWaveformCollapsed,
     shouldCollapseWaveform: sync.shouldCollapseForCurrentScroll,
+    startingRate: preferencesReady ? preferences.startingSpeed : null,
   })
 
   const {
@@ -325,6 +329,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   useEditorKeyboardShortcuts({
     togglePlay: playback.togglePlay,
     seekRelative: playback.seekRelative,
+    skipSeconds: preferences.skipSeconds,
     openFindReplaceModal: search.openFindReplaceModal,
     openExportModal,
     handleReturnToTop: sync.handleReturnToTop, onHistory: history.press,
@@ -349,6 +354,14 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     activeSegId: sync.activeIds.segId,
     markProgrammaticScroll: sync.markProgrammaticScroll,
   })
+  // The look chosen in Settings, which can change while this is open. It goes
+  // through state of its own, so the reader's place is noted before the text rewraps.
+  const { textSize, textFont, textWidth } = preferences
+  const chosenLook = useMemo(() => ({ textSize, textFont, textWidth }), [textSize, textFont, textWidth])
+  const [look, setLook] = useState(chosenLook)
+  useLayoutEffect(() => {
+    if (look !== chosenLook) keepReadingPosition(() => setLook(chosenLook))
+  }, [look, chosenLook, keepReadingPosition])
   const closeSpeakers = useCallback(() => {
     keepReadingPosition(() => setSpeakersOpen(false))
     // The button sits in the transcript scroller; a plain focus() after a long
@@ -576,6 +589,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
               <TranscriptTextStatus failed={data.textState === 'failed'} onRetry={data.retryText} />
             ) : (
               <TranscriptList
+                look={look}
                 segments={data.segments}
                 wordsBySegment={data.wordsBySegment}
                 busy={holds.busy}
