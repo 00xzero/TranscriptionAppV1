@@ -58,6 +58,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # The throwaway stack's ports (scripts/test-db-clean.sh), kept from outgoing
+      # connections, as in .github/actions/browser-tests.
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55300-55399
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

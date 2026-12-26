@@ -15,6 +15,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # Linux gives outgoing connections any free port from 32768 up, so a download
+    # could be holding one of the test stack's ports (564xx, e2e/stack/config.mjs)
+    # when the stack starts. Reserved ports are never given out.
+    - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=56400-56499
+      shell: bash
     - uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
