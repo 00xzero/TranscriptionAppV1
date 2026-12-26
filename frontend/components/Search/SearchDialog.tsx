@@ -238,10 +238,15 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
               className={cn('hidden min-h-0 min-w-0 overflow-y-auto transition-opacity duration-150 md:block', stale && 'opacity-45 delay-100')}
               // Following a link in the preview leaves search for that page, or for the transcript already open.
               onClickCapture={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                 const href = event.target instanceof Element && event.target.closest('a[href]')?.getAttribute('href')
                 if (!href) return
+                // What an earlier search found is only there to look at, in a new tab too.
+                if (!stale && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return
                 event.preventDefault()
+                if (stale) {
+                  event.stopPropagation()
+                  return
+                }
                 leave()
                 if (!openHere(href.replace(/^\/editor\//, ''), null)) follow(href)
               }}

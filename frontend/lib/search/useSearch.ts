@@ -11,7 +11,7 @@ import { usePeopleDirectory } from '@/lib/people/usePeopleData'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { projectIdFromPathname } from '@/lib/projects/routes'
 import { useTags } from '@/lib/tags/TagsProvider'
-import { firstRow, idleSections, knownLines, lineKey, openFurther, resultSections, type Opened, type SearchRow } from './rows'
+import { firstRow, idleSections, knownLines, lineKey, openFurther, openThrough, resultSections, type Opened, type SearchRow } from './rows'
 import { useSearchAnswer } from './useSearchAnswer'
 
 const RECENT = 5
@@ -82,6 +82,9 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
 
   const answer = useSearchAnswer({ request, typed: typed.trim(), open, visit, composing })
   const { results, phase, readLines, readMore } = answer
+
+  const reached = results ? openThrough(opened, results, chosen) : opened
+  if (reached !== opened) setOpened(reached)
 
   const sections = useMemo(() => results
     ? resultSections(results, opened, { projects: [...tree.byId.values()], ...(directory.data ?? NOBODY) })

@@ -82,6 +82,16 @@ export function openFurther(transcript: SearchTranscript, read: readonly SearchL
   return added.length ? { opened: added.at(-1)!.at + 1, first: added[0].line } : { opened }
 }
 
+/** Opened as far as the chosen line, where lines that match only since then have moved it further down. */
+export function openThrough(opened: Opened, { answer, lines }: SearchResults, chosen: string | null): Opened {
+  const transcript = answer.transcripts.find(({ id }) => chosen?.startsWith(lineKey(id, '')))
+  if (!transcript) return opened
+  const isChosen = ({ id }: SearchLine) => lineKey(transcript.id, id) === chosen
+  const count = (lines[transcript.id]?.findIndex(isChosen) ?? -1) + 1
+  if (count <= (opened.get(transcript.id) ?? 0) || transcript.lines.some(isChosen)) return opened
+  return new Map(opened).set(transcript.id, count)
+}
+
 function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, opened: number | undefined): SearchRow[] {
   const shown = shownLines(transcript, read, opened)
   const left = transcript.line_count - shown.length

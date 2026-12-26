@@ -267,6 +267,25 @@ describe('the list', () => {
     expect(screen.getByRole('option', { name: '+ 13 more in this meeting' })).toBeInTheDocument()
   })
 
+  test('the chosen match stays chosen when lines before it match since', async () => {
+    const all = Array.from({ length: 30 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    let matching = all.filter((_, i) => i !== 5)
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? matching : all.slice(0, 3), matching.length)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    await user.click(await screen.findByRole('button', { name: /risk number 14;/ }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    matching = all
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    expect(await screen.findByRole('option', { name: /risk number 5;/ })).toBeInTheDocument()
+    expect(current()).toHaveTextContent('risk number 14;')
+    // Moving off it takes nothing away.
+    await user.keyboard('{ArrowUp}')
+    expect(current()).toHaveTextContent('risk number 13;')
+    expect(within(results()).getByRole('option', { name: /risk number 14;/ })).toBeInTheDocument()
+  })
+
   test('the next transcripts are added below, without any twice', async () => {
     const page = (from: number, count: number) => Array.from({ length: count }, (_, i) => meeting(`t${from + i}`, [line(`l${from + i}`, 0, `risk in ${from + i}`)]))
     search.mockImplementation(async ({ transcriptOffset = 0 }) => said('risk', transcriptOffset ? page(19, 3) : page(0, 20), { transcript_count: 22 }))
@@ -749,6 +768,22 @@ test('a preview’s link to the transcript already open only closes search', asy
   } finally {
     close()
   }
+})
+
+test('a preview’s links open nothing while another search is on its way', async () => {
+  const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+  mocks.projects = projectProviderData([project])
+  mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'a', title: 'Kick-off', project_id: project.id })])
+  search.mockResolvedValueOnce(answerWith({ terms: [{ word: 'atlas', found: false }] }))
+  const { user } = await openWith('atlas')
+  const link = await screen.findByRole('link', { name: /Kick-off/ })
+  search.mockReturnValueOnce(held().promise)
+  fireEvent.change(box(), { target: { value: 'risk' } })
+  await user.click(link)
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  expect(mocks.push).not.toHaveBeenCalled()
+  // Nor in a new tab: false says the browser was kept from following it.
+  expect(fireEvent.click(link, { metaKey: true })).toBe(false)
 })
 
 test('⌘K leaves another dialog alone', async () => {
