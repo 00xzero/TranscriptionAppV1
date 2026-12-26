@@ -27,6 +27,8 @@ type RpcName = keyof Functions
 // widened. Each key must be a real argument of that function.
 type NullableArgs = CheckedArgs<{
     update_transcript_title_guarded: 'p_expected_title' | 'p_title'
+    move_transcripts: 'p_project_id'
+    return_transcripts_to_project: 'p_from' | 'p_to'
     set_transcript_meeting_date: 'p_expected_date' | 'p_meeting_date'
     split_segment: 'p_expected_speaker_id'
     rejoin_segments: 'p_expected_speaker_id' | 'p_expected_next_speaker_id'

@@ -8,7 +8,7 @@ import { branchIds, pathLabel } from '@/core/projects/tree'
 import { AppearanceList } from '@/components/People/AppearanceList'
 import { PersonHeading } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
-import { formatPeopleDate, formatShare } from '@/components/People/format'
+import { formatShare } from '@/components/People/format'
 import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
 import { CompactTranscriptRow, ProjectList } from '@/components/Projects/ProjectList'
 import { TagChipList } from '@/components/Tags/TagChip'
@@ -372,7 +372,7 @@ function PersonPreview({ person }: { person: Extract<SearchRow, { kind: 'person'
         {totals && [
           countLabel(totals.transcripts, 'transcript', 'transcripts'),
           `${formatDuration(totals.talkMs / 1000)} speaking`,
-          totals.lastSeen && `last seen ${formatPeopleDate(totals.lastSeen, dates)}`,
+          totals.lastSeen && `last seen ${dates.calendarDay(totals.lastSeen)}`,
         ].filter(Boolean).join(' · ')}
       </p>
       <AppearanceList

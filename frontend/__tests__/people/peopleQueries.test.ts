@@ -39,7 +39,7 @@ beforeEach(() => { mockRpc.mockReset() })
 
 test('the directory read validates people and organisations', async () => {
   mockRpc.mockResolvedValue({ data: {
-    people: [{ ...person, organisation_name: null, transcript_count: 3, last_seen_at: stamp }],
+    people: [{ ...person, organisation_name: null, transcript_count: 3, last_meeting_date: null, last_undated_at: stamp }],
     organisations: [{ ...organisation, person_count: 0 }],
   }, error: null })
   const directory = await fetchPeopleDirectory()
@@ -51,13 +51,13 @@ test('the directory read validates people and organisations', async () => {
 })
 
 test('appearances and the merge preview are read for the given people', async () => {
-  const appearance = { transcript_id: transcriptId, title: null, project_id: null, created_at: stamp,
+  const appearance = { transcript_id: transcriptId, title: null, project_id: null, meeting_date: '2026-09-01', created_at: stamp,
     talk_ms: 90_000, transcript_talk_ms: 600_000 }
   mockRpc.mockResolvedValueOnce({ data: [appearance], error: null })
   await expect(fetchPersonAppearances(personId)).resolves.toEqual([appearance])
   expect(mockRpc).toHaveBeenLastCalledWith('list_person_appearances', { p_person_id: personId })
   // Speaking time replaced the segment count.
-  mockRpc.mockResolvedValueOnce({ data: [{ transcript_id: transcriptId, title: null, project_id: null,
+  mockRpc.mockResolvedValueOnce({ data: [{ transcript_id: transcriptId, title: null, project_id: null, meeting_date: null,
     created_at: stamp, segment_count: 4 }], error: null })
   await expect(fetchPersonAppearances(personId)).rejects.toThrow()
 

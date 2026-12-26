@@ -17,7 +17,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 describe('AddTranscriptsDialog', () => {
   test('excludes direct members, searches, shows paths, and batches selected ids', async () => {
     const user = userEvent.setup()
-    const addTranscripts = vi.fn().mockResolvedValue({ addedIds: ['other'], missingIds: [] })
+    const addTranscripts = vi.fn().mockResolvedValue({ moved: [{ id: 'other', from_project_id: null }], already_there: [], missing: [] })
     const source = makeProject({ id: 'source', name: 'Source' })
     const deleting = makeProject({
       id: 'deleting',

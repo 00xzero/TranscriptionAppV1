@@ -58,11 +58,11 @@ vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockT
 
 const person = (overrides: Partial<DirectoryPerson> & { id: string; name: string }): DirectoryPerson => ({
   user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
-  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_seen_at: null,
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_meeting_date: null, last_undated_at: null,
   ...overrides,
 })
 
-const alex = person({ id: PERSON_ID, name: 'Alex Morgan', transcript_count: 2, last_seen_at: '2026-09-20T00:00:00Z' })
+const alex = person({ id: PERSON_ID, name: 'Alex Morgan', transcript_count: 2, last_meeting_date: null, last_undated_at: '2026-09-20T00:00:00Z' })
 const blair = person({ id: BLAIR_ID, name: 'Blair', organisation_id: 'acme', organisation_name: 'ACME', transcript_count: 1 })
 const casey = person({ id: CASEY_ID, name: 'Casey', organisation_id: 'globex', organisation_name: 'Globex', hidden: true })
 const directory: PeopleDirectory = {
@@ -74,10 +74,10 @@ const directory: PeopleDirectory = {
 }
 const appearances: PersonAppearance[] = [
   // 90 seconds of everyone's 10 minutes.
-  { transcript_id: TRANSCRIPT_B, title: 'Q3 steering', project_id: 'project-a', created_at: '2026-09-20T00:00:00Z',
+  { transcript_id: TRANSCRIPT_B, title: 'Q3 steering', project_id: 'project-a', meeting_date: null, created_at: '2026-09-20T12:00:00Z',
     talk_ms: 90_000, transcript_talk_ms: 600_000 },
   // 1.2 seconds of 5 minutes: under half a percent.
-  { transcript_id: TRANSCRIPT_A, title: null, project_id: null, created_at: '2026-09-10T00:00:00Z',
+  { transcript_id: TRANSCRIPT_A, title: null, project_id: null, meeting_date: null, created_at: '2026-09-10T12:00:00Z',
     talk_ms: 1_200, transcript_talk_ms: 300_000 },
 ]
 
@@ -135,6 +135,16 @@ test('opens as a dialog over the list, with the person and their appearances, ne
   expect(within(older).getByRole('link', { name: /Untitled/ })).toBeInTheDocument()
   expect(older).toHaveTextContent('Unfiled')
   expect(older).toHaveTextContent('1 sec · <1% of the talking')
+})
+
+test('dates and orders appearances by the meeting, however long after it they were added', async () => {
+  await renderPage({ rows: [{ ...appearances[0], meeting_date: '2026-03-01' }, appearances[1]] })
+
+  const dialog = screen.getByRole('dialog', { name: 'Alex Morgan' })
+  expect(within(dialog).getByText(/last seen Sep 10, 2026$/)).toBeInTheDocument()
+  const [latest, backdated] = screen.getAllByTestId(/^appearance-/)
+  expect(latest).toHaveTextContent('Sep 10, 2026')
+  expect(backdated).toHaveTextContent('Mar 1, 2026')
 })
 
 test('without a speaking total for the transcript, only the time is shown', async () => {
@@ -605,13 +615,19 @@ describe('merge', () => {
     const confirmed = { ...preview, survivor_transcript_ids: [TRANSCRIPT_A, TRANSCRIPT_B], people: [moving] }
     const saved = { ...alex, organisation_id: 'acme' }
     const updatedPeople = { ...directory, people: [
-      { ...saved, organisation_name: 'ACME', transcript_count: 3, last_seen_at: '2026-09-25T00:00:00Z' }, casey,
+      { ...saved, organisation_name: 'ACME', transcript_count: 3, last_meeting_date: '2026-04-02', last_undated_at: '2026-09-20T12:00:00Z' }, casey,
     ] }
     const updatedRows = [...appearances, {
-      ...appearances[0], transcript_id: transcriptC, title: 'New meeting', created_at: '2026-09-25T00:00:00Z',
+      ...appearances[0], transcript_id: transcriptC, title: 'New meeting', meeting_date: '2026-04-02', created_at: '2026-09-25T12:00:00Z',
     }]
     vi.mocked(fetchMergePreview).mockResolvedValue(confirmed)
     vi.mocked(mergePeople).mockResolvedValue(saved)
+    mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+      makeTranscript({ id: TRANSCRIPT_A, meeting_date: null, created_at: '2026-09-10T12:00:00Z' }),
+      makeTranscript({ id: TRANSCRIPT_B, meeting_date: null, created_at: '2026-09-20T12:00:00Z' }),
+      // Added last, but the meeting was in April.
+      makeTranscript({ id: transcriptC, meeting_date: '2026-04-02', created_at: '2026-09-25T12:00:00Z' }),
+    ]))
     const user = await renderPage()
     await screen.findByTestId(`appearance-${TRANSCRIPT_B}`)
     if (failedRead !== 'appearances') vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
@@ -627,7 +643,7 @@ describe('merge', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toHaveAccessibleDescription('ACME Denim'))
     expect(screen.queryByTestId(`person-row-${BLAIR_ID}`)).not.toBeInTheDocument()
-    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('3 transcripts')
+    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('3 transcriptsLast seen Sep 20, 2026')
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Merge saved — couldn't refresh", action: expect.objectContaining({ label: 'Retry' }),
     })))
@@ -644,6 +660,26 @@ describe('merge', () => {
     expect(screen.queryByText(/Couldn't load the transcripts/)).not.toBeInTheDocument()
     expect(screen.queryByTestId(`person-row-${BLAIR_ID}`)).not.toBeInTheDocument()
     expect(mergePeople).toHaveBeenCalledTimes(1)
+  })
+
+  test('last seen is unavailable after a merge until a read, when a transcript is not in the list yet', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fetchMergePreview).mockResolvedValue({ ...preview, survivor_transcript_ids: [TRANSCRIPT_A, TRANSCRIPT_B], people: [preview.people[1]] })
+    vi.mocked(mergePeople).mockResolvedValue(alex)
+    // The list holds only TRANSCRIPT_B.
+    const user = await renderPage()
+    vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...directory, people: [alex, casey] })
+
+    await user.click(screen.getByRole('button', { name: 'Merge people' }))
+    await user.click(screen.getByRole('checkbox', { name: /Blair/ }))
+    const confirm = screen.getByRole('button', { name: 'Merge 1 person' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2 transcriptsLast seen unavailable'))
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ label: 'Retry' }) })))
+    await act(() => clickToastAction('Retry'))
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('Last seen Sep '))
   })
 
   test('a changed preview is reloaded and must be confirmed again with its server organisation outcome', async () => {

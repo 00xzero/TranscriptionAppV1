@@ -855,9 +855,9 @@ export type Database = {
         Returns: Json
       }
       merge_tags: { Args: { p_from: string; p_into: string }; Returns: Json }
-      move_transcripts_to_project: {
+      move_transcripts: {
         Args: { p_ids: string[]; p_project_id: string }
-        Returns: string[]
+        Returns: Json
       }
       near_words: {
         Args: { p_word: string; p_words: string[] }
@@ -1014,6 +1014,10 @@ export type Database = {
           p_speaker_id: string
           p_transcript_id: string
         }
+        Returns: Json
+      }
+      return_transcripts_to_project: {
+        Args: { p_from: string; p_ids: string[]; p_to: string }
         Returns: Json
       }
       save_transcript_segments: {

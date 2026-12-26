@@ -540,7 +540,7 @@ function PersonScreen({
           {totals === null ? '' : totals.transcripts === 0 ? `Not in any transcript in ${project.name}`
             : `${countLabel(totals.transcripts, 'transcript', 'transcripts')} in ${project.name}`
               + ` · ${formatDuration(totals.talkMs / 1000)} speaking`
-              + (totals.lastSeen ? ` · last heard ${formatPeopleDate(totals.lastSeen, dates)}` : '')}
+              + (totals.lastSeen ? ` · last heard ${dates.calendarDay(totals.lastSeen)}` : '')}
         </p>
         <Link
           href={personHref(personId, null)}
