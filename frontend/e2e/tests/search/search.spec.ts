@@ -71,9 +71,34 @@ test('a search opens the transcript at the words found, and is still there after
   await expect(page).not.toHaveURL(/\/editor\//)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // Without the project, the other transcript opens there too, its audio waiting at the line.
+  // Without the project, both transcripts are found again.
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByRole('button', { name: /^Remove filter: .*Offsite/ }).click()
+  await expect(page.getByText('21 matches in 2 transcripts').last()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Only a narrow screen, which may have no ⌘K, has the button in a transcript.
+  await page.goForward()
+  await expect(page).toHaveURL(/\/editor\//)
+  const button = page.getByRole('button', { name: 'Search', exact: true })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await button.click()
+  await expect(box).toBeFocused()
+})
+
+// WebKit on Linux takes this recording to have no length, so nothing can jump
+// in it: see the audio's journey in speakers.spec.ts.
+test('the audio waits at the line a search opened, and follows to another', { tag: '@not-webkit' }, async ({ page, account }) => {
+  await upload(page, 'Weekly planning', wav(90))
+  await transcriptId(account, 'Weekly planning')
+
+  const box = page.getByRole('combobox', { name: 'Search everything said' })
+  const open = page.getByRole('link', { name: /^Open at / })
+  await page.keyboard.press('ControlOrMeta+k')
+  await box.fill('budget')
   await page.getByRole('option', { name: /Weekly planning/ }).click()
   await page.keyboard.press('ArrowDown')
   await expect(open).toHaveText('Open at 01:14')
@@ -81,7 +106,7 @@ test('a search opens the transcript at the words found, and is still there after
   await expect(page.getByText(/^00:01:1[45]\S* \/ 00:01:30/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 
-  // Its audio follows to another line of the same transcript.
+  // Another line of the same transcript.
   await page.keyboard.press('ControlOrMeta+k')
   await box.fill('joining so early')
   await page.getByRole('option', { name: /Weekly planning/ }).click()
@@ -89,12 +114,4 @@ test('a search opens the transcript at the words found, and is still there after
   await expect(open).toHaveText(/^Open at 00:0/)
   await page.keyboard.press('Enter')
   await expect(page.getByText(/^00:00:0\S* \/ 00:01:30/)).toBeVisible()
-
-  // Only a narrow screen, which may have no ⌘K, has the button in a transcript.
-  const button = page.getByRole('button', { name: 'Search', exact: true })
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(button).toHaveCount(0)
-  await page.setViewportSize({ width: 390, height: 800 })
-  await button.click()
-  await expect(box).toBeFocused()
 })
