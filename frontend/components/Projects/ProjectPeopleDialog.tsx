@@ -8,6 +8,7 @@ import { TryAgainLink } from '@/components/ui/try-again'
 import { PersonHeading, PersonHeadingSkeleton } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
 import { formatPeopleDate } from '@/components/People/format'
+import { useDates } from '@/lib/settings/DateFormats'
 import { Avatar } from '@/components/ui/avatar'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -397,6 +398,7 @@ function UnnamedVoices({ project, tree, voices, open, onOpenChange }: {
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const dates = useDates()
   const panelId = useId()
   const rows = useMemo(() => voices.map((transcript) => ({
     transcript,
@@ -459,7 +461,7 @@ function UnnamedVoices({ project, tree, voices, open, onOpenChange }: {
                   </span>
                   <span className="block truncate font-mono text-[11px] text-muted dark:text-paper/50">
                     {place && <span title={place.full}>{place.label} · </span>}
-                    {formatPeopleDate(transcript.created_at)} · {shown.map((voice) => voice.label).join(', ')}
+                    {formatPeopleDate(transcript.created_at, dates)} · {shown.map((voice) => voice.label).join(', ')}
                   </span>
                 </span>
                 <RowChevron />
@@ -494,6 +496,7 @@ function PersonScreen({
   scrollRestore: { position: number; seq: number }
   onScrolled: (scrollTop: number) => void
 }) {
+  const dates = useDates()
   // Keyed by person by the caller: a new person starts from skeleton rows and
   // can never show the previous person's transcripts.
   const appearances = usePersonAppearances(personId)
@@ -537,7 +540,7 @@ function PersonScreen({
           {totals === null ? '' : totals.transcripts === 0 ? `Not in any transcript in ${project.name}`
             : `${countLabel(totals.transcripts, 'transcript', 'transcripts')} in ${project.name}`
               + ` · ${formatDuration(totals.talkMs / 1000)} speaking`
-              + (totals.lastSeen ? ` · last heard ${formatPeopleDate(totals.lastSeen)}` : '')}
+              + (totals.lastSeen ? ` · last heard ${formatPeopleDate(totals.lastSeen, dates)}` : '')}
         </p>
         <Link
           href={personHref(personId, null)}

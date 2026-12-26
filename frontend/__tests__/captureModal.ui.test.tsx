@@ -108,6 +108,7 @@ vi.mock('../components/CaptureModal/useCaptureForm', () => ({
     titleError: null,
     blockOverLongTitle: vi.fn(() => false),
     keyTerms: [],
+    keyTermsReady: true,
     keyTermInput: '',
     setKeyTermInput: vi.fn(),
     keyTermsError: null,

@@ -11,11 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { TryAgainLink } from '@/components/ui/try-again'
 import { MAX_FILTER_CHOICES } from '@/contracts/search'
 import { matchByName } from '@/core/names'
-import { dateLabel, formatDays, searchedDays } from '@/core/search/date-range'
+import { dateLabel, searchedDays } from '@/core/search/date-range'
 import { filterKey, isFull, type SearchFilter } from '@/core/search/filters'
 import { useListboxKeys } from '@/lib/hooks/useListboxKeys'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import type { Search } from '@/lib/search/useSearch'
+import { useDates } from '@/lib/settings/DateFormats'
 import { speakerInitials } from '@/lib/speakers/palette'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { cn } from '@/lib/utils'
@@ -102,6 +103,7 @@ function Chip({ filter, search, onRemove, onChange }: {
 }) {
   const { tree } = useProjectsData()
   const tags = useTags()
+  const dates = useDates()
   const names = search.directory.data
   let icon: ReactNode = null
   let text: string
@@ -130,9 +132,9 @@ function Chip({ filter, search, onRemove, onChange }: {
       break
     case 'date':
       icon = <CalendarDays />
-      text = dateLabel(filter.choice)
+      text = dateLabel(filter.choice, dates.calendarDays)
       // The days it really searches, which "around" doesn't say.
-      if ('around' in filter.choice && filter.choice.around) aside = formatDays(searchedDays(filter.choice, search.today))
+      if ('around' in filter.choice && filter.choice.around) aside = dates.calendarDays(searchedDays(filter.choice, search.today))
       break
     case 'unnamed':
       text = 'Including unnamed voices'

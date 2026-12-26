@@ -7,11 +7,12 @@ import { countLabel } from '@/components/Projects/format'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
 import { Switch } from '@/components/ui/switch'
-import { chosenDays, DATE_PRESETS, formatDays, isWholeMonths, monthRange, searchedDays, type DateChoice } from '@/core/search/date-range'
+import { chosenDays, DATE_PRESETS, isWholeMonths, monthRange, searchedDays, type DateChoice } from '@/core/search/date-range'
 import { requestFilters } from '@/core/search/filters'
-import { EARLIEST_MEETING_DAY, formatDay } from '@/core/transcripts/meeting-date'
+import { EARLIEST_MEETING_DAY } from '@/core/transcripts/meeting-date'
 import { fetchMeetingDays } from '@/lib/supabase/queries'
 import type { Search } from '@/lib/search/useSearch'
+import { useDates } from '@/lib/settings/DateFormats'
 import { cn } from '@/lib/utils'
 
 const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
@@ -23,6 +24,7 @@ const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring
  */
 export function DateFilter({ search, onDone }: { search: Search; onDone: () => void }) {
   const { today } = search
+  const dates = useDates()
   const applied = search.filters.find((filter) => filter.kind === 'date')?.choice ?? null
   const [draft, setDraft] = useState<DateChoice | null>(applied)
   /** Which end the next day picked sets. */
@@ -127,7 +129,7 @@ export function DateFilter({ search, onDone }: { search: Search; onDone: () => v
         </label>
         <span aria-live="polite" className="text-right text-muted">{count === undefined ? '' : countLabel(count, 'meeting', 'meetings')}</span>
         {/* The days really searched. */}
-        <span>{searched ? formatDays(searched) : 'Any time'}</span>
+        <span>{searched ? dates.calendarDays(searched) : 'Any time'}</span>
         <span className="flex gap-1.5">
           <Button size="sm" onClick={onDone}>Cancel</Button>
           <Button size="sm" variant="primary" onClick={apply}>Apply</Button>
@@ -138,11 +140,12 @@ export function DateFilter({ search, onDone }: { search: Search; onDone: () => v
 }
 
 function DayField({ label, day, next, onClick }: { label: string; day: string | undefined; next: boolean; onClick: () => void }) {
+  const dates = useDates()
   return (
     <button
       type="button"
       aria-pressed={next}
-      aria-label={`${label}: ${day ? formatDay(day) : 'not chosen'}`}
+      aria-label={`${label}: ${day ? dates.calendarDay(day) : 'not chosen'}`}
       onClick={onClick}
       className={cn(
         'h-7 truncate rounded-md border bg-field/50 px-2 text-left text-xs tabular-nums transition-colors',
@@ -151,7 +154,7 @@ function DayField({ label, day, next, onClick }: { label: string; day: string | 
         RING
       )}
     >
-      {day ? formatDay(day) : label}
+      {day ? dates.calendarDay(day) : label}
     </button>
   )
 }

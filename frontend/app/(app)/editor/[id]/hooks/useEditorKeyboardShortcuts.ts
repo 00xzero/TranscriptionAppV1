@@ -5,12 +5,15 @@ import { undoShortcut } from '@/lib/editor/undoShortcut'
 export function useEditorKeyboardShortcuts({
   togglePlay,
   seekRelative,
+  skipSeconds,
   openFindReplaceModal,
   openExportModal,
   handleReturnToTop, onHistory,
 }: {
   togglePlay: () => void
   seekRelative: (sec: number) => void
+  /** How far J and L move, chosen in Settings. */
+  skipSeconds: number
   openFindReplaceModal: (event?: WindowEventMap['open-find-replace']) => void
   openExportModal: (event?: WindowEventMap['open-export']) => void
   handleReturnToTop: (event?: WindowEventMap['editor-scroll-to-top']) => void
@@ -52,14 +55,14 @@ export function useEditorKeyboardShortcuts({
       }
       if (isEditableTarget || isInteractiveTarget || covered) return
       if (e.key === ' ') { e.preventDefault(); togglePlay(); return }
-      if (e.key.toLowerCase() === 'j') { seekRelative(-2); return }
-      if (e.key.toLowerCase() === 'l') { seekRelative(2); return }
+      if (e.key.toLowerCase() === 'j') { seekRelative(-skipSeconds); return }
+      if (e.key.toLowerCase() === 'l') { seekRelative(skipSeconds); return }
       if (e.key === ',') { seekRelative(-0.25); return }
       if (e.key === '.') { seekRelative(0.25); return }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekRelative, openFindReplaceModal, openExportModal, onHistory])
+  }, [togglePlay, seekRelative, skipSeconds, openFindReplaceModal, openExportModal, onHistory])
 
   // Custom event listeners
   useEffect(() => {

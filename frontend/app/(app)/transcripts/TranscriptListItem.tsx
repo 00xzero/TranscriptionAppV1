@@ -5,6 +5,7 @@ import { TagChipList } from '@/components/Tags/TagChip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { Button } from '@/components/ui/button'
 import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { useDates } from '@/lib/settings/DateFormats'
 import { cn } from '@/lib/utils'
 import type { TranscriptErrorAnswer } from '@/lib/transcripts/useTranscriptErrors'
 
@@ -31,6 +32,7 @@ export const TranscriptListItem = memo(function TranscriptListItem({
   onMove: (target: TranscriptActionTarget) => void
   onDelete: (target: TranscriptActionTarget) => void
 }) {
+  const dates = useDates()
   const errorLoadFailed = error === 'failed'
   const errorInfo = error === 'failed' ? null : error
   const isKeytermError = errorInfo?.error_type === 'keyterm_error'
@@ -49,7 +51,7 @@ export const TranscriptListItem = memo(function TranscriptListItem({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-56">
           <div className="font-medium wrap-anywhere">{transcript.title || transcript.id}</div>
-          <div className="text-xs text-muted">{transcript.status} • {new Date(transcript.created_at).toLocaleString()}</div>
+          <div className="text-xs text-muted">{transcript.status} • {dates.moment(transcript.created_at)}</div>
           <TagChipList tags={tags} className="mt-1.5" />
         </div>
         <div className="flex items-center gap-3">

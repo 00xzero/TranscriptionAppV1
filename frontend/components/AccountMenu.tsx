@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import type { AppUser } from '@/lib/auth/AuthProvider'
-import { User as UserIcon, Settings, Moon, Sun, Monitor, LogOut, ChevronsUpDown } from 'lucide-react'
+import { Settings, Moon, Sun, Monitor, LogOut, ChevronsUpDown } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +24,9 @@ interface AccountMenuProps {
   onSetTheme: (theme: AppTheme) => void
   /** Sidebar's guarded handleSignOut — passed through unchanged (recording-artifact guard lives there). */
   onSignOut: () => void
+  onOpenSettings: () => void
+  /** The account row, where focus returns when Settings closes. */
+  buttonRef?: React.Ref<HTMLButtonElement>
 }
 
 // Derive up-to-two-letter initials, falling back to '?' when there is no user yet.
@@ -53,7 +56,7 @@ const themeToggleMetrics = {
   '--theme-toggle-item-gap': '0.125rem',
 } as React.CSSProperties
 
-const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
+export const THEME_OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Light', icon: Sun },
   { value: 'dark', label: 'Dark', icon: Moon },
   { value: 'system', label: 'System', icon: Monitor },
@@ -175,7 +178,12 @@ export default function AccountMenu({
   supportsSystemTheme,
   onSetTheme,
   onSignOut,
+  onOpenSettings,
+  buttonRef,
 }: AccountMenuProps) {
+  // Set while the menu closes for Settings, which opens once it has gone, so
+  // the menu doesn't take the focus back from it.
+  const openingSettings = React.useRef(false)
   const initials = getUserInitials(user)
   const displayName =
     user?.name || user?.email?.split('@')[0] || 'Account'
@@ -185,6 +193,7 @@ export default function AccountMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={buttonRef}
           type="button"
           aria-label="Account menu"
           className="
@@ -221,7 +230,18 @@ export default function AccountMenu({
         </button>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        className="w-60"
+        onCloseAutoFocus={(event) => {
+          if (!openingSettings.current) return
+          openingSettings.current = false
+          event.preventDefault()
+          onOpenSettings()
+        }}
+      >
         {/* Identity header — non-interactive, slightly taller than the action rows. */}
         <div className="flex items-center gap-3 px-3 py-2.5">
           <div className={avatarClass}>{initials}</div>
@@ -235,16 +255,9 @@ export default function AccountMenu({
 
         <DropdownMenuSeparator />
 
-        {/* Profile & Settings — disabled placeholders, matching the sidebar's "coming soon" convention. */}
-        <DropdownMenuItem disabled className="gap-2.5">
-          <UserIcon className="w-4 h-4 opacity-60 shrink-0" strokeWidth={1.75} />
-          <span>Profile</span>
-          <span className="text-[11px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled className="gap-2.5">
+        <DropdownMenuItem className="gap-2.5" onSelect={() => { openingSettings.current = true }}>
           <Settings className="w-4 h-4 opacity-60 shrink-0" strokeWidth={1.75} />
           <span>Settings</span>
-          <span className="text-[11px] opacity-50 ml-auto font-normal font-mono">(coming soon)</span>
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />

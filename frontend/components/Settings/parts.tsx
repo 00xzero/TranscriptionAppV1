@@ -1,0 +1,103 @@
+import { useId, type ReactNode } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { cn } from '@/lib/utils'
+import { settingEntry, type SettingId } from './sections'
+
+export const rowId = (id: SettingId) => `setting-${id}`
+export const rowLabelId = (id: SettingId) => `setting-${id}-label`
+
+export function ComingSoon({ id }: { id?: string }) {
+  return (
+    <span id={id} className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted">
+      Coming soon
+    </span>
+  )
+}
+
+export function Hint({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
+  return <p id={id} className={cn('mt-0.5 text-[13px] leading-snug text-muted', className)}>{children}</p>
+}
+
+export function Group({ title, hint, children }: { title?: string; hint?: ReactNode; children: ReactNode }) {
+  const titleId = useId()
+  return (
+    <section aria-labelledby={title ? titleId : undefined} className="mb-10 last:mb-0">
+      {title && <h3 id={titleId} className="text-[15px] font-semibold text-foreground">{title}</h3>}
+      {hint && <Hint>{hint}</Hint>}
+      <div className="divide-y divide-subtle-border">{children}</div>
+    </section>
+  )
+}
+
+/**
+ * One setting: its name and what it does on the left, its control on the right.
+ * A placeholder shows "Coming soon" where the control would be, whatever it is
+ * given, so nothing that doesn't work can look as if it does.
+ */
+export function Row({ id, hint, children, below, decidedBy }: {
+  id: SettingId
+  hint?: ReactNode
+  /** The control. */
+  children?: ReactNode
+  /** What needs the full width, under the name. */
+  below?: ReactNode
+  /** The setting that decides this one for now. Greyed out, like its control, and a screen reader says why. */
+  decidedBy?: SettingId | false
+}) {
+  const { label, comingSoon } = settingEntry(id)
+  // A screen reader says these of the row a search led to.
+  const about = cn(comingSoon && `soon-${id}`, hint && `about-${id}`, decidedBy && `decided-${id}`)
+  return (
+    <div
+      id={rowId(id)}
+      // A search result lands here.
+      tabIndex={-1}
+      role="group"
+      aria-labelledby={rowLabelId(id)}
+      aria-describedby={about || undefined}
+      className="rounded-sm py-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
+    >
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 sm:flex-nowrap">
+        <div className={cn('min-w-0', decidedBy && 'opacity-50')}>
+          <p id={rowLabelId(id)} className="text-sm text-foreground">{label}</p>
+          {hint && <Hint id={`about-${id}`}>{hint}</Hint>}
+          {decidedBy && <span id={`decided-${id}`} className="sr-only">Turn off {settingEntry(decidedBy).label} to change this.</span>}
+        </div>
+        {comingSoon ? <ComingSoon id={`soon-${id}`} /> : children}
+      </div>
+      {!comingSoon && below}
+    </div>
+  )
+}
+
+/** The look of a drop-down here: no box, only its value and an arrow. */
+export const QUIET_FIELD = 'w-auto border-transparent bg-transparent hover:bg-subtle'
+
+/** A quiet drop-down: its value and an arrow, as wide as it needs. */
+export function Choice<Value extends string>({ id, value, options, onChange, disabled }: {
+  id: SettingId
+  value: Value
+  options: readonly { value: Value; label: string }[]
+  onChange: (value: Value) => void
+  disabled?: boolean
+}) {
+  return (
+    <Select value={value} onValueChange={(next) => onChange(next as Value)} disabled={disabled}>
+      <SelectTrigger
+        aria-labelledby={rowLabelId(id)}
+        className={cn(QUIET_FIELD, 'shrink-0')}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Where the settings above are kept. */
+export const SAVED_HERE = 'Saved for this account, in this browser only.'
+export const SHARED_HERE = 'For everyone who uses this browser.'

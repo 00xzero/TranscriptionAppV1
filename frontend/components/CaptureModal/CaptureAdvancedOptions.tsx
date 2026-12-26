@@ -52,11 +52,31 @@ function fillerWordsHint(options: TranscriptionOptions): string {
   return options.engine === 'deepgram' ? 'English only' : unavailableHint(options)
 }
 
+export const DETECT_SPEAKERS_HINT = "Split the transcript by who's talking"
+
 /** Mixed languages: which ones each engine follows. */
-const MULTI_LANGUAGE_HINTS: Record<TranscriptionOptions['engine'], string> = {
+export const MULTI_LANGUAGE_HINTS: Record<TranscriptionOptions['engine'], string> = {
   deepgram: 'For audio that switches between English, Spanish, French, German, Portuguese, Italian, Dutch, Japanese, Hindi and Russian.',
   soniox: 'For audio that switches between languages. Each passage is transcribed in the language spoken.',
   assemblyai: 'For audio that switches between English, Spanish, French, German, Portuguese, Italian, Dutch, Japanese and Hindi. Not Russian.',
+}
+
+/** How the two switches an engine may not support stand for these options. */
+export function engineSwitches(options: TranscriptionOptions) {
+  const fillers = fillerWordsApply(options.engine, options.language)
+  const profanity = profanityMaskingApplies(options.engine, options.language)
+  return {
+    fillerWords: {
+      hint: fillerWordsHint(options),
+      available: fillers,
+      checked: fillerWordsAlwaysKept(options.engine, options.language) || (fillers && options.keep_filler_words),
+    },
+    profanity: {
+      hint: profanity ? 'Swear words become ****' : unavailableHint(options),
+      available: profanity,
+      checked: profanity && options.mask_profanity,
+    },
+  }
 }
 
 function OptionSwitch({
@@ -92,9 +112,7 @@ function OptionSwitch({
 // Closed whenever the dialog opens: the dialog's content mounts afresh each time.
 export default function CaptureAdvancedOptions({ options, onOptionsChange, disabled }: CaptureAdvancedOptionsProps) {
   const set = (patch: Partial<TranscriptionOptions>) => onOptionsChange({ ...options, ...patch })
-  const fillersApply = fillerWordsApply(options.engine, options.language)
-  const fillersAlwaysKept = fillerWordsAlwaysKept(options.engine, options.language)
-  const profanityApplies = profanityMaskingApplies(options.engine, options.language)
+  const { fillerWords, profanity } = engineSwitches(options)
   const itemRef = useRef<HTMLDivElement>(null)
 
   // The section sits at the foot of the dialog's scroll area, so once open it
@@ -166,24 +184,24 @@ export default function CaptureAdvancedOptions({ options, onOptionsChange, disab
 
           <OptionSwitch
             label="Detect speakers"
-            hint="Split the transcript by who's talking"
+            hint={DETECT_SPEAKERS_HINT}
             checked={options.detect_speakers}
             onCheckedChange={(checked) => set({ detect_speakers: checked })}
             disabled={disabled}
           />
           <OptionSwitch
             label="Keep filler words"
-            hint={fillerWordsHint(options)}
-            checked={fillersAlwaysKept || (fillersApply && options.keep_filler_words)}
+            hint={fillerWords.hint}
+            checked={fillerWords.checked}
             onCheckedChange={(checked) => set({ keep_filler_words: checked })}
-            disabled={disabled || !fillersApply}
+            disabled={disabled || !fillerWords.available}
           />
           <OptionSwitch
             label="Mask profanity"
-            hint={profanityApplies ? 'Swear words become ****' : unavailableHint(options)}
-            checked={profanityApplies && options.mask_profanity}
+            hint={profanity.hint}
+            checked={profanity.checked}
             onCheckedChange={(checked) => set({ mask_profanity: checked })}
-            disabled={disabled || !profanityApplies}
+            disabled={disabled || !profanity.available}
           />
         </AccordionContent>
       </AccordionItem>

@@ -47,6 +47,7 @@ import { ColourPicker } from '@/components/ColourPicker'
 import { OrganisationPicker } from './OrganisationPicker'
 import { PersonHeading, PersonHeadingSkeleton } from './PersonHeading'
 import { formatPeopleDate } from './format'
+import { useDates } from '@/lib/settings/DateFormats'
 
 type NestedDialog = 'rename' | 'merge' | 'delete' | null
 type Picker = 'organisation' | 'colour' | null
@@ -161,6 +162,7 @@ export function PersonNotFoundDialog() {
  * confirmed instead.
  */
 export function PersonDialog({ personId }: { personId: string }) {
+  const dates = useDates()
   const close = useClosePerson()
   const from = fromTranscriptId(useSearchParams().get('from'))
   const { directory } = usePeopleDirectoryContext()
@@ -384,7 +386,7 @@ export function PersonDialog({ personId }: { personId: string }) {
         <p className="mt-3 min-h-4 font-mono text-xs text-muted">
           {totals === null ? '' : totals.transcripts === 0 ? 'Not in any transcript yet'
             : `${countLabel(totals.transcripts, 'transcript', 'transcripts')} · ${formatDuration(totals.talkMs / 1000)} speaking`
-              + (totals.lastSeen ? ` · last seen ${formatPeopleDate(totals.lastSeen)}` : '')}
+              + (totals.lastSeen ? ` · last seen ${formatPeopleDate(totals.lastSeen, dates)}` : '')}
         </p>
       </div>
 

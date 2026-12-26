@@ -1,0 +1,51 @@
+# Settings
+
+The dialog behind Settings in the account menu. The rules to follow are in `AGENTS.md`.
+
+## Where things are
+
+- `components/Settings/sections.ts` lists every section and every row. The rows and the search both read it.
+- `components/Settings/` has the dialog and one file for each section, built from `Group`, `Row` and `Choice` (`parts.tsx`).
+- `Sidebar` renders the dialog, since it owns the theme and the guards on signing out. The dialog opens once the account menu has closed, and signs out once it has closed itself, because signing out may open a dialog of its own.
+
+## Working, or a placeholder
+
+A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming soon" where the control would be and drops any control it is given, and search shows the tag too. Take the mark off when the thing works. Today's placeholders:
+
+| Placeholder | What it needs first |
+| --- | --- |
+| Change name | A route that updates the name at WorkOS |
+| Change email address | Two calls to WorkOS (`/email_change/send`, `/email_change/confirm`), which the installed SDK doesn't have. WorkOS unlinks a Google or Microsoft sign-in whose email no longer matches, so warn first: using it again would open a new, empty account |
+| Connected accounts | A route that reads `getUserIdentities`. It can only show them: WorkOS links Google and Microsoft itself, by email, and has no documented call to link one with another email or to unlink one |
+| Two-step verification | Sign-in that asks for the code. Today an account with it on can't sign in (`UNSUPPORTED` in `lib/auth/sign-in.server.ts`), so never offer the set-up alone |
+| Other sessions | Routes that list and end WorkOS sessions |
+| Delete account | A delete that covers files, engine copies, rows and the WorkOS account, and can be repeated |
+| Notifications | A choice of how to tell people, and something to send with |
+| Export your data | A background job that builds the download |
+
+## What is saved, and where
+
+| Setting | Kept |
+| --- | --- |
+| Date and time formats, text size, font, width, whether the last options are remembered, the default options and project, key terms, starting speed, J and L, following the audio | In this browser, separately for each account (`settings:<our user id>`) |
+| Theme, microphone | In this browser, for everyone who uses it, as before |
+| The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
+
+`contracts/preferences.ts` holds the values and their defaults, and a value that can't be read falls back alone. `usePreferences` gives the defaults, with `ready` false, until it is known who is signed in.
+
+Each write starts from what it reads in storage, so a tab that changes one setting keeps what another tab saved for the rest. Writes that overlap can still overwrite each other. If the browser refuses a write, the change lasts until that tab is reloaded and the dialog says so. Only the refused settings are held, and the next write that works stores them too, including the whole list of key terms if that was one of them.
+
+## How they take effect
+
+- **Dates on screen** go through `useDates()` (`lib/settings/DateFormats.tsx`), one reader of the setting for the whole app. `Automatic` leaves each place its own wording. A meeting's date is a plain day, with no time or time zone: write it with `calendarDay`, never `day`, which west of UTC gives the day before. Relative times ("3h ago"), exported files and the names given to recordings don't follow it.
+- **Text size and font** are two CSS properties on the element around the transcript (`lib/settings/transcriptLook.ts`), so a change draws no segment again but the one being edited, whose field needs a new height. `EditorScreen` applies it through `keepReadingPosition`.
+- **Starting speed** is read once, when a transcript opens. A speed picked there wins, and changing the setting leaves an open transcript alone.
+- **Following the audio, off:** the scroll machine rests in `idle` instead of `following`. A jump from the Speakers panel still scrolls once, and Sync to audio follows until the reader scrolls away.
+- **Key terms and the default options** are filled in once each time the capture window opens. Nothing can be sent before that, and changes there never reach Settings. The default options are used only while "Remember last options" is off, and are greyed out while it is on.
+- **The default project** is used when Capture isn't opened from inside a project. One that has been deleted counts as Unfiled.
+- **The microphone test** lets go of the microphone when it is stopped, the section changes, the dialog closes, or a recording starts in another tab. Capture and Settings each have their own test but one saved choice (`lib/recording/preferredDevice.ts`): while neither listens, both show what is saved. A test never overwrites a choice made meanwhile in another tab.
+- The editor's shortcuts wait while any dialog is open (`lib/dialogOpen.ts`).
+
+## The privacy text
+
+Every sentence in `PrivacySection.tsx` describes what the code does. Change them together with: `infra/deepgram/index.ts` (the opt-out), `infra/assemblyai/index.ts` (the EU address), `lib/inngest/functions/delete-engine-copies.ts` (deleting copies) and `lib/transcripts/delete.server.ts`. The lengths of time are the engines' own.

@@ -57,11 +57,12 @@ export function isWholeMonths({ from, to }: DayRange): boolean {
   return from.endsWith('-01') && to === monthRange(to.slice(0, 7)).to
 }
 
-/** "Apr 3 – 20, 2026", "Mar – May 2026", "April 2026" */
-export function formatDays(range: DayRange): string {
+/** "Apr 3 – 20, 2026", "Mar – May 2026", "April 2026". With `writeDay`, days are written its way and only whole months aren't. */
+export function formatDays(range: DayRange, writeDay?: (day: string) => string): string {
   const { from, to } = range
-  if (from === to) return formatDay(from)
+  if (from === to) return (writeDay ?? formatDay)(from)
   const months = isWholeMonths(range)
+  if (writeDay && !months) return `${writeDay(from)} – ${writeDay(to)}`
   if (months && from.slice(0, 7) === to.slice(0, 7)) {
     return dayAtUtc(from).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
   }
@@ -71,7 +72,7 @@ export function formatDays(range: DayRange): string {
 }
 
 /** As the filter's chip says it. */
-export function dateLabel(choice: DateChoice): string {
+export function dateLabel(choice: DateChoice, writeDays: (range: DayRange) => string = formatDays): string {
   if ('preset' in choice) return DATE_PRESETS.find(({ preset }) => preset === choice.preset)!.label
-  return choice.around ? `Around ${formatDays(choice)}` : formatDays(choice)
+  return choice.around ? `Around ${writeDays(choice)}` : writeDays(choice)
 }

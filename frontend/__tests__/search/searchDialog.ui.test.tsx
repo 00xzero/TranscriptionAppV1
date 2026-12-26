@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { markLine } from '@/core/search/marks'
 import { setLeaveGuard } from '@/lib/editor/leaveGuard'
 import { setOpenTranscript, takeWords } from '@/lib/search/openLine'
+import { DateFormatsProvider } from '@/lib/settings/DateFormats'
+import { updatePreferences } from '@/lib/settings/preferences'
 import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, fetchPersonAppearances, fetchTranscriptOpening, searchTranscripts } from '@/lib/supabase/queries'
 import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
@@ -58,7 +60,7 @@ function Opener() {
   return <button type="button" onClick={open}>Open search</button>
 }
 const app = (extra?: React.ReactNode) => (
-  <TooltipProvider><SearchProvider><Opener />{extra}</SearchProvider></TooltipProvider>
+  <TooltipProvider><DateFormatsProvider><SearchProvider><Opener />{extra}</SearchProvider></DateFormatsProvider></TooltipProvider>
 )
 const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Search everything said' })
 /** The result the box points a screen reader at. */
@@ -75,6 +77,7 @@ async function openWith(typed?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   mocks.pathname = '/'
   mocks.projects = projectProviderData([])
   mocks.transcripts = transcriptProviderData([])
@@ -715,6 +718,24 @@ describe('filters', () => {
     const day = screen.getByRole('button', { name: new RegExp(`April 3, ${year}, 2 meetings`) })
     expect(day.closest('[role=gridcell]')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('2 meetings')).toBeInTheDocument()
+  })
+
+  test('dates are written as chosen in Settings, in the results and the filter', async () => {
+    updatePreferences('u1', { dateFormat: 'day-first' })
+    search.mockResolvedValue(said('risk', [meeting('a', [line('l1', 0, 'the risk')])]))
+    const { user } = await openWith('risk')
+    expect((await screen.findAllByText(/06\/05\/2026 · 1 min/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/May 6, 2026/)).not.toBeInTheDocument()
+    const year = new Date().getFullYear() - 1
+    await user.click(screen.getByRole('button', { name: 'Date' }))
+    await user.click(await screen.findByRole('button', { name: 'months' }))
+    await user.click(screen.getByRole('button', { name: 'Previous year' }))
+    await user.click(screen.getByRole('button', { name: `April ${year}` }))
+    await user.click(screen.getByRole('switch', { name: 'Give or take two weeks' }))
+    expect(screen.getByRole('button', { name: `From: 01/04/${year}` })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(await screen.findByText(`Around April ${year}`)).toBeInTheDocument()
+    expect(screen.getByText(`18/03/${year} – 14/05/${year}`)).toBeInTheDocument()
   })
 
   test('when the filters leave nothing, it says what there is without them', async () => {
