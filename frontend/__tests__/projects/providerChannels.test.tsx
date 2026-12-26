@@ -63,7 +63,7 @@ vi.mock('@/lib/supabase/queries', () => ({
   createProject: vi.fn(),
   renameProject: vi.fn(),
   moveTranscriptToProject: vi.fn(),
-  addTranscriptsToProject: vi.fn(),
+  moveTranscripts: vi.fn(),
   deleteTranscript: vi.fn(),
 }))
 

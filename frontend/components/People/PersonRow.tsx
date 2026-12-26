@@ -6,8 +6,9 @@ import { Avatar } from '@/components/ui/avatar'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { speakerInitials } from '@/lib/speakers/palette'
 import { countLabel, formatDuration } from '@/components/Projects/format'
+import { lastSeenDay } from '@/core/people/directory'
+import type { DirectoryPerson } from '@/contracts/db'
 import { cn } from '@/lib/utils'
-import { formatPeopleDate } from './format'
 import { useDates, type DateWriter } from '@/lib/settings/DateFormats'
 import { HiddenBadge } from './HiddenBadge'
 
@@ -18,19 +19,22 @@ type RowPerson = {
   organisation_name: string | null
   hidden: boolean
   transcript_count: number
-  last_seen_at: string | null
+} & (
+  | Pick<DirectoryPerson, 'last_meeting_date' | 'last_undated_at'>
   /** How long they spoke in the project being looked at; shown instead of when they were last seen. */
-  talk_ms?: number
-}
+  | { talk_ms: number }
+)
 
 const ROW_LAYOUT = 'grid min-h-18 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 p-4 sm:flex'
 const ROW = cn(ROW_LAYOUT, 'sm:skip-offscreen group transition-colors hover:bg-subtle')
 /** A grey bar on a line of text, so the line keeps the text's height. */
 const BAR = 'inline-block max-w-full rounded-sm bg-subtle align-middle'
 
-function secondFigure({ talk_ms, last_seen_at }: RowPerson, dates: DateWriter): string {
-  if (talk_ms !== undefined) return `${formatDuration(talk_ms / 1000)} speaking`
-  return last_seen_at ? `Last seen ${formatPeopleDate(last_seen_at, dates)}` : 'Not in any transcript yet'
+function secondFigure(person: RowPerson, dates: DateWriter): string {
+  if ('talk_ms' in person) return `${formatDuration(person.talk_ms / 1000)} speaking`
+  if (person.transcript_count === 0) return 'Not in any transcript yet'
+  const day = lastSeenDay(person)
+  return day ? `Last seen ${dates.calendarDay(day)}` : 'Last seen unavailable'
 }
 
 /**

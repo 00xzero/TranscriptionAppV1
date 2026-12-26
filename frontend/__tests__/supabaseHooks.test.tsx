@@ -18,7 +18,7 @@ const mockRenameProject = vi.fn()
 vi.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
   moveTranscriptToProject: (...args: unknown[]) => mockMoveTranscript(...args),
-  addTranscriptsToProject: (...args: unknown[]) => mockAddTranscripts(...args),
+  moveTranscripts: (...args: unknown[]) => mockAddTranscripts(...args),
   fetchProjects: () => mockFetchProjects(),
   createProject: (...args: unknown[]) => mockCreateProject(...args),
   renameProject: (...args: unknown[]) => mockRenameProject(...args),
@@ -54,7 +54,9 @@ describe('useTranscriptsRealtime', () => {
     vi.clearAllMocks()
     mockFetchTranscripts.mockResolvedValue([])
     mockMoveTranscript.mockResolvedValue(undefined)
-    mockAddTranscripts.mockImplementation(async (ids: string[]) => ({ addedIds: ids, missingIds: [] }))
+    mockAddTranscripts.mockImplementation(async (ids: string[]) => ({
+      moved: ids.map((id) => ({ id, from_project_id: null })), already_there: [], missing: [],
+    }))
   })
 
   test('rejects signed-out writes without issuing queries', async () => {
@@ -290,25 +292,32 @@ describe('useTranscriptsRealtime', () => {
   test('keeps added transcripts, drops ones the batched add could not find, and reconciles', async () => {
     const first = { id: 'transcript-1', project_id: null }
     const gone = { id: 'transcript-2', project_id: null }
-    const result = { addedIds: ['transcript-1'], missingIds: ['transcript-2'] }
-    mockFetchTranscripts.mockResolvedValue([first, gone])
+    // Another tab had already put this one there.
+    const there = { id: 'transcript-3', project_id: null }
+    const result = {
+      moved: [{ id: 'transcript-1', from_project_id: null }], already_there: ['transcript-3'], missing: ['transcript-2'],
+    }
+    mockFetchTranscripts.mockResolvedValue([first, gone, there])
     mockAddTranscripts.mockResolvedValueOnce(result)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
 
-    await waitFor(() => expect(hook.current.transcripts).toEqual([first, gone]))
+    await waitFor(() => expect(hook.current.transcripts).toEqual([first, gone, there]))
     // The reconciling refetch never settles, so only the local update can drop the row.
     mockFetchTranscripts.mockReturnValue(new Promise(() => undefined))
     const fetchCallsBeforeAdd = mockFetchTranscripts.mock.calls.length
 
     await act(async () => {
       await expect(
-        hook.current.addTranscripts(['transcript-1', 'transcript-2'], 'project-b')
+        hook.current.addTranscripts(['transcript-1', 'transcript-2', 'transcript-3'], 'project-b')
       ).resolves.toEqual(result)
     })
 
-    expect(hook.current.transcripts).toEqual([{ ...first, project_id: 'project-b' }])
+    expect(hook.current.transcripts).toEqual([
+      { ...first, project_id: 'project-b' },
+      { ...there, project_id: 'project-b' },
+    ])
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeAdd + 1)
   })
 })

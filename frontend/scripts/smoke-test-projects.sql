@@ -406,45 +406,125 @@ SELECT pg_temp.assert_sqlstate(
   'PJ001'
 );
 
--- Bulk add: 1,200 transcripts in one call, whatever the API's row cap.
+-- Bulk move: 1,200 transcripts in one call, whatever the API's row cap. One in
+-- three starts in another project.
 INSERT INTO public.projects (id, user_id, name) VALUES
-  ('20000000-0000-0000-0000-000000000070', '10000000-0000-0000-0000-000000000001', 'Bulk add');
-INSERT INTO public.transcripts (user_id, title)
-SELECT '10000000-0000-0000-0000-000000000001', 'Added ' || n FROM generate_series(1, 1200) AS n;
+  ('20000000-0000-0000-0000-000000000070', '10000000-0000-0000-0000-000000000001', 'Bulk move'),
+  ('20000000-0000-0000-0000-000000000071', '10000000-0000-0000-0000-000000000001', 'Came from'),
+  ('20000000-0000-0000-0000-000000000072', '10000000-0000-0000-0000-000000000001', 'Moved on to');
+INSERT INTO public.transcripts (user_id, project_id, title)
+SELECT '10000000-0000-0000-0000-000000000001',
+  CASE WHEN n % 3 = 0 THEN '20000000-0000-0000-0000-000000000071'::uuid END, 'Added ' || n
+FROM generate_series(1, 1200) AS n;
 RESET ROLE;
 INSERT INTO public.transcripts (id, user_id, title)
 VALUES ('30000000-0000-0000-0000-000000000070', '10000000-0000-0000-0000-000000000002', 'Not yours');
-CREATE TEMP TABLE to_add AS
-SELECT array_agg(id) AS ids FROM public.transcripts WHERE title LIKE 'Added %';
-GRANT SELECT ON to_add TO authenticated;
+CREATE TEMP TABLE to_move AS
+SELECT array_agg(id) AS ids,
+  (array_agg(id ORDER BY id) FILTER (WHERE project_id IS NULL))[1] AS unfiled,
+  array_agg(id) FILTER (WHERE project_id IS NULL) AS from_unfiled,
+  array_agg(id) FILTER (WHERE project_id IS NOT NULL) AS from_project
+FROM public.transcripts WHERE title LIKE 'Added %';
+GRANT SELECT ON to_move TO authenticated;
+-- An answer's list as a sorted array, to compare with the ids expected.
+CREATE FUNCTION pg_temp.ids_in(answer jsonb, list text) RETURNS uuid[] LANGUAGE sql AS $$
+  SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM (
+    SELECT coalesce(e ->> 'id', e #>> '{}')::uuid AS id FROM jsonb_array_elements(answer -> list) AS e) AS listed
+$$;
+CREATE FUNCTION pg_temp.sorted(ids uuid[]) RETURNS uuid[] LANGUAGE sql AS $$
+  SELECT coalesce(array_agg(id ORDER BY id), '{}') FROM unnest(ids) AS id
+$$;
+GRANT EXECUTE ON FUNCTION pg_temp.ids_in(jsonb, text), pg_temp.sorted(uuid[]) TO authenticated;
 SET LOCAL ROLE authenticated;
+
+-- One is there already, as when another tab moved it first.
+UPDATE public.transcripts SET project_id = '20000000-0000-0000-0000-000000000070'
+WHERE id = (SELECT unfiled FROM to_move);
 SELECT pg_temp.assert_true(
-  (SELECT cardinality(moved) = 1200 AND moved @> ids
-   FROM to_add, public.move_transcripts_to_project(
-     ids || ARRAY['30000000-0000-0000-0000-000000000070', '39999999-0000-0000-0000-000000000099']::uuid[],
-     '20000000-0000-0000-0000-000000000070') AS moved),
-  'every id moved is returned, and one gone or another person''s is not'
+  (SELECT pg_temp.ids_in(answer, 'moved') = pg_temp.sorted(array_remove(ids, unfiled))
+     AND pg_temp.ids_in(answer, 'already_there') = ARRAY[unfiled]
+     AND pg_temp.ids_in(answer, 'missing')
+       = ARRAY['30000000-0000-0000-0000-000000000070', '39999999-0000-0000-0000-000000000099']::uuid[]
+     AND (SELECT bool_and(e ? 'from_project_id' AND (e ->> 'from_project_id')::uuid IS NOT DISTINCT FROM
+            CASE WHEN (e ->> 'id')::uuid = ANY(from_project) THEN '20000000-0000-0000-0000-000000000071'::uuid END)
+          FROM jsonb_array_elements(answer -> 'moved') AS e)
+   FROM to_move, public.move_transcripts(
+     ids || ARRAY[ids[1], NULL, '30000000-0000-0000-0000-000000000070', '39999999-0000-0000-0000-000000000099']::uuid[],
+     '20000000-0000-0000-0000-000000000070') AS answer),
+  'a move says where each came from, which were there already, and which are gone or another person''s'
 );
 SELECT pg_temp.assert_true(
   (SELECT count(*) = 1200 FROM public.transcripts WHERE project_id = '20000000-0000-0000-0000-000000000070'),
   'all 1,200 are in the project'
 );
 SELECT pg_temp.assert_true(
-  public.move_transcripts_to_project('{}'::uuid[], '20000000-0000-0000-0000-000000000070') = '{}'::uuid[],
-  'moving nothing answers with an empty list, not null'
+  public.move_transcripts('{}'::uuid[], '20000000-0000-0000-0000-000000000070')
+    = '{"moved": [], "already_there": [], "missing": []}'
+  AND public.return_transcripts_to_project('{}'::uuid[], NULL, '20000000-0000-0000-0000-000000000070')
+    = '{"returned": [], "elsewhere": [], "missing": []}',
+  'moving nothing answers with empty lists, not null'
 );
 SELECT pg_temp.assert_sqlstate(
-  $sql$SELECT public.move_transcripts_to_project((SELECT ids FROM to_add), '20000000-0000-0000-0000-000000000030')$sql$,
+  $sql$SELECT public.move_transcripts((SELECT ids FROM to_move), '20000000-0000-0000-0000-000000000030')$sql$,
   'PJ002'
 );
 SELECT pg_temp.assert_sqlstate(
-  $sql$SELECT public.move_transcripts_to_project((SELECT ids FROM to_add), '20000000-0000-0000-0000-000000000020')$sql$,
+  $sql$SELECT public.move_transcripts((SELECT ids FROM to_move), '20000000-0000-0000-0000-000000000020')$sql$,
   'PJ001'
 );
 SELECT pg_temp.assert_true(
   (SELECT count(*) = 1200 FROM public.transcripts WHERE project_id = '20000000-0000-0000-0000-000000000070'),
   'a refused move moves none of them'
 );
+
+-- Undo, one call for each project they came from. One has been moved on since.
+UPDATE public.transcripts SET project_id = '20000000-0000-0000-0000-000000000072'
+WHERE id = (SELECT from_project[1] FROM to_move);
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.return_transcripts_to_project(
+    (SELECT from_project FROM to_move), '20000000-0000-0000-0000-000000000070', '20000000-0000-0000-0000-000000000020')$sql$,
+  'PJ001'
+);
+SELECT pg_temp.assert_true(
+  (SELECT bool_and(pg_temp.ids_in(answer, 'returned') = pg_temp.sorted(from_project[2:])
+     AND pg_temp.ids_in(answer, 'elsewhere') = from_project[1:1]
+     AND pg_temp.ids_in(answer, 'missing') = ARRAY['30000000-0000-0000-0000-000000000070']::uuid[])
+   -- The second time is a call sent again after its answer was lost.
+   FROM to_move, generate_series(1, 2) AS sent, LATERAL (SELECT public.return_transcripts_to_project(
+     from_project || ARRAY['30000000-0000-0000-0000-000000000070']::uuid[],
+     '20000000-0000-0000-0000-000000000070', '20000000-0000-0000-0000-000000000071') AS answer
+     WHERE sent > 0) AS answered),
+  'an Undo returns those still where the move put them, says which are elsewhere, and answers the same when sent again'
+);
+SELECT pg_temp.assert_true(
+  (SELECT pg_temp.ids_in(answer, 'returned') = pg_temp.sorted(from_unfiled) AND answer -> 'elsewhere' = '[]'
+   FROM to_move, public.return_transcripts_to_project(from_unfiled, '20000000-0000-0000-0000-000000000070', NULL) AS answer),
+  'an Undo can return them to Unfiled'
+);
+SELECT pg_temp.assert_true(
+  (SELECT bool_and(project_id IS NOT DISTINCT FROM CASE
+     WHEN t.id = from_project[1] THEN '20000000-0000-0000-0000-000000000072'::uuid
+     WHEN t.id = ANY(from_project) THEN '20000000-0000-0000-0000-000000000071'::uuid END)
+   FROM to_move, public.transcripts AS t WHERE t.id = ANY(ids)),
+  'each is back where it came from, and the one moved on since was left alone'
+);
+SELECT public.move_transcripts(from_project[2:], NULL) FROM to_move;
+SELECT pg_temp.assert_true(
+  (SELECT bool_and(t.project_id IS NULL) FROM to_move, public.transcripts AS t WHERE t.id = ANY(from_project[2:])),
+  'a move to Unfiled'
+);
+SELECT public.return_transcripts_to_project(from_project[2:], NULL, '20000000-0000-0000-0000-000000000071') FROM to_move;
+SELECT pg_temp.assert_true(
+  (SELECT bool_and(t.project_id IS NOT DISTINCT FROM '20000000-0000-0000-0000-000000000071')
+   FROM to_move, public.transcripts AS t WHERE t.id = ANY(from_project[2:])),
+  'and its Undo'
+);
+SET LOCAL request.jwt.claims = '{"role":"authenticated"}';
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.move_transcripts((SELECT ids FROM to_move), NULL)$sql$, '42501');
+SELECT pg_temp.assert_sqlstate(
+  $sql$SELECT public.return_transcripts_to_project((SELECT ids FROM to_move), NULL, NULL)$sql$, '42501');
+SET LOCAL request.jwt.claims = '{"sub":"user_10000000000000000000000000000001","role":"authenticated"}';
 
 RESET ROLE;
 SELECT pg_temp.assert_true(
@@ -509,7 +589,7 @@ SELECT pg_temp.assert_signals($sql$
   UPDATE public.transcripts SET title = title || ' renamed' WHERE title LIKE 'Signal _'
 $sql$, '1 transcripts, 2 transcripts');
 SELECT pg_temp.assert_signals($sql$
-  SELECT public.move_transcripts_to_project(
+  SELECT public.move_transcripts(
     ARRAY['30000000-0000-0000-0000-000000000040']::uuid[], '20000000-0000-0000-0000-000000000040')
 $sql$, '1 transcripts');
 SELECT pg_temp.assert_signals($sql$

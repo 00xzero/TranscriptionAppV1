@@ -423,7 +423,7 @@ describe('the list', () => {
   test('a title found by name says how long someone spoke once a later page tells', async () => {
     const personId = '21111111-1111-4111-8111-111111111111'
     vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
-      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: null,
     }] } as never)
     const titled = { id: 'b', title: 'Risk review', meeting_date: '2026-05-06', created_at: STAMP, duration_seconds: 60 }
     const voice = { id: 'v1', transcript_id: 'b', ordinal: 1, person_id: personId, custom_label: null, talk_ms: 60_000 }
@@ -639,7 +639,7 @@ describe('filters', () => {
   test('the unnamed voices are pointed at when they are all there is, and shown as asked for once chosen', async () => {
     const personId = '21111111-1111-4111-8111-111111111111'
     vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
-      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: null,
     }] } as never)
     const voice = { id: 'v1', transcript_id: 'a', ordinal: 1, person_id: null, custom_label: null, talk_ms: 60_000 }
     search.mockImplementation(async ({ filters, terms }) => !filters.include_unnamed ? answerWith({ unnamed_line_count: 2 })
@@ -805,7 +805,7 @@ describe('the preview of a transcript', () => {
   beforeEach(() => {
     mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'b', title: 'Done' })])
     vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
-      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: null,
     }] } as never)
   })
 
@@ -841,9 +841,9 @@ describe('the preview of a transcript', () => {
 test('a transcript opened from a person’s preview closes search', async () => {
   const id = '21111111-1111-4111-8111-111111111111'
   vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
-    id, name: 'Hana Adler', organisation_id: null, organisation_name: 'Halden', preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+    id, name: 'Hana Adler', organisation_id: null, organisation_name: 'Halden', preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: null,
   }] } as never)
-  vi.mocked(fetchPersonAppearances).mockResolvedValue([{ transcript_id: 'a', title: 'Kick-off', project_id: null, created_at: STAMP, talk_ms: 60_000, transcript_talk_ms: 120_000 }])
+  vi.mocked(fetchPersonAppearances).mockResolvedValue([{ transcript_id: 'a', title: 'Kick-off', project_id: null, meeting_date: null, created_at: STAMP, talk_ms: 60_000, transcript_talk_ms: 120_000 }])
   search.mockResolvedValue(answerWith({ terms: [{ word: 'hana', found: false }] }))
   const { user } = await openWith('hana')
   const link = await screen.findByRole('link', { name: /Kick-off/ })

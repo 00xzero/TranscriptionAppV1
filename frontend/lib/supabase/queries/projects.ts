@@ -1,9 +1,18 @@
 import { createClient } from '@/infra/supabase/client'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
-import type { Project, ProjectPeople, ProjectSpeakerSummary } from '@/contracts/db'
-import { ProjectPeopleSchema, ProjectSpeakerSummariesResultSchema } from '@/contracts/db'
-import { UuidSchema } from '@/contracts/primitives'
-import { z } from 'zod'
+import type {
+    MoveTranscriptsResult,
+    Project,
+    ProjectPeople,
+    ProjectSpeakerSummary,
+    ReturnTranscriptsResult,
+} from '@/contracts/db'
+import {
+    MoveTranscriptsResultSchema,
+    ProjectPeopleSchema,
+    ProjectSpeakerSummariesResultSchema,
+    ReturnTranscriptsResultSchema,
+} from '@/contracts/db'
 import { callRpc, paginateRows } from './rpc'
 
 // ============================================================================
@@ -75,34 +84,35 @@ export async function moveTranscriptToProject(
     return data.id
 }
 
-export type AddTranscriptsResult = {
-    addedIds: string[]
-    missingIds: string[]
+/**
+ * Moves transcripts into a project, or to Unfiled (null), in one statement, and
+ * says which project each came from. A missing or marked project refuses the
+ * whole call. The rest have moved even when some are missing, so those are
+ * reported, not thrown.
+ */
+export async function moveTranscripts(ids: string[], projectId: string | null): Promise<MoveTranscriptsResult> {
+    // A function, so that the ids travel in the request's body: in an address,
+    // a few hundred are more than a gateway may accept.
+    return callRpc('move_transcripts', {
+        p_ids: [...new Set(ids)],
+        p_project_id: projectId,
+    }, MoveTranscriptsResultSchema)
 }
 
 /**
- * Adds transcripts to a project in one statement. Database errors (a missing or
- * marked project) reject the whole statement, so ids absent from the result are
- * rows RLS cannot see: in practice, transcripts deleted after they were selected.
- * The visible rows have already committed, so missing ids are reported, not thrown.
+ * Undoes a move: takes back to `to` only those still in `from`, where the move
+ * put them. Null is Unfiled for either. Safe to send again after a lost answer.
  */
-export async function addTranscriptsToProject(
+export async function returnTranscriptsToProject(
     ids: string[],
-    projectId: string
-): Promise<AddTranscriptsResult> {
-    const uniqueIds = [...new Set(ids)]
-    if (uniqueIds.length === 0) return { addedIds: [], missingIds: [] }
-
-    // A function, so that the ids travel in the request's body: in an address,
-    // a few hundred are more than a gateway may accept.
-    const movedIds = new Set(await callRpc('move_transcripts_to_project', {
-        p_ids: uniqueIds,
-        p_project_id: projectId,
-    }, z.array(UuidSchema)))
-    return {
-        addedIds: uniqueIds.filter((id) => movedIds.has(id)),
-        missingIds: uniqueIds.filter((id) => !movedIds.has(id)),
-    }
+    from: string | null,
+    to: string | null
+): Promise<ReturnTranscriptsResult> {
+    return callRpc('return_transcripts_to_project', {
+        p_ids: [...new Set(ids)],
+        p_from: from,
+        p_to: to,
+    }, ReturnTranscriptsResultSchema)
 }
 
 export async function fetchProjectBranchTranscriptCount(id: string): Promise<number> {

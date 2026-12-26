@@ -16,7 +16,7 @@ const person = {
   organisation_name: null,
   hidden: false,
   transcript_count: 1,
-  last_seen_at: null,
+  last_meeting_date: null, last_undated_at: null,
 }
 
 describe('PersonRow link', () => {

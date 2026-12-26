@@ -5,11 +5,12 @@ import { CompactTranscriptRow, ListRowSkeleton, ProjectList } from '@/components
 import type { TranscriptProjectLabel } from '@/components/Projects/format'
 import type { PersonAppearance } from '@/contracts/db'
 import { TryAgainLink } from '@/components/ui/try-again'
-import { formatPeopleDate, formatTalk } from './format'
+import { meetingDay } from '@/core/transcripts/meeting-date'
+import { formatTalk } from './format'
 import { useDates } from '@/lib/settings/DateFormats'
 
 /**
- * The transcripts a person appears in, newest first, each opening the editor:
+ * The transcripts a person appears in, latest meeting first, each opening the editor:
  * its project, date and how much of the talking was theirs. Holds its place
  * with skeleton rows while they load. `action` adds a control to each row.
  */
@@ -57,7 +58,7 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
             detail={(
               <>
                 {project && <span title={project.full}>{project.label} · </span>}
-                {formatPeopleDate(appearance.created_at, dates)} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
+                {dates.calendarDay(meetingDay(appearance))} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
               </>
             )}
             action={action?.(appearance, title)}
