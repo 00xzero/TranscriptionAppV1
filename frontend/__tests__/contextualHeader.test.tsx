@@ -306,7 +306,7 @@ describe('ContextualHeader', () => {
     useProjectsDataMock.mockReturnValue({ tree: buildProjectTree([]), projectsLoading })
 
     renderHeader()
-    await screen.findByRole('textbox', { name: 'Recall a decision...' })
+    await screen.findByRole('button', { name: 'Search' })
     expect(screen.queryByRole('button', { name: 'Open capture modal' })).not.toBeInTheDocument()
   })
 

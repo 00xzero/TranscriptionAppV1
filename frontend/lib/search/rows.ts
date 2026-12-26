@@ -1,0 +1,107 @@
+/** What the search dialog lists, as rows the arrow keys move through. */
+import type { SearchLine, SearchTranscript } from '@/contracts/search'
+import type { DirectoryOrganisation, DirectoryPerson, Project, TranscriptSummary } from '@/contracts/db'
+import { byNameStart, nameMatches } from '@/core/search/names'
+import type { SearchResults } from './useSearchAnswer'
+
+/** The least a transcript's row and preview need, wherever it came from. */
+export type RowTranscript = Pick<SearchTranscript, 'id' | 'title' | 'meeting_date' | 'created_at'> & { duration_seconds?: number | null }
+
+export type SearchRow = { key: string } & (
+  | { kind: 'recent'; typed: string }
+  | { kind: 'transcript'; transcript: RowTranscript }
+  | { kind: 'project'; project: Project }
+  | { kind: 'person'; person: DirectoryPerson }
+  | { kind: 'organisation'; organisation: DirectoryOrganisation }
+  // A transcript with lines that match, above those lines.
+  | { kind: 'group'; transcript: SearchTranscript }
+  | { kind: 'line'; transcript: SearchTranscript; line: SearchLine }
+  | { kind: 'more-lines'; transcript: SearchTranscript; count: number }
+  | { kind: 'unnamed'; count: number }
+  | { kind: 'more-transcripts' }
+)
+export type RowSection = { heading: string | null; rows: SearchRow[] }
+
+const MAX_JUMPS = 4
+const NEWEST = 5
+
+export const lineKey = (transcriptId: string, lineId: string) => `line:${transcriptId}:${lineId}`
+const transcriptRow = (transcript: RowTranscript): SearchRow => ({ key: `transcript:${transcript.id}`, kind: 'transcript', transcript })
+
+/** Before anything is typed or filtered. */
+export function idleSections(recent: readonly string[], transcripts: readonly TranscriptSummary[]): RowSection[] {
+  const newest = transcripts.filter(({ status }) => status === 'completed').slice(0, NEWEST)
+  return [
+    { heading: 'Recent searches', rows: recent.map((typed) => ({ key: `recent:${typed}`, kind: 'recent' as const, typed })) },
+    { heading: 'Newest transcripts', rows: newest.map(transcriptRow) },
+  ].filter(({ rows }) => rows.length > 0)
+}
+
+export type JumpTargets = {
+  projects: readonly Project[]
+  people: readonly DirectoryPerson[]
+  organisations: readonly DirectoryOrganisation[]
+}
+
+/** Pages to go straight to. Those of projects, people and organisations pass no filter, so they are left out while there is one. */
+function jumpRows({ typed, request, answer }: SearchResults, targets: JumpTargets): SearchRow[] {
+  const matching = <T extends { name: string }>(entries: readonly T[]) =>
+    byNameStart(entries.filter(({ name }) => nameMatches(name, request.terms, answer.terms)), typed)
+  const named: SearchRow[] = Object.keys(request.filters).length > 0 ? [] : [
+    ...matching(targets.projects.filter((project) => !project.deleting_at))
+      .map((project) => ({ key: `project:${project.id}`, kind: 'project' as const, project })),
+    ...matching(targets.people.filter((person) => !person.hidden))
+      .map((person) => ({ key: `person:${person.id}`, kind: 'person' as const, person })),
+    ...matching(targets.organisations)
+      .map((organisation) => ({ key: `organisation:${organisation.id}`, kind: 'organisation' as const, organisation })),
+  ]
+  return [...named, ...answer.titles.map(transcriptRow)].slice(0, MAX_JUMPS)
+}
+
+const inOrder = (a: SearchLine, b: SearchLine) => a.start_ms - b.start_ms || (a.id < b.id ? -1 : 1)
+
+function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, expanded: boolean): SearchRow[] {
+  // Until it is opened up, a transcript shows its best few lines.
+  const shown = expanded && read ? read : [...transcript.lines].sort(inOrder)
+  const left = transcript.line_count - shown.length
+  return [
+    { key: `group:${transcript.id}`, kind: 'group', transcript },
+    ...shown.map((line) => ({ key: lineKey(transcript.id, line.id), kind: 'line' as const, transcript, line })),
+    ...(left > 0 ? [{ key: `more:${transcript.id}`, kind: 'more-lines' as const, transcript, count: left }] : []),
+  ]
+}
+
+export function resultSections(results: SearchResults, expanded: ReadonlySet<string>, targets: JumpTargets): RowSection[] {
+  const { answer, request, lines } = results
+  const more: SearchRow[] = answer.transcripts.length < answer.transcript_count ? [{ key: 'more-transcripts', kind: 'more-transcripts' }] : []
+  if (request.terms.length === 0) return [{ heading: null, rows: [...answer.transcripts.map(transcriptRow), ...more] }]
+
+  const jumps = jumpRows(results, targets)
+  const unnamed = request.filters.include_unnamed ? 0 : answer.unnamed_line_count ?? 0
+  return [
+    { heading: 'Jump to', rows: jumps },
+    {
+      heading: jumps.length ? 'What was said' : null,
+      rows: [
+        ...answer.transcripts.flatMap((transcript) => lineRows(transcript, lines[transcript.id], expanded.has(transcript.id))),
+        ...more,
+      ],
+    },
+    { heading: null, rows: unnamed ? [{ key: 'unnamed', kind: 'unnamed' as const, count: unnamed }] : [] },
+  ].filter(({ rows }) => rows.length > 0)
+}
+
+/** The row to start on: something to open, not a heading or a button. */
+export function firstRow(rows: readonly SearchRow[]): SearchRow | undefined {
+  return rows.find(({ kind }) => kind !== 'group' && kind !== 'more-lines' && kind !== 'more-transcripts' && kind !== 'unnamed') ?? rows[0]
+}
+
+/** A transcript's matching lines in order, as far as they are known: all of them once there are `line_count`. */
+export function knownLines({ lines }: SearchResults, transcript: SearchTranscript): readonly SearchLine[] {
+  return transcript.lines.length >= transcript.line_count ? [...transcript.lines].sort(inOrder) : lines[transcript.id] ?? []
+}
+
+/** Whether the search found nothing at all, titles and names included. */
+export const foundNothing = (sections: readonly RowSection[]) =>
+  !sections.some(({ rows }) => rows.some(({ kind }) => kind !== 'unnamed'))
+

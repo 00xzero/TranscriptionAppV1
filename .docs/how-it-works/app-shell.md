@@ -12,7 +12,7 @@ Pages scroll in `.app-scroll-root`, not the window, and start `--page-top` down,
 
 `NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Transcripts is beneath Library).
 
-The header's search box is a placeholder until it is decided what it should do (#196).
+The header's search box is a button that opens search (`search.md`). In the editor it is an icon beside Export. Both are hidden on phones.
 
 ## Security headers
 

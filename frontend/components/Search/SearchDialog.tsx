@@ -1,0 +1,241 @@
+'use client'
+
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Search as SearchIcon } from 'lucide-react'
+import { countLabel } from '@/components/Projects/format'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { TryAgainLink } from '@/components/ui/try-again'
+import { MAX_SEARCH_LENGTH } from '@/contracts/search'
+import { filterKey } from '@/core/search/filters'
+import { personHref } from '@/lib/people/routes'
+import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
+import { foundNothing, type SearchRow } from '@/lib/search/rows'
+import type { Search } from '@/lib/search/useSearch'
+import { cn } from '@/lib/utils'
+import { Kbd } from './parts'
+import { SearchFilters } from './SearchFilters'
+import { EnterLabel, SearchPreview } from './SearchPreview'
+import { rowId, SearchResultList } from './SearchResultList'
+import { useSearchDetails } from './useSearchDetails'
+
+/** The page a row opens. The other rows do something here instead. */
+function hrefOf(row: SearchRow): string | null {
+  switch (row.kind) {
+    case 'line':
+    case 'group':
+    case 'transcript': return `/editor/${row.transcript.id}`
+    case 'project': return `/projects/${row.project.id}`
+    case 'person': return personHref(row.person.id, null)
+    default: return null
+  }
+}
+
+/** Rows that are a button more than a result: one click does what they say. */
+const ACTS_AT_ONCE: ReadonlySet<SearchRow['kind']> = new Set(['recent', 'more-lines', 'more-transcripts', 'unnamed'])
+
+const plural = (count: number, one: string, many: string) => `${count.toLocaleString('en-US')} ${count === 1 ? one : many}`
+
+export function SearchDialog({ search, open, onClose }: { search: Search; open: boolean; onClose: () => void }) {
+  const listId = useId()
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const scrolledTo = useRef(0)
+  const { push } = useGuardedNavigate()
+  const { answer, current, sections, stale } = search
+  const { results, phase } = answer
+  const details = useSearchDetails(results?.answer, search.directory.data?.people ?? NOBODY, search.filters)
+
+  // Back where the reader left the list. A new search starts at its top.
+  const asked = results?.asked
+  const shownFor = useRef(asked)
+  useLayoutEffect(() => {
+    if (!open || !list.current) return
+    if (shownFor.current !== asked) scrolledTo.current = 0
+    shownFor.current = asked
+    list.current.scrollTop = scrolledTo.current
+  }, [asked, open])
+
+  const leave = () => {
+    search.remember()
+    onClose()
+  }
+
+  const act = (row: SearchRow) => {
+    // Rows of an earlier search are only there to look at.
+    if (stale) return
+    const href = hrefOf(row)
+    if (href) {
+      leave()
+      push(href)
+      return
+    }
+    switch (row.kind) {
+      case 'recent': search.type(row.typed); break
+      case 'organisation': search.narrowTo({ kind: 'organisation', id: row.organisation.id }); break
+      case 'more-lines': void search.showLines(row.transcript.id); break
+      case 'more-transcripts': void search.showMore(); break
+      case 'unnamed': search.addFilter({ kind: 'unnamed' }); break
+    }
+    input.current?.focus()
+  }
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      search.move(event.key === 'ArrowDown' ? 1 : -1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (phase === 'failed') void answer.retry()
+      else if (stale) answer.hurry()
+      else if (current) act(current)
+    } else if (event.key === 'Backspace' && !search.typed && !event.repeat) {
+      // Not while the key is held: that is clearing the box.
+      const last = search.filters.at(-1)
+      if (last) search.removeFilter(filterKey(last))
+    }
+  }
+
+  const openAction = (label: string) => {
+    const href = current && hrefOf(current)
+    const look = 'rounded-lg border border-accent bg-accent px-3.5 py-1.5 text-[13px] text-accent-foreground hover:bg-accent/90'
+    // A link, so it can open in a new tab too.
+    return href && !stale ? (
+      <GuardedLink
+        href={href}
+        prefetch={false}
+        onNavigate={leave}
+        className={cn('inline-flex items-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', look)}
+      >
+        <EnterLabel>{label}</EnterLabel>
+      </GuardedLink>
+    ) : (
+      <Button variant="primary" disabled={stale} className={look} onClick={() => { if (current) act(current) }}>
+        <EnterLabel>{label}</EnterLabel>
+      </Button>
+    )
+  }
+
+  const nothing = phase === 'ready' && foundNothing(sections)
+  const summary = summaryOf(search, nothing)
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent
+        aria-describedby={undefined}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          input.current?.focus()
+          input.current?.select()
+        }}
+        onEscapeKeyDown={(event) => { if (event.isComposing) event.preventDefault() }}
+        className="top-[8vh] flex h-[min(680px,84vh)] w-[1040px] max-w-[calc(100vw-32px)] flex-col overflow-hidden bg-surface [background:var(--surface)]"
+      >
+        <DialogTitle className="sr-only">Search</DialogTitle>
+        <div className="flex h-[60px] flex-none items-center gap-3 border-b border-border pl-5 pr-3">
+          <SearchIcon className="h-[17px] w-[17px] shrink-0 text-muted" aria-hidden="true" />
+          <input
+            ref={input}
+            role="combobox"
+            aria-label="Search everything said"
+            aria-expanded={search.rows.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={current && !nothing ? rowId(listId, current.key) : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={MAX_SEARCH_LENGTH}
+            placeholder="Recall a decision…"
+            value={search.typed}
+            onChange={(event) => search.type(event.target.value)}
+            onCompositionStart={() => search.setComposing(true)}
+            onCompositionEnd={() => search.setComposing(false)}
+            onKeyDown={onKeyDown}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent font-serif text-[19px] italic text-foreground outline-none placeholder:text-muted focus:ring-0"
+          />
+          <DialogCloseButton />
+        </div>
+        <SearchFilters search={search} inputRef={input} />
+        {/* Only what was found is announced, never the preview or each step of the search. */}
+        <p role="status" className="sr-only">{phase === 'ready' ? summary.said : ''}</p>
+        <div className="grid min-h-0 flex-1 md:grid-cols-2">
+          <div className="flex min-h-0 min-w-0 flex-col md:border-r md:border-border">
+            {summary.shown && (
+              <p className="flex-none border-b border-border px-5 py-2.5 text-[13px] text-muted">{summary.shown}</p>
+            )}
+            {nothing && <NothingFound search={search} onCleared={() => input.current?.focus()} />}
+            <SearchResultList
+              ref={list}
+              id={listId}
+              sections={sections}
+              currentKey={current?.key}
+              meanings={results?.answer.terms}
+              details={details}
+              reads={answer.reads}
+              stale={stale}
+              onChoose={(row) => {
+                const beside = window.matchMedia('(min-width: 768px)').matches
+                search.choose(row.key)
+                if (ACTS_AT_ONCE.has(row.kind) || !beside) act(row)
+              }}
+              onOpen={(row) => { if (!ACTS_AT_ONCE.has(row.kind)) act(row) }}
+              onScroll={(top) => { scrolledTo.current = top }}
+            />
+          </div>
+          <div className={cn('hidden min-h-0 min-w-0 flex-col overflow-y-auto transition-opacity duration-150 md:flex', stale && 'opacity-45 delay-100')}>
+            <SearchPreview row={current} search={search} details={details} openAction={openAction} />
+          </div>
+        </div>
+        <div aria-hidden="true" className="hidden flex-none items-center gap-4 border-t border-border px-5 py-2 text-[11px] text-muted md:flex [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+          <span><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+          <span><Kbd>↵</Kbd> open</span>
+          {search.filters.length > 0 && <span><Kbd>⌫</Kbd> remove last filter</span>}
+          <span className="ml-auto">click to preview, double-click to open</span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const NOBODY: NonNullable<Search['directory']['data']>['people'] = []
+
+/** The line above the results, and what a screen reader hears of it. */
+function summaryOf({ answer: { phase, results, retry } }: Search, nothing: boolean): { shown: ReactNode; said: string } {
+  if (phase === 'idle') return { shown: null, said: '' }
+  if (phase === 'searching') return { shown: 'Searching…', said: '' }
+  if (phase === 'spelling') return { shown: 'Checking spellings…', said: '' }
+  if (phase === 'failed' || !results) return { shown: <span role="alert">That search didn’t work. <TryAgainLink onRetry={retry} /></span>, said: '' }
+  const { answer, request } = results
+  if (nothing) return { shown: null, said: 'Nothing found' }
+  if (!request.terms.length) {
+    const meetings = plural(answer.transcript_count, 'meeting', 'meetings')
+    return { shown: <><b className="font-semibold text-foreground">{meetings}</b>, newest first. Type to search what was said.</>, said: meetings }
+  }
+  if (!answer.line_count) return { shown: 'No matches in what was said', said: 'No matches in what was said' }
+  const matches = plural(answer.line_count, 'match', 'matches')
+  const where = plural(answer.transcript_count, 'transcript', 'transcripts')
+  return { shown: <><b className="font-semibold text-foreground">{matches}</b> in {where}</>, said: `${matches} in ${where}` }
+}
+
+function NothingFound({ search, onCleared }: { search: Search; onCleared: () => void }) {
+  const results = search.answer.results
+  if (!results) return null
+  const filtered = search.filters.length > 0
+  const without = results.answer.unfiltered
+  const words = results.request.terms.length > 0
+  let next = 'Check the spelling, or try fewer words.'
+  if (filtered) {
+    next = !without?.transcript_count ? 'Nothing matches without them either.'
+      : words ? `Without them there ${without.line_count === 1 ? 'is' : 'are'} ${plural(without.line_count, 'match', 'matches')} in ${plural(without.transcript_count, 'transcript', 'transcripts')}.`
+        : `Without them there ${without.transcript_count === 1 ? 'is' : 'are'} ${countLabel(without.transcript_count, 'meeting', 'meetings')}.`
+  }
+  return (
+    <div className="flex-none px-8 pb-6 pt-10 text-center text-sm leading-normal text-muted">
+      <p className="mb-1.5 font-serif text-lg italic text-foreground [overflow-wrap:anywhere]">
+        {words ? `Nothing matches “${results.typed}”${filtered ? ' with these filters' : ''}.` : 'No meetings match these filters.'}
+      </p>
+      <p>{next}</p>
+      {filtered && <Button size="sm" className="mt-3.5" onClick={() => { search.clearFilters(); onCleared() }}>Clear filters</Button>}
+    </div>
+  )
+}

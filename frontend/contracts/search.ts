@@ -60,12 +60,13 @@ export const SearchMeaningSchema = z.union([
 ])
 export type SearchMeaning = z.infer<typeof SearchMeaningSchema>
 
-const SearchLineSchema = z.object({
+export const SearchLineSchema = z.object({
   id: UuidSchema,
   start_ms: z.number().int(),
   speaker_id: UuidSchema.nullable(),
   text: z.string(),
 })
+export type SearchLine = z.infer<typeof SearchLineSchema>
 
 const SearchTitleSchema = z.object({
   id: UuidSchema,
@@ -94,6 +95,12 @@ export const SearchAnswerSchema = z.object({
   unfiltered: z.object(totals).nullable(),
 })
 export type SearchAnswer = z.infer<typeof SearchAnswerSchema>
+export type SearchTranscript = SearchAnswer['transcripts'][number]
+export type SearchSpeaker = SearchAnswer['speakers'][number]
+
+/** The answer's page sizes (search_transcripts). */
+export const SEARCH_PAGE = 20
+export const SEARCH_LINES_PAGE = 100
 
 export const MeetingDaysSchema = z.array(z.object({ day, count: z.number().int() }))
 export type MeetingDays = z.infer<typeof MeetingDaysSchema>

@@ -1,19 +1,24 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Folder, Inbox } from 'lucide-react'
+import { ChevronDown, ChevronRight, Folder, Inbox, type LucideIcon } from 'lucide-react'
 import type { ProjectTree } from '@/core/projects/tree'
 import { Input } from '@/components/ui/input'
 import { useProjectTreeView } from '@/lib/projects/useProjectTreeView'
 
+const UNFILED = { label: 'Unfiled', icon: Inbox }
+
+/** Projects as a tree to choose one from. The first row, `none`, is choosing no project. */
 export function ProjectTreePicker({
   tree,
   value,
   onChange,
+  none = UNFILED,
 }: {
   tree: ProjectTree
   value: string | null
   onChange: (projectId: string | null) => void
+  none?: { label: string; icon: LucideIcon }
 }) {
   const {
     query,
@@ -92,8 +97,8 @@ export function ProjectTreePicker({
           onClick={() => onChange(null)}
           onKeyDown={(event) => handleKeyDown(event, 'unfiled')}
         >
-          <Inbox className="h-4 w-4" aria-hidden="true" />
-          Unfiled
+          <none.icon className="h-4 w-4" aria-hidden="true" />
+          {none.label}
         </button>
         {nodes.map(({ project, depth }) => {
           const children = visibleChildren(project.id)
