@@ -30,6 +30,14 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: 'h-10 w-full gap-2.5 px-4 text-[15px] active:scale-[0.985]',
 }
 
+/** The button's look, for a link that acts as one. */
+export const buttonClassName = (variant: ButtonVariant = 'secondary', size: ButtonSize = 'default', className?: string) => cn(
+  'inline-flex items-center justify-center rounded-sm font-medium transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50',
+  variantClasses[variant],
+  sizeClasses[size],
+  className
+)
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: ButtonSize
@@ -39,12 +47,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'secondary', size = 'default', ...props }, ref) => (
     <button
       ref={ref}
-      className={cn(
-        'inline-flex items-center justify-center rounded-sm font-medium transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50',
-        variantClasses[variant],
-        sizeClasses[size],
-        className
-      )}
+      className={buttonClassName(variant, size, className)}
       {...props}
     />
   )

@@ -10,7 +10,7 @@ import { z } from 'zod'
 
 // A literal so Supabase can type the projection; tests pin it to the schema's keys.
 const TRANSCRIPT_SUMMARY_COLUMNS =
-    'id, project_id, title, status, duration_seconds, created_at, updated_at'
+    'id, project_id, title, status, duration_seconds, meeting_date, created_at, updated_at'
 const TranscriptSummariesSchema = z.array(TranscriptSummarySchema)
 
 /**
@@ -102,5 +102,21 @@ export async function updateTranscriptTitleGuarded(
         p_transcript_id: id,
         p_expected_title: expectedTitle,
         p_title: title,
+    }, TranscriptSchema)
+}
+
+/**
+ * Set the day of a transcript's meeting, or null for the day it was added,
+ * expecting the one it replaces. Refused and resent as a title is.
+ */
+export async function setTranscriptMeetingDate(
+    id: string,
+    expectedDate: string | null,
+    meetingDate: string | null
+): Promise<Transcript> {
+    return callRpc('set_transcript_meeting_date', {
+        p_transcript_id: id,
+        p_expected_date: expectedDate,
+        p_meeting_date: meetingDate,
     }, TranscriptSchema)
 }

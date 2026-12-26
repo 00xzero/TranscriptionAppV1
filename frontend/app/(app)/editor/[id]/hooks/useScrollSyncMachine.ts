@@ -111,12 +111,13 @@ export function useScrollSyncMachine({
       lockSeekUntil: now + SEEK_LOCK_MS,
     })
   }, [send])
-  const onSegmentJump = useCallback((segId: string) => {
+  const onSegmentJump = useCallback((segId: string, behavior?: ScrollBehavior) => {
     const now = Date.now()
     return send({
       type: 'SEGMENT_JUMP',
       now,
       segId,
+      behavior,
       lockSeekUntil: now + SEEK_LOCK_MS,
     })
   }, [send])

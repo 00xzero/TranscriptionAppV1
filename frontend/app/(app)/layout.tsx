@@ -4,6 +4,7 @@ import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContex
 import Sidebar from '@/components/Sidebar'
 import ContextualHeader from '@/components/ContextualHeader'
 import CaptureModal from '@/components/CaptureModal'
+import { SearchProvider } from '@/components/Search/SearchProvider'
 import AccountChangedScreen, { CurrentAccountOnly } from '@/components/AccountChangedScreen'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
@@ -47,16 +48,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <CurrentAccountOnly>
                   <ProjectsProvider>
                     <TagsProvider>
-                      <Sidebar />
-                      <main className="flex-1 relative overflow-hidden z-[1]">
-                        <div className="pointer-events-none absolute top-0 left-0 right-3">
-                          <ContextualHeader />
-                        </div>
-                        <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
-                          {children}
-                        </div>
-                      </main>
-                      <CaptureModal />
+                      <SearchProvider>
+                        <Sidebar />
+                        <main className="flex-1 relative overflow-hidden z-[1]">
+                          <div className="pointer-events-none absolute top-0 left-0 right-3">
+                            <ContextualHeader />
+                          </div>
+                          <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
+                            {children}
+                          </div>
+                        </main>
+                        <CaptureModal />
+                      </SearchProvider>
                     </TagsProvider>
                   </ProjectsProvider>
                 </CurrentAccountOnly>

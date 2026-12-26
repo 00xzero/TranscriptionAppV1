@@ -70,7 +70,7 @@ function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
     const history = useEditorHistory({ enqueue, holds, reveal: () => {}, refresh: () => refreshRef.current(),
       isReconnecting: () => false, reconnecting: false })
     const hook = useSpeakerAssignments({ transcriptId: 't1', speakers, speakersStore, segments, segmentsStore, peopleContext,
-      setPeopleContext, enqueue, reloadSegments, isLoaded: () => loaded, send: sendOnce, history, holds })
+      setPeopleContext, enqueue, reloadSegments, refreshDate, isLoaded: () => loaded, send: sendOnce, history, holds })
     refreshRef.current = hook.refresh
     return { ...hook, segments, speakers, peopleContext, enqueue, segmentsStore, speakersStore, history, holds }
   })
@@ -86,6 +86,8 @@ function setup(initialSpeakers = [detected('a', 0), detected('b', 1)],
 const toastWith = (label: string) => toast.mock.calls
   .map(([options]: { title?: string; action?: { label: string; onClick: () => void } }[]) => options)
   .find((options: { action?: { label: string } }) => options.action?.label === label)
+
+const refreshDate = vi.fn(async () => {})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -486,6 +488,21 @@ test('a tab switch that fires both events refreshes once', async () => {
   act(() => window.dispatchEvent(new Event('focus')))
   await act(async () => { finish(true) })
   expect(reloadSegments).toHaveBeenCalledTimes(1)
+})
+
+test('leaving again while a refresh runs gets the next return a refresh of its own', async () => {
+  let finish!: (value: boolean) => void
+  const { reloadSegments } = setup()
+  reloadSegments.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  act(() => window.dispatchEvent(new Event('focus')))
+  await waitFor(() => expect(reloadSegments).toHaveBeenCalledTimes(1))
+  act(() => {
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+  })
+  await act(async () => { finish(true) })
+  await waitFor(() => expect(refreshDate).toHaveBeenCalledTimes(2))
+  expect(reloadSegments).toHaveBeenCalledTimes(2)
 })
 
 test('a person created inline shows the colour the database will assign', async () => {

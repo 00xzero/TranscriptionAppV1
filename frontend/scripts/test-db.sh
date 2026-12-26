@@ -77,11 +77,18 @@ psql_file() {
   docker exec -i "$SUPABASE_DB_CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 < "$1"
 }
 
+gen_types() {
+  supabase gen types typescript --local --schema public --workdir "$SUPABASE_WORKDIR"
+}
+
 # The committed types must be what this database generates.
 check_types() {
   local fresh
   fresh="$(mktemp)"
-  if ! supabase gen types typescript --local --schema public --workdir "$SUPABASE_WORKDIR" > "$fresh" 2> "$fresh.err"; then
+  # This step downloads one more image. The CLI's own registry sometimes refuses
+  # GitHub's machines ("Data limit exceeded"), so ask Docker Hub before failing.
+  if ! gen_types > "$fresh" 2> "$fresh.err" &&
+    ! SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io gen_types > "$fresh" 2>> "$fresh.err"; then
     cat "$fresh.err"
     rm -f "$fresh" "$fresh.err"
     return 1

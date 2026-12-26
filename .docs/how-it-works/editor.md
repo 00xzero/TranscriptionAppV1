@@ -34,11 +34,11 @@ Every editor write (text saves, speaker actions, splits, titles) runs through on
 
 ## Lost answers and refreshes
 
-Each write names what it expects to replace and recognises its own earlier success, so the editor resends one whose answer was lost until the database answers (`lib/editor/untilAnswered.ts`), showing "Reconnecting…" meanwhile; a resend that finds something else refreshes and clears the history. A refresh reads segments and speakers together (`get_editor_segment_snapshot`), so a segment never arrives without its speaker; the first load still reads them apart.
+Each write names what it expects to replace and recognises its own earlier success, so the editor resends one whose answer was lost until the database answers (`lib/editor/untilAnswered.ts`), showing "Reconnecting…" meanwhile; a resend that finds something else refreshes and clears the history. A refresh reads segments and speakers together (`get_editor_segment_snapshot`), so a segment never arrives without its speaker; the first load still reads them apart. Coming back to the tab refreshes these, the people and the meeting date.
 
 ## Exports
 
-Export shaping is in `core/exports/`. An export reads the database, so the editor's dialog first saves what is waiting (`saveAll` in `useLeaveEditor`) and offers to export without what couldn't be saved. Dates in the file and its name are in the person's own time zone, which the dialog sends as `time_zone`; without one they are in UTC, never the server's zone.
+Export shaping is in `core/exports/`. An export reads the database, so the editor's dialog first saves what is waiting (`saveAll` in `useLeaveEditor`) and offers to export without what couldn't be saved. Dates in the file and its name are in the person's own time zone, which the dialog sends as `time_zone`; without one they are in UTC, never the server's zone. A transcript with a meeting date shows that day instead, the same in every zone and without a time of day.
 
 ## Chosen limits
 

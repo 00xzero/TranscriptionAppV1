@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-26] - Search everything said
+
+- The search in the header, or ⌘K / Ctrl+K, looks through every finished transcript as you type. It forgives misspellings, and quotes keep words together.
+- Narrow it by who spoke, project, tag or meeting date. A preview shows the lines around each match, or how much each person spoke in a meeting and how it starts.
+- Opening a result goes to that line, with the words selected in Find and the audio ready there. ⌘-click on Open uses a new tab, where the line lights up instead.
+- Back from a result finds search open where it was left. Reopening it also brings back the words, filters and place in the list, until the page is reloaded.
+- Not yet: the preview on phones, and spelling help for Japanese.
+
+## [2026-12-25] - Meeting dates
+
+- Every transcript has a meeting date, shown under its title in the editor. Click it to change it, or to go back to the day the transcript was added. Undo works on it.
+- A recording is dated the day it started, even if it is saved days later. A file starts with the day it was added.
+- Exports and their file names use the meeting date. Lists stay newest added first.
+- New transcripts keep whether they were recorded in the app or uploaded. Earlier ones stay unmarked.
+
 ## [2026-12-25] - No copy left at the engine after a retry
 
 - Trying a failed transcription again can reuse the result Soniox or AssemblyAI already had. Their copy then stayed there for up to 30 days. It is now deleted within about an hour of the retry, like the copies of any other failed attempt.

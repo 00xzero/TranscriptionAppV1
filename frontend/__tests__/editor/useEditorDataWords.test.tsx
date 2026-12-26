@@ -90,7 +90,7 @@ it('shows a metadata Retry even while initial segments are still loading', async
 
 const seed: EditorTranscript = {
   title: 'Cached title', project_id: null, status: 'completed', waveform_status: 'skipped',
-  created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null, duration_seconds: 60,
+  created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null, duration_seconds: 60, meeting_date: null,
 }
 
 it('keeps visible seeded details when revalidation fails without offering Retry', async () => {

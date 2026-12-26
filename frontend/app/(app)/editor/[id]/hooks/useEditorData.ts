@@ -101,6 +101,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   const [peopleContext, setPeopleContext] = useState<EditorPeopleContext>({ people: [] })
   const [transcriptTitle, setTitle] = useState<string | null>(initialMetadata?.title ?? null)
   const [transcriptCreatedAt, setTranscriptCreatedAt] = useState<string | null>(initialMetadata?.created_at ?? null)
+  const [transcriptMeetingDate, setMeetingDate] = useState<string | null>(initialMetadata?.meeting_date ?? null)
   const [transcriptEngine, setTranscriptEngine] = useState<TranscriptionEngine | null>(initialMetadata?.engine ?? null)
   // The model that really made it, when the engine says (AssemblyAI's fallback).
   const [transcriptEngineModel, setTranscriptEngineModel] = useState<string | null>(initialMetadata?.engine_model ?? null)
@@ -110,6 +111,11 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   const setTranscriptTitle = useCallback((title: string | null) => {
     titleVersion.current++
     setTitle(title)
+  }, [])
+  const meetingDateVersion = useRef(0)
+  const setTranscriptMeetingDate = useCallback((date: string | null) => {
+    meetingDateVersion.current++
+    setMeetingDate(date)
   }, [])
   const [waveformDurationSecs, setWaveformDurationSecs] = useState<number | null>(null)
   const [peaks, setPeaks] = useState<number[] | null>(null)
@@ -294,6 +300,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
       if (cancelled || metadataReading) return
       metadataReading = true
       const expectedTitleVersion = titleVersion.current
+      const expectedMeetingDateVersion = meetingDateVersion.current
       const expectedWaveformVersion = waveformVersion
       try {
         const data = await fetchTranscriptById(transcriptId)
@@ -312,6 +319,9 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
           if (titleVersion.current === expectedTitleVersion) setTitle(title || null)
         })
         read('created_at', setTranscriptCreatedAt)
+        read('meeting_date', (date) => {
+          if (meetingDateVersion.current === expectedMeetingDateVersion) setMeetingDate(date)
+        })
         read('engine', setTranscriptEngine)
         read('engine_model', setTranscriptEngineModel)
         read('duration_seconds', setTranscriptDurationSecs)
@@ -508,6 +518,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     peopleContext, setPeopleContext,
     transcriptTitle, setTranscriptTitle,
     transcriptCreatedAt,
+    transcriptMeetingDate, setTranscriptMeetingDate,
     transcriptEngine,
     transcriptEngineModel,
     transcriptDurationSecs: chooseEditorDuration(transcriptDurationSecs, waveformDurationSecs),

@@ -68,6 +68,7 @@ import { DURATION_STOP_HEADROOM_MS, DURATION_WARNING_MS } from './durationBudget
 import { waitForLocalCleanup } from './cleanupDeadline'
 import { meetsEmptyFloor, shouldAutoStop } from './sizeBudget'
 import { randomId } from '@/lib/ids'
+import { calendarDay } from '@/core/transcripts/meeting-date'
 import { resolveTranscriptionOptions } from '@/contracts/transcription-options'
 import { ENGINE_CAPABILITIES } from '@/core/transcription/engines/capabilities'
 
@@ -247,6 +248,7 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
   }
 
   const now = Date.now()
+  const startedOn = calendarDay(now)
   const generatedTitle =
     params.title && params.title.trim() ? null : generateRecordingTitle(now)
   setSnapshot({
@@ -256,6 +258,7 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
     title: params.title,
     generatedTitle,
     startedAt: now,
+    startedOn,
     lastResumeAt: now,
     pausedAccumulatedMs: 0,
     keyTerms: params.keyTerms,
@@ -283,6 +286,7 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
     deviceId: params.deviceId,
     createdAt: now,
     startedAt: now,
+    startedOn,
     lastResumeAt: now,
     pausedAccumulatedMs: 0,
     bytesSoFar: 0,
@@ -363,6 +367,7 @@ export async function stopAndFinalize(): Promise<void> {
     keyTerms: store.snapshot.keyTerms,
     transcriptionOptions: store.snapshot.transcriptionOptions,
     projectId: store.snapshot.projectId,
+    startedOn: store.snapshot.startedOn,
   }
   store.runtime.chunks = []
   store.runtime.bytesSoFar = 0

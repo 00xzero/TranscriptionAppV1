@@ -104,6 +104,8 @@ export interface CaptureUploadOptions {
     /** Recovery title edits are applied with the first source link, not create. */
     recoveredTitle?: string
   projectId?: string | null
+    /** The day a recording started (YYYY-MM-DD). Files have none. */
+    meetingDate?: string
     /** How the transcript is made; unset gives the default options. */
     transcriptionOptions?: TranscriptionOptions
 }
@@ -305,7 +307,7 @@ export async function runCaptureUpload(
         return key
     }
     const metadata = context.metadata ??= {
-        title, keyTerms: [...keyTerms], projectId: options.projectId,
+        title, keyTerms: [...keyTerms], projectId: options.projectId, meetingDate: options.meetingDate,
         transcriptionOptions: options.transcriptionOptions,
     }
     try {
@@ -343,7 +345,9 @@ export async function runCaptureUpload(
                         title: metadata.title || fitTranscriptTitle(file.name), filename: file.name,
                         key_terms: metadata.keyTerms.length ? metadata.keyTerms : undefined,
                         upload_intent_id: context.uploadIntentId,
+                        capture_source: context.source,
                         ...(metadata.projectId ? { project_id: metadata.projectId } : {}),
+                        ...(metadata.meetingDate ? { meeting_date: metadata.meetingDate } : {}),
                         ...(metadata.transcriptionOptions ? { transcription_options: metadata.transcriptionOptions } : {}),
                     }),
                 }, userId, () => {

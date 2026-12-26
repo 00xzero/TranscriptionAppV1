@@ -61,7 +61,8 @@ describe('text limits apply to writes only', () => {
 
     expect(TranscriptSummarySchema.safeParse({
       id, project_id: null, title: longTitle, status: 'completed',
-      duration_seconds: 60, created_at: stamp, updated_at: stamp,
+      duration_seconds: 60,
+      meeting_date: null, created_at: stamp, updated_at: stamp,
     }).success).toBe(true)
     expect(SpeakerSchema.safeParse({
       id, transcript_id: id, user_id: id, ordinal: 0,
