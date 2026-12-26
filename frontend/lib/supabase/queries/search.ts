@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
-    MeetingDaysSchema, SearchAnswerSchema, SearchFiltersSchema, SearchLineSchema, SearchRequestSchema,
-    type MeetingDays, type SearchAnswer, type SearchFilters, type SearchLine, type SearchRequest,
+    MeetingDaysSchema, SearchAnswerSchema, SearchFiltersSchema, SearchLineSchema, SearchRequestSchema, TranscriptOpeningSchema,
+    type MeetingDays, type SearchAnswer, type SearchFilters, type SearchLine, type SearchRequest, type TranscriptOpening,
 } from '@/contracts/search'
 import { createClient } from '@/infra/supabase/client'
 import { callRpc, requestArgs } from './rpc'
@@ -26,6 +26,11 @@ export async function fetchMeetingDays(filters: SearchFilters, timeZone: string,
         p_filters: requestArgs(SearchFiltersSchema, filters),
         p_time_zone: timeZone,
     }, MeetingDaysSchema, signal)
+}
+
+/** Who spoke in a transcript and how it starts. */
+export async function fetchTranscriptOpening(transcriptId: string, signal: AbortSignal): Promise<TranscriptOpening> {
+    return callRpc('transcript_opening', { p_transcript_id: transcriptId }, TranscriptOpeningSchema, signal)
 }
 
 /**

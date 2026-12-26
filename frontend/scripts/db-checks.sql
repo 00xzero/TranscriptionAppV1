@@ -75,6 +75,7 @@ INSERT INTO browser_rpcs VALUES
   ('set_speaker_custom_label(uuid,text,text)'),
   ('set_tag_color(uuid,text,text)'),
   ('set_transcript_meeting_date(uuid,date,date)'),
+  ('transcript_opening(uuid)'),
   ('split_segment(uuid,integer,uuid,text,text,uuid,text,uuid)'),
   ('tags_snapshot()'),
   ('transcript_delete_inventory(uuid[])'),

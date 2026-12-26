@@ -1321,6 +1321,7 @@ export type Database = {
           name: string
         }[]
       }
+      transcript_opening: { Args: { p_transcript_id: string }; Returns: Json }
       transition_job_status: {
         Args: {
           p_context?: string

@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { Seg, Match, SegmentMatch } from '../types'
 import { isUnicodeWordChar, wordCharAfter, wordCharBefore } from '../utils'
 import type { TextEdit } from './useTranscriptMutations'
@@ -155,7 +155,12 @@ export function useTranscriptSearch({
     }
   }, [totalMatches, matchIndex])
 
+  // The search `selectAt` made: it chose its own match, and leaves the page following the audio.
+  const selectedTerm = useRef<string | null>(null)
   useEffect(() => {
+    const selected = selectedTerm.current
+    selectedTerm.current = null
+    if (selected !== null && selected === findTerm && !caseSensitive && !wholeWord) return
     setMatchIndex(0)
     if (findTerm) {
       suspendFollow('search')
@@ -177,6 +182,27 @@ export function useTranscriptSearch({
     setMatchIndex(index)
     scrollToMatch(match)
   }, [matchAt, scrollToMatch])
+
+  /**
+   * Searches for the words at one place and selects that one, in a single
+   * step. Typing them would wait, then go to the first. False, and nothing
+   * changed, when a search for them doesn't stop at exactly that place.
+   */
+  const selectAt = useCallback((segId: string, start: number, end: number) => {
+    const at = segments.findIndex((segment) => segment.id === segId)
+    const term = segments[at]?.text.slice(start, end)
+    if (!term?.trim()) return false
+    const matchesIn = (text: string) => findTextMatches(text, term.toLowerCase(), false, false)
+    const local = matchesIn(segments[at].text).findIndex((range) => range.index === start && range.length === end - start)
+    if (local < 0) return false
+    selectedTerm.current = term
+    setFindInput(term)
+    setFindTerm(term)
+    setCaseSensitive(false)
+    setWholeWord(false)
+    setMatchIndex(segments.slice(0, at).reduce((before, { text }) => before + matchesIn(text).length, local))
+    return true
+  }, [segments])
 
   const goToDelta = useCallback((delta: number) => {
     if (!totalMatches) return
@@ -287,7 +313,7 @@ export function useTranscriptSearch({
     findInput, setFindInput,
     findTerm,
     replaceTerm, setReplaceTerm,
-    matchIndex, jumpToMatch,
+    matchIndex, jumpToMatch, selectAt,
     caseSensitive, setCaseSensitive,
     wholeWord, setWholeWord,
     findReplaceOpen, setFindReplaceOpen,

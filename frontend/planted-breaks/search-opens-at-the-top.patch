@@ -1,0 +1,17 @@
+What a person sees: they open a line search found, and the transcript opens at its top instead.
+test: playwright test tests/search --trace off
+fails: a search opens the transcript at the words found, and is still there afterwards
+at: await expect(line).toBeInViewport()
+
+diff --git a/app/(app)/editor/[id]/EditorScreen.tsx b/app/(app)/editor/[id]/EditorScreen.tsx
+--- a/app/(app)/editor/[id]/EditorScreen.tsx
++++ b/app/(app)/editor/[id]/EditorScreen.tsx
+@@ -417,7 +417,7 @@
+ 
+   useOpenAtLine({
+     transcriptId, openAt,
+-    ready: data.textState === 'shown' && (sync.listDrawn || data.segments.length === 0),
++    ready: false,
+     getSegments: segmentsStore.get,
+     jumpToSegment, flash,
+     findInUse: search.findReplaceOpen || search.findInput !== '',

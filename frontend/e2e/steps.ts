@@ -59,6 +59,25 @@ export async function openTranscript(page: Page, id: string) {
   await expect(page.getByText(FIRST_LINE)).toBeVisible()
 }
 
+export async function newProject(page: Page, name: string) {
+  await page.goto('/projects')
+  await page.getByRole('button', { name: 'New Project' }).first().click()
+  const dialog = page.getByRole('dialog', { name: 'New Project' })
+  await dialog.getByRole('textbox', { name: 'Project name' }).fill(name)
+  await dialog.getByRole('button', { name: 'Create' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+/** From a list the transcript is in. */
+export async function moveTranscript(page: Page, title: string, project: string) {
+  await page.getByRole('button', { name: `More options for ${title}` }).click()
+  await page.getByRole('menuitem', { name: 'Move to Project…' }).click()
+  const dialog = page.getByRole('dialog', { name: `Move “${title}”` })
+  await dialog.getByRole('treeitem', { name: project }).click()
+  await dialog.getByRole('button', { name: 'Move', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
+
 /** Replaces the first paragraph's text by typing, and leaves it still being edited. */
 export async function typeInFirstParagraph(page: Page, text: string) {
   const field = page.getByRole('textbox', { name: /^Transcript text for .* at 00:00:00$/ })

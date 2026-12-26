@@ -22,6 +22,7 @@ export function useTranscriptSync({
 }) {
   const [syncDirection, setSyncDirection] = useState<'up' | 'down'>('down')
   const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null)
+  const [listDrawn, setListDrawn] = useState(false)
   const [waveformCollapsed, setWaveformCollapsed] = useState(false)
   const [expandedWaveformHeight, setExpandedWaveformHeight] = useState(DEFAULT_EXPANDED_WAVEFORM_HEIGHT_PX)
 
@@ -218,6 +219,7 @@ export function useTranscriptSync({
 
   const handleRangeChanged = useCallback((range: ListRange) => {
     visibleRangeRef.current = range
+    setListDrawn(true)
     if (rangeUpdatePending.current) return
     rangeUpdatePending.current = true
     // Virtuoso can report from a child layout effect before segmentsRef has
@@ -309,6 +311,8 @@ export function useTranscriptSync({
     resumeFollow,
     suspendFollow,
     scrollParent,
+    /** Whether the list has measured its first rows. A scroll asked for before that is lost. */
+    listDrawn,
     waveformCollapsed, setWaveformCollapsed,
     expandedWaveformContainerRef,
     expandedWaveformHeight,

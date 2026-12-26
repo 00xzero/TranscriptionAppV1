@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { Building2, Folder, History } from 'lucide-react'
 import type { SearchMeaning } from '@/contracts/search'
 import { countLabel, formatDuration } from '@/components/Projects/format'
+import { resultClassName } from '@/components/ui/found'
 import { Avatar } from '@/components/ui/avatar'
 import { Spinner } from '@/components/ui/spinner'
 import { speakerInitials } from '@/lib/speakers/palette'
@@ -74,7 +75,7 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
       {sections.map(({ heading, rows }, index) => (
         <div key={heading ?? index} role="group" aria-label={heading ?? 'Results'}>
           {heading && (
-            <div aria-hidden="true" className="px-2.5 pb-1.5 pt-3.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+            <div aria-hidden="true" className="px-2.5 pb-1.5 pt-3.5 font-mono text-[11px] uppercase tracking-wider text-muted">
               {heading}
             </div>
           )}
@@ -132,12 +133,12 @@ const ResultRow = memo(function ResultRow({ id, row, current, meanings, details,
       role="option"
       aria-selected={current}
       className={cn(
-        'flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2',
-        current ? 'bg-accent/15 dark:bg-accent/30' : 'hover:bg-subtle',
+        resultClassName(current),
+        'flex cursor-pointer select-none items-center gap-2.5 px-2.5 py-2',
         row.kind === 'group' && 'mt-1.5',
         row.kind === 'line' && 'items-start pl-[22px]',
         row.kind === 'more-lines' && 'pl-[116px]',
-        row.kind === 'unnamed' && 'mt-2.5 border border-dashed border-border'
+        row.kind === 'unnamed' && !current && 'mt-2.5 border-dashed border-border'
       )}
     >
       <RowContent row={row} meanings={meanings} details={details} read={read} />
@@ -201,7 +202,7 @@ function RowContent({ row, meanings, details, read }: {
           <SpeakerFace speaker={speaker} />
           <span className="sr-only">{speaker.label}, </span>
           <span className="w-[54px] shrink-0 font-mono text-[11px] leading-5 tabular-nums text-muted">{formatClockTime(row.line.start_ms / 1000)}</span>
-          <span className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 [overflow-wrap:anywhere]">
+          <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 [overflow-wrap:anywhere]">
             <MarkedText text={row.line.text} meanings={meanings} clip />
           </span>
         </>
@@ -213,7 +214,7 @@ function RowContent({ row, meanings, details, read }: {
       return <MoreLabel read={read}>Show more</MoreLabel>
     case 'unnamed':
       return (
-        <span className="text-[13px] text-muted">
+        <span className="text-sm text-muted">
           {countLabel(row.count, 'match', 'matches')} from unnamed voices, which can’t be matched to a person yet.{' '}
           <span className="font-medium text-accent dark:text-foreground">{row.count === 1 ? 'Show it' : 'Show them'}</span>
         </span>
@@ -236,7 +237,7 @@ function TitledRow({ icon, face, title, about, aside }: { icon?: ReactNode; face
 
 function MoreLabel({ read, children }: { read: ReadState; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-2 text-[13px] text-accent dark:text-foreground/80">
+    <span className="flex items-center gap-2 text-sm text-accent dark:text-foreground/80">
       {read === 'failed' ? 'That couldn’t be loaded. Try again' : children}
       {read === 'reading' && <Spinner className="h-3.5 w-3.5 motion-reduce:animate-none" />}
     </span>

@@ -13,7 +13,8 @@ vi.mock('next/navigation', () => ({
   redirect: (to: string) => { throw new Error(`REDIRECT ${to}`) },
 }))
 
-const open = () => EditorPage({ params: Promise.resolve({ id: 'p1' }) })
+const open = (search: { line?: string | string[]; t?: string } = {}) =>
+  EditorPage({ params: Promise.resolve({ id: 'p1' }), searchParams: Promise.resolve(search) })
 
 it.each([
   ['a transcript that is gone or not theirs', { data: null, error: null }],
@@ -26,6 +27,14 @@ it.each([
 it('leaves a row that could not be read to the editor, which offers Retry', async () => {
   answer = { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }
   expect((await open()).props).toMatchObject({ transcriptId: 'p1', initialMetadata: null })
+})
+
+it('opens at the line its address names, and at the top for one it cannot read', async () => {
+  answer = { data: { status: 'completed' }, error: null }
+  expect((await open({ line: 'l1', t: '61000' })).props.openAt).toEqual({ lineId: 'l1', startMs: 61000 })
+  expect((await open({ line: 'l1', t: 'soon' })).props.openAt).toEqual({ lineId: 'l1', startMs: null })
+  expect((await open({ line: ['l1', 'l2'] })).props.openAt).toBeNull()
+  expect((await open()).props.openAt).toBeNull()
 })
 
 it('sends an unfinished transcript back to the list', async () => {

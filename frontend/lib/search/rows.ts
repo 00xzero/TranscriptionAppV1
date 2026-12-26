@@ -24,6 +24,8 @@ export type RowSection = { heading: string | null; rows: SearchRow[] }
 
 const MAX_JUMPS = 4
 const NEWEST = 5
+/** How many more of a transcript's lines one click lists. */
+const MORE_LINES = 10
 
 export const lineKey = (transcriptId: string, lineId: string) => `line:${transcriptId}:${lineId}`
 const transcriptRow = (transcript: RowTranscript): SearchRow => ({ key: `transcript:${transcript.id}`, kind: 'transcript', transcript })
@@ -60,18 +62,45 @@ function jumpRows({ typed, request, answer }: SearchResults, targets: JumpTarget
 
 const inOrder = (a: SearchLine, b: SearchLine) => a.start_ms - b.start_ms || (a.id < b.id ? -1 : 1)
 
+/** How far each transcript is opened up: how many of the lines read so far are listed. */
+export type Opened = ReadonlyMap<string, number>
+
 /**
- * The matching lines a transcript shows: its best few until it is opened up,
- * then also what has been read. The best few can come later in the meeting than
- * the pages read so far, and stay listed all the same.
+ * The matching lines a transcript shows: its best few, and the first `opened`
+ * of those read. The best few can come later in the meeting than that, and stay
+ * listed all the same.
  */
-export function shownLines(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, expanded: boolean): readonly SearchLine[] {
-  const lines = new Map([...transcript.lines, ...(expanded && read ? read : [])].map((line) => [line.id, line]))
+function shownLines(transcript: SearchTranscript, read: readonly SearchLine[] = [], opened = 0): readonly SearchLine[] {
+  const lines = new Map([...transcript.lines, ...read.slice(0, opened)].map((line) => [line.id, line]))
   return [...lines.values()].sort(inOrder)
 }
 
-function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, expanded: boolean): SearchRow[] {
-  const shown = shownLines(transcript, read, expanded)
+/**
+ * Opens a transcript up by the next few lines read that aren't listed yet: how
+ * far that is, and the first of them. `short` when more has to be read to add as many as it should.
+ */
+export function openFurther(transcript: SearchTranscript, read: readonly SearchLine[] = [], opened = 0): { opened: number; first?: SearchLine; short: boolean } {
+  const listed = new Set(shownLines(transcript, read, opened).map(({ id }) => id))
+  const added = read.map((line, at) => ({ line, at })).filter(({ line }) => !listed.has(line.id)).slice(0, MORE_LINES)
+  return {
+    opened: added.length ? added.at(-1)!.at + 1 : opened,
+    first: added[0]?.line,
+    short: added.length < MORE_LINES && listed.size + added.length < transcript.line_count,
+  }
+}
+
+/** Opened as far as the chosen line, where lines that match only since then have moved it further down. */
+export function openThrough(opened: Opened, { answer, lines }: SearchResults, chosen: string | null): Opened {
+  const transcript = answer.transcripts.find(({ id }) => chosen?.startsWith(lineKey(id, '')))
+  if (!transcript) return opened
+  const isChosen = ({ id }: SearchLine) => lineKey(transcript.id, id) === chosen
+  const count = (lines[transcript.id]?.findIndex(isChosen) ?? -1) + 1
+  if (count <= (opened.get(transcript.id) ?? 0) || transcript.lines.some(isChosen)) return opened
+  return new Map(opened).set(transcript.id, count)
+}
+
+function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, opened: number | undefined): SearchRow[] {
+  const shown = shownLines(transcript, read, opened)
   const left = transcript.line_count - shown.length
   return [
     { key: `group:${transcript.id}`, kind: 'group', transcript },
@@ -80,7 +109,7 @@ function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | un
   ]
 }
 
-export function resultSections(results: SearchResults, expanded: ReadonlySet<string>, targets: JumpTargets): RowSection[] {
+export function resultSections(results: SearchResults, opened: Opened, targets: JumpTargets): RowSection[] {
   const { answer, request, lines } = results
   const more: SearchRow[] = answer.transcripts.length < answer.transcript_count ? [{ key: 'more-transcripts', kind: 'more-transcripts' }] : []
   if (request.terms.length === 0) return [{ heading: null, rows: [...answer.transcripts.map(transcriptRow), ...more] }]
@@ -92,7 +121,7 @@ export function resultSections(results: SearchResults, expanded: ReadonlySet<str
     {
       heading: jumps.length ? 'What was said' : null,
       rows: [
-        ...answer.transcripts.flatMap((transcript) => lineRows(transcript, lines[transcript.id], expanded.has(transcript.id))),
+        ...answer.transcripts.flatMap((transcript) => lineRows(transcript, lines[transcript.id], opened.get(transcript.id))),
         ...more,
       ],
     },
@@ -108,7 +137,7 @@ export function firstRow(rows: readonly SearchRow[]): SearchRow | undefined {
 /** A transcript's matching lines in order, as far as they are known: all of them once there are `line_count`. */
 export function knownLines({ lines }: SearchResults, transcript: SearchTranscript): readonly SearchLine[] {
   const read = lines[transcript.id]
-  const all = shownLines(transcript, read, true)
+  const all = shownLines(transcript, read, read?.length)
   // Fewer than all of them may have a gap before the best few.
   return all.length >= transcript.line_count ? all : read ?? []
 }

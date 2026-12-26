@@ -35,6 +35,7 @@ import { useSegmentSplit } from './hooks/useSegmentSplit'
 import { useTranscriptSync } from './hooks/useTranscriptSync'
 import { useEditorPlayback } from './hooks/useEditorPlayback'
 import { useTranscriptSearch } from './hooks/useTranscriptSearch'
+import { useOpenAtLine } from './hooks/useOpenAtLine'
 import { useEditorKeyboardShortcuts } from './hooks/useEditorKeyboardShortcuts'
 import { useSpeakerOverview } from './hooks/useSpeakerOverview'
 import { useKeepReadingPosition } from './hooks/useKeepReadingPosition'
@@ -52,13 +53,16 @@ import { fetchTranscriptById } from '@/lib/supabase/queries'
 import { STALE_TOAST } from '@/lib/people/errors'
 import { engineLabel } from '@/core/transcription/engines/capabilities'
 import type { EditorTranscript } from '@/contracts/editor'
+import type { LineAddress } from '@/core/search/line-address'
 
 const noSegmentOnServer = () => undefined
 const noPositionOnServer = () => false
 
-export default function EditorScreen({ transcriptId, initialMetadata = null }: {
+export default function EditorScreen({ transcriptId, initialMetadata = null, openAt = null }: {
   transcriptId: string
   initialMetadata?: EditorTranscript | null
+  /** The line the address asks for. */
+  openAt?: LineAddress | null
 }) {
   const router = useRouter()
   const { mutateTranscripts } = useTranscriptsData()
@@ -220,6 +224,11 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
   const [flashing, setFlashing] = useState<ReadonlySet<string>>(() => new Set())
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (flashTimer.current) clearTimeout(flashTimer.current) }, [])
+  const flash = useCallback((ids: readonly string[]) => {
+    setFlashing(new Set(ids))
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setFlashing(new Set()), 1200)
+  }, [])
   useEffect(() => {
     bridge.current = {
       hasDrafts: editing.hasDrafts,
@@ -259,9 +268,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
         const first = ids[0]
         const index = segmentsStore.get().findIndex((s) => s.id === first)
         if (index >= 0 && !sync.isSegmentSafelyVisible(first)) sync.scrollToSegmentIndex(index)
-        setFlashing(new Set(ids))
-        if (flashTimer.current) clearTimeout(flashTimer.current)
-        flashTimer.current = setTimeout(() => setFlashing(new Set()), 1200)
+        flash(ids)
         if (first && target.selection) editing.openEditorAt(first, target.selection)
       },
     }
@@ -391,9 +398,9 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     if (segmentId) speakersSidebarRef.current?.reveal(segmentId)
   }, [speakerHook.speakerPopover?.segmentId, closeSpeakerPopover, speakersOpen, keepReadingPosition])
 
-  // A jump from the sidebar: one scroll (the machine's), and the audio moves
+  // A jump from the sidebar or search: one scroll (the machine's), and the audio moves
   // there with play or pause unchanged. An open edit or popover closes first.
-  const jumpToSegment = useCallback((segmentId: string) => {
+  const jumpToSegment = useCallback((segmentId: string, behavior?: ScrollBehavior) => {
     const segment = segmentsStore.get().find((candidate) => candidate.id === segmentId)
     if (!segment) return
     // A jump inside the settling window after the sidebar opens or closes must
@@ -401,14 +408,23 @@ export default function EditorScreen({ transcriptId, initialMetadata = null }: {
     releaseReadingPosition()
     closeSpeakerPopover('external')
     setEditingId(null)
-    onSegmentJump(segmentId)
+    onSegmentJump(segmentId, behavior)
     seekToMs(segment.start_ms)
   }, [segmentsStore, releaseReadingPosition, closeSpeakerPopover, setEditingId, onSegmentJump, seekToMs])
 
-  // Derived values
-
   // A transcript with no speech has no segments either, but its text has loaded.
   const textMissing = data.textState !== 'shown' && data.segments.length === 0
+
+  useOpenAtLine({
+    transcriptId, openAt,
+    ready: data.textState === 'shown' && (sync.listDrawn || data.segments.length === 0),
+    getSegments: segmentsStore.get,
+    jumpToSegment, flash,
+    findInUse: search.findReplaceOpen || search.findInput !== '',
+    selectInFind: search.selectAt,
+  })
+
+  // Derived values
   const syncButtonVisible =
     sync.mode !== 'seeking' &&
     !sync.isFollowMode &&

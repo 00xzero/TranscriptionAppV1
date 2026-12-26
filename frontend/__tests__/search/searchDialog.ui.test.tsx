@@ -7,7 +7,9 @@ import { SearchProvider, useOpenSearch } from '@/components/Search/SearchProvide
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { markLine } from '@/core/search/marks'
-import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, searchTranscripts } from '@/lib/supabase/queries'
+import { setLeaveGuard } from '@/lib/editor/leaveGuard'
+import { setOpenTranscript, takeWords } from '@/lib/search/openLine'
+import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, fetchPersonAppearances, fetchTranscriptOpening, searchTranscripts } from '@/lib/supabase/queries'
 import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
 const mocks = vi.hoisted(() => ({ pathname: '/', push: vi.fn(), projects: {} as unknown, transcripts: {} as unknown }))
@@ -23,6 +25,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 vi.mock('@/core/search/marks', { spy: true })
 vi.mock('@/lib/supabase/queries', () => ({
   searchTranscripts: vi.fn(), fetchMeetingDays: vi.fn(), fetchLinesAround: vi.fn(), fetchPeopleDirectory: vi.fn(),
+  fetchPersonAppearances: vi.fn(), fetchTranscriptOpening: vi.fn(),
 }))
 
 const STAMP = '2026-09-01T12:00:00Z'
@@ -80,6 +83,8 @@ beforeEach(() => {
   vi.mocked(fetchMeetingDays).mockResolvedValue([])
   vi.mocked(fetchLinesAround).mockImplementation(async (_, { id, start_ms }) => [{ id, start_ms, speaker_id: null, text: 'the line itself' }])
   vi.mocked(fetchPeopleDirectory).mockResolvedValue({ people: [], organisations: [] })
+  vi.mocked(fetchPersonAppearances).mockResolvedValue([])
+  vi.mocked(fetchTranscriptOpening).mockResolvedValue({ speakers: [], lines: [] })
 })
 
 describe('asking', () => {
@@ -104,7 +109,7 @@ describe('asking', () => {
     await next.answer(said('risk', [meeting('b', [line('l2', 0, 'The risk log.')])]))
     expect(await screen.findByRole('option', { name: /The risk log/ })).toBeInTheDocument()
     await user.keyboard('{Enter}')
-    expect(mocks.push).toHaveBeenCalledWith('/editor/b')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/b?line=l2&t=0')
   })
 
   test('the same search typed again after clearing opens nothing until it is answered', async () => {
@@ -120,7 +125,7 @@ describe('asking', () => {
     expect(mocks.push).not.toHaveBeenCalled()
     await again.answer(said('budget', [meeting('a', [line('l1', 0, 'The budget holds.')])]))
     await user.keyboard('{Enter}')
-    expect(mocks.push).toHaveBeenCalledWith('/editor/a')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=0')
   })
 
   test('an answer that comes after the next search is dropped', async () => {
@@ -200,6 +205,29 @@ describe('the list', () => {
     expect(within(results()).getAllByRole('option', { selected: true })).toHaveLength(1)
   })
 
+  test('the arrow buttons move through it too, stop at its ends, and light up with the keys', async () => {
+    search.mockResolvedValue(two)
+    const { user } = await openWith('risk')
+    await waitFor(() => expect(current()).toHaveTextContent('first risk'))
+    const up = screen.getByRole('button', { name: 'Previous result' })
+    const down = screen.getByRole('button', { name: 'Next result' })
+    await user.click(down)
+    expect(current()).toHaveTextContent('third risk')
+    expect(box()).toHaveFocus()
+    await user.click(up)
+    expect(current()).toHaveTextContent('first risk')
+
+    const atRest = down.className
+    await user.keyboard('{ArrowDown}')
+    expect(down.className).not.toBe(atRest)
+    await waitFor(() => expect(down.className).toBe(atRest))
+
+    for (let i = 0; i < 6; i++) await user.click(down)
+    expect(current()).toHaveTextContent('other risk')
+    expect(down).toHaveAttribute('aria-disabled', 'true')
+    expect(up).not.toHaveAttribute('aria-disabled')
+  })
+
   test('the rest of a meeting is read in order, and choosing goes on from the first line it added', async () => {
     const all = Array.from({ length: 5 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
     search.mockImplementation(async (request) => said('risk', [meeting('a', request.transcriptId ? all : [all[4], all[0], all[2]], 5)]))
@@ -208,6 +236,89 @@ describe('the list', () => {
     await waitFor(() => expect(current()).toHaveTextContent('risk number 1'))
     expect(within(results()).getAllByRole('option').map((row) => row.textContent).filter((text) => text?.includes('number')))
       .toEqual(all.map(({ text }) => expect.stringContaining(text)))
+  })
+
+  test('a meeting with many matches opens up ten at a time, reading on when it must', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    // Its best lines come late; the rest arrives twenty at a time.
+    search.mockImplementation(async ({ transcriptId, lineOffset = 0 }) =>
+      said('risk', [meeting('a', transcriptId ? all.slice(lineOffset, lineOffset + 20) : [all[4], all[26]], 28)]))
+    const { user } = await openWith('risk')
+    const listed = () => within(results()).getAllByRole('option', { name: /risk number/ }).map((row) => Number(/number (\d+)/.exec(row.textContent!)![1]))
+    const upTo = (end: number) => [...Array(end).keys()]
+    await user.click(await screen.findByRole('option', { name: '+ 26 more in this meeting' }))
+    await user.click(await screen.findByRole('option', { name: '+ 16 more in this meeting' }))
+    expect(await screen.findByRole('option', { name: '+ 6 more in this meeting' })).toBeInTheDocument()
+    expect(listed()).toEqual([...upTo(21), 26])
+    expect(current()).toHaveTextContent('risk number 11;')
+    await user.click(screen.getByRole('option', { name: '+ 6 more in this meeting' }))
+    await waitFor(() => expect(listed()).toEqual(upTo(28)))
+    expect(screen.queryByRole('option', { name: /more in this meeting/ })).not.toBeInTheDocument()
+  })
+
+  test('a match picked in the preview is listed, with those before it and no more', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all : all.slice(0, 3), 28)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    await user.click(await screen.findByRole('button', { name: /risk number 14;/ }))
+    expect(current()).toHaveTextContent('risk number 14;')
+    expect(within(results()).getAllByRole('option', { name: /risk number/ })).toHaveLength(15)
+    expect(screen.getByRole('option', { name: '+ 13 more in this meeting' })).toBeInTheDocument()
+  })
+
+  test('the chosen match stays chosen when lines before it match since', async () => {
+    const all = Array.from({ length: 30 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    let matching = all.filter((_, i) => i !== 5)
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? matching : all.slice(0, 3), matching.length)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    await user.click(await screen.findByRole('button', { name: /risk number 14;/ }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    matching = all
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    expect(await screen.findByRole('option', { name: /risk number 5;/ })).toBeInTheDocument()
+    expect(current()).toHaveTextContent('risk number 14;')
+    // Moving off it takes nothing away.
+    await user.keyboard('{ArrowUp}')
+    expect(current()).toHaveTextContent('risk number 13;')
+    expect(within(results()).getByRole('option', { name: /risk number 14;/ })).toBeInTheDocument()
+  })
+
+  test('the chosen match is kept when it has moved to a page not read yet', async () => {
+    const all = Array.from({ length: 105 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    let matching = all.filter((_, i) => i !== 5)
+    search.mockImplementation(async ({ transcriptId, lineOffset = 0 }) =>
+      said('risk', [meeting('a', transcriptId ? matching.slice(lineOffset, lineOffset + 100) : all.slice(0, 3), matching.length)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    fireEvent.click(await screen.findByText(/number 100;/))
+    expect(current()).toHaveTextContent('risk number 100;')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    matching = all
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    await waitFor(() => expect(within(results()).getByText(/number 5;/)).toBeInTheDocument())
+    expect(current()).toHaveTextContent('risk number 100;')
+  })
+
+  test('lines that arrive late open up nothing in the next search', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk and budget ${i};`))
+    const late = held()
+    const page = (word: string, lines: typeof all) => said(word, [meeting('a', lines, 28)])
+    search.mockImplementation((request) => {
+      const word = wordsOf(request)
+      if (request.transcriptId && word === 'risk') return late.promise
+      return Promise.resolve(page(word, request.transcriptId ? all : all.slice(0, 3)))
+    })
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: '+ 25 more in this meeting' }))
+    fireEvent.change(box(), { target: { value: 'budget' } })
+    await late.answer(page('risk', all))
+    await screen.findByText('Match 1 of 28 in this meeting')
+    await waitFor(() => expect(requests().some((request) => request.transcriptId && wordsOf(request) === 'budget')).toBe(true))
+    expect(await screen.findByRole('option', { name: '+ 25 more in this meeting' })).toBeInTheDocument()
   })
 
   test('the next transcripts are added below, without any twice', async () => {
@@ -230,6 +341,17 @@ describe('the list', () => {
     expect(screen.getByText('Match 4 of 4 in this meeting')).toBeInTheDocument()
     expect(current()).toHaveTextContent('risk number 3')
     expect(screen.getByRole('button', { name: 'Next match' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('the button that steps keeps the keyboard’s place', async () => {
+    const all = Array.from({ length: 4 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
+    search.mockImplementation(async (request) => said('risk', [meeting('a', request.transcriptId ? all : all.slice(0, 3), 4)]))
+    const { user } = await openWith('risk')
+    await screen.findByText('Match 1 of 4 in this meeting')
+    screen.getByRole('button', { name: 'Next match' }).focus()
+    await user.keyboard('{Enter}{Enter}')
+    expect(screen.getByText('Match 3 of 4 in this meeting')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next match' })).toHaveFocus()
   })
 
   test('a next match that comes late leaves a newer choice alone', async () => {
@@ -570,9 +692,197 @@ test('before typing it lists the newest finished transcripts', async () => {
   expect(search).not.toHaveBeenCalled()
 })
 
+describe('the preview of a transcript', () => {
+  const personId = '21111111-1111-4111-8111-111111111111'
+  const voice = (id: string, over: object) => ({ id, transcript_id: 'b', ordinal: 1, person_id: null, custom_label: null, talk_ms: 60_000, ...over })
+  const opening = {
+    speakers: [voice('v1', { person_id: personId, ordinal: 0 }), voice('v2', { talk_ms: 300_000 })],
+    lines: [{ id: 'l1', start_ms: 0, speaker_id: 'v1', text: 'Good morning all.' }],
+  }
+  beforeEach(() => {
+    mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'b', title: 'Done' })])
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+    }] } as never)
+  })
+
+  test('says who spoke, longest first, and how it starts, before anything is searched', async () => {
+    vi.mocked(fetchTranscriptOpening).mockResolvedValue(opening as never)
+    await openWith()
+    expect(await screen.findByText('Good morning all.')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/Speaker 1.*5 mins/), expect.stringMatching(/Hana Adler.*1 min/)])
+  })
+
+  test('offers another try when that could not be read', async () => {
+    vi.mocked(fetchTranscriptOpening).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(opening as never)
+    const { user } = await openWith()
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Good morning all.')).toBeInTheDocument()
+  })
+
+  test('shows its matching lines when it was found by its title and by what was said', async () => {
+    const found = meeting('b', [line('l1', 0, 'first risk'), line('l2', 9000, 'second risk')])
+    search.mockResolvedValue(said('risk', [found], { titles: [{ ...found, title: 'Risk review' }] }))
+    await openWith('risk')
+    expect(await screen.findByText('2 matches, in order')).toBeInTheDocument()
+    expect(current()).toHaveTextContent('Risk review')
+  })
+})
+
+test('a transcript opened from a person’s preview closes search', async () => {
+  const id = '21111111-1111-4111-8111-111111111111'
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
+    id, name: 'Hana Adler', organisation_id: null, organisation_name: 'Halden', preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+  }] } as never)
+  vi.mocked(fetchPersonAppearances).mockResolvedValue([{ transcript_id: 'a', title: 'Kick-off', project_id: null, created_at: STAMP, talk_ms: 60_000, transcript_talk_ms: 120_000 }])
+  search.mockResolvedValue(answerWith({ terms: [{ word: 'hana', found: false }] }))
+  const { user } = await openWith('hana')
+  const link = await screen.findByRole('link', { name: /Kick-off/ })
+  expect(screen.getByText(/^1 transcript · 1 min speaking/)).toBeInTheDocument()
+  await user.click(link)
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+describe('Back to the page it was left from', () => {
+  // What the router does with a push, and the browser with Back.
+  const goBack = () => act(async () => {
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    window.history.back()
+    await back
+  })
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/')
+    mocks.push.mockImplementation((href: string) => window.history.pushState(null, '', href))
+    search.mockResolvedValue(said('budget', [meeting('a', [line('l1', 0, 'The budget holds.'), line('l2', 9000, 'Another budget.')])]))
+  })
+
+  test('opens it again as it was, and closed there it stays closed', async () => {
+    const { user } = await openWith('budget')
+    await screen.findByRole('option', { name: /Another budget/ })
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(window.location.pathname).toBe('/editor/a')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await goBack()
+    expect(box()).toHaveValue('budget')
+    await waitFor(() => expect(current()).toHaveTextContent('Another budget.'))
+    await user.keyboard('{Escape}')
+    window.history.pushState(null, '', '/elsewhere')
+    await goBack()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test.each(['before', 'after'])('leaves off a project filter that was taken off, the page changing %s it opens', async (order) => {
+    const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+    mocks.projects = projectProviderData([project])
+    mocks.pathname = `/projects/${project.id}`
+    const { user, rerender } = await openWith('budget')
+    await user.click(screen.getByRole('button', { name: 'Remove filter: In Atlas' }))
+    await screen.findByRole('option', { name: /The budget holds/ })
+    await waitFor(() => expect(screen.getByRole('link', { name: /^Open at/ })).toBeInTheDocument())
+    await user.keyboard('{Enter}')
+    mocks.pathname = '/editor/a'
+    rerender(app())
+    const changePage = () => {
+      mocks.pathname = `/projects/${project.id}`
+      rerender(app())
+    }
+    if (order === 'before') changePage()
+    await goBack()
+    if (order === 'after') changePage()
+    expect(box()).toHaveValue('budget')
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
+  })
+})
+
+test('a preview’s link to the transcript already open only closes search', async () => {
+  const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+  mocks.projects = projectProviderData([project])
+  mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'a', title: 'Kick-off', project_id: project.id })])
+  search.mockResolvedValue(answerWith({ terms: [{ word: 'atlas', found: false }] }))
+  const close = setOpenTranscript({ transcriptId: 'a', goTo: vi.fn() })
+  try {
+    const { user } = await openWith('atlas')
+    const link = await screen.findByRole('link', { name: /Kick-off/ })
+    let followed = true
+    link.addEventListener('click', (event) => { followed = !event.defaultPrevented })
+    await user.click(link)
+    expect(followed).toBe(false)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  } finally {
+    close()
+  }
+})
+
+test('a preview’s links open nothing while another search is on its way', async () => {
+  const project = makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Atlas' })
+  mocks.projects = projectProviderData([project])
+  mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'a', title: 'Kick-off', project_id: project.id })])
+  search.mockResolvedValueOnce(answerWith({ terms: [{ word: 'atlas', found: false }] }))
+  const { user } = await openWith('atlas')
+  const link = await screen.findByRole('link', { name: /Kick-off/ })
+  expect(link.closest('[inert]')).toBeNull()
+  search.mockReturnValueOnce(held().promise)
+  fireEvent.change(box(), { target: { value: 'risk' } })
+  // Nor in a new tab, by any button: a browser follows and focuses nothing in here.
+  expect(link.closest('[inert]')).not.toBeNull()
+  // The footer's buttons would take the place of what was just typed.
+  expect(screen.getByRole('button', { name: 'Search in this project' })).toBeDisabled()
+})
+
 test('⌘K leaves another dialog alone', async () => {
   const user = userEvent.setup()
   render(app(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Another</DialogTitle></DialogContent></Dialog>))
   await user.keyboard('{Meta>}k{/Meta}')
   expect(screen.queryByRole('dialog', { name: 'Search' })).not.toBeInTheDocument()
+})
+
+describe('opening a line', () => {
+  const found = said('budget', [meeting('a', [line('l1', 61_000, 'The budget holds.')])])
+
+  test('names the line in the address, never the words, which it hands to the editor', async () => {
+    search.mockResolvedValue(found)
+    const { user } = await openWith('budget')
+    await screen.findByRole('option', { name: /The budget holds/ })
+    expect(screen.getByRole('link', { name: 'Open at 01:01' })).toHaveAttribute('href', '/editor/a?line=l1&t=61000')
+    await user.keyboard('{Enter}')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=61000')
+    expect(takeWords('l1')).toEqual({ lineId: 'l1', text: 'The budget holds.', place: { start: 4, end: 10 } })
+  })
+
+  test('staying to save what is typed cancels it, words included', async () => {
+    search.mockResolvedValue(found)
+    const leave = vi.fn()
+    const remove = setLeaveGuard({ pending: () => true, leave, unsavedTexts: () => [] })
+    try {
+      const { user } = await openWith('budget')
+      await screen.findByRole('option', { name: /The budget holds/ })
+      await user.keyboard('{Enter}')
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(takeWords('l1')).toBeNull()
+      leave.mock.calls[0][0]()
+      expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=61000')
+      expect(takeWords('l1')).not.toBeNull()
+    } finally {
+      remove()
+    }
+  })
+
+  test('in the transcript already open, it goes there without leaving the page', async () => {
+    search.mockResolvedValue(found)
+    const goTo = vi.fn()
+    const close = setOpenTranscript({ transcriptId: 'a', goTo })
+    try {
+      const { user } = await openWith('budget')
+      await screen.findByRole('option', { name: /The budget holds/ })
+      await user.keyboard('{Enter}')
+      expect(goTo).toHaveBeenCalledWith({ lineId: 'l1', startMs: 61_000 }, expect.objectContaining({ place: { start: 4, end: 10 } }))
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    } finally {
+      close()
+    }
+  })
 })
