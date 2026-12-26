@@ -22,15 +22,15 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
   selectInFind: (segmentId: string, start: number, end: number) => boolean
   flash: (ids: readonly string[]) => void
 }) {
-  // `late` when it had to wait: what the reader did in Find since then is newer.
-  const waiting = useRef<{ address: LineAddress; words: FoundWords | null; late: boolean; findUsed?: boolean } | null>(null)
+  // Loses its words once Find is in use while it waits: what the reader does there is newer.
+  const waiting = useRef<{ address: LineAddress; words: FoundWords | null } | null>(null)
 
   const goToWaiting = useCallback(() => {
     const wanted = waiting.current
     // In a tab not looked at yet, the line would light up for nobody.
     if (!wanted || !ready || document.hidden) return
     waiting.current = null
-    const { address, words, late, findUsed } = wanted
+    const { address, words } = wanted
     const line = lineAt(getSegments(), address)
     if (!line) {
       toast({ title: 'That line has moved', description: 'The transcript has changed since the search.' })
@@ -38,20 +38,20 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
     }
     // At once: a smooth scroll gives way to the page still settling around it.
     jumpToSegment(line.id, 'instant')
-    const canSelect = words && line.id === words.lineId && line.text === words.text && !(late && (findInUse || findUsed))
+    const canSelect = words && line.id === words.lineId && line.text === words.text
     if (!canSelect || !selectInFind(line.id, words.place.start, words.place.end)) flash([line.id])
-  }, [ready, getSegments, jumpToSegment, findInUse, selectInFind, flash])
+  }, [ready, getSegments, jumpToSegment, selectInFind, flash])
 
   // The address as the editor opened, once: the words are claimed now, before another line can be opened.
   const opened = useRef(false)
   useEffect(() => {
     if (opened.current) return
     opened.current = true
-    if (openAt) waiting.current = { address: openAt, words: takeWords(openAt.lineId), late: true }
+    if (openAt) waiting.current = { address: openAt, words: takeWords(openAt.lineId) }
   }, [openAt])
 
-  // Typed in Find and cleared again while it waits: newer all the same.
-  useEffect(() => { if (findInUse && waiting.current) waiting.current.findUsed = true }, [findInUse])
+  // For good: typed in Find and cleared again is newer all the same.
+  useEffect(() => { if (findInUse && waiting.current) waiting.current.words = null }, [findInUse])
 
   useEffect(() => {
     goToWaiting()
@@ -62,8 +62,8 @@ export function useOpenAtLine({ transcriptId, openAt, ready, getSegments, jumpTo
   useEffect(() => setOpenTranscript({
     transcriptId,
     goTo: (address, words) => {
-      waiting.current = { address, words, late: !ready }
+      waiting.current = { address, words: !ready && findInUse ? null : words }
       goToWaiting()
     },
-  }), [transcriptId, ready, goToWaiting])
+  }), [transcriptId, ready, findInUse, goToWaiting])
 }

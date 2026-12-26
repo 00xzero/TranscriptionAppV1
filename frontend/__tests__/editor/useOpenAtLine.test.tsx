@@ -155,6 +155,16 @@ describe('a transcript already open', () => {
     rerender({ ready: true })
     expect(jumpToSegment).toHaveBeenCalledWith('l2', 'instant')
   })
+
+  it('leaves Find empty when what it held was cleared before the text loaded', () => {
+    const { result, rerender } = openEditor(null, { ready: false })
+    act(() => { result.current.setFindInput('first') })
+    act(() => { openHere('t1', { lineId: 'l3', startMs: 10_000 }, words('l3', LINES[2].text, 4, 10)) })
+    act(() => { result.current.setFindInput('') })
+    rerender({ ready: true })
+    expect(result.current.findInput).toBe('')
+    expect(flash).toHaveBeenCalledWith(['l3'])
+  })
 })
 
 it('typing other words afterwards starts from their first match again', () => {
