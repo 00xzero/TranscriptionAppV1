@@ -24,6 +24,8 @@ import { MAX_FILE_SIZE_BYTES } from '@/infra/supabase/storage-files'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { isPrewarmAbortError } from '@/lib/recording/safariPrewarm'
 import { saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'
+import { usePreferences } from '@/lib/settings/usePreferences'
+import { defaultTranscriptionOptions } from '@/contracts/preferences'
 import { useCaptureForm } from './useCaptureForm'
 import UploadAudioPanel from './UploadAudioPanel'
 import RecordAudioPanel from './RecordAudioPanel'
@@ -69,6 +71,7 @@ export default function CaptureModal() {
   const anyRecordingActive = recordingActive || remoteRecordingActive
   const authIdentity = useAuth()
   const canScopeRecordingToUser = authIdentity.ready && Boolean(authIdentity.userId)
+  const { preferences, ready: preferencesReady } = usePreferences()
   const micTest = useMicTest()
   const { captureFocus, restoreFocus } = useDialogFocusRestore()
   const wasOpenRef = useRef(false)
@@ -140,6 +143,7 @@ export default function CaptureModal() {
     titleError,
     blockOverLongTitle,
     keyTerms,
+    keyTermsReady,
     keyTermInput,
     setKeyTermInput,
     keyTermsError,
@@ -160,6 +164,9 @@ export default function CaptureModal() {
     isCaptureModalOpen,
     closeCaptureModal: handleClose,
     intentProjectId: captureModalIntent?.projectId ?? null,
+    savedKeyTerms: preferencesReady ? preferences.keyTerms : null,
+    defaultOptions: preferences.rememberLastOptions ? null : defaultTranscriptionOptions(preferences),
+    defaultProjectId: preferences.defaultProjectId,
   })
 
   const isRecordTab = activeTab === 'record' && !isUploading
@@ -311,7 +318,11 @@ export default function CaptureModal() {
         : 'Start Recording'
     : buttonText
   const footerCanSubmit = isRecordTab ? recordCanSubmit : canSubmit
-  const footerDisabledTooltip = isRecordTab ? recordDisabledTooltip : undefined
+  const footerDisabledTooltip = isRecordTab
+    ? recordDisabledTooltip
+    : selectedFile && !keyTermsReady
+      ? authIdentity.ready ? 'Sign in to upload.' : 'Checking account…'
+      : undefined
   const footerOnSubmit = isRecordTab ? handleStartRecording : handleSubmit
   const actionInProgress = isUploading || startingRecording || preparingMicrophone
 
@@ -420,6 +431,7 @@ export default function CaptureModal() {
                 setTitle={setTitle}
                 titleError={titleError}
                 keyTerms={keyTerms}
+                keyTermsReady={keyTermsReady}
                 keyTermInput={keyTermInput}
                 setKeyTermInput={setKeyTermInput}
                 keyTermsError={keyTermsError}
@@ -442,6 +454,7 @@ export default function CaptureModal() {
                 setTitle={setTitle}
                 titleError={titleError}
                 keyTerms={keyTerms}
+                keyTermsReady={keyTermsReady}
                 keyTermInput={keyTermInput}
                 setKeyTermInput={setKeyTermInput}
                 keyTermsError={keyTermsError}

@@ -12,6 +12,7 @@ interface UploadAudioPanelProps {
   setTitle: (value: string) => void
   titleError: string | null
   keyTerms: string[]
+  keyTermsReady: boolean
   keyTermInput: string
   setKeyTermInput: (value: string) => void
   keyTermsError: string | null
@@ -37,6 +38,7 @@ export default function UploadAudioPanel({
   setTitle,
   titleError,
   keyTerms,
+  keyTermsReady,
   keyTermInput,
   setKeyTermInput,
   keyTermsError,
@@ -67,6 +69,7 @@ export default function UploadAudioPanel({
         setTitle={setTitle}
         titleError={titleError}
         keyTerms={keyTerms}
+        keyTermsReady={keyTermsReady}
         keyTermInput={keyTermInput}
         setKeyTermInput={setKeyTermInput}
         keyTermsError={keyTermsError}

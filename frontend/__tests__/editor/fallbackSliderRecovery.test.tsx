@@ -21,6 +21,7 @@ function FallbackPlayer() {
     handleAudioDurationChange,
     handleFallbackKeyboardSeek,
   } = useEditorPlayback({
+    startingRate: 1,
     transcriptId: 'transcript',
     audioSrc,
     setAudioSrc,

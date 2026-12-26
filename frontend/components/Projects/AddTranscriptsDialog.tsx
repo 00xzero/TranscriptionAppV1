@@ -8,6 +8,7 @@ import { pathLabel } from '@/core/projects/tree'
 import { mapProjectWriteError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { useDates } from '@/lib/settings/DateFormats'
 
 const dateFormat = new Intl.DateTimeFormat()
 
@@ -45,6 +46,7 @@ export function AddTranscriptsDialog({
   onClose: () => void
 }) {
   const { tree } = useProjectsData()
+  const dates = useDates()
   const { transcripts, addTranscripts } = useTranscriptsData()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -65,14 +67,14 @@ export function AddTranscriptsDialog({
           location = locations.get(transcript.project_id) ?? pathLabel(tree, transcript.project_id)
           locations.set(transcript.project_id, location)
         }
-        const date = dateFormat.format(new Date(transcript.created_at))
+        const date = dates.day(transcript.created_at, (day) => dateFormat.format(day))
         return {
           id: transcript.id,
           title: transcript.title || 'Untitled',
           detail: location ? `${date} · ${location}` : date,
         }
       })
-  }, [projectId, transcripts, tree])
+  }, [projectId, transcripts, tree, dates])
 
   const normalizedQuery = query.trim().toLowerCase()
   const candidates = normalizedQuery

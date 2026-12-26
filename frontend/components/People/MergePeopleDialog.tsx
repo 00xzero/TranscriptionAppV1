@@ -14,6 +14,7 @@ import { mapPeopleWriteError } from '@/lib/people/errors'
 import { speakerInitials } from '@/lib/speakers/palette'
 import { fetchMergePreview } from '@/lib/supabase/queries'
 import { formatPeopleDate } from './format'
+import { useDates } from '@/lib/settings/DateFormats'
 
 // Keyed by the selection it answers, so a stale answer is never shown as current.
 type PreviewState =
@@ -34,6 +35,7 @@ export function MergePeopleDialog({ survivor, people, onOpenChange, onMerge }: {
   /** Rejects to show an error in the dialog; resolves to close it. */
   onMerge: (personIds: string[], preview: MergePreview) => Promise<void>
 }) {
+  const dates = useDates()
   const [query, setQuery] = useState('')
   // In the order they were picked: the first with an organisation donates it.
   const [selected, setSelected] = useState<string[]>([])
@@ -171,7 +173,7 @@ export function MergePeopleDialog({ survivor, people, onOpenChange, onMerge }: {
                       {entry.transcripts.map((transcript) => (
                         <li key={transcript.transcript_id}>
                           <span>{transcript.title || 'Untitled'}</span>
-                          <span className="text-muted"> · {formatPeopleDate(transcript.created_at)}</span>
+                          <span className="text-muted"> · {formatPeopleDate(transcript.created_at, dates)}</span>
                           {survivorTranscripts.has(transcript.transcript_id) && (
                             <span className="text-muted"> · shows as one with {kept?.name}</span>
                           )}

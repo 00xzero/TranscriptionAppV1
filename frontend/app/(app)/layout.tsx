@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
 import { PROJECT_ARCHIVE_COLLAPSED_KEY, SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
 import { ProjectsProvider } from '@/lib/projects/ProjectsProvider'
+import { DateFormatsProvider } from '@/lib/settings/DateFormats'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 
 // Navigation widths are persisted in localStorage, which React cannot read
@@ -48,18 +49,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <CurrentAccountOnly>
                   <ProjectsProvider>
                     <TagsProvider>
-                      <SearchProvider>
-                        <Sidebar />
-                        <main className="flex-1 relative overflow-hidden z-[1]">
-                          <div className="pointer-events-none absolute top-0 left-0 right-3">
-                            <ContextualHeader />
-                          </div>
-                          <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
-                            {children}
-                          </div>
-                        </main>
-                        <CaptureModal />
-                      </SearchProvider>
+                      <DateFormatsProvider>
+                        <SearchProvider>
+                          <Sidebar />
+                          <main className="flex-1 relative overflow-hidden z-[1]">
+                            <div className="pointer-events-none absolute top-0 left-0 right-3">
+                              <ContextualHeader />
+                            </div>
+                            <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
+                              {children}
+                            </div>
+                          </main>
+                          <CaptureModal />
+                        </SearchProvider>
+                      </DateFormatsProvider>
                     </TagsProvider>
                   </ProjectsProvider>
                 </CurrentAccountOnly>

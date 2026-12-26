@@ -6,9 +6,9 @@ at: errors the page threw and nothing caught
 diff --git a/app/(app)/editor/[id]/components/MeetingDateButton.tsx b/app/(app)/editor/[id]/components/MeetingDateButton.tsx
 --- a/app/(app)/editor/[id]/components/MeetingDateButton.tsx
 +++ b/app/(app)/editor/[id]/components/MeetingDateButton.tsx
-@@ -20,7 +20,7 @@ export function MeetingDateButton({ createdAt, meetingDate, onChange, blocked }:
- }) {
+@@ -22,7 +22,7 @@
    const [open, setOpen] = useState(false)
+   const dates = useDates()
    const transcript = { meeting_date: meetingDate, created_at: createdAt }
 -  const day = useClockText(() => meetingDay(transcript), meetingDay(transcript, 'UTC'))
 +  const day = meetingDay(transcript)

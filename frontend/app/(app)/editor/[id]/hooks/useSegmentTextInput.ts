@@ -2,6 +2,7 @@ import React from 'react'
 import type { SelectionText, TextInput } from '@/core/editor/typing-steps'
 import { dialogOpen } from '@/lib/dialogOpen'
 import { undoShortcut } from '@/lib/editor/undoShortcut'
+import type { TranscriptLook } from '@/lib/settings/transcriptLook'
 import type { CaretHint } from './useTranscriptMutations'
 import type { Seg } from '../types'
 
@@ -34,7 +35,7 @@ function snapshot(node: HTMLTextAreaElement): SelectionText {
 
 export function useSegmentTextInput({
   segment: s, isEditing, cardRef, caretHint, setEditingId, getCurrentSegment,
-  onTextInput, scheduleSave, sealTyping, endDrag, onHistory, onSplit,
+  onTextInput, scheduleSave, sealTyping, endDrag, onHistory, onSplit, editingLook,
 }: {
   segment: Seg
   isEditing: boolean
@@ -48,6 +49,8 @@ export function useSegmentTextInput({
   endDrag?: () => void
   onHistory: (dir: 'undo' | 'redo') => void
   onSplit: (segId: string, text: string, caret: number) => void
+  /** The look of the text while it is edited: a new size needs a new height. */
+  editingLook?: TranscriptLook
 }) {
   const textAreaRef = React.useRef<HTMLTextAreaElement | null>(null)
   // The edit about to happen, from the field's native beforeinput: its kind,
@@ -152,6 +155,9 @@ export function useSegmentTextInput({
     observer.observe(node)
     return () => observer.disconnect()
   }, [isEditing, s.id, caretHint])
+  React.useLayoutEffect(() => {
+    if (editingLook && textAreaRef.current && !usesNativeSizing()) autosize(textAreaRef.current)
+  }, [editingLook])
   // Fit the field to its text on every change, typed or not: an undo, a reload
   // or a replace changes it without an input event. A change from outside also
   // moves the browser's caret to the end, so put it back where the user had it,

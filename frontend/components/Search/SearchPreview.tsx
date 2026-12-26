@@ -24,6 +24,7 @@ import { useTags } from '@/lib/tags/TagsProvider'
 import { knownLines, type RowTranscript, type SearchRow } from '@/lib/search/rows'
 import { useSettledRead } from '@/lib/search/useSettledRead'
 import type { Search } from '@/lib/search/useSearch'
+import { useDates } from '@/lib/settings/DateFormats'
 import type { SpeakerDisplay } from '@/lib/speakers/display'
 import { cn, formatClockTime } from '@/lib/utils'
 import { MarkedText, SpeakerFace } from './parts'
@@ -360,6 +361,7 @@ function ProjectPreview({ project, details }: PreviewProps & { project: Extract<
 /** As the person's own dialog shows them. */
 function PersonPreview({ person }: { person: Extract<SearchRow, { kind: 'person' }>['person'] }) {
   const { tree } = useProjectsData()
+  const dates = useDates()
   const appearances = usePersonAppearances(person.id)
   const totals = appearances.data && appearanceTotals(appearances.data)
   return (
@@ -370,7 +372,7 @@ function PersonPreview({ person }: { person: Extract<SearchRow, { kind: 'person'
         {totals && [
           countLabel(totals.transcripts, 'transcript', 'transcripts'),
           `${formatDuration(totals.talkMs / 1000)} speaking`,
-          totals.lastSeen && `last seen ${formatPeopleDate(totals.lastSeen)}`,
+          totals.lastSeen && `last seen ${formatPeopleDate(totals.lastSeen, dates)}`,
         ].filter(Boolean).join(' · ')}
       </p>
       <AppearanceList

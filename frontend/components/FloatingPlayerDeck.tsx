@@ -3,6 +3,7 @@
 import { RotateCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
+import { PLAYBACK_RATES } from '@/contracts/preferences'
 import { cn, formatClockTime } from '@/lib/utils'
 
 interface FloatingPlayerDeckProps {
@@ -24,7 +25,6 @@ function formatRate(rate: number): string {
 
 const SEEK_BUTTON = 'p-1.5 rounded-full enabled:hover:bg-ink/10 dark:enabled:hover:bg-paper/10 transition-colors text-ink dark:text-paper disabled:cursor-not-allowed disabled:opacity-30'
 
-const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]
 
 export default function FloatingPlayerDeck({
   currentTime,
@@ -40,9 +40,9 @@ export default function FloatingPlayerDeck({
   const playLabel = audioState === 'failed' ? "Couldn't load the audio. Retry and play"
     : `${playing ? 'Pause' : 'Play'}${audioState === 'retrying' ? ' (loading the audio)' : ''}`
   const nextRate = () => {
-    const currentIdx = RATES.indexOf(playbackRate)
-    const nextIdx = currentIdx === -1 ? 2 : (currentIdx + 1) % RATES.length
-    onRateChange(RATES[nextIdx])
+    const currentIdx = PLAYBACK_RATES.findIndex((rate) => rate === playbackRate)
+    const nextIdx = currentIdx === -1 ? 2 : (currentIdx + 1) % PLAYBACK_RATES.length
+    onRateChange(PLAYBACK_RATES[nextIdx])
   }
 
   return (

@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 test('the editor’s shortcuts wait while a dialog covers the transcript', () => {
   const calls = { togglePlay: vi.fn(), openFindReplaceModal: vi.fn(), openExportModal: vi.fn(), onHistory: vi.fn() }
   function Editor({ covered }: { covered: boolean }) {
-    useEditorKeyboardShortcuts({ ...calls, seekRelative: vi.fn(), handleReturnToTop: vi.fn() })
+    useEditorKeyboardShortcuts({ ...calls, seekRelative: vi.fn(), skipSeconds: 5, handleReturnToTop: vi.fn() })
     return <Dialog open={covered}><DialogContent aria-describedby={undefined}><DialogTitle>Search</DialogTitle></DialogContent></Dialog>
   }
   const press = () => {

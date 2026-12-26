@@ -247,6 +247,7 @@ describe('the undo history from the segment editor', () => {
     const windowUndo = vi.fn()
     function Shortcuts() {
       useEditorKeyboardShortcuts({
+        skipSeconds: 2,
         togglePlay: vi.fn(), seekRelative: vi.fn(), openFindReplaceModal: vi.fn(), openExportModal: vi.fn(),
         handleReturnToTop: vi.fn(), onHistory: windowUndo,
       })

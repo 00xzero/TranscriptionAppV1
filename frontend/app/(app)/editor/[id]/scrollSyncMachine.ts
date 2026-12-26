@@ -8,6 +8,8 @@ export type ScrollSyncCommand =
 
 export type ScrollSyncState = {
   mode: ScrollSyncMode
+  /** The person's setting: whether to follow the audio without being asked. */
+  autoFollow: boolean
   activeSegId?: string
   hasUserScrolled: boolean
   resumeModeAfterSeek: ScrollSyncMode | null
@@ -27,6 +29,7 @@ export type ScrollSyncEvent =
   | { type: 'SEGMENT_SEEK'; now: number; segId: string; lockSeekUntil: number }
   | { type: 'WORD_SEEK'; now: number; segId: string; lockSeekUntil: number }
   | { type: 'SEGMENT_JUMP'; now: number; segId: string; lockSeekUntil: number; behavior?: ScrollBehavior }
+  | { type: 'AUTO_FOLLOW_SET'; now: number; on: boolean }
   | { type: 'FOLLOW_REQUESTED'; now: number }
   | { type: 'FOLLOW_SUSPENDED'; now: number; reason?: 'search' | 'ui' }
   | { type: 'EDIT_BLOCKED'; now: number }
@@ -37,6 +40,7 @@ export type ScrollSyncEvent =
 
 export const createInitialScrollSyncState = (): ScrollSyncState => ({
   mode: 'following',
+  autoFollow: true,
   activeSegId: undefined,
   hasUserScrolled: false,
   resumeModeAfterSeek: null,
@@ -57,6 +61,10 @@ const clearExpiredLocks = (state: ScrollSyncState, now: number): ScrollSyncState
 
 export const isBlocked = (state: ScrollSyncState) => state.editBlocked || state.popoverBlocked
 
+/** Following now, or as soon as the seek under way ends. */
+const isFollowing = (state: ScrollSyncState) =>
+  state.mode === 'following' || (state.mode === 'seeking' && state.resumeModeAfterSeek === 'following')
+
 export const deriveScrollSyncFlags = (state: ScrollSyncState) => ({
   isFollowMode: state.mode === 'following' && !isBlocked(state),
   isSeeking: state.mode === 'seeking',
@@ -69,6 +77,7 @@ export function transitionScrollSyncState(
   const result = transition(currentState, event)
   const next = result.state
   if (currentState.mode === next.mode &&
+      currentState.autoFollow === next.autoFollow &&
       currentState.activeSegId === next.activeSegId &&
       currentState.hasUserScrolled === next.hasUserScrolled &&
       currentState.resumeModeAfterSeek === next.resumeModeAfterSeek &&
@@ -192,14 +201,15 @@ function transition(
 
     // "Take me and the audio there", from the speakers sidebar or search. Unlike a click
     // on a card, the target is usually off screen, so the jump always scrolls,
-    // exactly once, and resumes follow from the new spot. The caller closes any
+    // exactly once, and resumes follow from the new spot, unless following is
+    // turned off and nobody asked for it here. The caller closes any
     // edit or popover as it jumps; their UNBLOCKED events then change nothing.
     case 'SEGMENT_JUMP': {
       commands.push({ type: 'CLEAR_USER_SCROLLED' }, { type: 'SCROLL_TO_ACTIVE', behavior: event.behavior ?? 'smooth' })
       return {
         state: {
           ...state,
-          mode: 'following',
+          mode: state.autoFollow || isFollowing(state) ? 'following' : 'idle',
           activeSegId: event.segId,
           seekLockUntil: event.lockSeekUntil,
           hasUserScrolled: false,
@@ -209,6 +219,22 @@ function transition(
         },
         commands,
       }
+    }
+
+    // The setting changed. An edit or popover keeps its hold: following then
+    // comes back as it always does, by asking for it.
+    case 'AUTO_FOLLOW_SET': {
+      const nextState: ScrollSyncState = { ...state, autoFollow: event.on }
+      const from: ScrollSyncMode[] = event.on ? ['idle', 'userScrolling'] : ['following']
+      const to: ScrollSyncMode = event.on ? 'following' : 'idle'
+      if (event.on && isBlocked(state)) return { state: nextState, commands }
+      if (state.mode === 'seeking') {
+        if (from.includes(state.resumeModeAfterSeek ?? 'idle')) nextState.resumeModeAfterSeek = to
+      } else if (from.includes(state.mode)) {
+        nextState.mode = to
+        if (event.on && state.activeSegId) commands.push({ type: 'ENSURE_ACTIVE_VISIBLE' })
+      }
+      return { state: nextState, commands }
     }
 
     case 'FOLLOW_REQUESTED': {

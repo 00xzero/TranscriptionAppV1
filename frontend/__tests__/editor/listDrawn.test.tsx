@@ -9,7 +9,7 @@ function started(count: number) {
   const page = document.createElement('div')
   page.innerHTML = '<div data-testid="virtuoso-item-list"><p></p></div>'
   const rows = segments.slice(0, count)
-  const { result } = renderHook(() => useTranscriptSync({ segments: rows, editingId: null, speakerPopover: null }))
+  const { result } = renderHook(() => useTranscriptSync({ segments: rows, editingId: null, speakerPopover: null, followAudio: true }))
   act(() => {
     result.current.scrollContainerRef(page)
     result.current.handleRangeChanged({ startIndex: 0, endIndex: 0 })

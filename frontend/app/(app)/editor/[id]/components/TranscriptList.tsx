@@ -1,6 +1,7 @@
 import React from 'react'
 import { Virtuoso, VirtuosoHandle, ListRange } from 'react-virtuoso'
 import TranscriptSegmentCard from './TranscriptSegmentCard'
+import { TRANSCRIPT_WIDTHS, transcriptTextStyle, type TranscriptLook } from '@/lib/settings/transcriptLook'
 import type { SpeakerDisplay } from '@/lib/speakers/display'
 import type { TextInput } from '@/core/editor/typing-steps'
 import type { PlaybackClock } from '../playbackClock'
@@ -41,6 +42,8 @@ export type TranscriptListProps = {
   sealTyping: (segId: string) => void
   endDrag?: () => void
   onHistory: (dir: 'undo' | 'redo') => void
+  /** The text size, font and width chosen in Settings. */
+  look: TranscriptLook
 }
 
 const NO_MATCHES: readonly SegmentMatch[] = []
@@ -75,10 +78,11 @@ function TranscriptList({
   sealTyping,
   endDrag,
   onHistory,
+  look,
 }: TranscriptListProps) {
   if (!scrollParent) return null
   return (
-    <div className="px-6 md:px-20 max-w-5xl mx-auto">
+    <div className={`px-6 md:px-20 mx-auto ${TRANSCRIPT_WIDTHS[look.textWidth]}`} style={transcriptTextStyle(look)}>
       <Virtuoso
         ref={virtuosoRef}
         customScrollParent={scrollParent}
@@ -114,6 +118,8 @@ function TranscriptList({
                 speakerOrganisation={speaker.organisation}
                 needHeader={needHeader}
                 isEditing={isEditing}
+                // Only the open one needs to know, so the rest aren't drawn again.
+                editingLook={isEditing ? look : undefined}
                 saveStatus={saveStatus[s.id]}
                 onSegmentClick={onSegmentClick}
                 onWordClick={onWordClick}

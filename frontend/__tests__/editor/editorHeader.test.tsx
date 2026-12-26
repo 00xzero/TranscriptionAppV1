@@ -4,6 +4,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import EditorHeader from '@/app/(app)/editor/[id]/components/EditorHeader'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { DateFormatsProvider } from '@/lib/settings/DateFormats'
+import { updatePreferences } from '@/lib/settings/preferences'
+import { setTestAuth } from '../helpers/auth'
+
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 const header = (props: Partial<React.ComponentProps<typeof EditorHeader>> = {}) => (
   <TooltipProvider>
@@ -64,6 +69,14 @@ describe('the meeting date', () => {
   test('is the day set', () => {
     renderHeader({ meetingDate: '2026-05-06' })
     expect(screen.getByRole('button', { name: 'Meeting date, May 6, 2026. Change' })).toBeInTheDocument()
+  })
+
+  test('is written as chosen in Settings', () => {
+    localStorage.clear()
+    setTestAuth({ userId: 'u1', ready: true })
+    updatePreferences('u1', { dateFormat: 'day-first' })
+    render(<DateFormatsProvider>{header({ meetingDate: '2026-05-06' })}</DateFormatsProvider>)
+    expect(screen.getByRole('button', { name: 'Meeting date, 06/05/2026. Change' })).toBeInTheDocument()
   })
 
   test('is the day it was added when none is set', () => {

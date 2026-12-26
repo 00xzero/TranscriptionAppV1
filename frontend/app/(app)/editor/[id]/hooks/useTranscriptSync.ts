@@ -15,10 +15,13 @@ export function useTranscriptSync({
   segments,
   editingId,
   speakerPopover,
+  followAudio,
 }: {
   segments: readonly SegmentLayout[]
   editingId: string | null
   speakerPopover: unknown
+  /** The person's setting: whether to follow the audio without being asked. */
+  followAudio: boolean
 }) {
   const [syncDirection, setSyncDirection] = useState<'up' | 'down'>('down')
   const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null)
@@ -275,6 +278,13 @@ export function useTranscriptSync({
     prevPopoverBlockedRef.current = isBlocked
     sendMachine({ type: isBlocked ? 'POPOVER_BLOCKED' : 'POPOVER_UNBLOCKED', now: Date.now() })
   }, [speakerPopover, sendMachine])
+
+  useEffect(() => {
+    // Only a change of the setting counts, so it never undoes a scroll or a
+    // press of Sync to audio.
+    if (machineStateRef.current.autoFollow === followAudio) return
+    sendMachine({ type: 'AUTO_FOLLOW_SET', now: Date.now(), on: followAudio })
+  }, [followAudio, machineStateRef, sendMachine])
 
   // Stable, so a re-render between a wheel turn and its scroll doesn't
   // re-attach the detector and forget the turn.
