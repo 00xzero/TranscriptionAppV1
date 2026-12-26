@@ -246,6 +246,50 @@ describe('the list', () => {
     expect(current()).toHaveTextContent('other risk')
   })
 
+  test('a next match still comes when names or projects changed while it was read', async () => {
+    const all = Array.from({ length: 4 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
+    const page = held()
+    search.mockImplementation(async ({ transcriptId, lineOffset }) => !transcriptId ? said('risk', [meeting('a', [all[1]], 4)])
+      : lineOffset ? page.promise : said('risk', [meeting('a', all.slice(0, 2), 4)]))
+    const { user, rerender } = await openWith('risk')
+    expect(await screen.findByText('Match 2 of 4 in this meeting')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next match' }))
+    mocks.projects = projectProviderData([makeProject({ id: '31111111-1111-4111-8111-111111111111', name: 'Renamed' })])
+    rerender(app())
+    await page.answer(said('risk', [meeting('a', all.slice(2), 4)]))
+    expect(await screen.findByText('Match 3 of 4 in this meeting')).toBeInTheDocument()
+  })
+
+  test('the preview knows every match once the list shows them all', async () => {
+    const all = Array.from({ length: 4 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all.slice(0, 2) : all.slice(2), 4)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: '+ 2 more in this meeting' }))
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    expect(screen.queryByText(/more, which the list on the left can show/)).not.toBeInTheDocument()
+    await user.click(within(results()).getByRole('option', { name: /risk number 3/ }))
+    expect(screen.getByText('Match 4 of 4 in this meeting')).toBeInTheDocument()
+  })
+
+  test('a title found by name says how long someone spoke once a later page tells', async () => {
+    const personId = '21111111-1111-4111-8111-111111111111'
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+    }] } as never)
+    const titled = { id: 'b', title: 'Risk review', meeting_date: '2026-05-06', created_at: STAMP, duration_seconds: 60 }
+    const voice = { id: 'v1', transcript_id: 'b', ordinal: 1, person_id: personId, custom_label: null, talk_ms: 60_000 }
+    search.mockImplementation(async ({ transcriptOffset = 0 }) => said('risk',
+      [transcriptOffset ? meeting('b', [line('l2', 0, 'second risk')]) : meeting('a', [line('l1', 0, 'first risk')])],
+      { transcript_count: 2, titles: [titled], speakers: (transcriptOffset ? [voice] : []) as never }))
+    const { user } = await openWith('risk')
+    await user.click(screen.getByRole('button', { name: 'Person or organisation' }))
+    await user.click(await screen.findByRole('option', { name: 'Hana Adler' }))
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('option', { name: /first risk/ }))
+    await user.click(screen.getByRole('option', { name: 'Show more' }))
+    expect(await screen.findByRole('option', { name: /Risk review.*spoke 1 min/ })).toBeInTheDocument()
+  })
+
   test('opening up a meeting keeps its best lines, though they come later than those read', async () => {
     const all = Array.from({ length: 6 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
     search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all.slice(0, 2) : [all[5]], 6)]))
@@ -399,6 +443,17 @@ describe('filters', () => {
     mocks.projects = projectProviderData([project])
     rerender(app())
     expect(screen.getByText('In Atlas')).toBeInTheDocument()
+  })
+
+  test('all projects chosen while they load is not undone when they are in', async () => {
+    mocks.pathname = `/projects/${project.id}`
+    mocks.projects = { ...projectProviderData([]), projectsLoading: true }
+    const { user, rerender } = await openWith()
+    await user.click(screen.getByRole('button', { name: 'Project' }))
+    await user.click(await screen.findByRole('treeitem', { name: 'All projects' }))
+    mocks.projects = projectProviderData([project])
+    rerender(app())
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
   })
 
   test('the arrow keys bring the person they reach into view', async () => {

@@ -14,6 +14,7 @@ test('the editor’s shortcuts wait while a dialog covers the transcript', () =>
     fireEvent.keyDown(document.body, { key: 'f', metaKey: true })
     fireEvent.keyDown(document.body, { key: 'e', metaKey: true })
     fireEvent.keyDown(document.body, { key: 'z', metaKey: true })
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true, shiftKey: true })
     fireEvent.keyDown(document.body, { key: ' ' })
   }
   const { rerender } = render(<Editor covered />)
@@ -21,5 +22,6 @@ test('the editor’s shortcuts wait while a dialog covers the transcript', () =>
   for (const call of Object.values(calls)) expect(call).not.toHaveBeenCalled()
   rerender(<Editor covered={false} />)
   press()
-  for (const call of Object.values(calls)) expect(call).toHaveBeenCalledTimes(1)
+  expect(calls.onHistory.mock.calls).toEqual([['undo'], ['redo']])
+  for (const call of [calls.togglePlay, calls.openFindReplaceModal, calls.openExportModal]) expect(call).toHaveBeenCalledTimes(1)
 })

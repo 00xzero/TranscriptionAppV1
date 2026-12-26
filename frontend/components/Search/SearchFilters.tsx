@@ -174,8 +174,7 @@ function ProjectFilter({ search, onDone }: { search: Search; onDone: () => void 
       value={chosen && 'id' in chosen ? chosen.id : null}
       none={{ label: 'All projects', icon: Folders }}
       onChange={(id) => {
-        if (id) search.addFilter({ kind: 'project', id })
-        else if (chosen) search.removeFilter(filterKey(chosen))
+        search.chooseProject(id)
         onDone()
       }}
     />

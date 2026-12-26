@@ -90,8 +90,9 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
   const stale = phase !== 'ready' && phase !== 'idle'
 
   // What is chosen now, for what was asked for a while ago.
-  const latest = useRef({ chosen, request })
-  useEffect(() => { latest.current = { chosen, request } })
+  const asked = JSON.stringify(request)
+  const latest = useRef({ row: current?.key, asked })
+  useEffect(() => { latest.current = { row: current?.key, asked } })
 
   const startOver = () => {
     setChosen(null)
@@ -137,7 +138,7 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
     if (at + step >= known.length && known.length < row.transcript.line_count) {
       const next = await readLines(transcriptId)
       // Something else may have been chosen meanwhile.
-      if (!next || latest.current.chosen !== chosen || latest.current.request !== request) return
+      if (!next || latest.current.row !== row.key || latest.current.asked !== asked) return
       known = next.lines[transcriptId] ?? known
     }
     const line = known[at + step]
@@ -172,6 +173,12 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
     toggleFilter: (filter: SearchFilter) => changeFilters(filters.some((held) => filterKey(held) === filterKey(filter))
       ? withoutFilter(chosenFilters, filterKey(filter))
       : withFilter(chosenFilters, filter)),
+    /** One project, or all of them. Either is an answer to the page's own, which may still be loading. */
+    chooseProject: (id: string | null) => {
+      setSeenVisit(visit)
+      setSeededProject(pageProject ?? null)
+      changeFilters(id ? withFilter(chosenFilters, { kind: 'project', id }) : chosenFilters.filter(({ kind }) => kind !== 'project'))
+    },
     clearFilters: () => changeFilters([]),
     /** Turns a name that was searched for into the filter it stands for. */
     narrowTo: (filter: SearchFilter) => {

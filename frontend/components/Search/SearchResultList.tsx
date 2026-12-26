@@ -104,16 +104,23 @@ type ResultRowProps = {
   read: ReadState
 }
 
+/** How long whoever the filters ask for spoke in a transcript, or 0 without such a filter. */
+const askedForSpoke = (details: SearchDetails, transcriptId: string) => details.bySpeaker
+  ? details.voicesOf(transcriptId).filter(details.isAskedFor).reduce((sum, { talk_ms }) => sum + talk_ms, 0)
+  : 0
+
 /**
  * Whether a row would look the same. Another page makes new rows and details,
- * but holds the same transcripts and lines. An answer's voices never change
- * without its meanings, so only what else the details are made of is compared.
+ * but holds the same transcripts and lines. A line's speaker comes in the same
+ * page as the line. A title found by name can get its voices from a later one.
  */
 function looksTheSame(before: ResultRowProps, after: ResultRowProps): boolean {
   const [was, is] = [before.row, after.row] as [Record<string, unknown>, Record<string, unknown>]
   return before.id === after.id && before.current === after.current && before.read === after.read
     && before.meanings === after.meanings
     && before.details.about === after.details.about && before.details.isAskedFor === after.details.isAskedFor
+    && (after.row.kind !== 'transcript'
+      || askedForSpoke(before.details, after.row.transcript.id) === askedForSpoke(after.details, after.row.transcript.id))
     && Object.keys(is).every((key) => was[key] === is[key])
 }
 
@@ -148,13 +155,13 @@ function RowContent({ row, meanings, details, read }: {
     case 'recent':
       return <TitledRow icon={<History />} title={row.typed} />
     case 'transcript': {
-      const spoken = details.voicesOf(row.transcript.id).filter(details.isAskedFor).reduce((sum, { talk_ms }) => sum + talk_ms, 0)
+      const spoken = askedForSpoke(details, row.transcript.id)
       return (
         <TitledRow
           icon="¶"
           title={row.transcript.title || 'Untitled'}
           about={details.about(row.transcript)}
-          aside={details.bySpeaker && spoken > 0 ? `spoke ${formatDuration(spoken / 1000)}` : undefined}
+          aside={spoken > 0 ? `spoke ${formatDuration(spoken / 1000)}` : undefined}
         />
       )
     }

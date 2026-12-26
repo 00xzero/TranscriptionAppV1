@@ -107,7 +107,10 @@ export function firstRow(rows: readonly SearchRow[]): SearchRow | undefined {
 
 /** A transcript's matching lines in order, as far as they are known: all of them once there are `line_count`. */
 export function knownLines({ lines }: SearchResults, transcript: SearchTranscript): readonly SearchLine[] {
-  return transcript.lines.length >= transcript.line_count ? [...transcript.lines].sort(inOrder) : lines[transcript.id] ?? []
+  const read = lines[transcript.id]
+  const all = shownLines(transcript, read, true)
+  // Fewer than all of them may have a gap before the best few.
+  return all.length >= transcript.line_count ? all : read ?? []
 }
 
 /** Whether the search found nothing at all, titles and names included. */
