@@ -80,7 +80,7 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
     return asked.terms.length || Object.keys(asked.filters).length ? asked : null
   }, [filters, today, typed])
 
-  const answer = useSearchAnswer({ request, typed: typed.trim(), open, visit, composing })
+  const answer = useSearchAnswer({ request, typed: typed.trim(), open, visit, composing, chosen })
   const { results, phase, readLines, readMore } = answer
 
   const reached = results ? openThrough(opened, results, chosen) : opened
@@ -118,7 +118,12 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
     if (!results || !transcript) return
     const from = opened.get(transcriptId)
     let further = openFurther(transcript, results.lines[transcriptId], from)
-    if (!further.first) further = openFurther(transcript, (await readLines(transcriptId))?.lines[transcriptId], from)
+    if (further.short) {
+      const next = await readLines(transcriptId)
+      // Another search may have been asked for meanwhile.
+      if (latest.current.asked !== asked) return
+      if (next) further = openFurther(transcript, next.lines[transcriptId], from)
+    }
     const { first } = further
     if (!first) return
     openTo(transcriptId, further.opened)

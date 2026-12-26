@@ -248,10 +248,10 @@ describe('the list', () => {
     const upTo = (end: number) => [...Array(end).keys()]
     await user.click(await screen.findByRole('option', { name: '+ 26 more in this meeting' }))
     await user.click(await screen.findByRole('option', { name: '+ 16 more in this meeting' }))
-    expect(await screen.findByRole('option', { name: '+ 7 more in this meeting' })).toBeInTheDocument()
-    expect(listed()).toEqual([...upTo(20), 26])
+    expect(await screen.findByRole('option', { name: '+ 6 more in this meeting' })).toBeInTheDocument()
+    expect(listed()).toEqual([...upTo(21), 26])
     expect(current()).toHaveTextContent('risk number 11;')
-    await user.click(screen.getByRole('option', { name: '+ 7 more in this meeting' }))
+    await user.click(screen.getByRole('option', { name: '+ 6 more in this meeting' }))
     await waitFor(() => expect(listed()).toEqual(upTo(28)))
     expect(screen.queryByRole('option', { name: /more in this meeting/ })).not.toBeInTheDocument()
   })
@@ -286,6 +286,41 @@ describe('the list', () => {
     expect(within(results()).getByRole('option', { name: /risk number 14;/ })).toBeInTheDocument()
   })
 
+  test('the chosen match is kept when it has moved to a page not read yet', async () => {
+    const all = Array.from({ length: 105 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    let matching = all.filter((_, i) => i !== 5)
+    search.mockImplementation(async ({ transcriptId, lineOffset = 0 }) =>
+      said('risk', [meeting('a', transcriptId ? matching.slice(lineOffset, lineOffset + 100) : all.slice(0, 3), matching.length)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    fireEvent.click(await screen.findByText(/number 100;/))
+    expect(current()).toHaveTextContent('risk number 100;')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    matching = all
+    await user.click(screen.getByRole('button', { name: 'Open search' }))
+    await waitFor(() => expect(within(results()).getByText(/number 5;/)).toBeInTheDocument())
+    expect(current()).toHaveTextContent('risk number 100;')
+  })
+
+  test('lines that arrive late open up nothing in the next search', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk and budget ${i};`))
+    const late = held()
+    const page = (word: string, lines: typeof all) => said(word, [meeting('a', lines, 28)])
+    search.mockImplementation((request) => {
+      const word = wordsOf(request)
+      if (request.transcriptId && word === 'risk') return late.promise
+      return Promise.resolve(page(word, request.transcriptId ? all : all.slice(0, 3)))
+    })
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: '+ 25 more in this meeting' }))
+    fireEvent.change(box(), { target: { value: 'budget' } })
+    await late.answer(page('risk', all))
+    await screen.findByText('Match 1 of 28 in this meeting')
+    await waitFor(() => expect(requests().some((request) => request.transcriptId && wordsOf(request) === 'budget')).toBe(true))
+    expect(await screen.findByRole('option', { name: '+ 25 more in this meeting' })).toBeInTheDocument()
+  })
+
   test('the next transcripts are added below, without any twice', async () => {
     const page = (from: number, count: number) => Array.from({ length: count }, (_, i) => meeting(`t${from + i}`, [line(`l${from + i}`, 0, `risk in ${from + i}`)]))
     search.mockImplementation(async ({ transcriptOffset = 0 }) => said('risk', transcriptOffset ? page(19, 3) : page(0, 20), { transcript_count: 22 }))
@@ -306,6 +341,17 @@ describe('the list', () => {
     expect(screen.getByText('Match 4 of 4 in this meeting')).toBeInTheDocument()
     expect(current()).toHaveTextContent('risk number 3')
     expect(screen.getByRole('button', { name: 'Next match' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  test('the button that steps keeps the keyboard’s place', async () => {
+    const all = Array.from({ length: 4 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
+    search.mockImplementation(async (request) => said('risk', [meeting('a', request.transcriptId ? all : all.slice(0, 3), 4)]))
+    const { user } = await openWith('risk')
+    await screen.findByText('Match 1 of 4 in this meeting')
+    screen.getByRole('button', { name: 'Next match' }).focus()
+    await user.keyboard('{Enter}{Enter}')
+    expect(screen.getByText('Match 3 of 4 in this meeting')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next match' })).toHaveFocus()
   })
 
   test('a next match that comes late leaves a newer choice alone', async () => {
@@ -777,13 +823,13 @@ test('a preview’s links open nothing while another search is on its way', asyn
   search.mockResolvedValueOnce(answerWith({ terms: [{ word: 'atlas', found: false }] }))
   const { user } = await openWith('atlas')
   const link = await screen.findByRole('link', { name: /Kick-off/ })
+  expect(link.closest('[inert]')).toBeNull()
   search.mockReturnValueOnce(held().promise)
   fireEvent.change(box(), { target: { value: 'risk' } })
-  await user.click(link)
-  expect(screen.getByRole('dialog')).toBeInTheDocument()
-  expect(mocks.push).not.toHaveBeenCalled()
-  // Nor in a new tab: false says the browser was kept from following it.
-  expect(fireEvent.click(link, { metaKey: true })).toBe(false)
+  // Nor in a new tab, by any button: a browser follows and focuses nothing in here.
+  expect(link.closest('[inert]')).not.toBeNull()
+  // The footer's buttons would take the place of what was just typed.
+  expect(screen.getByRole('button', { name: 'Search in this project' })).toBeDisabled()
 })
 
 test('⌘K leaves another dialog alone', async () => {

@@ -75,11 +75,18 @@ function shownLines(transcript: SearchTranscript, read: readonly SearchLine[] = 
   return [...lines.values()].sort(inOrder)
 }
 
-/** Opens a transcript up by the next few lines read that aren't listed yet: how far that is, and the first of them. */
-export function openFurther(transcript: SearchTranscript, read: readonly SearchLine[] = [], opened = 0): { opened: number; first?: SearchLine } {
+/**
+ * Opens a transcript up by the next few lines read that aren't listed yet: how
+ * far that is, and the first of them. `short` when more has to be read to add as many as it should.
+ */
+export function openFurther(transcript: SearchTranscript, read: readonly SearchLine[] = [], opened = 0): { opened: number; first?: SearchLine; short: boolean } {
   const listed = new Set(shownLines(transcript, read, opened).map(({ id }) => id))
   const added = read.map((line, at) => ({ line, at })).filter(({ line }) => !listed.has(line.id)).slice(0, MORE_LINES)
-  return added.length ? { opened: added.at(-1)!.at + 1, first: added[0].line } : { opened }
+  return {
+    opened: added.length ? added.at(-1)!.at + 1 : opened,
+    first: added[0]?.line,
+    short: added.length < MORE_LINES && listed.size + added.length < transcript.line_count,
+  }
 }
 
 /** Opened as far as the chosen line, where lines that match only since then have moved it further down. */

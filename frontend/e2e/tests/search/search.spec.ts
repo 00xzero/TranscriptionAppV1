@@ -80,4 +80,13 @@ test('a search opens the transcript at the words found, and is still there after
   await page.keyboard.press('Enter')
   await expect(page.getByText(/^00:01:1[45]\S* \/ 00:01:30/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+
+  // Its audio follows to another line of the same transcript.
+  await page.keyboard.press('ControlOrMeta+k')
+  await box.fill('joining so early')
+  await page.getByRole('option', { name: /Weekly planning/ }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect(open).toHaveText(/^Open at 00:0/)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/^00:00:0\S* \/ 00:01:30/)).toBeVisible()
 })

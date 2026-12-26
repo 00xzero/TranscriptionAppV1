@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SEARCH_PAGE, type SearchAnswer, type SearchLine, type SearchMeaning, type SearchRequest } from '@/contracts/search'
 import { searchTranscripts } from '@/lib/supabase/queries'
+import { lineKey } from './rows'
 
 const TYPING_PAUSE_MS = 200
 /** Closest spellings are slow to find, so they wait until typing has really stopped. */
@@ -67,7 +68,7 @@ const linesOf = (answer: SearchAnswer) => answer.transcripts[0]?.lines ?? []
  * before acting on it: only `ready` means it answers what is asked now. Each
  * `visit` (search being opened) asks again for as much as was loaded.
  */
-export function useSearchAnswer({ request, typed, open, visit, composing }: {
+export function useSearchAnswer({ request, typed, open, visit, composing, chosen }: {
   /** What to ask, or null for nothing. */
   request: SearchRequest | null
   typed: string
@@ -75,6 +76,8 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
   visit: number
   /** An input method is still building a word: nothing is asked meanwhile. */
   composing: boolean
+  /** The chosen row's key: asked again, a line is read as far as it now stands. */
+  chosen: string | null
 }) {
   const [results, setResults] = useState<SearchResults | null>(null)
   const [settled, setSettled] = useState<{ turn: string; phase: 'ready' | 'failed' | 'spelling' } | null>(null)
@@ -93,13 +96,13 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
     setSettled(null)
   }
 
-  const latest = useRef({ request, typed, results })
-  useEffect(() => { latest.current = { request, typed, results } })
+  const latest = useRef({ request, typed, results, chosen })
+  useEffect(() => { latest.current = { request, typed, results, chosen } })
   const lastAsked = useRef<{ visit: number; terms: string } | null>(null)
   const hurry = useRef(() => {})
 
   useEffect(() => {
-    const { request: wanted, typed: text, results: held } = latest.current
+    const { request: wanted, typed: text, results: held, chosen: keep } = latest.current
     if (!open || composing) return
     // Only typing is waited for: a filter, a retry or opening search asks at once.
     const terms = JSON.stringify(wanted?.terms ?? [])
@@ -138,7 +141,11 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
           searchTranscripts({ ...used, transcriptOffset: (page + 1) * SEARCH_PAGE }, withLimit(signal)))),
         Promise.all(read.map(async ([transcriptId, lines]) => {
           const pagesOfLines: SearchLine[] = []
-          while (pagesOfLines.length < lines.length) {
+          const isKept = ({ id }: SearchLine) => lineKey(transcriptId, id) === keep
+          // Lines before it may match only since then: the chosen one can be on the next page now.
+          let seek = lines.some(isKept)
+          while (pagesOfLines.length < lines.length || (seek && !pagesOfLines.some(isKept))) {
+            if (pagesOfLines.length >= lines.length) seek = false
             const page = linesOf(await searchTranscripts({ ...used, transcriptId, lineOffset: pagesOfLines.length }, withLimit(signal)))
             if (!page.length) break
             pagesOfLines.push(...page)

@@ -40,7 +40,8 @@ type PreviewProps = {
 export function SearchPreview({ row, ...props }: PreviewProps & { row: SearchRow | undefined }) {
   switch (row?.kind) {
     case undefined: return null
-    case 'line': return <LinePreview key={row.key} row={row} {...props} />
+    // The same one for each line of a transcript, so the button stepping through them keeps the focus.
+    case 'line': return <LinePreview key={row.transcript.id} row={row} {...props} />
     case 'group':
     case 'more-lines': return <MatchesPreview key={row.transcript.id} transcript={row.transcript} {...props} />
     case 'transcript': {
@@ -82,14 +83,14 @@ export function PreviewActions({ row, search, openAction }: {
     case 'project':
       return (
         <>
-          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'project', id: row.project.id })}>Search in this project</Button>
+          <Button className="rounded-lg" disabled={search.stale} onClick={() => search.narrowTo({ kind: 'project', id: row.project.id })}>Search in this project</Button>
           {openAction('Open project')}
         </>
       )
     case 'person':
       return (
         <>
-          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'person', id: row.person.id })}>What they said</Button>
+          <Button className="rounded-lg" disabled={search.stale} onClick={() => search.narrowTo({ kind: 'person', id: row.person.id })}>What they said</Button>
           {openAction('Open person')}
         </>
       )
