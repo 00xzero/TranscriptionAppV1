@@ -4,9 +4,12 @@ import { useState } from 'react'
 import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { LoadingStatus } from '@/components/ui/loading-status'
+import { TryAgainLink } from '@/components/ui/try-again'
 import { mapProjectWriteError, TRANSCRIPT_MISSING_MESSAGE } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { ProjectNameDialog } from './ProjectNameDialog'
 import { ProjectTreePicker } from './ProjectTreePicker'
 
@@ -17,7 +20,8 @@ export function MoveTranscriptDialog({
   transcript: TranscriptActionTarget
   onClose: () => void
 }) {
-  const { tree, createProject } = useProjectsData()
+  const { tree, createProject, projectsLoading, projectError, refetchProjects } = useProjectsData()
+  const retryProjects = useRetry(refetchProjects)
   const { transcripts, moveTranscript } = useTranscriptsData()
   // The live row wins over the target snapshot, so a move made elsewhere is respected.
   const liveTranscript = transcripts.find((row) => row.id === transcript.id)
@@ -59,7 +63,18 @@ export function MoveTranscriptDialog({
               <DialogTitle>Move “{transcript.title}”</DialogTitle>
               <DialogDescription className="mt-1">Choose a new project or move it to Unfiled.</DialogDescription>
             </div>
-            <ProjectTreePicker tree={tree} value={selection} onChange={setSelection} />
+            {/* The transcripts can be here before the projects: a list that never loaded isn't an empty one. */}
+            {projectsLoading ? (
+              <LoadingStatus message="Loading projects…" className="text-sm text-muted">
+                <span aria-hidden="true">Loading projects…</span>
+              </LoadingStatus>
+            ) : projectError && tree.byId.size === 0 ? (
+              <p role="alert" className="text-sm text-muted">
+                We couldn&apos;t load your projects. <TryAgainLink onRetry={retryProjects} />
+              </p>
+            ) : (
+              <ProjectTreePicker tree={tree} value={selection} onChange={setSelection} />
+            )}
             <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setCreateOpen(true)}>
               New Project
             </Button>

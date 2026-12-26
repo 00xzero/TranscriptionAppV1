@@ -43,6 +43,29 @@ describe('MoveTranscriptDialog', () => {
     await waitFor(() => expect(moveTranscript).toHaveBeenCalledWith('t1', null))
   })
 
+  test('says when the projects are loading or could not be loaded, rather than offering only Unfiled', async () => {
+    const user = userEvent.setup()
+    const refetchProjects = vi.fn().mockResolvedValue(undefined)
+    const unread = { tree: buildProjectTree([]), createProject, refetchProjects }
+    const target = { id: 't1', title: 'Alpha', project_id: null }
+    mockUseProjectsData.mockReturnValue({ ...unread, projectsLoading: true })
+    const view = render(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
+    expect(screen.getByText('Loading projects…')).toBeInTheDocument()
+    expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
+
+    mockUseProjectsData.mockReturnValue({ ...unread, projectError: new Error('offline') })
+    view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('We couldn\'t load your projects.')
+    expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refetchProjects).toHaveBeenCalledTimes(1)
+
+    // A list that has loaded once stays through a later failure.
+    mockUseProjectsData.mockReturnValue({ ...unread, tree: buildProjectTree([destination]), projectError: new Error('offline') })
+    view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
+    expect(screen.getByRole('treeitem', { name: /Destination/ })).toBeInTheDocument()
+  })
+
   test('creates under the selected node and selects the new project', async () => {
     const user = userEvent.setup()
     render(<MoveTranscriptDialog onClose={vi.fn()} transcript={{ id: 't1', title: 'Alpha', project_id: 'current' }} />)
