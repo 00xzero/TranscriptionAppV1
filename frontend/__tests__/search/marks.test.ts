@@ -24,6 +24,7 @@ describe('markLine', () => {
     ['one word of two', 'The budget ran', [said('budget'), said('review')], ['budget'], null],
     ['punctuation, which asks for nothing', 'The budget ran', [said('budget'), { word: '–', found: true }], ['budget'], 'budget'],
     ['Japanese, beside a word', '来期の予算 budget', [{ plain: '予算', found: true }, said('budget')], ['予算', 'budget'], '予算 budget'],
+    ['a number however it was written, never inside a word', 'Someone read section one, then 1 and 10', [said('section'), said('1', 'one')], ['section', 'one', '1'], 'section one'],
     ['nothing for a word not found', 'A kestrel', [{ word: 'kestral', found: false }], [], null],
   ])('%s', (_name, line, meanings, spans, together) => {
     expect(marked(line, ...meanings)).toEqual({ spans, together })

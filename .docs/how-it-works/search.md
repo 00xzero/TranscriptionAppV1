@@ -11,8 +11,8 @@ The two are `SECURITY DEFINER` because row security keeps Postgres off the word 
 ## How words match
 
 - `core/search/query.ts` separates quotes and spaces, adds simple English endings and leaves out common words and single letters. It splits nothing else.
-- A number from 0 to 9 is looked for as a digit and as a word, because engines write either. One digit is never taken as the start of a longer number.
-- At most 12 terms are looked for. The dialog says so when a search has more, and still shows what the first 12 find.
+- A number from 0 to 9 is looked for as a digit and as a word, because engines write either. One digit is never taken as the start of a longer number, in names either.
+- At most 12 terms are looked for, a word typed twice being one. The dialog says so when a search has more, and still shows what the first 12 find.
 - `search_text` separates "Q3/Q4", "sign-off" and "kestrel.com", in lines and searches alike. The index stores its answers, so a migration that changes it must rebuild `segments_search_idx`, and `core/search/marks.ts` splits the same way.
 - What a word means is settled over the whole account, so a filter never changes it: its own forms; else, for the last word still being typed, words starting with it; else, only when asked with `p_near`, the closest spellings. A phrase is never widened.
 - Japanese has no spaces, so it is compared as plain text, without spellings.

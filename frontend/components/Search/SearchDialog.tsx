@@ -289,15 +289,16 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
 
 const NOBODY: NonNullable<Search['directory']['data']>['people'] = []
 
-const LEFT_OUT = `Only the first ${MAX_SEARCH_TERMS} words or phrases were searched, not counting common ones.`
+const LEFT_OUT = `Only the first ${MAX_SEARCH_TERMS} search terms were used.`
 
 /** The line above the results, and what a screen reader hears of it. */
-function summaryOf({ answer: { phase, results, retry } }: Search, nothing: boolean): { shown: ReactNode; said: string } {
+function summaryOf({ typed, answer: { phase, results, retry } }: Search, nothing: boolean): { shown: ReactNode; said: string } {
   if (phase === 'idle') return { shown: null, said: '' }
   if (phase === 'searching') return { shown: 'Searching…', said: '' }
   if (phase === 'spelling') return { shown: 'Checking spellings…', said: '' }
   if (phase === 'failed' || !results) return { shown: <span role="alert">That search didn’t work. <TryAgainLink onRetry={retry} /></span>, said: '' }
-  const { answer, request, typed } = results
+  const { answer, request } = results
+  // What is typed now: a word past the twelfth asks nothing new, so the results were for less.
   const leftOut = leavesTermsOut(typed)
   const said = (text: string) => leftOut ? `${text}. ${LEFT_OUT}` : text
   const shown = (text: ReactNode) => leftOut ? <>{text}<span className="mt-0.5 block">{LEFT_OUT}</span></> : text
@@ -325,7 +326,7 @@ function NothingFound({ search, onCleared }: { search: Search; onCleared: () => 
       : words ? `Without them there ${without.line_count === 1 ? 'is' : 'are'} ${plural(without.line_count, 'match', 'matches')} in ${plural(without.transcript_count, 'transcript', 'transcripts')}.`
         : `Without them there ${without.transcript_count === 1 ? 'is' : 'are'} ${countLabel(without.transcript_count, 'meeting', 'meetings')}.`
   }
-  if (leavesTermsOut(results.typed)) next = `${LEFT_OUT} ${next}`
+  if (leavesTermsOut(search.typed)) next = `${LEFT_OUT} ${next}`
   return (
     <EmptyPane>
       <EmptyState
@@ -333,7 +334,7 @@ function NothingFound({ search, onCleared }: { search: Search; onCleared: () => 
         titleAs="h3"
         figure="drawer"
         eyebrow="No results"
-        title={words ? `Nothing matches “${results.typed}”${filtered ? ' with these filters' : ''}` : 'No meetings match these filters'}
+        title={words ? `Nothing matches “${search.typed.trim()}”${filtered ? ' with these filters' : ''}` : 'No meetings match these filters'}
         description={next}
         action={filtered ? { label: 'Clear filters', onClick: () => { search.clearFilters(); onCleared() } } : undefined}
       />

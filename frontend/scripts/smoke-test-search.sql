@@ -98,7 +98,7 @@ FROM (VALUES
   (3, 31, 4000, '来期の予算を決めましょう。'),
   (3, null, 6000, 'Phase 1 is done.'),
   (3, null, 8000, 'Phase two is next.'),
-  (3, null, 10000, 'Phase 20 is far off.'),
+  (3, null, 10000, 'Phase 20 is far off, says someone.'),
   (4, null, 0, 'An unfinished platypus.'),
   (9, null, 0, 'The foreign kestrel wants a walrus and a kestrol.'),
   (9, null, 2000, '決算の話。')
@@ -159,6 +159,7 @@ SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('kestrel')), '
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('plan', 'plans'), '{"person_ids":["91000000-0000-0000-0000-000000000001"]}'), 'titles'), 'Zeppelin plans', 'someone chosen speaks in it');
 SELECT pg_temp.assert_eq(pg_temp.titles(pg_temp.find(pg_temp.word('plan', 'plans'), '{"person_ids":["91000000-0000-0000-0000-000000000002"]}'), 'titles'), '', 'a speaker whose last line was reassigned does not');
 
+SELECT pg_temp.assert_eq(pg_temp.lines(pg_temp.find(pg_temp.word('one', 'one', '1'))), 'Phase 1 is done.', 'nor inside "someone"');
 -- Filters that leave nothing say whether a title would match without them.
 CREATE FUNCTION pg_temp.hidden(terms jsonb) RETURNS text LANGUAGE sql AS $$
   SELECT (r ->> 'line_count') || '/' || (r ->> 'transcript_count') || ' ' || (r ->> 'title_match')

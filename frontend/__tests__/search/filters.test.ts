@@ -50,6 +50,14 @@ describe('names', () => {
     expect(match('Kestrel Advisory', 'estrel')).toBe(false)
   })
 
+  test('a digit is a whole number in a name', () => {
+    expect(match('Phase 2', 'phase 2')).toBe(true)
+    expect(match('Phase 20', 'phase 2')).toBe(false)
+    expect(match('Phase 20', 'phase 20')).toBe(true)
+    expect(match('Phase 20', '"phase 2"')).toBe(false)
+    expect(match('The Phase-2 site', '"phase 2"')).toBe(true)
+  })
+
   test('a spelling the search settled on finds the name too', () => {
     expect(match('Kestrel Advisory', 'kestrle')).toBe(false)
     expect(match('Kestrel Advisory', 'kestrle', 'kestrel')).toBe(true)

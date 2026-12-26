@@ -22,6 +22,7 @@ describe('searchTerms', () => {
     ['phase 20', ['phase', '20…'], 'one of more digits may be unfinished'],
     ['phase #2?', ['phase', '#2?'], 'punctuation around it changes nothing'],
     ['9', ['9'], 'a number alone'],
+    ['budget Budget review "budget" budget', ['budget', 'review', '"budget"'], 'a word typed twice is asked for once'],
     ['kestrel – & ""', ['kestrel'], 'punctuation alone'],
     ['予算', ['=予算'], 'Japanese'],
     ['税 "来期の 予算" AIの議論', ['=税', '=来期の 予算', '=AIの議論'], 'one character of it is enough, in quotes or mixed'],
@@ -37,7 +38,7 @@ describe('searchTerms', () => {
 
   test('tells when terms are left out, counting a phrase as one and common words not at all', () => {
     const twelve = Array.from({ length: 11 }, (_, i) => `word${i}`).join(' ') + ' "sign it off"'
-    expect(leavesTermsOut(`the ${twelve} and a`)).toBe(false)
+    expect(leavesTermsOut(`the ${twelve} and a word3`)).toBe(false)
     expect(leavesTermsOut(`${twelve} more`)).toBe(true)
   })
 })

@@ -18,7 +18,7 @@ const COMMON: ReadonlySet<string> = new Set((
 /** Engines write a small number either way, "section 5" or "section five", so each finds the other. */
 const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']
 /** The digit of a word that is one digit alone, whatever punctuation is around it: "5", "#5", "5?". */
-const loneDigit = (word: string) => /^[^\p{L}\p{N}]*([0-9])[^\p{L}\p{N}]*$/u.exec(word)?.[1]
+export const loneDigit = (word: string) => /^[^\p{L}\p{N}]*([0-9])[^\p{L}\p{N}]*$/u.exec(word)?.[1]
 
 /** Whether a word is too common to be searched for beside others, given in lower case. */
 export const isCommonWord = (word: string) => COMMON.has(word)
@@ -32,6 +32,8 @@ export const leavesTermsOut = (typed: string): boolean => allTerms(typed).length
 function allTerms(typed: string): SearchTerm[] {
   const text = typed.normalize('NFC').slice(0, MAX_SEARCH_LENGTH)
   const terms: SearchTerm[] = []
+  // Typed twice, a word asks for no more than once.
+  const seen = new Set<string>()
   // A quote still open is not a phrase yet: its words are looked for one by one.
   const parts = [...text.matchAll(/["“”„«»]([^"“”„«»]*)["“”„«»]|[^\s"“”„«»]+/gu)]
   const stillTyping = /[^\s"“”„«»]$/u.test(text)
@@ -40,6 +42,9 @@ function allTerms(typed: string): SearchTerm[] {
     const phrase = part[1]?.trim()
     const word = phrase ?? part[0]
     if (!LETTER_OR_DIGIT.test(word)) return
+    const key = `${phrase === undefined ? '' : '"'}${word.toLowerCase()}`
+    if (seen.has(key)) return
+    seen.add(key)
     // Japanese has no spaces between words, so one can't be looked for as a word.
     if (NO_SPACE_CHAR.test(word)) terms.push({ plain: word })
     else if (phrase !== undefined) terms.push({ phrase })

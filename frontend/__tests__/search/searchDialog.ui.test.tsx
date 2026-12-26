@@ -766,17 +766,19 @@ describe('filters', () => {
 
 test('says so when a search has more words than are looked for, whether it found something or not', async () => {
   const twelve = Array.from({ length: 12 }, (_, i) => `word${i}`).join(' ')
-  const note = /Only the first 12 words or phrases were searched/
+  const note = /Only the first 12 search terms were used\./
   search.mockImplementation(async ({ terms }) => 'word' in terms[0] && terms[0].word === 'word0'
     ? said('word0', [meeting('a', [line('l1', 0, 'word0 and the rest')])]) : answerWith())
   const { user } = await openWith()
   await user.click(box())
-  await user.paste(twelve)
+  await user.paste(`${twelve} `)
   await screen.findByRole('option', { name: /and the rest/ })
   expect(screen.queryByText(note)).not.toBeInTheDocument()
-  await user.paste(' extra')
+  // The first twelve are what they were, so nothing new is asked.
+  await user.paste('extra')
   expect(await screen.findByText(note, { selector: 'span' })).toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent(note)
+  expect(search).toHaveBeenCalledTimes(1)
   await user.clear(box())
   await user.paste(`nobody ${twelve}`)
   expect(await screen.findByText(/^Only the first 12.*Check the spelling/)).toBeInTheDocument()
