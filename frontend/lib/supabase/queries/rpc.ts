@@ -27,6 +27,7 @@ type RpcName = keyof Functions
 // widened. Each key must be a real argument of that function.
 type NullableArgs = CheckedArgs<{
     update_transcript_title_guarded: 'p_expected_title' | 'p_title'
+    set_transcript_meeting_date: 'p_expected_date' | 'p_meeting_date'
     split_segment: 'p_expected_speaker_id'
     rejoin_segments: 'p_expected_speaker_id' | 'p_expected_next_speaker_id'
     correct_segments_to_person: 'p_person_id' | 'p_new_person_name' | 'p_new_person_id'
@@ -51,20 +52,28 @@ function isSchema(value: unknown): value is z.ZodType {
     return typeof (value as { safeParse?: unknown } | null)?.safeParse === 'function'
 }
 
+type RpcCall = PromiseLike<{ data: unknown; error: unknown }> & { abortSignal(signal: AbortSignal): RpcCall }
+
 /**
  * Call a database function from the browser. A database error is thrown as
  * it came; an answer the schema can't read throws its ZodError, which callers
  * take as "the outcome is unknown". Without a schema the answer is ignored.
+ * A read may end with a signal that aborts it; never a write, whose outcome
+ * would then be unknown.
  */
 export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>]): Promise<T>
+export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>, AbortSignal | undefined]): Promise<T>
 export function callRpc<N extends RpcName>(name: N, ...rest: ArgsPart<N>): Promise<void>
 export async function callRpc(name: RpcName, ...rest: unknown[]): Promise<unknown> {
+    // Taken off whether or not it was given, so an undefined one isn't left as the last argument.
+    const signal = rest.at(-1) === undefined || rest.at(-1) instanceof AbortSignal ? (rest.pop() as AbortSignal | undefined) : undefined
     const schema = isSchema(rest.at(-1)) ? (rest.pop() as z.ZodType) : undefined
     const client = createClient()
     // The one cast: supabase-js can't type rpc() while the name is still a type
     // parameter, nor the null arguments above. The signatures check callers.
-    const rpc = client.rpc.bind(client) as unknown as (fn: string, args?: unknown) => PromiseLike<{ data: unknown; error: unknown }>
-    const { data, error } = await (rest.length === 0 ? rpc(name) : rpc(name, rest[0]))
+    const rpc = client.rpc.bind(client) as unknown as (fn: string, args?: unknown) => RpcCall
+    const call = rest.length === 0 ? rpc(name) : rpc(name, rest[0])
+    const { data, error } = await (signal ? call.abortSignal(signal) : call)
     if (error) throw error
     return schema?.parse(data)
 }

@@ -7,6 +7,13 @@ export function formatPeopleDate(iso: string, dates: DateWriter): string {
   return dates.day(iso, (date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))
 }
 
+/** A share of the speaking, given as a fraction: `31%`, or `<1%` for someone who barely spoke. */
+export function formatShare(share: number): string {
+  if (share <= 0) return '0%'
+  const percent = Math.round(share * 100)
+  return percent === 0 ? '<1%' : `${percent}%`
+}
+
 /**
  * How long someone spoke in a transcript and their share of all its speaking:
  * `15 mins · 21% of the talking`. A share under half a percent reads `<1%`;

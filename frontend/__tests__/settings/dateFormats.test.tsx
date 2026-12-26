@@ -4,7 +4,6 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { PersonRow } from '@/components/People/PersonRow'
 import { TranscriptListItem } from '@/app/(app)/transcripts/TranscriptListItem'
 import { makeTranscript } from '@/__tests__/projects/fixtures'
-import { formatTranscriptDate } from '@/app/(app)/editor/[id]/utils'
 import { writeDate, writeTime } from '@/core/dates/write'
 import { DateFormatsProvider, dateWriter } from '@/lib/settings/DateFormats'
 import { updatePreferences } from '@/lib/settings/preferences'
@@ -35,8 +34,16 @@ describe('dates and times', () => {
     const automatic = dateWriter('automatic', 'automatic')
     expect(automatic.moment(iso)).toBe(moment.toLocaleString())
     expect(automatic.day(iso, () => 'its own words')).toBe('its own words')
-    expect(formatTranscriptDate('2023-10-24T12:00:00Z', 'UTC')).toBe('OCT 24, 2023')
-    expect(formatTranscriptDate(iso, undefined, 'day-first')).toBe('05/03/2026')
+    expect(automatic.calendarDay('2026-03-05')).toBe('Mar 5, 2026')
+  })
+
+  it('are written for a meeting’s day too, and for a run of days', () => {
+    const chosen = dateWriter('day-first', 'automatic')
+    expect(chosen.calendarDay('2026-03-05')).toBe('05/03/2026')
+    expect(chosen.calendarDays({ from: '2026-03-05', to: '2026-04-20' })).toBe('05/03/2026 – 20/04/2026')
+    expect(chosen.calendarDays({ from: '2026-04-01', to: '2026-04-30' })).toBe('April 2026')
+    expect(dateWriter('month-first', 'automatic').calendarDay('2026-03-05')).toBe('03/05/2026')
+    expect(dateWriter('iso', 'automatic').calendarDay('2026-03-05')).toBe('2026-03-05')
   })
 
   it('can have only one of the two chosen', () => {

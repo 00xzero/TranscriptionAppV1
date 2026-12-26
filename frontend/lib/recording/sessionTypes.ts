@@ -37,6 +37,8 @@ export interface RecoverableInfo {
   codecExtension: 'webm' | 'mp4' | null
   bytesSoFar: number
   createdAt: number
+  /** The local day recording began, as far as the saved session says. */
+  startedOn: string | null
   /** Number of other valid orphans waiting (for "1 of N" display). */
   remainingCount: number
   /** Audio is readable, but its saved options, format or marker prohibit upload. */
@@ -55,6 +57,8 @@ export interface SessionSnapshot {
   title: string | null
   generatedTitle: string | null
   startedAt: number | null
+  /** The calendar day it started, where it started: worked out later, a flight could change it. */
+  startedOn: string | null
   lastResumeAt: number | null
   pausedAccumulatedMs: number
   errorMessage: string | null
@@ -104,6 +108,8 @@ export interface FinalizedRecording {
   keyTerms: string[]
   transcriptionOptions: TranscriptionOptions
   projectId: string | null
+  /** The local day recording began: the meeting's, however late or far away it is saved. */
+  startedOn: string | null
 }
 
 export interface LiveCaptureRuntime {
@@ -161,6 +167,7 @@ export const IDLE_SNAPSHOT: SessionSnapshot = Object.freeze({
   title: null,
   generatedTitle: null,
   startedAt: null,
+  startedOn: null,
   lastResumeAt: null,
   pausedAccumulatedMs: 0,
   errorMessage: null,

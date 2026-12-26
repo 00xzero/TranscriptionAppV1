@@ -55,6 +55,27 @@ export function ListRowSkeleton() {
   )
 }
 
+/** A transcript as two lines of text, for a list inside a dialog. `action` stands outside the link. */
+export function CompactTranscriptRow({ id, title, detail, action, testId }: {
+  id: string
+  title: string
+  detail: ReactNode
+  action?: ReactNode
+  testId?: string
+}) {
+  return (
+    <div data-testid={testId} className="group flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-subtle">
+      <Link href={`/editor/${id}`} prefetch={false} title={`Open ${title}`} className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-ink transition-colors group-hover:text-trust-blue dark:text-paper">
+          {title}
+        </p>
+        <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">{detail}</p>
+      </Link>
+      {action}
+    </div>
+  )
+}
+
 interface ListRowProps {
   testId: string
   /** Omit to render the row's main area inert. */

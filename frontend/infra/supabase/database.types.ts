@@ -518,6 +518,7 @@ export type Database = {
       }
       transcripts: {
         Row: {
+          capture_source: string | null
           created_at: string
           detect_speakers: boolean
           duration_seconds: number | null
@@ -528,6 +529,7 @@ export type Database = {
           key_terms: string[]
           language: string
           mask_profanity: boolean
+          meeting_date: string | null
           project_id: string | null
           source_object_key: string | null
           status: string
@@ -542,6 +544,7 @@ export type Database = {
           waveform_version: number | null
         }
         Insert: {
+          capture_source?: string | null
           created_at?: string
           detect_speakers?: boolean
           duration_seconds?: number | null
@@ -552,6 +555,7 @@ export type Database = {
           key_terms?: string[]
           language?: string
           mask_profanity?: boolean
+          meeting_date?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -566,6 +570,7 @@ export type Database = {
           waveform_version?: number | null
         }
         Update: {
+          capture_source?: string | null
           created_at?: string
           detect_speakers?: boolean
           duration_seconds?: number | null
@@ -576,6 +581,7 @@ export type Database = {
           key_terms?: string[]
           language?: string
           mask_profanity?: boolean
+          meeting_date?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -853,6 +859,10 @@ export type Database = {
         Args: { p_ids: string[]; p_project_id: string }
         Returns: string[]
       }
+      near_words: {
+        Args: { p_word: string; p_words: string[] }
+        Returns: string[]
+      }
       people_directory: { Args: never; Returns: Json }
       project_branch_ids: {
         Args: { p_id: string; p_user: string }
@@ -1010,6 +1020,107 @@ export type Database = {
         Args: { p_job_id: string; p_payload: Json; p_transcript_id: string }
         Returns: Json
       }
+      search_check_time_zone: {
+        Args: { p_time_zone: string }
+        Returns: undefined
+      }
+      search_filters: {
+        Args: { p_filters: Json; p_user: string }
+        Returns: Record<string, unknown>
+      }
+      search_lines: {
+        Args: {
+          p_from: string
+          p_people: string[]
+          p_plain: string[]
+          p_projects: string[]
+          p_query: unknown
+          p_ranked: boolean
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_unnamed: boolean
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          id: string
+          rank: number
+          said: boolean
+          start_ms: number
+          transcript_id: string
+          unnamed: boolean
+        }[]
+      }
+      search_meeting_days: {
+        Args: { p_filters: Json; p_time_zone: string }
+        Returns: Json
+      }
+      search_meetings: {
+        Args: {
+          p_from: string
+          p_people: string[]
+          p_projects: string[]
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_unnamed: boolean
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          duration_seconds: number
+          id: string
+          meeting_date: string
+          title: string
+        }[]
+      }
+      search_said: {
+        Args: { p_query: unknown; p_user: string }
+        Returns: boolean
+      }
+      search_scope: {
+        Args: {
+          p_from: string
+          p_projects: string[]
+          p_tags: string[]
+          p_time_zone: string
+          p_to: string
+          p_user: string
+        }
+        Returns: {
+          created_at: string
+          day: string
+          duration_seconds: number
+          id: string
+          meeting_date: string
+          title: string
+        }[]
+      }
+      search_stem: { Args: { p_word: string }; Returns: string }
+      search_terms: {
+        Args: { p_near: boolean; p_terms: Json; p_user: string }
+        Returns: Record<string, unknown>
+      }
+      search_text: { Args: { p_text: string }; Returns: string }
+      search_title_matches: {
+        Args: { p_plain: string[]; p_query: unknown; p_title: string }
+        Returns: boolean
+      }
+      search_transcripts: {
+        Args: {
+          p_filters: Json
+          p_line_offset?: number
+          p_near?: boolean
+          p_terms: Json
+          p_time_zone: string
+          p_transcript_id?: string
+          p_transcript_offset?: number
+        }
+        Returns: Json
+      }
       set_person_color: {
         Args: { p_color: string; p_expected_color: string; p_person_id: string }
         Returns: {
@@ -1123,6 +1234,45 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_transcript_meeting_date: {
+        Args: {
+          p_expected_date: string
+          p_meeting_date: string
+          p_transcript_id: string
+        }
+        Returns: {
+          capture_source: string | null
+          created_at: string
+          detect_speakers: boolean
+          duration_seconds: number | null
+          engine: string
+          engine_model: string | null
+          id: string
+          keep_filler_words: boolean | null
+          key_terms: string[]
+          language: string
+          mask_profanity: boolean
+          meeting_date: string | null
+          project_id: string | null
+          source_object_key: string | null
+          status: string
+          title: string | null
+          updated_at: string
+          upload_intent_id: string | null
+          user_id: string
+          waveform_object_key: string | null
+          waveform_points_per_second: number | null
+          waveform_retries: number
+          waveform_status: string
+          waveform_version: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "transcripts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       sorted_distinct: { Args: { p_values: unknown }; Returns: unknown }
       speaker_palette: { Args: never; Returns: string[] }
       split_segment: {
@@ -1175,6 +1325,7 @@ export type Database = {
           name: string
         }[]
       }
+      transcript_opening: { Args: { p_transcript_id: string }; Returns: Json }
       transition_job_status: {
         Args: {
           p_context?: string
@@ -1207,6 +1358,7 @@ export type Database = {
           p_transcript_id: string
         }
         Returns: {
+          capture_source: string | null
           created_at: string
           detect_speakers: boolean
           duration_seconds: number | null
@@ -1217,6 +1369,7 @@ export type Database = {
           key_terms: string[]
           language: string
           mask_profanity: boolean
+          meeting_date: string | null
           project_id: string | null
           source_object_key: string | null
           status: string

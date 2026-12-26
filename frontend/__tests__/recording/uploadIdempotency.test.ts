@@ -564,9 +564,18 @@ test('create preserves project, key terms, engine options and shortened filename
   await runCaptureUpload(file, '', ['alpha', 'beta'], { userId: 'u', uploadIntentId: 'intent-1', submission: context,
     projectId: 'project-1', transcriptionOptions: options })
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
-    project_id: 'project-1', key_terms: ['alpha', 'beta'], transcription_options: options,
+    capture_source: 'file', project_id: 'project-1', key_terms: ['alpha', 'beta'], transcription_options: options,
     title: 'a'.repeat(TEXT_LIMITS.transcriptTitle - 1) + '…',
   })
+})
+
+test('a retry sends the day the recording started, not the day of the retry', async () => {
+  fetchMock.mockReset().mockResolvedValue(response(503, {}))
+  const submit = (meetingDate: string) => runCaptureUpload(file, 'Title', [], { userId: 'u', uploadIntentId: 'intent-1',
+    submission: context, meetingDate })
+  await submit('2026-05-04')
+  await submit('2026-05-06')
+  expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).meeting_date)).toEqual(['2026-05-04', '2026-05-04'])
 })
 
 test.each(['refused', 'unknown'] as const)('project_missing survives saved outcome %s', async mode => {

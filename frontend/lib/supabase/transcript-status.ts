@@ -10,7 +10,7 @@ const INVALID_ID = '22P02'
 export async function fetchEditorPageMetadata(supabase: DbClient, transcriptId: string) {
   const { data, error } = await supabase
     .from('transcripts')
-    .select('status, title, project_id, created_at, engine, engine_model, duration_seconds, waveform_status')
+    .select('status, title, project_id, created_at, meeting_date, engine, engine_model, duration_seconds, waveform_status')
     .eq('id', transcriptId)
     .maybeSingle()
   return {

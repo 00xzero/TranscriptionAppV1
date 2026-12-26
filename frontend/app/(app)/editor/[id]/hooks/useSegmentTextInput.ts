@@ -1,5 +1,6 @@
 import React from 'react'
 import type { SelectionText, TextInput } from '@/core/editor/typing-steps'
+import { dialogOpen } from '@/lib/dialogOpen'
 import { undoShortcut } from '@/lib/editor/undoShortcut'
 import type { TranscriptLook } from '@/lib/settings/transcriptLook'
 import type { CaretHint } from './useTranscriptMutations'
@@ -100,7 +101,8 @@ export function useSegmentTextInput({
     const listener = (e: InputEvent) => {
       if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') {
         e.preventDefault()
-        onHistory(e.inputType === 'historyUndo' ? 'undo' : 'redo')
+        // The browser's own undo reaches this field from anywhere on the page, a dialog over it included.
+        if (!dialogOpen()) onHistory(e.inputType === 'historyUndo' ? 'undo' : 'redo')
         return
       }
       // A move within the field is one edit. Safari sends the drop's

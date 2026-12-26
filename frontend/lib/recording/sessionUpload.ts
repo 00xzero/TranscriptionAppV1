@@ -101,6 +101,7 @@ export async function runRecordingSubmission(
       submission,
       recoveredTitle,
       projectId: recording.projectId,
+      meetingDate: recording.startedOn ?? undefined,
       transcriptionOptions: recording.transcriptionOptions,
       signal: controller.signal,
       onProgress: (stage) => {

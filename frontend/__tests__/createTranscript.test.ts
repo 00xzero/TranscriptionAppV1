@@ -365,3 +365,19 @@ describe('POST /api/transcripts', () => {
     expect(transcripts.insertMock).not.toHaveBeenCalled()
   })
 })
+
+test.each([
+  ['2026-05-06', '2026-05-06'],
+  // A device whose clock is wrong must still be able to save its recording.
+  ['2999-01-01', null],
+  ['1026-05-06', null],
+  ['2026-02-31', null],
+  ['not a day', null],
+  [undefined, null],
+])('stores the day sent as %j as %j', async (sent, stored) => {
+  getCurrentUserMock.mockResolvedValue({ id: '00000000-0000-0000-0000-000000000001', email: '' })
+  const transcripts = makeTranscriptTable({ insertResults: [{ data: makeRow(), error: null }] })
+  const response = await postTranscript(transcripts, { filename: 'audio.webm', meeting_date: sent })
+  expect(response.status).toBe(200)
+  expect(transcripts.insertMock).toHaveBeenCalledWith(expect.objectContaining({ meeting_date: stored }))
+})

@@ -25,6 +25,8 @@ export function useTranscriptSync({
 }) {
   const [syncDirection, setSyncDirection] = useState<'up' | 'down'>('down')
   const [scrollParent, setScrollParent] = useState<HTMLElement | null>(null)
+  const [listStarted, setListStarted] = useState(false)
+  const [listDrawn, setListDrawn] = useState(false)
   const [waveformCollapsed, setWaveformCollapsed] = useState(false)
   const [expandedWaveformHeight, setExpandedWaveformHeight] = useState(DEFAULT_EXPANDED_WAVEFORM_HEIGHT_PX)
 
@@ -221,6 +223,7 @@ export function useTranscriptSync({
 
   const handleRangeChanged = useCallback((range: ListRange) => {
     visibleRangeRef.current = range
+    setListStarted(true)
     if (rangeUpdatePending.current) return
     rangeUpdatePending.current = true
     // Virtuoso can report from a child layout effect before segmentsRef has
@@ -230,6 +233,21 @@ export function useTranscriptSync({
       updateSyncDirection()
     })
   }, [updateSyncDirection])
+
+  // Virtuoso first draws one row to measure it, on a page still one screen
+  // tall, and only later makes room for the rest: padding for the rows not drawn.
+  useEffect(() => {
+    if (!listStarted || listDrawn) return
+    const list = transcriptScrollRef.current?.querySelector<HTMLElement>('[data-testid="virtuoso-item-list"]')
+    if (!list) return
+    const check = () => {
+      if (list.childElementCount >= segmentsRef.current.length || parseFloat(list.style.paddingBottom) > 0) setListDrawn(true)
+    }
+    check()
+    const changes = new MutationObserver(check)
+    changes.observe(list, { attributes: true, attributeFilter: ['style'], childList: true })
+    return () => changes.disconnect()
+  }, [listStarted, listDrawn])
 
   useEffect(() => {
     updateSyncDirection()
@@ -319,6 +337,8 @@ export function useTranscriptSync({
     resumeFollow,
     suspendFollow,
     scrollParent,
+    /** Whether the list has its full height. A scroll asked for before that can be lost. */
+    listDrawn,
     waveformCollapsed, setWaveformCollapsed,
     expandedWaveformContainerRef,
     expandedWaveformHeight,

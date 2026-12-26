@@ -7,7 +7,6 @@ import {
   groupSourceWords,
   createSegmentLocator,
   findCurrentTokenIndex,
-  formatTranscriptDate,
   getNextWaveformCollapsed,
 } from '../../app/(app)/editor/[id]/utils'
 
@@ -210,17 +209,6 @@ describe('findCurrentTokenIndex', () => {
   it('makes the last of tokens sharing a start time current', () => {
     expect(findCurrentTokenIndex(tokens, 400)).toBe(2)
     expect(findCurrentTokenIndex(tokens, 899)).toBe(2)
-  })
-})
-
-describe('formatTranscriptDate', () => {
-  it('formats a date string', () => {
-    const result = formatTranscriptDate('2023-10-24T12:00:00Z')
-    expect(result).toMatch(/OCT\s+24,\s+2023/)
-  })
-
-  it('returns empty string for null', () => {
-    expect(formatTranscriptDate(null)).toBe('')
   })
 })
 

@@ -24,7 +24,7 @@ const reloadContent = vi.fn()
 const refreshSpeakers = async () => true
 const seed = (waveform_status: WaveformStatus): EditorTranscript => ({
   title: 'Title', project_id: null, status: 'completed', waveform_status,
-  created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null, duration_seconds: 60,
+  created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null, duration_seconds: 60, meeting_date: null,
 })
 const answer = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body })
 let artifact: unknown

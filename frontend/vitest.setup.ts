@@ -112,13 +112,14 @@ vi.mock('./lib/supabase/queries', async () => {
     fetchTranscriptById: vi.fn().mockResolvedValue({
       id: 'p1', title: 'Test Transcript', status: 'completed', project_id: null,
       created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null,
-      duration_seconds: null, waveform_status: 'skipped',
+      duration_seconds: null, meeting_date: null, waveform_status: 'skipped',
     }),
     fetchJobErrors: vi.fn().mockResolvedValue(new Map()),
     fetchTranscriptWaveformStatus: vi.fn().mockResolvedValue('skipped'),
     fetchSegments: vi.fn().mockResolvedValue([]),
     // The editor's guarded writes answer with what they wrote.
     updateTranscriptTitleGuarded: vi.fn(async (id: string, _expected: string | null, title: string | null) => ({ id, title })),
+    setTranscriptMeetingDate: vi.fn(async (id: string, _expected: string | null, meeting_date: string | null) => ({ id, meeting_date })),
     setSegmentTexts: vi.fn(async (edits: { segment_id: string; text: string; expected_revision: number }[]) =>
       edits.map((edit) => ({ id: edit.segment_id, text: edit.text, revision: edit.expected_revision }))),
     reassignSegments: vi.fn().mockResolvedValue([]),

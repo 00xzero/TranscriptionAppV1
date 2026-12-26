@@ -1,6 +1,4 @@
 import { EditorEmbeddedWordSchema, EditorSourceWordSchema, type EditorEmbeddedWord } from '@/contracts/editor'
-import type { DateFormat } from '@/contracts/preferences'
-import { writeDate } from '@/core/dates/write'
 import type { EditorWord } from './types'
 
 export const SAVE_DEBOUNCE_MS = 500
@@ -194,14 +192,6 @@ export function createSegmentLocator(
  */
 export function findCurrentTokenIndex(tokens: readonly { startMs: number }[], ms: number): number {
   return lastStartedIndex(tokens, ms, (t) => t.startMs)
-}
-
-// "OCT 24, 2023", in the reader's time zone unless one is given. A way chosen in Settings is always in the reader's.
-export const formatTranscriptDate = (dateStr: string | null, timeZone?: string, format: DateFormat = 'automatic'): string => {
-  if (!dateStr) return ''
-  const d = new Date(dateStr)
-  if (format !== 'automatic') return writeDate(d, format)
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).toUpperCase()
 }
 
 export function shouldCollapseWaveform(

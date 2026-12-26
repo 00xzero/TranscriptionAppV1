@@ -5,7 +5,10 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ClearButton } from '@/components/ui/clear-button'
+import { foundTextClassName, resultClassName } from '@/components/ui/found'
 import { IconButton } from '@/components/ui/icon-button'
+import { StepArrows, usePressedKey } from '@/components/ui/step-arrows'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { cn } from '@/lib/utils'
 import { Toggle } from '@/components/ui/toggle'
@@ -87,14 +90,11 @@ function FindResults({ matches, segments, matchIndex, onMatchClick }: Pick<
               type="button"
               title={current ? 'Current match' : 'Jump to this match'}
               aria-current={current || undefined}
-              className={`w-full rounded-lg border px-3 py-2 text-left text-sm font-mono leading-relaxed transition-colors ${current
-                ? 'border-trust-blue/30 bg-trust-blue/10 dark:bg-trust-blue/15'
-                : 'border-transparent hover:bg-ink/5 dark:hover:bg-paper/5'
-                }`}
+              className={cn('w-full px-3 py-2 text-left text-sm font-mono leading-relaxed', resultClassName(current))}
               onClick={() => onMatchClick(i)}
             >
               <span className="text-muted dark:text-paper/50">{from > 0 ? '...' : ''}{text.slice(from, match.index)}</span>
-              <span className="rounded-sm bg-warm-highlight px-0.5 text-ink dark:bg-trust-blue dark:text-solid-foreground">{text.slice(match.index, end)}</span>
+              <span className={foundTextClassName}>{text.slice(match.index, end)}</span>
               <span className="text-muted dark:text-paper/50">{text.slice(end, to)}{to < text.length ? '...' : ''}</span>
             </button>
           </div>
@@ -160,9 +160,7 @@ export default function FindReplaceModal({
   const findInputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(false)
   const restoreOnExternalCloseRef = useRef(true)
-  const [flashUp, setFlashUp] = useState(false)
-  const [flashDown, setFlashDown] = useState(false)
-  const [flashEsc, setFlashEsc] = useState(false)
+  const [pressed, press] = usePressedKey()
 
   useLayoutEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -191,21 +189,19 @@ export default function FindReplaceModal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowUp') {
         e.preventDefault()
-        setFlashUp(true)
-        setTimeout(() => setFlashUp(false), 150)
+        press(e.key)
         if (canNavigate) onPrev()
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault()
-        setFlashDown(true)
-        setTimeout(() => setFlashDown(false), 150)
+        press(e.key)
         if (canNavigate) onNext()
       }
     }
 
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, onPrev, onNext, canNavigate])
+  }, [open, onPrev, onNext, canNavigate, press])
 
 
   return (
@@ -226,8 +222,7 @@ export default function FindReplaceModal({
         }}
         onEscapeKeyDown={(event) => {
           event.preventDefault()
-          setFlashEsc(true)
-          setTimeout(() => setFlashEsc(false), 150)
+          press('Escape')
           setTimeout(() => handleClose(), 80)
         }}
       >
@@ -319,36 +314,15 @@ export default function FindReplaceModal({
 
         <div className="flex h-10 items-center justify-between border-t border-border bg-subtle px-5">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onPrev}
-              disabled={!canNavigate}
-              aria-label="Previous match"
-              title="Previous match"
-              className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors disabled:opacity-30 ${flashUp
-                ? 'border-ink/20 bg-ink/10 text-ink/80 dark:border-paper/20 dark:bg-paper/10 dark:text-paper/70'
-                : 'border-ink/10 bg-ink/5 text-ink/60 hover:bg-ink/10 dark:border-paper/10 dark:bg-paper/5 dark:text-paper/50 dark:hover:bg-paper/10'
-                }`}
-            >
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 15l7-7 7 7" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={onNext}
-              disabled={!canNavigate}
-              aria-label="Next match"
-              title="Next match"
-              className={`flex h-7 w-7 items-center justify-center rounded-md border transition-colors disabled:opacity-30 ${flashDown
-                ? 'border-ink/20 bg-ink/10 text-ink/80 dark:border-paper/20 dark:bg-paper/10 dark:text-paper/70'
-                : 'border-ink/10 bg-ink/5 text-ink/60 hover:bg-ink/10 dark:border-paper/10 dark:bg-paper/5 dark:text-paper/50 dark:hover:bg-paper/10'
-                }`}
-            >
-              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
+            <StepArrows
+              previous="Previous match"
+              next="Next match"
+              pressed={pressed}
+              onPrevious={onPrev}
+              onNext={onNext}
+              canPrevious={canNavigate}
+              canNext={canNavigate}
+            />
             {textState === 'shown' ? (
               <span
                 data-testid="match-summary"
@@ -365,20 +339,13 @@ export default function FindReplaceModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClear}
-              title="Clear search"
-              className="text-[11px] font-mono text-muted transition-colors hover:text-ink dark:text-paper/40 dark:hover:text-paper"
-            >
-              Clear
-            </button>
+            <ClearButton onClick={onClear} />
             <button
               type="button"
               onClick={() => handleClose()}
               aria-label="Close find/replace (Esc)"
               title="Close (Esc)"
-              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${flashEsc
+              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-mono transition-colors ${pressed === 'Escape'
                 ? 'border-ink/20 bg-ink/10 text-ink/80 dark:border-paper/20 dark:bg-paper/10 dark:text-paper/50'
                 : 'border-ink/10 bg-ink/5 text-ink/70 hover:bg-ink/10 dark:border-paper/10 dark:bg-paper/5 dark:text-paper/30 dark:hover:bg-paper/10'
                 }`}

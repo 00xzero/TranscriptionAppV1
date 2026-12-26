@@ -3,6 +3,7 @@ import { act, createEvent, fireEvent, render, screen } from '@testing-library/re
 import TranscriptSegmentCard, { type TranscriptSegmentCardProps } from '@/app/(app)/editor/[id]/components/TranscriptSegmentCard'
 import { useEditorKeyboardShortcuts } from '@/app/(app)/editor/[id]/hooks/useEditorKeyboardShortcuts'
 import { createPlaybackClock } from '@/app/(app)/editor/[id]/playbackClock'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Seg } from '@/app/(app)/editor/[id]/types'
 
@@ -260,6 +261,15 @@ describe('the undo history from the segment editor', () => {
     // Outside any field, the editor-wide shortcut undoes.
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     expect(windowUndo).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels the browser\'s undo while a dialog covers the transcript', () => {
+    const { props, textarea } = setup()
+    render(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Search</DialogTitle></DialogContent></Dialog>)
+    const undo = new InputEvent('beforeinput', { inputType: 'historyUndo', bubbles: true, cancelable: true })
+    textarea.dispatchEvent(undo)
+    expect(undo.defaultPrevented).toBe(true)
+    expect(props.onHistory).not.toHaveBeenCalled()
   })
 
   it('routes the browser menu\'s undo to the history and cancels its own', () => {

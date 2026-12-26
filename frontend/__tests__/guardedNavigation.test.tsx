@@ -59,6 +59,19 @@ describe('guarded navigation', () => {
     }
   })
 
+  it('asks the editor nothing for a link that stopped itself', () => {
+    const leave = vi.fn()
+    const remove = setLeaveGuard({ pending: () => true, leave, unsavedTexts: () => [] })
+    try {
+      render(<GuardedLink href="/projects" onNavigate={(event) => event.preventDefault()}>Projects</GuardedLink>)
+      fireEvent.click(screen.getByText('Projects'))
+      expect(linkNavigateMock).not.toHaveBeenCalled()
+      expect(leave).not.toHaveBeenCalled()
+    } finally {
+      remove()
+    }
+  })
+
   it('lets navigation through once the editor has nothing waiting', () => {
     const remove = setLeaveGuard({ pending: () => false, leave: vi.fn(), unsavedTexts: () => [] })
     try {

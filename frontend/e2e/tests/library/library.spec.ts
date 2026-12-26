@@ -1,24 +1,6 @@
 import { db, expect, test } from '../../fixtures'
-import { storedFiles, transcriptId, upload } from '../../steps'
+import { moveTranscript, newProject, storedFiles, transcriptId, upload } from '../../steps'
 import type { Page } from '@playwright/test'
-
-async function createProject(page: Page, name: string) {
-  await page.goto('/projects')
-  await page.getByRole('button', { name: 'New Project' }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'New Project' })
-  await dialog.getByRole('textbox', { name: 'Project name' }).fill(name)
-  await dialog.getByRole('button', { name: 'Create' }).click()
-  await expect(dialog).toBeHidden()
-}
-
-async function moveTo(page: Page, title: string, project: string) {
-  await page.getByRole('button', { name: `More options for ${title}` }).click()
-  await page.getByRole('menuitem', { name: 'Move to Project…' }).click()
-  const dialog = page.getByRole('dialog', { name: `Move “${title}”` })
-  await dialog.getByRole('treeitem', { name: project }).click()
-  await dialog.getByRole('button', { name: 'Move', exact: true }).click()
-  await expect(dialog).toBeHidden()
-}
 
 async function deleteFromList(page: Page, title: string) {
   await page.goto('/transcripts')
@@ -46,13 +28,13 @@ test('deleting a transcript removes it and its files', async ({ page, account })
 })
 
 test('deleting a project deletes what is in it, files included', async ({ page, account }) => {
-  await createProject(page, 'Finished client')
+  await newProject(page, 'Finished client')
   await page.goto('/')
   await upload(page, 'Client call')
   const id = await transcriptId(account, 'Client call')
   await expect.poll(() => storedFiles(account)).toHaveLength(3)
   await page.goto('/transcripts')
-  await moveTo(page, 'Client call', 'Finished client')
+  await moveTranscript(page, 'Client call', 'Finished client')
 
   await page.goto('/projects')
   await page.getByRole('button', { name: 'More options for Finished client' }).click()
@@ -68,7 +50,7 @@ test('deleting a project deletes what is in it, files included', async ({ page, 
 })
 
 test('a moved and tagged transcript is found by its tag, and another tab follows', async ({ page, account, context }) => {
-  await createProject(page, 'Research')
+  await newProject(page, 'Research')
   await page.goto('/')
   await upload(page, 'Interview one')
   await upload(page, 'Interview two')
@@ -81,7 +63,7 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   await expect(seen).toContainText('Unfiled')
 
   await page.goto('/transcripts')
-  await moveTo(page, 'Interview one', 'Research')
+  await moveTranscript(page, 'Interview one', 'Research')
   await page.getByRole('button', { name: 'More options for Interview one' }).click()
   await page.getByRole('menuitem', { name: 'Tags…' }).click()
   await page.getByRole('combobox', { name: 'Search or create a tag' }).fill('follow-up')
@@ -97,7 +79,7 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
 })
 
 test('changing something another tab has deleted says what is gone', { tag: '@full' }, async ({ page, account, context }) => {
-  await createProject(page, 'Short lived')
+  await newProject(page, 'Short lived')
   await page.goto('/')
   await upload(page, 'Old call')
   await transcriptId(account, 'Old call')
@@ -149,13 +131,13 @@ test('a list left open follows what another tab adds, renames and deletes', { ta
 })
 
 test('a project delete whose answer is lost can be finished by trying again', async ({ page, account }) => {
-  await createProject(page, 'Half gone')
+  await newProject(page, 'Half gone')
   await page.goto('/')
   await upload(page, 'Inside it')
   await transcriptId(account, 'Inside it')
   await expect.poll(() => storedFiles(account)).toHaveLength(3)
   await page.goto('/transcripts')
-  await moveTo(page, 'Inside it', 'Half gone')
+  await moveTranscript(page, 'Inside it', 'Half gone')
 
   // The server does the work, and the connection drops before it can say so.
   const DELETE = '**/api/projects/*/delete'
