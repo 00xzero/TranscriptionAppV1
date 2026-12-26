@@ -196,8 +196,10 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
       changeFilters(id ? withFilter(chosenFilters, { kind: 'project', id }) : chosenFilters.filter(({ kind }) => kind !== 'project'))
     },
     clearFilters: () => changeFilters([]),
-    /** Starts over: the words and every filter. */
+    /** Starts over: the words and every filter, the page's own project too, which may still be loading. */
     clear: () => {
+      setSeenVisit(visit)
+      setSeededProject(pageProject ?? null)
       setTyped('')
       changeFilters([])
     },

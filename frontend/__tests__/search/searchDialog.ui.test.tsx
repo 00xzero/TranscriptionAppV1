@@ -602,6 +602,16 @@ describe('filters', () => {
     expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
   })
 
+  test('Clear while they load is not undone when they are in', async () => {
+    mocks.pathname = `/projects/${project.id}`
+    mocks.projects = { ...projectProviderData([]), projectsLoading: true }
+    const { user, rerender } = await openWith('risk')
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    mocks.projects = projectProviderData([project])
+    rerender(app())
+    expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
+  })
+
   test('choosing all projects again keeps the place in the list', async () => {
     search.mockResolvedValue(said('risk', [meeting('a', [line('l1', 0, 'first risk'), line('l2', 1000, 'second risk')])]))
     const { user } = await openWith('risk')
