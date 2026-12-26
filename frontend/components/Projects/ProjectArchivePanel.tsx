@@ -308,7 +308,7 @@ export function ProjectArchivePanel() {
                   isCollapsed={isCollapsed}
                 />
                 <PinnedRow
-                  href="/projects#unfiled"
+                  href="/unfiled"
                   icon={<Inbox className="h-4 w-4" aria-hidden="true" />}
                   label="Unfiled"
                   count={isLoading ? null : unfiledCount}

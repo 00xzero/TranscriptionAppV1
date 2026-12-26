@@ -7,12 +7,10 @@ export function ProjectsEmptyState({ variant, onAction }: { variant: ProjectsEmp
     // Nothing unfiled is good news: everything has a project.
     return (
       <EmptyState
-        size="compact"
         figure="drawer"
         eyebrow="Unfiled"
         title="Everything’s filed"
         description="Transcripts that aren’t in a project yet will wait here."
-        titleAs="h3"
       />
     )
   }

@@ -1,8 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
 import { ErrorFallback } from '@/components/ErrorFallback'
-import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
@@ -10,24 +8,19 @@ import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
 import { ProjectRow } from '@/components/Projects/ProjectRow'
 import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import { TranscriptSection } from '@/components/Projects/TranscriptSection'
 import {
   descendantCount,
   transcriptCountsByProject,
-  transcriptsInProject,
 } from '@/core/projects/tree'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
-import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 export default function ProjectsPage() {
   const { tree } = useProjectsData()
   const { transcripts } = useTranscriptsData()
   const { isLoading, loadError, retry } = useProjectsLoadState()
   const projectActions = useProjectActions()
-  const transcriptActions = useTranscriptActions()
-  const unfiled = useMemo(() => transcriptsInProject(transcripts, null), [transcripts])
 
   if (isLoading) {
     return (
@@ -49,19 +42,18 @@ export default function ProjectsPage() {
   }
 
   const hasProjects = tree.roots.length > 0
-  const isEmpty = !hasProjects && unfiled.length === 0
   const counts = transcriptCountsByProject(transcripts)
 
   return (
-    <div className="space-y-8">
+    <>
       <section aria-labelledby="projects-heading">
         <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
           <h1 id="projects-heading" className="font-serif text-2xl text-foreground">Projects</h1>
-          {!isEmpty && (
+          {hasProjects && (
             <Button size="sm" variant="secondary" onClick={() => projectActions.openCreate(null)}>New Project</Button>
           )}
         </div>
-        {hasProjects && (
+        {hasProjects ? (
           <ProjectList>
             {tree.roots.map((project) => (
               <ProjectRow
@@ -79,21 +71,12 @@ export default function ProjectsPage() {
               />
             ))}
           </ProjectList>
+        ) : (
+          <ProjectsEmptyState variant="no-projects" onAction={() => projectActions.openCreate(null)} />
         )}
-        {isEmpty && <ProjectsEmptyState variant="no-projects" onAction={() => projectActions.openCreate(null)} />}
       </section>
 
-      {!isEmpty && (
-        <TranscriptSection
-          id="unfiled"
-          title="Unfiled"
-          transcripts={unfiled}
-          actions={transcriptActions}
-          empty={<ProjectsEmptyState variant="empty-unfiled" />}
-        />
-      )}
       <ProjectActionDialogs actions={projectActions} />
-      <TranscriptActionDialogs actions={transcriptActions} />
-    </div>
+    </>
   )
 }

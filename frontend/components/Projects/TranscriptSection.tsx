@@ -10,10 +10,12 @@ import { ListSectionHeading, ProjectList } from './ProjectList'
 import { TranscriptRow } from './TranscriptRow'
 
 /** The transcripts of one place, a project or Unfiled: how many, their tag filter and their rows. */
-export function TranscriptSection({ id, title, transcripts, actions, empty }: {
+export function TranscriptSection({ id, title, titleAs, transcripts, actions, empty }: {
   /** The section's own id, for links to it; its heading's is `<id>-heading`. */
   id: string
   title: string
+  /** `h1` where the section is the whole page. */
+  titleAs?: 'h1' | 'h2'
   transcripts: readonly TranscriptSummary[]
   actions: TranscriptActions
   /** Shown instead while there are none. */
@@ -26,6 +28,7 @@ export function TranscriptSection({ id, title, transcripts, actions, empty }: {
       <ListSectionHeading
         id={headingId}
         title={title}
+        as={titleAs}
         meta={countLabel(transcripts.length, 'transcript', 'transcripts')}
       />
       {transcripts.length === 0 ? empty : (

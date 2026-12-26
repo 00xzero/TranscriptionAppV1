@@ -3,7 +3,7 @@ import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
-import ProjectsPage from '@/app/(app)/projects/page'
+import UnfiledPage from '@/app/(app)/unfiled/page'
 import { PeopleListView } from '@/components/People/PeopleListView'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PeopleDirectory, TranscriptSummary } from '@/contracts/db'
@@ -76,7 +76,7 @@ beforeEach(() => {
   }))
 })
 
-describe.each([['/transcripts', TranscriptsPage], ['Unfiled', ProjectsPage]])('the rows of %s', (_name, Page) => {
+describe.each([['/transcripts', TranscriptsPage], ['/unfiled', UnfiledPage]])('the rows of %s', (_name, Page) => {
   beforeEach(async () => {
     render(
       <TooltipProvider>

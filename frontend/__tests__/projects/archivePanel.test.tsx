@@ -68,7 +68,7 @@ describe('ProjectArchivePanel', () => {
 
     expect(link(/All Transcripts/)).toHaveAttribute('href', '/transcripts')
     expect(within(link(/All Transcripts/)).getByText('5')).toBeInTheDocument()
-    expect(link(/Unfiled/)).toHaveAttribute('href', '/projects#unfiled')
+    expect(link(/Unfiled/)).toHaveAttribute('href', '/unfiled')
     expect(within(link(/Unfiled/)).getByText('1')).toBeInTheDocument()
     // Only direct transcripts count, matching the folder rows.
     expect(within(link(/Client Research/)).getByText('0')).toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('ProjectArchivePanel', () => {
     setup('/projects')
 
     expect(screen.getByRole('link', { name: 'All Transcripts, 5' })).toHaveAttribute('href', '/transcripts')
-    expect(screen.getByRole('link', { name: 'Unfiled, 1' })).toHaveAttribute('href', '/projects#unfiled')
+    expect(screen.getByRole('link', { name: 'Unfiled, 1' })).toHaveAttribute('href', '/unfiled')
     expect(screen.queryByRole('link', { name: /Client Research/ })).not.toBeInTheDocument()
   })
 
@@ -137,7 +137,7 @@ describe('ProjectArchivePanel', () => {
     )
 
     expect(screen.getByRole('link', { name: 'All Transcripts' })).toHaveAttribute('href', '/transcripts')
-    expect(screen.getByRole('link', { name: 'Unfiled' })).toHaveAttribute('href', '/projects#unfiled')
+    expect(screen.getByRole('link', { name: 'Unfiled' })).toHaveAttribute('href', '/unfiled')
   })
 
   test('announces the expanded archive loading state once', async () => {

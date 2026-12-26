@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, type CSSProperties } from 'react'
 import { usePathname } from 'next/navigation'
-import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
+import { Contact, Files, FolderOpen, Library, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
 import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
@@ -25,26 +25,27 @@ import type { AppTheme } from '@/types/theme'
 import { cn } from '@/lib/utils'
 
 /** `at` says where the reader is: on the item's own page, or on one beneath it. */
-type NavItem = { label: string; icon: LucideIcon } & (
-  | { href: string; at: (pathname: string) => 'page' | 'beneath' | null }
-  // Coming soon: shown, but it goes nowhere yet.
-  | { href?: undefined }
-)
+type NavItem = {
+  label: string
+  icon: LucideIcon
+  href: string
+  at: (pathname: string) => 'page' | 'beneath' | null
+}
 
 const section = (href: string) => (pathname: string) =>
   pathname === href ? 'page' : pathname.startsWith(`${href}/`) ? 'beneath' : null
+const atProjects = section('/projects')
 
 const NAV_ITEMS: NavItem[] = [
-  {
-    label: 'Library',
-    icon: Library,
-    href: '/',
-    at: (pathname) => (pathname === '/' ? 'page' : pathname === '/transcripts' ? 'beneath' : null),
-  },
-  { label: 'Projects', icon: FolderOpen, href: '/projects', at: section('/projects') },
+  { label: 'Library', icon: Library, href: '/', at: (pathname) => (pathname === '/' ? 'page' : null) },
+  { label: 'All Transcripts', icon: Files, href: '/transcripts', at: section('/transcripts') },
   { label: 'People', icon: Contact, href: '/people', at: section('/people') },
-  { label: 'Drafts', icon: PenLine },
-  { label: 'Shared', icon: Users },
+  {
+    label: 'Projects',
+    icon: FolderOpen,
+    href: '/projects',
+    at: (pathname) => (pathname === '/unfiled' ? 'beneath' : atProjects(pathname)),
+  },
 ]
 
 const NAV_ROW = 'w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap'
@@ -69,9 +70,6 @@ function NavRowContent({ item, hidden, labelClass, labelStyle }: {
         style={labelStyle}
       >
         {item.label}
-        {item.href === undefined && (
-          <> <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span></>
-        )}
       </span>
     </>
   )
@@ -85,39 +83,26 @@ function NavRow({ item, pathname, isCollapsed, labelClass }: {
   labelClass: string
 }) {
   const content = <NavRowContent item={item} hidden={isCollapsed} labelClass={labelClass} />
-  const at = item.href === undefined ? null : item.at(pathname)
+  const at = item.at(pathname)
   return (
     <Tooltip disabled={!isCollapsed}>
       <TooltipTrigger asChild>
-        {item.href === undefined ? (
-          // `aria-disabled` keeps the real button focusable, so keyboard users
-          // can still discover the explanatory tooltip.
-          <button
-            type="button"
-            aria-disabled="true"
-            aria-label={`${item.label} (coming soon)`}
-            className={cn(NAV_ROW, 'cursor-not-allowed hover:bg-subtle text-foreground/70 transition-colors duration-150 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50')}
-          >
-            {content}
-          </button>
-        ) : (
-          // A link, not a button, so Next has the page ready before the click.
-          <GuardedLink
-            href={item.href}
-            aria-label={item.label}
-            aria-current={at === 'page' ? 'page' : at === 'beneath' ? 'true' : undefined}
-            className={cn(
-              NAV_ROW,
-              'transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]',
-              at ? NAV_ROW_ACTIVE : 'hover:bg-subtle text-foreground/70'
-            )}
-          >
-            {content}
-          </GuardedLink>
-        )}
+        {/* A link, not a button, so Next has the page ready before the click. */}
+        <GuardedLink
+          href={item.href}
+          aria-label={item.label}
+          aria-current={at === 'page' ? 'page' : at === 'beneath' ? 'true' : undefined}
+          className={cn(
+            NAV_ROW,
+            'transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]',
+            at ? NAV_ROW_ACTIVE : 'hover:bg-subtle text-foreground/70'
+          )}
+        >
+          {content}
+        </GuardedLink>
       </TooltipTrigger>
       <TooltipContent side="right" align="center" sideOffset={10}>
-        {item.href === undefined ? `${item.label} — coming soon` : item.label}
+        {item.label}
       </TooltipContent>
     </Tooltip>
   )
@@ -252,7 +237,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             {NAV_ITEMS.map((item) => (
               <div
                 key={item.label}
-                className={cn(NAV_ROW, item.href !== undefined && item.at(pathname) ? NAV_ROW_ACTIVE : 'text-foreground/70')}
+                className={cn(NAV_ROW, item.at(pathname) ? NAV_ROW_ACTIVE : 'text-foreground/70')}
               >
                 <NavRowContent item={item} labelStyle={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }} />
               </div>

@@ -13,12 +13,18 @@ export function ProjectList({ children }: { children: ReactNode }) {
   )
 }
 
-export function ListSectionHeading({ id, title, meta }: { id: string; title: string; meta: string }) {
+export function ListSectionHeading({ id, title, meta, as: Heading = 'h2' }: {
+  id: string
+  title: string
+  meta: string
+  /** `h1` where the list is the whole page. */
+  as?: 'h1' | 'h2'
+}) {
   return (
     <div className="mb-3 flex items-baseline justify-between border-b border-border pb-2">
-      <h2 id={id} className="font-serif text-2xl text-foreground">
+      <Heading id={id} className="font-serif text-2xl text-foreground">
         {title}
-      </h2>
+      </Heading>
       <span className="font-mono text-xs text-muted">{meta}</span>
     </div>
   )

@@ -93,16 +93,18 @@ export default function ContextualHeader() {
         ) : isEditorRoute ? (
           <EditorHeaderTitle pathname={pathname} />
         ) : isTranscriptsRoute ? (
-          // Transcripts lives under the Library, so it reads as a step down from it.
+          <span className="truncate font-serif text-xl italic text-ink dark:text-paper">All Transcripts</span>
+        ) : pathname === '/unfiled' ? (
+          // Unfiled is one of the places under Projects, so it reads as a step down from them.
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 font-serif text-xl italic">
             <Link
-              href="/"
+              href="/projects"
               className="rounded-sm text-muted hover:text-trust-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60"
             >
-              Library
+              Projects
             </Link>
             <span aria-hidden="true" className="not-italic text-muted">/</span>
-            <span aria-current="page" className="truncate text-ink dark:text-paper">Transcripts</span>
+            <span aria-current="page" className="truncate text-ink dark:text-paper">Unfiled</span>
           </nav>
         ) : (
           <span className="font-serif text-xl italic text-ink dark:text-paper">
