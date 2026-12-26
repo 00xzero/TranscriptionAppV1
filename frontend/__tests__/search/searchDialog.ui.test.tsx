@@ -756,11 +756,17 @@ describe('the preview of a transcript', () => {
     }] } as never)
   })
 
-  test('says who spoke, longest first, and how it starts, before anything is searched', async () => {
-    vi.mocked(fetchTranscriptOpening).mockResolvedValue(opening as never)
+  test('says each speaker’s share, longest first, and how it starts, before anything is searched', async () => {
+    vi.mocked(fetchTranscriptOpening).mockResolvedValue({
+      ...opening, speakers: [...opening.speakers, voice('v3', { ordinal: 2, talk_ms: 1_000 })],
+    } as never)
     await openWith()
     expect(await screen.findByText('Good morning all.')).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/Speaker 1.*5 mins/), expect.stringMatching(/Hana Adler.*1 min/)])
+    expect(screen.getByText('Speakers')).toBeInTheDocument()
+    expect(screen.getByText('Transcript intro')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/Speaker 1.*83%$/), expect.stringMatching(/Hana Adler.*17%$/), expect.stringMatching(/Speaker 2.*<1%$/),
+    ])
   })
 
   test('offers another try when that could not be read', async () => {

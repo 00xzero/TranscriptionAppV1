@@ -1,6 +1,7 @@
 import { SPEAKER_COLOR_FALLBACK } from '@/lib/speakers/palette'
 import { cn } from '@/lib/utils'
-import { formatShare, type SpeakerOverviewRow } from '../hooks/useSpeakerOverview'
+import { formatShare } from '@/components/People/format'
+import type { SpeakerOverviewRow } from '../hooks/useSpeakerOverview'
 
 type BarRow = Pick<SpeakerOverviewRow, 'key' | 'label' | 'color' | 'share' | 'shareLabel' | 'isUnknown'>
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { UNKNOWN_IDENTITY_KEY, type SpeakerPresentation } from '@/core/speakers/labels'
 import { summariseSpeakers, type SpeakerTurn } from '@/core/speakers/talk'
+import { formatShare } from '@/components/People/format'
 import type { PreviewDisplay, SpeakerDisplay } from '@/lib/speakers/display'
 import type { Seg, Speaker } from '../types'
 
@@ -31,12 +32,6 @@ export type SpeakerOverview = {
   unnamedCount: number
   /** What the turn timelines measure against; never waits for the audio to load. */
   timelineMs: number
-}
-
-export function formatShare(share: number): string {
-  if (share <= 0) return '0%'
-  const percent = Math.round(share * 100)
-  return percent === 0 ? '<1%' : `${percent}%`
 }
 
 export function useSpeakerOverview({ segments, speakers, presentation, displayForSpeaker, durationSecs }: {
