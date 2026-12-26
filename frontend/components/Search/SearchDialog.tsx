@@ -3,7 +3,8 @@
 import { useCallback, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Search as SearchIcon } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
-import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/EmptyState'
+import { Button, buttonClassName } from '@/components/ui/button'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { TryAgainLink } from '@/components/ui/try-again'
@@ -13,13 +14,14 @@ import { lineHref } from '@/core/search/line-address'
 import { markLine } from '@/core/search/marks'
 import { personHref } from '@/lib/people/routes'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
-import { handOverWords, openHere } from '@/lib/search/openLine'
+import { foundWords, handOverWords, openHere } from '@/lib/search/openLine'
+import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { foundNothing, type SearchRow } from '@/lib/search/rows'
 import type { Search } from '@/lib/search/useSearch'
 import { cn } from '@/lib/utils'
 import { Kbd } from './parts'
 import { SearchFilters } from './SearchFilters'
-import { EnterLabel, SearchPreview } from './SearchPreview'
+import { EnterLabel, PreviewActions, SearchPreview } from './SearchPreview'
 import { rowId, SearchResultList } from './SearchResultList'
 import { useSearchDetails } from './useSearchDetails'
 
@@ -46,6 +48,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
   const list = useRef<HTMLDivElement>(null)
   const scrolledTo = useRef(0)
   const { push } = useGuardedNavigate()
+  const { transcriptsLoading, transcriptError } = useTranscriptsData()
   const { answer, current, sections, stale } = search
   const { results, phase } = answer
   const details = useSearchDetails(results?.answer, search.directory.data?.people ?? NOBODY, search.filters)
@@ -75,14 +78,15 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
     onClose()
   }
 
-  /** Leaves for a row's page. True when that is the transcript already open, so there is nowhere to navigate. */
-  const goTo = (row: SearchRow): boolean => {
+  /** Leaves for a row's page, or for its place in the transcript already open. */
+  const goTo = (row: SearchRow, href: string) => {
     leave()
     if (row.kind === 'line') {
-      handOverWords(row.line, markLine(row.line.text, results?.answer.terms ?? []).together)
-      return openHere(row.transcript.id, { lineId: row.line.id, startMs: row.line.start_ms })
+      const words = foundWords(row.line, markLine(row.line.text, results?.answer.terms ?? []).together)
+      if (!openHere(row.transcript.id, { lineId: row.line.id, startMs: row.line.start_ms }, words)) push(href, () => handOverWords(words))
+    } else if ((row.kind !== 'group' && row.kind !== 'transcript') || !openHere(row.transcript.id, null)) {
+      push(href)
     }
-    return (row.kind === 'group' || row.kind === 'transcript') && openHere(row.transcript.id, null)
   }
 
   const act = (row: SearchRow) => {
@@ -90,7 +94,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
     if (stale) return
     const href = hrefOf(row)
     if (href) {
-      if (!goTo(row)) push(href)
+      goTo(row, href)
       return
     }
     switch (row.kind) {
@@ -122,14 +126,17 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
 
   const openAction = (label: string) => {
     const href = current && hrefOf(current)
-    const look = 'rounded-lg border border-accent bg-accent px-3.5 py-1.5 text-[13px] text-accent-foreground hover:bg-accent/90'
+    const look = 'rounded-lg px-5'
     // A link, so it can open in a new tab too.
     return href && !stale ? (
       <GuardedLink
         href={href}
         prefetch={false}
-        onNavigate={(event) => { if (goTo(current)) event.preventDefault() }}
-        className={cn('inline-flex items-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', look)}
+        onNavigate={(event) => {
+          event.preventDefault()
+          goTo(current, href)
+        }}
+        className={buttonClassName('primary', 'default', look)}
       >
         <EnterLabel>{label}</EnterLabel>
       </GuardedLink>
@@ -142,6 +149,11 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
 
   const nothing = phase === 'ready' && foundNothing(sections)
   const summary = summaryOf(search, nothing)
+  // In place of both sides: there is nothing to list, so nothing to preview.
+  const empty = nothing ? <NothingFound search={search} onCleared={() => input.current?.focus()} />
+    : phase === 'idle' && !sections.length && !transcriptsLoading && !transcriptError ? (
+      <EmptyPane><EmptyState size="compact" titleAs="h3" figure="typewriter" eyebrow="Search" title="Nothing to search yet" description="Once a transcript is finished, everything said in it can be found here." /></EmptyPane>
+    ) : null
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
@@ -159,11 +171,11 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
           if (!leaving.current) restoreFocus({ preventScroll: true })
         }}
         onEscapeKeyDown={(event) => { if (event.isComposing) event.preventDefault() }}
-        className="top-[8vh] flex h-[min(680px,84vh)] w-[1040px] max-w-[calc(100vw-32px)] flex-col overflow-hidden bg-surface [background:var(--surface)]"
+        className="top-[8vh] flex h-[min(680px,84vh)] w-[1040px] max-w-[calc(100vw-32px)] flex-col overflow-hidden p-0"
       >
         <DialogTitle className="sr-only">Search</DialogTitle>
-        <div className="flex h-[60px] flex-none items-center gap-3 border-b border-border pl-5 pr-3">
-          <SearchIcon className="h-[17px] w-[17px] shrink-0 text-muted" aria-hidden="true" />
+        <div className="flex h-16 flex-none items-center gap-3 border-b border-(--border)/60 pl-5 pr-3">
+          <SearchIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
           <input
             ref={input}
             role="combobox"
@@ -180,19 +192,19 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
             onCompositionStart={() => search.setComposing(true)}
             onCompositionEnd={() => search.setComposing(false)}
             onKeyDown={onKeyDown}
-            className="h-full min-w-0 flex-1 border-0 bg-transparent font-serif text-[19px] italic text-foreground outline-none placeholder:text-muted focus:ring-0"
+            className="h-full min-w-0 flex-1 border-0 bg-transparent font-serif text-base italic text-foreground outline-none placeholder:text-muted focus:ring-0"
           />
           <DialogCloseButton />
         </div>
         <SearchFilters search={search} inputRef={input} />
         {/* Only what was found is announced, never the preview or each step of the search. */}
         <p role="status" className="sr-only">{phase === 'ready' ? summary.said : ''}</p>
-        <div className="grid min-h-0 flex-1 md:grid-cols-2">
-          <div className="flex min-h-0 min-w-0 flex-col md:border-r md:border-border">
+        <div className={cn('grid min-h-0 flex-1', !empty && 'md:grid-cols-2')}>
+          <div className={cn('flex min-h-0 min-w-0 flex-col', !empty && 'md:border-r md:border-border')}>
             {summary.shown && (
-              <p className="flex-none border-b border-border px-5 py-2.5 text-[13px] text-muted">{summary.shown}</p>
+              <p className="flex-none px-5 pb-1 pt-3 text-xs text-muted">{summary.shown}</p>
             )}
-            {nothing && <NothingFound search={search} onCleared={() => input.current?.focus()} />}
+            {empty}
             <SearchResultList
               ref={showList}
               id={listId}
@@ -211,15 +223,32 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
               onScroll={(top) => { scrolledTo.current = top }}
             />
           </div>
-          <div className={cn('hidden min-h-0 min-w-0 flex-col overflow-y-auto transition-opacity duration-150 md:flex', stale && 'opacity-45 delay-100')}>
-            <SearchPreview row={current} search={search} details={details} openAction={openAction} />
-          </div>
+          {!empty && (
+            <div
+              className={cn('hidden min-h-0 min-w-0 overflow-y-auto transition-opacity duration-150 md:block', stale && 'opacity-45 delay-100')}
+              // Following a link in the preview leaves search for that page.
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                if (event.target instanceof Element && event.target.closest('a[href]')) leave()
+              }}
+            >
+              <SearchPreview row={current} search={search} details={details} />
+            </div>
+          )}
         </div>
-        <div aria-hidden="true" className="hidden flex-none items-center gap-4 border-t border-border px-5 py-2 text-[11px] text-muted md:flex [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
-          <span><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
-          <span><Kbd>↵</Kbd> open</span>
-          {search.filters.length > 0 && <span><Kbd>⌫</Kbd> remove last filter</span>}
-          <span className="ml-auto">click to preview, double-click to open</span>
+        <div className="hidden min-h-[61px] flex-none items-center justify-between gap-4 border-t border-border bg-subtle px-5 py-3 md:flex">
+          <div aria-hidden="true" className="flex items-center gap-4 font-mono text-[11px] text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+            {current && (
+              <>
+                <span><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
+                <span><Kbd>↵</Kbd> open</span>
+              </>
+            )}
+            {search.filters.length > 0 && <span><Kbd>⌫</Kbd> remove last filter</span>}
+          </div>
+          {current && !nothing && (
+            <div className="flex items-center gap-3"><PreviewActions row={current} search={search} openAction={openAction} /></div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -259,12 +288,20 @@ function NothingFound({ search, onCleared }: { search: Search; onCleared: () => 
         : `Without them there ${without.transcript_count === 1 ? 'is' : 'are'} ${countLabel(without.transcript_count, 'meeting', 'meetings')}.`
   }
   return (
-    <div className="flex-none px-8 pb-6 pt-10 text-center text-sm leading-normal text-muted">
-      <p className="mb-1.5 font-serif text-lg italic text-foreground [overflow-wrap:anywhere]">
-        {words ? `Nothing matches “${results.typed}”${filtered ? ' with these filters' : ''}.` : 'No meetings match these filters.'}
-      </p>
-      <p>{next}</p>
-      {filtered && <Button size="sm" className="mt-3.5" onClick={() => { search.clearFilters(); onCleared() }}>Clear filters</Button>}
-    </div>
+    <EmptyPane>
+      <EmptyState
+        size="compact"
+        titleAs="h3"
+        figure="drawer"
+        eyebrow="No results"
+        title={words ? `Nothing matches “${results.typed}”${filtered ? ' with these filters' : ''}` : 'No meetings match these filters'}
+        description={next}
+        action={filtered ? { label: 'Clear filters', onClick: () => { search.clearFilters(); onCleared() } } : undefined}
+      />
+    </EmptyPane>
   )
 }
+
+const EmptyPane = ({ children }: { children: ReactNode }) => (
+  <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-8 py-6 [overflow-wrap:anywhere]">{children}</div>
+)

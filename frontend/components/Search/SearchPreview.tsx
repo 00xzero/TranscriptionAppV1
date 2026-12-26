@@ -1,19 +1,30 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { ChevronLeft, ChevronRight, CornerDownLeft } from 'lucide-react'
 import type { SearchLine, SearchMeaning } from '@/contracts/search'
+import { appearanceTotals } from '@/core/people/directory'
 import { branchIds, pathLabel } from '@/core/projects/tree'
-import { countLabel, formatDuration } from '@/components/Projects/format'
+import { AppearanceList } from '@/components/People/AppearanceList'
+import { PersonHeading } from '@/components/People/PersonHeading'
+import { PersonRow } from '@/components/People/PersonRow'
 import { formatPeopleDate } from '@/components/People/format'
+import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
+import { CompactTranscriptRow, ProjectList } from '@/components/Projects/ProjectList'
 import { TagChipList } from '@/components/Tags/TagChip'
 import { Button } from '@/components/ui/button'
+import { resultClassName } from '@/components/ui/found'
+import { IconButton } from '@/components/ui/icon-button'
 import { TryAgainLink } from '@/components/ui/try-again'
+import { personHref } from '@/lib/people/routes'
+import { usePersonAppearances } from '@/lib/people/usePeopleData'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { fetchLinesAround, fetchTranscriptOpening } from '@/lib/supabase/queries'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { knownLines, type RowTranscript, type SearchRow } from '@/lib/search/rows'
-import { useLinesAround } from '@/lib/search/useLinesAround'
+import { useSettledRead } from '@/lib/search/useSettledRead'
 import type { Search } from '@/lib/search/useSearch'
+import type { SpeakerDisplay } from '@/lib/speakers/display'
 import { cn, formatClockTime } from '@/lib/utils'
 import { MarkedText, SpeakerFace } from './parts'
 import type { SearchDetails } from './useSearchDetails'
@@ -23,28 +34,30 @@ const NO_MEANINGS: readonly SearchMeaning[] = []
 type PreviewProps = {
   search: Search
   details: SearchDetails
-  /** What opens the row: a link, or a button where it opens nothing of its own. */
-  openAction: (label: string) => ReactNode
 }
 
 /** The chosen row, closer up. Pointless to a screen reader moving through the list, so it isn't announced. */
 export function SearchPreview({ row, ...props }: PreviewProps & { row: SearchRow | undefined }) {
-  if (!row) return <p className="m-auto max-w-[30ch] py-10 text-center font-serif text-base italic text-muted">Nothing to preview.</p>
-  switch (row.kind) {
+  switch (row?.kind) {
+    case undefined: return null
     case 'line': return <LinePreview key={row.key} row={row} {...props} />
     case 'group':
     case 'more-lines': return <MatchesPreview key={row.transcript.id} transcript={row.transcript} {...props} />
-    case 'transcript': return <VoicesPreview transcript={row.transcript} {...props} />
+    case 'transcript': {
+      // Found by its title, and by what was said in it too.
+      const said = props.search.answer.results?.answer.transcripts.find(({ id, line_count }) => id === row.transcript.id && line_count > 0)
+      return said
+        ? <MatchesPreview key={said.id} transcript={said} {...props} />
+        : <TranscriptPreview key={row.transcript.id} transcript={row.transcript} {...props} />
+    }
     case 'project': return <ProjectPreview project={row.project} {...props} />
-    case 'person': return <PersonPreview person={row.person} {...props} />
+    case 'person': return <PersonPreview key={row.person.id} person={row.person} />
     case 'organisation': return <OrganisationPreview organisation={row.organisation} {...props} />
-    case 'recent':
-      return <Preview eyebrow="Recent search" title={row.typed} actions={props.openAction('Search again')} />
-    case 'more-transcripts':
-      return <Preview eyebrow="Results" title="There are more transcripts" actions={props.openAction('Show more')} />
+    case 'recent': return <Preview title={row.typed} about="Recent search" />
+    case 'more-transcripts': return <Preview title="There are more transcripts" />
     case 'unnamed':
       return (
-        <Preview eyebrow="Unnamed voices" title="Lines from voices nobody has named yet" actions={props.openAction('Show them')}>
+        <Preview title="Lines from voices nobody has named yet" about="Unnamed voices">
           <Hint>
             They may be the person you picked, but the transcript still calls them “Speaker 2” or similar. Name the
             voice in the transcript, and searches will find it from then on.
@@ -54,31 +67,58 @@ export function SearchPreview({ row, ...props }: PreviewProps & { row: SearchRow
   }
 }
 
-function Preview({ eyebrow, title, about, extra, actions, children }: {
-  eyebrow: string
+/** What can be done with the chosen row, for the dialog's footer. The main one, which Enter does too, is last. */
+export function PreviewActions({ row, search, openAction }: {
+  row: SearchRow
+  search: Search
+  /** What opens the row: a link, or a button where it opens nothing of its own. */
+  openAction: (label: string) => ReactNode
+}) {
+  switch (row.kind) {
+    case 'line': return openAction(`Open at ${formatClockTime(row.line.start_ms / 1000)}`)
+    case 'group':
+    case 'transcript': return openAction('Open transcript')
+    case 'more-lines': return openAction('Show more')
+    case 'project':
+      return (
+        <>
+          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'project', id: row.project.id })}>Search in this project</Button>
+          {openAction('Open project')}
+        </>
+      )
+    case 'person':
+      return (
+        <>
+          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'person', id: row.person.id })}>What they said</Button>
+          {openAction('Open person')}
+        </>
+      )
+    case 'organisation': return openAction('What they said')
+    case 'recent': return openAction('Search again')
+    case 'more-transcripts': return openAction('Show more')
+    case 'unnamed': return openAction('Show them')
+  }
+}
+
+/** Laid out as the app's other dialogs are: a serif title over a line of figures. */
+function Preview({ title, about, extra, children }: {
   title: string
   about?: string
   extra?: ReactNode
-  actions: ReactNode
   children?: ReactNode
 }) {
   return (
-    <>
-      <div className="flex-1 px-6 pb-4 pt-[22px]">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{eyebrow}</p>
-        <h3 className="mb-1 mt-1.5 text-balance font-serif text-[22px] leading-tight [overflow-wrap:anywhere]">{title}</h3>
-        {about && <p className="font-mono text-[11px] text-muted">{about}</p>}
-        {extra}
-        {children}
-      </div>
-      {/* Always in reach, however long the preview. */}
-      <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-border bg-surface px-6 pb-3.5 pt-3">{actions}</div>
-    </>
+    <div className="px-5 pb-5 pt-4">
+      <h3 className="text-balance font-serif text-2xl italic leading-tight text-foreground [overflow-wrap:anywhere]">{title}</h3>
+      {about && <p className="mt-1 font-mono text-xs text-muted">{about}</p>}
+      {extra}
+      {children}
+    </div>
   )
 }
 
-const Hint = ({ children }: { children: ReactNode }) => <p className="mt-3 max-w-[46ch] text-[13px] leading-normal text-muted">{children}</p>
-const Label = ({ children }: { children: ReactNode }) => <p className="font-mono text-[11px] text-muted">{children}</p>
+const Hint = ({ children }: { children: ReactNode }) => <p className="mt-3 max-w-[46ch] text-sm text-muted">{children}</p>
+const Label = ({ children }: { children: ReactNode }) => <p className="font-mono text-[11px] uppercase tracking-wider text-muted">{children}</p>
 
 /** The words on a button that Enter presses too. */
 export function EnterLabel({ children }: { children: ReactNode }) {
@@ -111,11 +151,14 @@ function useMatchesOf(search: Search, transcript: Extract<SearchRow, { kind: 'li
   return { known, at, failed: reads[transcript.id] === 'failed' }
 }
 
-function LinePreview({ row, search, details, openAction }: PreviewProps & { row: Extract<SearchRow, { kind: 'line' }> }) {
+function LinePreview({ row, search, details }: PreviewProps & { row: Extract<SearchRow, { kind: 'line' }> }) {
   const { transcript, line } = row
   const meanings = search.answer.results?.answer.terms ?? NO_MEANINGS
   const { known, at, failed } = useMatchesOf(search, transcript, line.id)
-  const around = useLinesAround(transcript.id, line)
+  const { id, start_ms } = line
+  const around = useSettledRead(useCallback((signal) => fetchLinesAround(transcript.id, { id, start_ms }, signal), [id, start_ms, transcript.id]))
+  // Null: it is no longer there.
+  const gone = around.state === 'ready' && !around.value
   const speakerOf = details.speakersIn(transcript.id)
   const count = transcript.line_count
   const focal = useRef<HTMLDivElement>(null)
@@ -126,28 +169,21 @@ function LinePreview({ row, search, details, openAction }: PreviewProps & { row:
     const Icon = by < 0 ? ChevronLeft : ChevronRight
     const off = search.stale || at < 0 || (by < 0 ? at === 0 : at >= count - 1)
     return (
-      <button
-        type="button"
-        aria-label={label}
+      <IconButton
+        label={label}
         // Not `disabled`, which would drop the keyboard's place on reaching the end.
         aria-disabled={off || undefined}
         onClick={() => { if (!off) void search.stepLine(row, by) }}
-        className={cn(
-          'grid h-6 w-[26px] place-items-center rounded-md border border-border',
-          off ? 'cursor-default opacity-35' : 'hover:bg-subtle hover:text-foreground',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
-        )}
-      >
-        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      </button>
+        icon={<Icon className="h-4 w-4" aria-hidden="true" />}
+      />
     )
   }
 
   // The line is in the results already, so it is there while its neighbours load.
-  const lines: readonly SearchLine[] = around.state === 'ready' ? around.lines : [line]
+  const lines: readonly SearchLine[] = around.state === 'ready' && around.value ? around.value : [line]
   return (
-    <Preview eyebrow="What was said" {...useTranscriptHead(transcript, details)} actions={openAction(`Open at ${formatClockTime(line.start_ms / 1000)}`)}>
-      <div className="mb-2 mt-4 flex items-center justify-between gap-2 text-muted">
+    <Preview {...useTranscriptHead(transcript, details)}>
+      <div className="mb-2 mt-4 flex min-h-[30px] items-center justify-between gap-2">
         <Label>
           {at >= 0 || known.length >= count
             ? `Match ${Math.max(at, 0) + 1} of ${count} in this meeting`
@@ -160,30 +196,20 @@ function LinePreview({ row, search, details, openAction }: PreviewProps & { row:
           The other matches couldn’t be loaded. <TryAgainLink onRetry={() => search.answer.readLines(transcript.id)} />
         </p>
       )}
-      <div className="grid gap-0.5 border-t border-border pt-2.5">
+      <div className="grid gap-1 border-t border-border pt-3">
         {around.state === 'loading' && <LineSkeleton />}
-        {around.state === 'gone' ? (
+        {gone ? (
           <p className="py-2 text-[13px] text-muted">This line has changed since the search. Search again to find it.</p>
-        ) : lines.map((each) => {
-          const speaker = speakerOf(each.speaker_id)
-          const isFocal = each.id === line.id
-          return (
-            <div
-              key={each.id}
-              ref={isFocal ? focal : undefined}
-              className={cn('flex gap-2.5 rounded-lg px-2.5 py-2', isFocal ? 'bg-accent/15 dark:bg-accent/30' : 'text-muted')}
-            >
-              <SpeakerFace speaker={speaker} />
-              <div className="min-w-0 flex-1">
-                <p className="mb-1 flex items-baseline gap-2 text-xs font-medium">
-                  <span className="truncate">{speaker.label}</span>
-                  <span className="shrink-0 font-mono text-[11px] font-normal text-muted">{formatClockTime(each.start_ms / 1000)}</span>
-                </p>
-                <p className="text-sm leading-normal [overflow-wrap:anywhere]"><MarkedText text={each.text} meanings={meanings} /></p>
-              </div>
-            </div>
-          )
-        })}
+        ) : lines.map((each) => (
+          <SaidLine
+            key={each.id}
+            ref={each.id === line.id ? focal : undefined}
+            line={each}
+            speaker={speakerOf(each.speaker_id)}
+            meanings={meanings}
+            focal={each.id === line.id}
+          />
+        ))}
         {around.state === 'loading' && <LineSkeleton />}
         {around.state === 'failed' && (
           <p className="px-2.5 py-2 text-[13px] text-muted">
@@ -192,6 +218,28 @@ function LinePreview({ row, search, details, openAction }: PreviewProps & { row:
         )}
       </div>
     </Preview>
+  )
+}
+
+/** A line as it reads in the transcript: who, when and what. */
+function SaidLine({ line, speaker, meanings = NO_MEANINGS, focal = false, ref }: {
+  line: SearchLine
+  speaker: SpeakerDisplay
+  meanings?: readonly SearchMeaning[]
+  focal?: boolean
+  ref?: Ref<HTMLDivElement>
+}) {
+  return (
+    <div ref={ref} className={cn('flex gap-2.5 px-2.5 py-2', focal ? resultClassName(true) : 'border border-transparent text-muted')}>
+      <SpeakerFace speaker={speaker} />
+      <div className="min-w-0 flex-1">
+        <p className="mb-1 flex items-baseline gap-2 text-xs font-medium">
+          <span className="truncate">{speaker.label}</span>
+          <span className="shrink-0 font-mono text-[11px] font-normal text-muted">{formatClockTime(line.start_ms / 1000)}</span>
+        </p>
+        <p className="text-sm leading-normal [overflow-wrap:anywhere]"><MarkedText text={line.text} meanings={meanings} /></p>
+      </div>
+    </div>
   )
 }
 
@@ -208,21 +256,21 @@ function LineSkeleton() {
 }
 
 /** A transcript's matching lines, to pick one from. */
-function MatchesPreview({ transcript, search, details, openAction }: PreviewProps & { transcript: Extract<SearchRow, { kind: 'group' }>['transcript'] }) {
+function MatchesPreview({ transcript, search, details }: PreviewProps & { transcript: Extract<SearchRow, { kind: 'group' }>['transcript'] }) {
   const meanings = search.answer.results?.answer.terms ?? NO_MEANINGS
   const { known, failed } = useMatchesOf(search, transcript)
   const speakerOf = details.speakersIn(transcript.id)
   const left = transcript.line_count - known.length
   return (
-    <Preview eyebrow="Transcript" {...useTranscriptHead(transcript, details)} actions={openAction('Open transcript')}>
-      <div className="mb-1 mt-4 border-b border-border pb-2"><Label>{countLabel(transcript.line_count, 'match', 'matches')}, in order</Label></div>
+    <Preview {...useTranscriptHead(transcript, details)}>
+      <div className="mb-3 mt-5 border-b border-border pb-2"><Label>{countLabel(transcript.line_count, 'match', 'matches')}, in order</Label></div>
       {known.map((line) => (
         <button
           key={line.id}
           type="button"
           disabled={search.stale}
           onClick={() => search.chooseLine(transcript.id, line.id)}
-          className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+          className={cn(resultClassName(false), 'flex w-full items-start gap-2.5 px-2.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60')}
         >
           <SpeakerFace speaker={speakerOf(line.speaker_id)} />
           <span className="w-12 shrink-0 font-mono text-[11px] leading-5 tabular-nums text-muted">{formatClockTime(line.start_ms / 1000)}</span>
@@ -237,24 +285,28 @@ function MatchesPreview({ transcript, search, details, openAction }: PreviewProp
   )
 }
 
-/** A transcript without matching lines to show: who spoke in it, where the answer says. */
-function VoicesPreview({ transcript, details, openAction }: PreviewProps & { transcript: RowTranscript }) {
-  const voices = details.voicesOf(transcript.id)
-  const speakerOf = details.speakersIn(transcript.id)
+/** A transcript without matching lines to show: who spoke in it, and how it starts. */
+function TranscriptPreview({ transcript, details }: PreviewProps & { transcript: RowTranscript }) {
+  const opening = useSettledRead(useCallback((signal) => fetchTranscriptOpening(transcript.id, signal), [transcript.id]))
+  const { speakers = [], lines = [] } = opening.state === 'ready' ? opening.value : {}
+  const speakerOf = details.nameVoices(speakers)
+  const voices = [...speakers].sort((a, b) => b.talk_ms - a.talk_ms)
   const most = Math.max(1, ...voices.map(({ talk_ms }) => talk_ms))
   return (
-    <Preview eyebrow="Transcript" {...useTranscriptHead(transcript, details)} actions={openAction('Open transcript')}>
+    <Preview {...useTranscriptHead(transcript, details)}>
+      {opening.state === 'failed' && <Hint>Who spoke couldn’t be loaded. <TryAgainLink onRetry={opening.retry} /></Hint>}
+      {opening.state === 'loading' && <div className="mt-5"><LineSkeleton /><LineSkeleton /><LineSkeleton /></div>}
       {voices.length > 0 && (
         <>
-          <div className="mb-3 mt-5"><Label>Who spoke</Label></div>
-          <ul className="grid gap-2">
+          <div className="mb-3 mt-5 border-b border-border pb-2"><Label>Who spoke</Label></div>
+          <ul className="grid gap-2.5 px-2.5">
             {voices.map((voice) => {
               const speaker = speakerOf(voice.id)
               return (
-                <li key={voice.id} className={cn('grid grid-cols-[20px_minmax(0,120px)_1fr_auto] items-center gap-2.5 text-[13px]', !details.isAskedFor(voice) && 'opacity-60')}>
+                <li key={voice.id} className={cn('grid grid-cols-[20px_minmax(0,140px)_1fr_auto] items-center gap-2.5 text-sm', !details.isAskedFor(voice) && 'opacity-60')}>
                   <SpeakerFace speaker={speaker} />
                   <span className="truncate">{speaker.label}</span>
-                  <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-subtle">
+                  <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-subtle-hover">
                     <span className="block h-full rounded-full bg-accent" style={{ width: `${(voice.talk_ms / most) * 100}%` }} />
                   </span>
                   <span className="min-w-14 text-right font-mono text-[11px] text-muted">{formatDuration(voice.talk_ms / 1000)}</span>
@@ -264,73 +316,86 @@ function VoicesPreview({ transcript, details, openAction }: PreviewProps & { tra
           </ul>
         </>
       )}
+      {lines.length > 0 && (
+        <>
+          <div className="mb-2 mt-6 border-b border-border pb-2"><Label>How it starts</Label></div>
+          {lines.map((line) => <SaidLine key={line.id} line={line} speaker={speakerOf(line.speaker_id)} />)}
+        </>
+      )}
     </Preview>
   )
 }
 
 const FIRST_FEW = 5
 
-function ProjectPreview({ project, search, details, openAction }: PreviewProps & { project: Extract<SearchRow, { kind: 'project' }>['project'] }) {
+function ProjectPreview({ project, details }: PreviewProps & { project: Extract<SearchRow, { kind: 'project' }>['project'] }) {
   const { tree } = useProjectsData()
   const { transcripts } = useTranscriptsData()
   const inside = new Set(branchIds(tree, project.id))
   const held = transcripts.filter(({ project_id }) => project_id !== null && inside.has(project_id))
   return (
     <Preview
-      eyebrow="Project"
       title={project.name}
-      about={[project.parent_id && pathLabel(tree, project.id), countLabel(held.length, 'transcript', 'transcripts')].filter(Boolean).join(' · ')}
-      actions={(
-        <>
-          {openAction('Open project')}
-          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'project', id: project.id })}>Search in this project</Button>
-        </>
-      )}
+      about={[
+        project.parent_id && pathLabel(tree, project.id),
+        countLabel(held.length, 'transcript', 'transcripts'),
+        countLabel(inside.size - 1, 'nested project', 'nested projects'),
+      ].filter(Boolean).join(' · ')}
     >
       {held.length > 0 && (
-        <ul className="mt-4 grid gap-3 border-t border-border pt-3.5">
-          {held.slice(0, FIRST_FEW).map((transcript) => (
-            <li key={transcript.id} className="min-w-0">
-              <p className="truncate text-sm">{transcript.title || 'Untitled'}</p>
-              <p className="truncate font-mono text-[11px] text-muted">{details.about(transcript)}</p>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-4">
+          <ProjectList>
+            {held.slice(0, FIRST_FEW).map((transcript) => (
+              <CompactTranscriptRow key={transcript.id} id={transcript.id} title={transcript.title || 'Untitled'} detail={details.about(transcript)} />
+            ))}
+          </ProjectList>
+        </div>
       )}
     </Preview>
   )
 }
 
-function PersonPreview({ person, search, openAction }: PreviewProps & { person: Extract<SearchRow, { kind: 'person' }>['person'] }) {
+/** As the person's own dialog shows them. */
+function PersonPreview({ person }: { person: Extract<SearchRow, { kind: 'person' }>['person'] }) {
+  const { tree } = useProjectsData()
+  const appearances = usePersonAppearances(person.id)
+  const totals = appearances.data && appearanceTotals(appearances.data)
   return (
-    <Preview
-      eyebrow="Person"
-      title={person.name}
-      about={[
-        person.organisation_name,
-        countLabel(person.transcript_count, 'transcript', 'transcripts'),
-        person.last_seen_at && `last seen ${formatPeopleDate(person.last_seen_at)}`,
-      ].filter(Boolean).join(' · ')}
-      actions={(
-        <>
-          {openAction('Open person')}
-          <Button className="rounded-lg" onClick={() => search.narrowTo({ kind: 'person', id: person.id })}>What they said</Button>
-        </>
-      )}
-    />
+    <div className="px-5 pb-5 pt-4">
+      <PersonHeading person={person} titleId="search-person" />
+      {/* Holds its line while they load, so nothing below moves. */}
+      <p className="mb-4 mt-3 min-h-4 font-mono text-xs text-muted">
+        {totals && [
+          countLabel(totals.transcripts, 'transcript', 'transcripts'),
+          `${formatDuration(totals.talkMs / 1000)} speaking`,
+          totals.lastSeen && `last seen ${formatPeopleDate(totals.lastSeen)}`,
+        ].filter(Boolean).join(' · ')}
+      </p>
+      <AppearanceList
+        rows={appearances.data?.slice(0, FIRST_FEW) ?? null}
+        error={appearances.error}
+        onRetry={appearances.reload}
+        empty="Not in any transcript yet."
+        projectLabel={(projectId) => transcriptProjectLabel(tree, projectId)}
+      />
+    </div>
   )
 }
 
-function OrganisationPreview({ organisation, search, openAction }: PreviewProps & { organisation: Extract<SearchRow, { kind: 'organisation' }>['organisation'] }) {
+function OrganisationPreview({ organisation, search }: PreviewProps & { organisation: Extract<SearchRow, { kind: 'organisation' }>['organisation'] }) {
   const people = (search.directory.data?.people ?? []).filter(({ organisation_id }) => organisation_id === organisation.id)
   return (
-    <Preview
-      eyebrow="Organisation"
-      title={organisation.name}
-      about={countLabel(organisation.person_count, 'person', 'people')}
-      actions={openAction('What they said')}
-    >
-      {people.length > 0 && <Hint>{people.map(({ name }) => name).join(', ')}</Hint>}
+    <Preview title={organisation.name} about={countLabel(organisation.person_count, 'person', 'people')}>
+      {people.length > 0 && (
+        <div className="mt-4">
+          <ProjectList>
+            {people.map((person) => <PersonRow key={person.id} person={person} href={personHref(person.id, null)} onOpen={stay} />)}
+          </ProjectList>
+        </div>
+      )}
     </Preview>
   )
 }
+
+/** The row is a link: the dialog closes on its way there. */
+const stay = () => {}

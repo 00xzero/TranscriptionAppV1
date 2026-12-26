@@ -1,4 +1,5 @@
 /** Searching everything said, and opening what was found. */
+import { wav } from '../../audio'
 import { expect, test } from '../../fixtures'
 import { FIRST_LINE, moveTranscript, newProject, transcriptId, upload } from '../../steps'
 
@@ -6,7 +7,7 @@ test('a search opens the transcript at the words found, and is still there after
   await account.engine('long', 'complete')
   await upload(page, 'All-day workshop')
   const id = await transcriptId(account, 'All-day workshop')
-  await upload(page, 'Weekly planning')
+  await upload(page, 'Weekly planning', wav(90))
   await transcriptId(account, 'Weekly planning')
   await newProject(page, 'Offsite')
   await page.goto('/transcripts')
@@ -52,4 +53,16 @@ test('a search opens the transcript at the words found, and is still there after
   await expect(page.getByRole('button', { name: /^Jump playback to 00:19:08/ })).toBeInViewport()
   await page.keyboard.press('ControlOrMeta+f')
   await expect(page.getByTestId('match-summary')).toHaveText('13 of 20 matches')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Without the project, the other transcript opens there too, its audio waiting at the line.
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('button', { name: /^Remove filter: .*Offsite/ }).click()
+  await page.getByRole('option', { name: /Weekly planning/ }).click()
+  await page.keyboard.press('ArrowDown')
+  await expect(open).toHaveText('Open at 01:14')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(/^00:01:1[45]\S* \/ 00:01:30/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })

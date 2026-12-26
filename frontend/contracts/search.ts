@@ -79,6 +79,9 @@ const SearchTitleSchema = z.object({
 
 const totals = { line_count: z.number().int(), transcript_count: z.number().int() }
 
+const SearchSpeakerSchema = SpeakerSchema.pick({ id: true, transcript_id: true, ordinal: true, custom_label: true, person_id: true })
+  .extend({ talk_ms: z.number() })
+
 export const SearchAnswerSchema = z.object({
   ...totals,
   terms: z.array(SearchMeaningSchema),
@@ -89,8 +92,7 @@ export const SearchAnswerSchema = z.object({
   })),
   titles: z.array(SearchTitleSchema),
   // Everyone with a line in those transcripts, in the order they first speak.
-  speakers: z.array(SpeakerSchema.pick({ id: true, transcript_id: true, ordinal: true, custom_label: true, person_id: true })
-    .extend({ talk_ms: z.number() })),
+  speakers: z.array(SearchSpeakerSchema),
   // Matching lines of voices nobody has named; null without a people filter.
   unnamed_line_count: z.number().int().nullable(),
   // What there is without the filters, when they leave nothing.
@@ -99,6 +101,10 @@ export const SearchAnswerSchema = z.object({
 export type SearchAnswer = z.infer<typeof SearchAnswerSchema>
 export type SearchTranscript = SearchAnswer['transcripts'][number]
 export type SearchSpeaker = SearchAnswer['speakers'][number]
+
+/** Who spoke in a transcript, in the order they first speak, and its first lines (transcript_opening). */
+export const TranscriptOpeningSchema = z.object({ speakers: z.array(SearchSpeakerSchema), lines: z.array(SearchLineSchema) })
+export type TranscriptOpening = z.infer<typeof TranscriptOpeningSchema>
 
 /** The answer's page sizes (search_transcripts). */
 export const SEARCH_PAGE = 20

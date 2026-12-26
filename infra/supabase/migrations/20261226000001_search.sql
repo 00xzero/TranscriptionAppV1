@@ -31,9 +31,11 @@ CREATE FUNCTION public.search_text(p_text text) RETURNS text
 $$;
 
 -- Building it blocks writes to segments; hosted stops a statement after 2 minutes.
-SET LOCAL statement_timeout = '10min';
+-- Not SET LOCAL: the CLI runs a migration outside a transaction, where that does nothing.
+SET statement_timeout = '10min';
 CREATE INDEX segments_search_idx ON public.segments
   USING gin (user_id, pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_text(text)));
+RESET statement_timeout;
 
 -- An index's function runs with the rights of whoever writes the row. The
 -- browser writes segments only through functions of ours; this role writes them itself.

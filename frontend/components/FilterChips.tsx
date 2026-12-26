@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { Toggle } from '@/components/ui/toggle'
 import { cn } from '@/lib/utils'
 
-/** A filter chip, on or off. */
-const FILTER_CHIP = cn(
+/** A filter chip, on or off (`data-state`). */
+export const FILTER_CHIP = cn(
   'h-8 max-w-64 gap-1.5 rounded-full border border-border bg-control px-3 text-xs font-normal text-foreground/80',
   'hover:bg-control-hover hover:text-foreground',
   'data-[state=on]:border-trust-blue/50 data-[state=on]:bg-warm-highlight data-[state=on]:text-trust-blue',

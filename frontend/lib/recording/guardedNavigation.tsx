@@ -29,14 +29,18 @@ export function GuardedLink({ onNavigate, ...props }: GuardedLinkProps) {
 }
 
 export function useGuardedNavigate(): {
-  push: (href: string) => void
+  /** `leaving` runs only if the user really goes, right before they do. */
+  push: (href: string, leaving?: () => void) => void
   replace: (href: string) => void
   back: () => void
 } {
   const router = useRouter()
 
-  const push = useCallback((href: string) => {
-    const go = () => router.push(href)
+  const push = useCallback((href: string, leaving?: () => void) => {
+    const go = () => {
+      leaving?.()
+      router.push(href)
+    }
     if (!holdLeave(go)) go()
   }, [router])
   const replace = useCallback((href: string) => {

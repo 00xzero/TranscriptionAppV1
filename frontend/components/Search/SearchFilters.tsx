@@ -4,9 +4,9 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Building2, CalendarDays, Check, Folder, Folders, Plus, X } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
 import { ProjectTreePicker } from '@/components/Projects/ProjectTreePicker'
+import { FILTER_CHIP } from '@/components/FilterChips'
 import { TagChip } from '@/components/Tags/TagChip'
 import { Avatar } from '@/components/ui/avatar'
-import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { MAX_FILTER_CHOICES } from '@/contracts/search'
@@ -21,7 +21,7 @@ import { useTags } from '@/lib/tags/TagsProvider'
 import { cn } from '@/lib/utils'
 import { DateFilter } from './DateFilter'
 
-const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
+const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60'
 /** Above the dialog, and no taller than the room left. */
 const POPOVER = 'z-[110] max-h-(--radix-popover-content-available-height) overflow-y-auto'
 
@@ -58,7 +58,7 @@ export function SearchFilters({ search, inputRef }: { search: Search; inputRef: 
   }
 
   return (
-    <div role="group" aria-label="Filters" className="flex flex-none flex-wrap items-center gap-1.5 border-b border-border px-5 py-2.5">
+    <div role="group" aria-label="Filters" className="flex flex-none flex-wrap items-center gap-2 border-b border-(--border)/60 px-5 py-3">
       {either(of('project'))}
       {either(of('tag'))}
       {of('date').map((filter) => <Chip key="date" filter={filter} search={search} onRemove={remove} onChange={() => setOpen('date')} />)}
@@ -70,11 +70,7 @@ export function SearchFilters({ search, inputRef }: { search: Search; inputRef: 
           <PopoverTrigger asChild>
             <button
               type="button"
-              className={cn(
-                'inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-border px-2.5 text-xs text-muted transition-colors',
-                'hover:border-muted hover:bg-subtle hover:text-foreground data-[state=open]:border-muted data-[state=open]:bg-subtle data-[state=open]:text-foreground',
-                RING
-              )}
+              className={cn(FILTER_CHIP, 'inline-flex items-center transition-colors data-[state=open]:bg-control-hover data-[state=open]:text-foreground', RING)}
             >
               <Plus className="h-3 w-3" aria-hidden="true" />{label}
             </button>
@@ -149,7 +145,7 @@ function Chip({ filter, search, onRemove, onChange }: {
     </>
   )
   return (
-    <span className="inline-flex h-7 min-w-0 max-w-full items-center gap-1 rounded-full border border-accent/45 bg-accent/10 pl-2.5 pr-1 text-xs">
+    <span data-state="on" className={cn(FILTER_CHIP, 'inline-flex min-w-0 max-w-full items-center gap-1 pr-1.5')}>
       {onChange
         ? <button type="button" aria-label={`${text}. Change`} onClick={onChange} className={cn('flex min-w-0 items-center gap-1.5 rounded-full', RING)}>{words}</button>
         : <span className="flex min-w-0 items-center gap-1.5">{words}</span>}
@@ -157,7 +153,7 @@ function Chip({ filter, search, onRemove, onChange }: {
         type="button"
         aria-label={`Remove filter: ${text}`}
         onClick={() => onRemove(filterKey(filter))}
-        className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-subtle-hover hover:text-foreground', RING)}
+        className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-full opacity-70 transition-opacity hover:opacity-100', RING)}
       >
         <X className="h-3 w-3" aria-hidden="true" />
       </button>
@@ -262,8 +258,8 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
 
   return (
     <>
-      <div className="p-3 pb-2">
-        <Input
+      <div className="rounded-t-lg border-b border-border bg-subtle p-2.5">
+        <input
           autoFocus
           role="combobox"
           aria-label={label}
@@ -281,16 +277,17 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
             byKeyboard.current = event.key === 'ArrowDown' || event.key === 'ArrowUp'
             keys.onKeyDown(event)
           }}
+          className="h-6 w-full bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-muted"
         />
       </div>
-      <div id={id} role="listbox" aria-label={label} aria-multiselectable className="max-h-64 overflow-y-auto px-1.5 pb-1.5">
+      <div id={id} role="listbox" aria-label={label} aria-multiselectable className="max-h-64 overflow-y-auto p-1.5">
         {matching.length === 0 && <p className="px-2.5 py-3 text-[13px] text-muted">{nothing}</p>}
         {matching.map((option, index) => {
           const chosen = on.has(filterKey(option.filter))
           return (
             <div key={filterKey(option.filter)} role="presentation">
               {option.section && option.section !== matching[index - 1]?.section && (
-                <p role="presentation" className="px-2.5 pb-1 pt-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-muted">{option.section}</p>
+                <p role="presentation" className="px-2.5 pb-1 pt-2.5 font-mono text-[11px] uppercase tracking-wider text-muted">{option.section}</p>
               )}
               <div
                 id={optionId(option)}
@@ -300,7 +297,7 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseMove={() => { if (keys.highlighted !== option) keys.point(option) }}
                 onClick={() => search.toggleFilter(option.filter)}
-                className={cn('flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm', option === keys.highlighted && 'bg-subtle')}
+                className={cn('flex cursor-pointer items-center gap-2 rounded-md px-2 h-[34px] text-[13px]', option === keys.highlighted && 'bg-subtle')}
               >
                 <Check aria-hidden="true" className={cn('h-3.5 w-3.5 shrink-0 text-accent dark:text-foreground', !chosen && 'invisible')} />
                 {option.icon}

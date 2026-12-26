@@ -7,8 +7,9 @@ import { SearchProvider, useOpenSearch } from '@/components/Search/SearchProvide
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { markLine } from '@/core/search/marks'
+import { setLeaveGuard } from '@/lib/editor/leaveGuard'
 import { setOpenTranscript, takeWords } from '@/lib/search/openLine'
-import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, searchTranscripts } from '@/lib/supabase/queries'
+import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, fetchPersonAppearances, fetchTranscriptOpening, searchTranscripts } from '@/lib/supabase/queries'
 import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
 const mocks = vi.hoisted(() => ({ pathname: '/', push: vi.fn(), projects: {} as unknown, transcripts: {} as unknown }))
@@ -24,6 +25,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 vi.mock('@/core/search/marks', { spy: true })
 vi.mock('@/lib/supabase/queries', () => ({
   searchTranscripts: vi.fn(), fetchMeetingDays: vi.fn(), fetchLinesAround: vi.fn(), fetchPeopleDirectory: vi.fn(),
+  fetchPersonAppearances: vi.fn(), fetchTranscriptOpening: vi.fn(),
 }))
 
 const STAMP = '2026-09-01T12:00:00Z'
@@ -81,6 +83,8 @@ beforeEach(() => {
   vi.mocked(fetchMeetingDays).mockResolvedValue([])
   vi.mocked(fetchLinesAround).mockImplementation(async (_, { id, start_ms }) => [{ id, start_ms, speaker_id: null, text: 'the line itself' }])
   vi.mocked(fetchPeopleDirectory).mockResolvedValue({ people: [], organisations: [] })
+  vi.mocked(fetchPersonAppearances).mockResolvedValue([])
+  vi.mocked(fetchTranscriptOpening).mockResolvedValue({ speakers: [], lines: [] })
 })
 
 describe('asking', () => {
@@ -571,6 +575,57 @@ test('before typing it lists the newest finished transcripts', async () => {
   expect(search).not.toHaveBeenCalled()
 })
 
+describe('the preview of a transcript', () => {
+  const personId = '21111111-1111-4111-8111-111111111111'
+  const voice = (id: string, over: object) => ({ id, transcript_id: 'b', ordinal: 1, person_id: null, custom_label: null, talk_ms: 60_000, ...over })
+  const opening = {
+    speakers: [voice('v1', { person_id: personId, ordinal: 0 }), voice('v2', { talk_ms: 300_000 })],
+    lines: [{ id: 'l1', start_ms: 0, speaker_id: 'v1', text: 'Good morning all.' }],
+  }
+  beforeEach(() => {
+    mocks.transcripts = transcriptProviderData([makeTranscript({ id: 'b', title: 'Done' })])
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
+      id: personId, name: 'Hana Adler', organisation_id: null, organisation_name: null, preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+    }] } as never)
+  })
+
+  test('says who spoke, longest first, and how it starts, before anything is searched', async () => {
+    vi.mocked(fetchTranscriptOpening).mockResolvedValue(opening as never)
+    await openWith()
+    expect(await screen.findByText('Good morning all.')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/Speaker 1.*5 mins/), expect.stringMatching(/Hana Adler.*1 min/)])
+  })
+
+  test('offers another try when that could not be read', async () => {
+    vi.mocked(fetchTranscriptOpening).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(opening as never)
+    const { user } = await openWith()
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Good morning all.')).toBeInTheDocument()
+  })
+
+  test('shows its matching lines when it was found by its title and by what was said', async () => {
+    const found = meeting('b', [line('l1', 0, 'first risk'), line('l2', 9000, 'second risk')])
+    search.mockResolvedValue(said('risk', [found], { titles: [{ ...found, title: 'Risk review' }] }))
+    await openWith('risk')
+    expect(await screen.findByText('2 matches, in order')).toBeInTheDocument()
+    expect(current()).toHaveTextContent('Risk review')
+  })
+})
+
+test('a transcript opened from a person’s preview closes search', async () => {
+  const id = '21111111-1111-4111-8111-111111111111'
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue({ organisations: [], people: [{
+    id, name: 'Hana Adler', organisation_id: null, organisation_name: 'Halden', preferred_color: '#C73E1D', hidden: false, transcript_count: 1, last_seen_at: null,
+  }] } as never)
+  vi.mocked(fetchPersonAppearances).mockResolvedValue([{ transcript_id: 'a', title: 'Kick-off', project_id: null, created_at: STAMP, talk_ms: 60_000, transcript_talk_ms: 120_000 }])
+  search.mockResolvedValue(answerWith({ terms: [{ word: 'hana', found: false }] }))
+  const { user } = await openWith('hana')
+  const link = await screen.findByRole('link', { name: /Kick-off/ })
+  expect(screen.getByText(/^1 transcript · 1 min speaking/)).toBeInTheDocument()
+  await user.click(link)
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
 test('⌘K leaves another dialog alone', async () => {
   const user = userEvent.setup()
   render(app(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Another</DialogTitle></DialogContent></Dialog>))
@@ -591,6 +646,24 @@ describe('opening a line', () => {
     expect(takeWords('l1')).toEqual({ lineId: 'l1', text: 'The budget holds.', place: { start: 4, end: 10 } })
   })
 
+  test('staying to save what is typed cancels it, words included', async () => {
+    search.mockResolvedValue(found)
+    const leave = vi.fn()
+    const remove = setLeaveGuard({ pending: () => true, leave, unsavedTexts: () => [] })
+    try {
+      const { user } = await openWith('budget')
+      await screen.findByRole('option', { name: /The budget holds/ })
+      await user.keyboard('{Enter}')
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(takeWords('l1')).toBeNull()
+      leave.mock.calls[0][0]()
+      expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=61000')
+      expect(takeWords('l1')).not.toBeNull()
+    } finally {
+      remove()
+    }
+  })
+
   test('in the transcript already open, it goes there without leaving the page', async () => {
     search.mockResolvedValue(found)
     const goTo = vi.fn()
@@ -599,7 +672,7 @@ describe('opening a line', () => {
       const { user } = await openWith('budget')
       await screen.findByRole('option', { name: /The budget holds/ })
       await user.keyboard('{Enter}')
-      expect(goTo).toHaveBeenCalledWith({ lineId: 'l1', startMs: 61_000 })
+      expect(goTo).toHaveBeenCalledWith({ lineId: 'l1', startMs: 61_000 }, expect.objectContaining({ place: { start: 4, end: 10 } }))
       expect(mocks.push).not.toHaveBeenCalled()
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     } finally {

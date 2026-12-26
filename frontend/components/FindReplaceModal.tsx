@@ -5,6 +5,7 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { foundTextClassName, resultClassName } from '@/components/ui/found'
 import { IconButton } from '@/components/ui/icon-button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { cn } from '@/lib/utils'
@@ -87,14 +88,11 @@ function FindResults({ matches, segments, matchIndex, onMatchClick }: Pick<
               type="button"
               title={current ? 'Current match' : 'Jump to this match'}
               aria-current={current || undefined}
-              className={`w-full rounded-lg border px-3 py-2 text-left text-sm font-mono leading-relaxed transition-colors ${current
-                ? 'border-trust-blue/30 bg-trust-blue/10 dark:bg-trust-blue/15'
-                : 'border-transparent hover:bg-ink/5 dark:hover:bg-paper/5'
-                }`}
+              className={cn('w-full px-3 py-2 text-left text-sm font-mono leading-relaxed', resultClassName(current))}
               onClick={() => onMatchClick(i)}
             >
               <span className="text-muted dark:text-paper/50">{from > 0 ? '...' : ''}{text.slice(from, match.index)}</span>
-              <span className="rounded-sm bg-warm-highlight px-0.5 text-ink dark:bg-trust-blue dark:text-solid-foreground">{text.slice(match.index, end)}</span>
+              <span className={foundTextClassName}>{text.slice(match.index, end)}</span>
               <span className="text-muted dark:text-paper/50">{text.slice(end, to)}{to < text.length ? '...' : ''}</span>
             </button>
           </div>

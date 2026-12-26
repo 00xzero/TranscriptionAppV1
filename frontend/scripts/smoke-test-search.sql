@@ -230,6 +230,15 @@ SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts(jsonb_buil
 SELECT pg_temp.assert_eq(jsonb_array_length(public.search_transcripts('[]', '{}', 'UTC', false, 0, '71000000-0000-0000-0000-000000000001') -> 'transcripts'),
   0, 'nor has one meeting when nothing is looked for');
 
+-- ------------------------------------------------------ a transcript's start ----
+SELECT pg_temp.assert_eq(jsonb_array_length(r -> 'lines') || ' ' || (r -> 'lines' -> 0 ->> 'text') || ' ' || jsonb_array_length(r -> 'speakers'),
+  '4 Gazebo 1 0', 'its first four lines, in order') FROM public.transcript_opening(md5('page-25')::uuid) AS r;
+SELECT pg_temp.assert_eq(public.transcript_opening('71000000-0000-0000-0000-000000000009')::text,
+  '{"lines": [], "speakers": []}', 'another account''s says nothing');
+SELECT pg_temp.assert_eq(public.transcript_opening(t.id) -> 'speakers', (SELECT jsonb_agg(sp ORDER BY n) FROM jsonb_array_elements(r -> 'speakers') WITH ORDINALITY AS x(sp, n) WHERE sp ->> 'transcript_id' = t.id::text),
+  'the same speakers a search names')
+FROM public.search_transcripts('[]', '{}', 'UTC') AS r, public.transcripts AS t WHERE t.title NOT LIKE 'Page %' AND EXISTS (SELECT 1 FROM jsonb_array_elements(r -> 'speakers') AS sp WHERE sp ->> 'transcript_id' = t.id::text);
+
 -- ------------------------------------------------------- edits and deletes ----
 SELECT public.set_segment_texts_guarded(jsonb_build_array(jsonb_build_object('segment_id', s.id, 'expected_text', s.text, 'text', 'An osprey instead.', 'expected_revision', s.revision)))
 FROM public.segments AS s WHERE s.text = 'We signed the kestrel contract.' \g /dev/null

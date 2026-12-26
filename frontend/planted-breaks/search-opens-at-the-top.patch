@@ -13,5 +13,5 @@ diff --git a/app/(app)/editor/[id]/EditorScreen.tsx b/app/(app)/editor/[id]/Edit
 -    ready: data.textState === 'shown' && (sync.listDrawn || data.segments.length === 0),
 +    ready: false,
      getSegments: segmentsStore.get,
-     jumpToSegment, selectInFind: search.selectAt, flash,
-   })
+     jumpToSegment, flash,
+     findInUse: search.findReplaceOpen || search.findInput !== '',

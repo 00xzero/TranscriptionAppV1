@@ -1,11 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
+import { CompactTranscriptRow, ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
 import type { TranscriptProjectLabel } from '@/components/Projects/format'
 import type { PersonAppearance } from '@/contracts/db'
 import { TryAgainLink } from '@/components/ui/try-again'
-import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { formatPeopleDate, formatTalk } from './format'
 
 /**
@@ -48,19 +47,19 @@ export function AppearanceList({ rows, error, onRetry, empty, projectLabel, acti
         const title = appearance.title || 'Untitled'
         const project = projectLabel(appearance.project_id)
         return (
-          <div key={appearance.transcript_id} data-testid={`appearance-${appearance.transcript_id}`}
-            className="group flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-subtle">
-            <Link href={`/editor/${appearance.transcript_id}`} title={`Open ${title}`} className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-ink transition-colors group-hover:text-trust-blue dark:text-paper">
-                {title}
-              </p>
-              <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">
+          <CompactTranscriptRow
+            key={appearance.transcript_id}
+            testId={`appearance-${appearance.transcript_id}`}
+            id={appearance.transcript_id}
+            title={title}
+            detail={(
+              <>
                 {project && <span title={project.full}>{project.label} · </span>}
                 {formatPeopleDate(appearance.created_at)} · {formatTalk(appearance.talk_ms, appearance.transcript_talk_ms)}
-              </p>
-            </Link>
-            {action?.(appearance, title)}
-          </div>
+              </>
+            )}
+            action={action?.(appearance, title)}
+          />
         )
       })}
     </ProjectList>

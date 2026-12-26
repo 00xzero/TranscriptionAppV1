@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { SearchMeaning } from '@/contracts/search'
 import { markLine } from '@/core/search/marks'
+import { foundTextClassName, keyClassName } from '@/components/ui/found'
 import { Avatar } from '@/components/ui/avatar'
 import type { SpeakerDisplay } from '@/lib/speakers/display'
 import { cn } from '@/lib/utils'
@@ -26,8 +27,7 @@ export function MarkedText({ text, meanings, clip = false }: {
   for (const { start, end } of spans) {
     if (start < at) continue
     parts.push(text.slice(at, start), (
-      // As the editor's Find marks them.
-      <mark key={start} className="rounded-[2px] bg-warm-highlight text-ink dark:bg-trust-blue dark:text-solid-foreground">{text.slice(start, end)}</mark>
+      <mark key={start} className={foundTextClassName}>{text.slice(start, end)}</mark>
     ))
     at = end
   }
@@ -41,7 +41,7 @@ export function SpeakerFace({ speaker, className }: { speaker: SpeakerDisplay; c
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-control px-1 font-mono text-[11px] leading-none">
+    <kbd className={cn(keyClassName, 'min-w-6')}>
       {children}
     </kbd>
   )
@@ -50,7 +50,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 /** The square before a row that isn't a person. */
 export function RowIcon({ children }: { children: ReactNode }) {
   return (
-    <span aria-hidden="true" className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-md bg-subtle text-muted [&_svg]:h-3.5 [&_svg]:w-3.5">
+    <span aria-hidden="true" className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-sm bg-subtle text-muted [&_svg]:h-3.5 [&_svg]:w-3.5">
       {children}
     </span>
   )

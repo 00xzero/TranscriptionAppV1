@@ -16,19 +16,24 @@ export type FoundWords = {
 
 let found: FoundWords | null = null
 
-/** Keeps the words for the editor about to open. Null when the line has no one stretch to select. */
-export function handOverWords(line: SearchLine, place: Span | null): void {
-  found = place && { lineId: line.id, text: line.text, place }
+/** The words of a line, or null when no one stretch of it can be selected. */
+export const foundWords = (line: SearchLine, place: Span | null): FoundWords | null =>
+  place && { lineId: line.id, text: line.text, place }
+
+/** Keeps the words for the editor about to open. */
+export function handOverWords(words: FoundWords | null): void {
+  found = words
 }
 
-/** The words handed over with this line, once. */
+/** The words handed over with this line, once. Those of another line are left for its own editor. */
 export function takeWords(lineId: string): FoundWords | null {
+  if (found?.lineId !== lineId) return null
   const words = found
   found = null
-  return words?.lineId === lineId ? words : null
+  return words
 }
 
-type OpenTranscript = { transcriptId: string; goTo: (line: LineAddress) => void }
+type OpenTranscript = { transcriptId: string; goTo: (line: LineAddress, words: FoundWords | null) => void }
 let current: OpenTranscript | null = null
 
 /** Says which transcript the open editor shows; the returned function takes that back. */
@@ -38,8 +43,8 @@ export function setOpenTranscript(open: OpenTranscript): () => void {
 }
 
 /** Goes to a line of the transcript already open, or stays there without one. False when it isn't the one open. */
-export function openHere(transcriptId: string, line: LineAddress | null): boolean {
+export function openHere(transcriptId: string, line: LineAddress | null, words: FoundWords | null = null): boolean {
   if (current?.transcriptId !== transcriptId) return false
-  if (line) current.goTo(line)
+  if (line) current.goTo(line, words)
   return true
 }

@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react'
 import { useOpenAtLine } from '@/app/(app)/editor/[id]/hooks/useOpenAtLine'
 import { useTranscriptSearch } from '@/app/(app)/editor/[id]/hooks/useTranscriptSearch'
 import type { Seg } from '@/app/(app)/editor/[id]/types'
-import { handOverWords, openHere, takeWords } from '@/lib/search/openLine'
+import { foundWords, handOverWords, openHere, takeWords } from '@/lib/search/openLine'
 import type { LineAddress } from '@/core/search/line-address'
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
@@ -16,8 +16,9 @@ const LINES = [
   seg('l2', 5000, 'A budget is a Budget.'),
   seg('l3', 10_000, 'The budget holds.'),
 ]
-const found = (id: string, text: string, start: number, end: number) =>
-  handOverWords({ id, start_ms: 0, speaker_id: null, text }, { start, end })
+const words = (id: string, text: string, start: number, end: number) =>
+  foundWords({ id, start_ms: 0, speaker_id: null, text }, { start, end })
+const found = (...of: Parameters<typeof words>) => handOverWords(words(...of))
 
 const jumpToSegment = vi.fn()
 const flash = vi.fn()
@@ -31,6 +32,7 @@ function openEditor(openAt: LineAddress | null, { segments = LINES, ready = true
     useOpenAtLine({
       transcriptId: 't1', openAt, ready, getSegments: () => segments,
       jumpToSegment, selectInFind: search.selectAt, flash,
+      findInUse: search.findReplaceOpen || search.findInput !== '',
     })
     return search
   }, { initialProps: { ready } })
@@ -38,7 +40,7 @@ function openEditor(openAt: LineAddress | null, { segments = LINES, ready = true
 
 beforeEach(() => {
   vi.clearAllMocks()
-  takeWords('')
+  handOverWords(null)
 })
 
 describe('opening at a line', () => {
@@ -87,15 +89,46 @@ describe('opening at a line', () => {
   })
 })
 
+describe('while it loads', () => {
+  it('leaves the words of a line opened next for that line', () => {
+    found('next', 'The next line', 4, 8)
+    const { rerender } = openEditor({ lineId: 'l2', startMs: 5000 }, { ready: false })
+    rerender({ ready: true })
+    expect(takeWords('next')).toMatchObject({ lineId: 'next' })
+  })
+
+  it('keeps what was typed in Find meanwhile', () => {
+    found('l3', LINES[2].text, 4, 10)
+    const { result, rerender } = openEditor({ lineId: 'l3', startMs: 10_000 }, { ready: false })
+    act(() => { result.current.setFindInput('first') })
+    rerender({ ready: true })
+    expect(jumpToSegment).toHaveBeenCalledWith('l3', 'instant')
+    expect(result.current.findInput).toBe('first')
+    expect(flash).toHaveBeenCalledWith(['l3'])
+  })
+
+  it('waits in a tab nobody has looked at yet', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    try {
+      openEditor({ lineId: 'l3', startMs: 10_000 })
+      expect(jumpToSegment).not.toHaveBeenCalled()
+      hidden.mockReturnValue(false)
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      expect(flash).toHaveBeenCalledWith(['l3'])
+    } finally {
+      hidden.mockRestore()
+    }
+  })
+})
+
 describe('a transcript already open', () => {
   it('goes to another line, and selects its words even when Find holds the same ones', () => {
     found('l1', LINES[0].text, 4, 10)
     const { result, unmount } = openEditor({ lineId: 'l1', startMs: 0 })
     expect(result.current.matchSummary).toBe('1 of 4 matches')
 
-    found('l3', LINES[2].text, 4, 10)
     let here = false
-    act(() => { here = openHere('t1', { lineId: 'l3', startMs: 10_000 }) })
+    act(() => { here = openHere('t1', { lineId: 'l3', startMs: 10_000 }, words('l3', LINES[2].text, 4, 10)) })
     expect(here).toBe(true)
     expect(jumpToSegment).toHaveBeenLastCalledWith('l3', 'instant')
     expect(result.current.matchSummary).toBe('4 of 4 matches')

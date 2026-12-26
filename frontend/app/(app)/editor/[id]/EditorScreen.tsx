@@ -419,7 +419,9 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
     transcriptId, openAt,
     ready: data.textState === 'shown' && (sync.listDrawn || data.segments.length === 0),
     getSegments: segmentsStore.get,
-    jumpToSegment, selectInFind: search.selectAt, flash,
+    jumpToSegment, flash,
+    findInUse: search.findReplaceOpen || search.findInput !== '',
+    selectInFind: search.selectAt,
   })
 
   // Derived values

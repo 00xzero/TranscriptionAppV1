@@ -4,9 +4,9 @@ Search across everything said in a person's finished transcripts, in a dialog op
 
 ## One answer decides everything
 
-`search_transcripts` and `search_meeting_days` (`20261226000001_search.sql`) are the only functions the browser calls, through `lib/supabase/queries/search.ts`. Results, titles, lists of meetings and the calendar's counts all start from `search_scope`, so they can't disagree.
+`search_transcripts` and `search_meeting_days` (`20261226000001_search.sql`) are the only functions that search, called through `lib/supabase/queries/search.ts`. Results, titles, lists of meetings and the calendar's counts all start from `search_scope`, so they can't disagree.
 
-They are `SECURITY DEFINER` because row security keeps Postgres off the word index: under it the same search read every line. So **they check the account themselves**: every read starts from the caller's own completed transcripts, the words offered as spellings included. The helpers take the account as an argument, so nobody may call them. `search_text` alone is granted to `service_role`, because an index's function runs with the rights of whoever writes the row.
+The two are `SECURITY DEFINER` because row security keeps Postgres off the word index: under it the same search read every line. So **they check the account themselves**: every read starts from the caller's own completed transcripts, the words offered as spellings included. The helpers take the account as an argument, so nobody may call them. `search_text` alone is granted to `service_role`, because an index's function runs with the rights of whoever writes the row.
 
 ## How words match
 
@@ -33,6 +33,8 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - **Only `phase: 'ready'` answers what is asked now.** Until then the earlier results stay, dimmed, and nothing may open them. The same goes after a failure.
 - It asks 200 ms after typing stops, and at once for a filter, Enter or search being opened. Spellings wait 500 ms. Nothing is asked while an input method is building a word.
 - Opened again, it reads as many pages as were loaded before it shows them.
+- It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`), the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
+- The preview of a transcript with matches lists them. Any other reads who spoke and the first lines with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.
 - The box keeps the focus and points at the chosen row. Only totals are announced.
 - A project page sets its project as the filter once per visit to the page.
 - Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
@@ -46,9 +48,9 @@ The reader's time zone is always needed: a transcript without a meeting date has
 
 A line opens at `/editor/{transcript}?line={segment id}&t={start ms}` (`core/search/line-address.ts`), so it also works in a new tab, after a reload and as a link. The address never holds the words.
 
-- `useOpenAtLine` waits until the list has measured its first rows, because a scroll asked for before that is lost. Then it goes there once, at once, and moves the audio without playing it.
+- `useOpenAtLine` waits until the list has measured its first rows, because a scroll asked for before that is lost. In a tab opened behind this one it also waits to be looked at. Then it goes there once, at once, and moves the audio without playing it.
 - If that line is gone, it goes to the one now spoken at that time. If there is none, the transcript opens at its top and says the line has moved.
-- The words go to the editor in memory (`lib/search/openLine.ts`), used once, and only while the line still reads as it was searched. Find is then set to them and to that very match in one step (`selectAt`); typing them would wait and go to the first match. They must stand together, or have only common words between them. Otherwise, and in a new tab, the line lights up instead.
+- The words go to the editor in memory (`lib/search/openLine.ts`), claimed by the editor of that line as it opens, and handed over only once the reader really leaves: someone who stays to save has cancelled it. They are used once, while the line still reads as it was searched and nothing was typed in Find meanwhile. Find is then set to them and to that very match in one step (`selectAt`); typing them would wait and go to the first match. They must stand together, or have only common words between them. Otherwise, and in a new tab, the line lights up instead.
 - Find set this way leaves the page following the audio, unlike a search typed there.
 - In the transcript already open, the dialog asks the editor to go there. Nothing navigates, so the address keeps the line it was opened with.
 

@@ -18,6 +18,8 @@ export type SearchDetails = {
   about: (transcript: RowTranscript) => string
   /** Who said a line of this transcript, as the editor names them. */
   speakersIn: (transcriptId: string) => SpeakerOf
+  /** The same for all of a transcript's voices read some other way, in the order they first speak. */
+  nameVoices: (voices: readonly SearchSpeaker[]) => SpeakerOf
   /** Its voices, whoever spoke most first. Empty when the answer doesn't hold them. */
   voicesOf: (transcriptId: string) => readonly SearchSpeaker[]
   /** Whether a voice is one the filters ask for. Every one is without such a filter. */
@@ -58,14 +60,16 @@ export function useSearchDetails(
     }
     // Worked out for a transcript the first time it is drawn.
     const displays = new Map<string, SpeakerOf>()
+    // They come in the order they first speak, which is all the labels need from the lines.
+    const nameVoices = (voices: readonly SearchSpeaker[]): SpeakerOf => buildSpeakerDisplay(
+      voices, resolveSpeakerPresentation(voices, voices.map(({ id }) => ({ speaker_id: id })), people), people
+    )
     return {
+      nameVoices,
       speakersIn: (transcriptId: string): SpeakerOf => {
         const held = displays.get(transcriptId)
         if (held) return held
-        const voices = byTranscript.get(transcriptId) ?? NO_SPEAKERS
-        // They come in the order they first speak, which is all the labels need from the lines.
-        const presentation = resolveSpeakerPresentation(voices, voices.map(({ id }) => ({ speaker_id: id })), people)
-        const display = buildSpeakerDisplay(voices, presentation, people)
+        const display = nameVoices(byTranscript.get(transcriptId) ?? NO_SPEAKERS)
         displays.set(transcriptId, display)
         return display
       },

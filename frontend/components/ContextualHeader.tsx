@@ -19,7 +19,7 @@ import { useOpenSearch } from '@/components/Search/SearchProvider'
 import { cn } from '@/lib/utils'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 
-// The editor's square header buttons: undo, redo, export and search.
+// The square header buttons: the editor's undo, redo and export, and search on narrow screens.
 const HEADER_ICON_DISABLED = 'disabled:opacity-30 disabled:cursor-default disabled:hover:border-subtle-border'
 const HEADER_ICON_BUTTON = 'group flex h-[30px] w-[30px] items-center justify-center rounded-md border border-subtle-border bg-field/10 backdrop-blur-xs transition-all hover:border-trust-blue/30 hover:bg-field active:scale-95 dark:bg-subtle dark:hover:bg-surface'
 
@@ -166,22 +166,6 @@ export default function ContextualHeader() {
             <TooltipContent>Export</TooltipContent>
           </Tooltip>
 
-          {/* Search across every transcript; Find & Replace is only this one. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={cn(HEADER_ICON_BUTTON, 'hidden md:flex')}
-                onClick={openSearch}
-                aria-label="Search all transcripts"
-                aria-keyshortcuts="Meta+K Control+K"
-              >
-                <Search className="h-3.5 w-3.5 opacity-60 transition-opacity group-hover:opacity-90" aria-hidden="true" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{`Search all transcripts (${searchKeys})`}</TooltipContent>
-          </Tooltip>
-
           {/* Find & Replace button */}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -233,20 +217,25 @@ export default function ContextualHeader() {
 
       {/* Right: Search + Capture Button - Only show when authenticated and on library route */}
       {isAuthenticated && !isEditorRoute && (
-        <div className="flex shrink-0 items-center gap-6">
+        <div className="flex shrink-0 items-center gap-3 md:gap-6">
           <RecordingPill />
-          {/* Search - Desktop Only */}
-          <button
-            type="button"
-            onClick={openSearch}
-            aria-label="Search"
-            aria-keyshortcuts="Meta+K Control+K"
-            className="hidden w-72 items-center gap-3 rounded-lg border border-border bg-field/50 px-3 py-1.5 text-left transition-colors hover:border-trust-blue/50 hover:bg-field focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60 md:flex dark:bg-subtle dark:hover:bg-surface"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-            <span className="flex-1 truncate font-serif text-sm italic text-muted">Recall a decision…</span>
-            <span aria-hidden="true" className="rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted">{searchKeys}</span>
-          </button>
+          {/* Search: a box, or its icon alone on narrow screens */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={openSearch}
+                aria-label="Search"
+                aria-keyshortcuts="Meta+K Control+K"
+                className={cn(HEADER_ICON_BUTTON, 'shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60 md:h-auto md:w-72 md:justify-start md:gap-3 md:rounded-lg md:border-border md:bg-field/50 md:px-3 md:py-1.5 md:text-left md:hover:border-trust-blue/50 md:active:scale-100')}
+              >
+                <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+                <span className="hidden flex-1 truncate font-serif text-sm italic text-muted md:block">Recall a decision…</span>
+                <span aria-hidden="true" className="hidden rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted md:block">{searchKeys}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Search</TooltipContent>
+          </Tooltip>
 
           {/* Capture Button */}
           {!hideCapture && <Tooltip>
