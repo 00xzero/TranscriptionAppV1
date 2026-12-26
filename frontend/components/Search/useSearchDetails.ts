@@ -78,9 +78,11 @@ export function useSearchDetails(
     const chosen = new Set(filters.flatMap((filter) => ('id' in filter ? [filter.id] : [])))
     const organisationOf = new Map(people.map((person) => [person.id, person.organisation_id]))
     const bySpeaker = filters.some(({ kind }) => kind === 'person' || kind === 'organisation')
+    const unnamed = filters.some(({ kind }) => kind === 'unnamed')
     return {
       bySpeaker,
-      isAskedFor: ({ person_id }: SearchSpeaker) => !bySpeaker
+      isAskedFor: ({ person_id, custom_label }: SearchSpeaker) => !bySpeaker
+        || (unnamed && !person_id && !custom_label)
         || (!!person_id && (chosen.has(person_id) || chosen.has(organisationOf.get(person_id) ?? ''))),
     }
   }, [filters, people])

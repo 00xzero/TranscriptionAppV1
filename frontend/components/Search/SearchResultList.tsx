@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, type ReactNode, type Ref } from 'react'
+import { memo, useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { Building2, Folder, History } from 'lucide-react'
 import type { SearchMeaning } from '@/contracts/search'
 import { countLabel, formatDuration } from '@/components/Projects/format'
@@ -36,7 +36,11 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
   onScroll: (top: number) => void
   ref: Ref<HTMLDivElement>
 }) {
+  // Opened again, the list is put back where it was left, which may be away from the chosen row.
+  const broughtIntoView = useRef(currentKey)
   useEffect(() => {
+    if (broughtIntoView.current === currentKey) return
+    broughtIntoView.current = currentKey
     const row = currentKey === undefined ? null : document.getElementById(rowId(id, currentKey))
     const above = row?.previousElementSibling
     // The first line of a transcript brings its title into view with it.
@@ -91,14 +95,29 @@ export function SearchResultList({ id, sections, currentKey, meanings = NO_MEANI
   )
 }
 
-const ResultRow = memo(function ResultRow({ id, row, current, meanings, details, read }: {
+type ResultRowProps = {
   id: string
   row: SearchRow
   current: boolean
   meanings: readonly SearchMeaning[]
   details: SearchDetails
   read: ReadState
-}) {
+}
+
+/**
+ * Whether a row would look the same. Another page makes new rows and details,
+ * but holds the same transcripts and lines. An answer's voices never change
+ * without its meanings, so only what else the details are made of is compared.
+ */
+function looksTheSame(before: ResultRowProps, after: ResultRowProps): boolean {
+  const [was, is] = [before.row, after.row] as [Record<string, unknown>, Record<string, unknown>]
+  return before.id === after.id && before.current === after.current && before.read === after.read
+    && before.meanings === after.meanings
+    && before.details.about === after.details.about && before.details.isAskedFor === after.details.isAskedFor
+    && Object.keys(is).every((key) => was[key] === is[key])
+}
+
+const ResultRow = memo(function ResultRow({ id, row, current, meanings, details, read }: ResultRowProps) {
   return (
     <div
       id={id}
@@ -117,7 +136,7 @@ const ResultRow = memo(function ResultRow({ id, row, current, meanings, details,
       <RowContent row={row} meanings={meanings} details={details} read={read} />
     </div>
   )
-})
+}, looksTheSame)
 
 function RowContent({ row, meanings, details, read }: {
   row: SearchRow

@@ -60,9 +60,18 @@ function jumpRows({ typed, request, answer }: SearchResults, targets: JumpTarget
 
 const inOrder = (a: SearchLine, b: SearchLine) => a.start_ms - b.start_ms || (a.id < b.id ? -1 : 1)
 
+/**
+ * The matching lines a transcript shows: its best few until it is opened up,
+ * then also what has been read. The best few can come later in the meeting than
+ * the pages read so far, and stay listed all the same.
+ */
+export function shownLines(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, expanded: boolean): readonly SearchLine[] {
+  const lines = new Map([...transcript.lines, ...(expanded && read ? read : [])].map((line) => [line.id, line]))
+  return [...lines.values()].sort(inOrder)
+}
+
 function lineRows(transcript: SearchTranscript, read: readonly SearchLine[] | undefined, expanded: boolean): SearchRow[] {
-  // Until it is opened up, a transcript shows its best few lines.
-  const shown = expanded && read ? read : [...transcript.lines].sort(inOrder)
+  const shown = shownLines(transcript, read, expanded)
   const left = transcript.line_count - shown.length
   return [
     { key: `group:${transcript.id}`, kind: 'group', transcript },

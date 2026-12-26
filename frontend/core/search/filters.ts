@@ -1,5 +1,5 @@
 /** The filters on a search, in the order they were added, so Backspace can take off the last one. */
-import type { SearchFilters } from '@/contracts/search'
+import { MAX_FILTER_CHOICES, type SearchFilters } from '@/contracts/search'
 import { searchedDays, type DateChoice } from './date-range'
 
 export type SearchFilter =
@@ -15,8 +15,13 @@ export const filterKey = (filter: SearchFilter): string => ('id' in filter ? `${
 /** What a filter takes the place of: there is one project and one date, and any number of the rest. */
 const slot = (filter: SearchFilter): string => (filter.kind === 'project' ? 'project' : filterKey(filter))
 
+/** Whether no more of this kind can be chosen. */
+export const isFull = (filters: readonly SearchFilter[], kind: SearchFilter['kind']): boolean =>
+  filters.filter((filter) => filter.kind === kind).length >= MAX_FILTER_CHOICES
+
 export function withFilter(filters: readonly SearchFilter[], added: SearchFilter): SearchFilter[] {
-  return [...filters.filter((filter) => slot(filter) !== slot(added)), added]
+  const others = filters.filter((filter) => slot(filter) !== slot(added))
+  return isFull(others, added.kind) ? [...filters] : [...others, added]
 }
 
 /** Unnamed voices go with the last person or organisation: without one nobody is left out. */

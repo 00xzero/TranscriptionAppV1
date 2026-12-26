@@ -11,6 +11,8 @@ const day = z.iso.date()
 /** Limits the database also holds (search_terms). */
 export const MAX_SEARCH_TERMS = 12
 export const MAX_SEARCH_LENGTH = 200
+/** Tags, people or organisations in one search. The database refuses more. */
+export const MAX_FILTER_CHOICES = 200
 
 /** One thing every matching line must say. */
 export const SearchTermSchema = z.union([
@@ -26,10 +28,10 @@ export type SearchTerm = z.infer<typeof SearchTermSchema>
 /** A key left out is no filter; an empty list matches nothing. */
 export const SearchFiltersSchema = z.strictObject({
   project_id: UuidSchema.optional(),
-  tag_ids: z.array(UuidSchema).max(200).optional(),
+  tag_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
   // Said by any of these people, or anyone now in these organisations.
-  person_ids: z.array(UuidSchema).max(200).optional(),
-  organisation_ids: z.array(UuidSchema).max(200).optional(),
+  person_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
+  organisation_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
   from: day.optional(),
   to: day.optional(),
   include_unnamed: z.boolean().optional(),

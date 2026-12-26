@@ -30,6 +30,8 @@ describe('give or take two weeks', () => {
 
   test('says no day that is still to come', () => {
     expect(searchedDays({ from: '2026-12-20', to: '2026-12-20', around: true }, TODAY)).toEqual({ from: '2026-12-06', to: TODAY })
+    // This month still runs to its own end, as it does without the two weeks.
+    expect(searchedDays({ ...monthRange(TODAY.slice(0, 7)), around: true }, TODAY).to).toBe(monthRange(TODAY.slice(0, 7)).to)
   })
 })
 

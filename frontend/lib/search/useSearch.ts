@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import type { PeopleDirectory } from '@/contracts/db'
 import { filterKey, keepFilters, requestFilters, withFilter, withoutFilter, type SearchFilter } from '@/core/search/filters'
@@ -11,7 +11,7 @@ import { usePeopleDirectory } from '@/lib/people/usePeopleData'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { projectIdFromPathname } from '@/lib/projects/routes'
 import { useTags } from '@/lib/tags/TagsProvider'
-import { firstRow, idleSections, knownLines, lineKey, resultSections, type SearchRow } from './rows'
+import { firstRow, idleSections, knownLines, lineKey, resultSections, shownLines, type SearchRow } from './rows'
 import { useSearchAnswer } from './useSearchAnswer'
 
 const RECENT = 5
@@ -44,9 +44,10 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
   const [seenVisit, setSeenVisit] = useState(0)
   const [seededProject, setSeededProject] = useState<string | null>(null)
   if (seededProject && seededProject !== pageProject) setSeededProject(null)
-  if (seenVisit !== visit) {
+  const project = pageProject && tree.byId.get(pageProject)
+  // Opened before the projects are in, it waits for them.
+  if (open && seenVisit !== visit && (project || !pageProject || !projectsLoading)) {
     setSeenVisit(visit)
-    const project = pageProject && tree.byId.get(pageProject)
     if (project && !project.deleting_at && seededProject !== project.id) {
       setSeededProject(project.id)
       setChosenFilters(withFilter(chosenFilters, { kind: 'project', id: project.id }))
@@ -88,6 +89,10 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
   /** The rows answer an earlier search: they are only for looking at. */
   const stale = phase !== 'ready' && phase !== 'idle'
 
+  // What is chosen now, for what was asked for a while ago.
+  const latest = useRef({ chosen, request })
+  useEffect(() => { latest.current = { chosen, request } })
+
   const startOver = () => {
     setChosen(null)
     setExpanded(new Set())
@@ -105,7 +110,7 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
     // Known already, from the preview: they only need showing.
     const next = !expanded.has(transcriptId) && read.length ? results : await readLines(transcriptId)
     if (!next) return
-    const shown = new Set(expanded.has(transcriptId) ? read.map(({ id }) => id) : transcript.lines.map(({ id }) => id))
+    const shown = new Set(shownLines(transcript, read, expanded.has(transcriptId)).map(({ id }) => id))
     const first = next.lines[transcriptId]?.find(({ id }) => !shown.has(id))
     setExpanded((opened) => new Set(opened).add(transcriptId))
     // Its button may be gone: carry on from the first line it added.
@@ -131,7 +136,8 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
     if (at < 0) return
     if (at + step >= known.length && known.length < row.transcript.line_count) {
       const next = await readLines(transcriptId)
-      if (!next) return
+      // Something else may have been chosen meanwhile.
+      if (!next || latest.current.chosen !== chosen || latest.current.request !== request) return
       known = next.lines[transcriptId] ?? known
     }
     const line = known[at + step]

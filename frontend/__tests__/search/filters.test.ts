@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { MAX_FILTER_CHOICES } from '@/contracts/search'
 import { requestFilters, withFilter, withoutFilter, type SearchFilter } from '@/core/search/filters'
 import { byNameStart, nameMatches } from '@/core/search/names'
 import { searchTerms } from '@/core/search/query'
@@ -18,6 +19,13 @@ describe('filters', () => {
     filters = withFilter(withFilter(filters, person('x')), person('y'))
     filters = withFilter(withFilter(filters, { kind: 'date', choice: { preset: 'week' } }), { kind: 'date', choice: { preset: 'last-year' } })
     expect(requestFilters(filters, TODAY)).toEqual({ project_id: 'b', person_ids: ['x', 'y'], from: '2025-01-01', to: '2025-12-31' })
+  })
+
+  test('no more are chosen than the database takes, and one can still be taken off', () => {
+    const all = Array.from({ length: MAX_FILTER_CHOICES }, (_, i) => person(`p${i}`))
+    expect(withFilter(all, person('one more'))).toEqual(all)
+    expect(withFilter(all, project('a'))).toHaveLength(MAX_FILTER_CHOICES + 1)
+    expect(withFilter(withoutFilter(all, 'person:p0'), person('one more'))).toHaveLength(MAX_FILTER_CHOICES)
   })
 
   test('unnamed voices go with the last person', () => {

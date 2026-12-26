@@ -114,7 +114,7 @@ function useMatchesOf(search: Search, transcript: Extract<SearchRow, { kind: 'li
 function LinePreview({ row, search, details, openAction }: PreviewProps & { row: Extract<SearchRow, { kind: 'line' }> }) {
   const { transcript, line } = row
   const meanings = search.answer.results?.answer.terms ?? NO_MEANINGS
-  const { known, at } = useMatchesOf(search, transcript, line.id)
+  const { known, at, failed } = useMatchesOf(search, transcript, line.id)
   const around = useLinesAround(transcript.id, line)
   const speakerOf = details.speakersIn(transcript.id)
   const count = transcript.line_count
@@ -155,6 +155,11 @@ function LinePreview({ row, search, details, openAction }: PreviewProps & { row:
         </Label>
         {count > 1 && <span className="flex gap-1">{step(-1)}{step(1)}</span>}
       </div>
+      {failed && (
+        <p className="mb-2 text-[13px] text-muted">
+          The other matches couldn’t be loaded. <TryAgainLink onRetry={() => search.answer.readLines(transcript.id)} />
+        </p>
+      )}
       <div className="grid gap-0.5 border-t border-border pt-2.5">
         {around.state === 'loading' && <LineSkeleton />}
         {around.state === 'gone' ? (

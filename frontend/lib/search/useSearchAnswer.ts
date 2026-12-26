@@ -58,6 +58,7 @@ function withLines(results: SearchResults, transcriptId: string, from: number, r
   }
 }
 
+const NO_READS: Readonly<Record<string, 'reading' | 'failed'>> = {}
 const linesOf = (answer: SearchAnswer) => answer.transcripts[0]?.lines ?? []
 
 /**
@@ -79,13 +80,18 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
   const [settled, setSettled] = useState<{ turn: string; phase: 'ready' | 'failed' | 'spelling' } | null>(null)
   const [attempt, setAttempt] = useState(0)
   // Pages being read, or that couldn't be: 'transcripts', or a transcript whose lines they are.
-  const [reads, setReads] = useState<{ turn: string; byKey: Readonly<Record<string, 'reading' | 'failed'>> }>({ turn: '', byKey: {} })
+  // They belong to one answer, known by its `terms`: a fresh one starts without any.
+  const [reads, setReads] = useState<{ of: SearchAnswer['terms'] | null; byKey: Readonly<Record<string, 'reading' | 'failed'>> }>({ of: null, byKey: {} })
 
   const asked = request && JSON.stringify(request)
   const turn = `${visit}/${attempt}/${asked}`
   const phase: SearchPhase = asked === null ? 'idle' : settled?.turn === turn ? settled.phase : 'searching'
-  // An answer to a search that was cleared would come back for a moment under the next one.
-  if (asked === null && results) setResults(null)
+  // An answer to a search that was cleared would come back for a moment under
+  // the next one, and the same search typed again would pass for answered.
+  if (asked === null && (results || settled)) {
+    setResults(null)
+    setSettled(null)
+  }
 
   const latest = useRef({ request, typed, results })
   useEffect(() => { latest.current = { request, typed, results } })
@@ -169,8 +175,8 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
     if (running?.terms === terms) return running.done
 
     const mark = (state?: 'reading' | 'failed') => setReads((current) => {
-      const { [key]: _, ...others } = current.turn === held.asked ? current.byKey : {}
-      return { turn: held.asked, byKey: state ? { ...others, [key]: state } : others }
+      const { [key]: _, ...others } = current.of === terms ? current.byKey : {}
+      return { of: terms, byKey: state ? { ...others, [key]: state } : others }
     })
     const run = async () => {
       try {
@@ -198,7 +204,7 @@ export function useSearchAnswer({ request, typed, open, visit, composing }: {
     results,
     phase,
     /** How a page asked for with `readMore` or `readLines` stands; missing once it is in. */
-    reads: reads.turn === results?.asked ? reads.byKey : {},
+    reads: results && reads.of === results.answer.terms ? reads.byKey : NO_READS,
     /** Enter: don't wait for a pause in the typing. */
     hurry: useCallback(() => hurry.current(), []),
     retry: useCallback(async () => setAttempt((count) => count + 1), []),

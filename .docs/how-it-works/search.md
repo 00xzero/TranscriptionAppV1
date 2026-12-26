@@ -38,7 +38,9 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
 - Projects, people and organisations are matched by name in the browser (`core/search/names.ts`), and offered only while no filter is on, because no filter applies to them.
 - The date filter is a draft until Apply. Ready-made ranges are kept by name, so "Last 7 days" moves on with the calendar.
-- The editor's own shortcuts, and ⌘K, do nothing while another dialog is open (`lib/dialogOpen.ts`).
+- The editor's own shortcuts, and ⌘K, do nothing while another dialog is open (`lib/dialogOpen.ts`). The browser's own undo reaches the text field behind a dialog too, so the field refuses it then.
+- What is being read belongs to one answer, known by its `terms` object. A fresh answer to the same search starts without any.
+- A page is counted from what was read before. If a transcript is deleted elsewhere meanwhile, one can be missed until search is opened again.
 
 ## Speed
 

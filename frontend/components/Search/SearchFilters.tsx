@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Building2, CalendarDays, Check, Folder, Folders, Plus, X } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
 import { ProjectTreePicker } from '@/components/Projects/ProjectTreePicker'
@@ -9,9 +9,10 @@ import { Avatar } from '@/components/ui/avatar'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TryAgainLink } from '@/components/ui/try-again'
+import { MAX_FILTER_CHOICES } from '@/contracts/search'
 import { matchByName } from '@/core/names'
 import { dateLabel, formatDays, searchedDays } from '@/core/search/date-range'
-import { filterKey, type SearchFilter } from '@/core/search/filters'
+import { filterKey, isFull, type SearchFilter } from '@/core/search/filters'
 import { useListboxKeys } from '@/lib/hooks/useListboxKeys'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import type { Search } from '@/lib/search/useSearch'
@@ -250,7 +251,15 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
   const matching = matchByName(options, query)
   const keys = useListboxKeys(matching, ({ filter }) => search.toggleFilter(filter))
   const on = new Set(search.filters.map(filterKey))
+  const full = (['tag', 'person', 'organisation'] as const).some((kind) => options.some(({ filter }) => filter.kind === kind) && isFull(search.filters, kind))
   const optionId = (option: Option) => `${id}-${filterKey(option.filter)}`
+  // The arrow keys can go past the end of what shows. The pointer is always on something that does.
+  const highlightedId = keys.highlighted && optionId(keys.highlighted)
+  const byKeyboard = useRef(false)
+  useEffect(() => {
+    if (byKeyboard.current && highlightedId) document.getElementById(highlightedId)?.scrollIntoView({ block: 'nearest' })
+    byKeyboard.current = false
+  }, [highlightedId])
 
   return (
     <>
@@ -261,7 +270,7 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
           aria-label={label}
           aria-expanded
           aria-controls={id}
-          aria-activedescendant={keys.highlighted && optionId(keys.highlighted)}
+          aria-activedescendant={highlightedId}
           placeholder={`${label}…`}
           value={query}
           onChange={(event) => {
@@ -269,7 +278,9 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
             keys.reset()
           }}
           onKeyDown={(event) => {
-            if (!event.nativeEvent.isComposing) keys.onKeyDown(event)
+            if (event.nativeEvent.isComposing) return
+            byKeyboard.current = event.key === 'ArrowDown' || event.key === 'ArrowUp'
+            keys.onKeyDown(event)
           }}
         />
       </div>
@@ -301,7 +312,7 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
           )
         })}
       </div>
-      <p className="border-t border-border px-4 py-2.5 text-xs text-muted">{hint}</p>
+      <p className="border-t border-border px-4 py-2.5 text-xs text-muted">{full ? `That is as many as one search takes: ${MAX_FILTER_CHOICES} of a kind.` : hint}</p>
     </>
   )
 }

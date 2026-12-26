@@ -1,10 +1,11 @@
 'use client'
 
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Search as SearchIcon } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { MAX_SEARCH_LENGTH } from '@/contracts/search'
 import { filterKey } from '@/core/search/filters'
@@ -46,17 +47,27 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
   const { results, phase } = answer
   const details = useSearchDetails(results?.answer, search.directory.data?.people ?? NOBODY, search.filters)
 
-  // Back where the reader left the list. A new search starts at its top.
+  // Back where the reader left the list, as soon as it is there: a dialog's content comes after its own effects.
+  const showList = useCallback((shown: HTMLDivElement | null) => {
+    list.current = shown
+    if (shown) shown.scrollTop = scrolledTo.current
+  }, [])
+  // A new search starts at its top.
   const asked = results?.asked
   const shownFor = useRef(asked)
   useLayoutEffect(() => {
-    if (!open || !list.current) return
-    if (shownFor.current !== asked) scrolledTo.current = 0
+    if (shownFor.current === asked) return
     shownFor.current = asked
-    list.current.scrollTop = scrolledTo.current
-  }, [asked, open])
+    scrolledTo.current = 0
+    if (list.current) list.current.scrollTop = 0
+  }, [asked])
+
+  const { captureFocus, restoreFocus } = useDialogFocusRestore()
+  /** Closed to go to a page: that page has the focus next. */
+  const leaving = useRef(false)
 
   const leave = () => {
+    leaving.current = true
     search.remember()
     onClose()
   }
@@ -126,8 +137,14 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
+          leaving.current = false
+          captureFocus()
           input.current?.focus()
           input.current?.select()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          if (!leaving.current) restoreFocus({ preventScroll: true })
         }}
         onEscapeKeyDown={(event) => { if (event.isComposing) event.preventDefault() }}
         className="top-[8vh] flex h-[min(680px,84vh)] w-[1040px] max-w-[calc(100vw-32px)] flex-col overflow-hidden bg-surface [background:var(--surface)]"
@@ -141,7 +158,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
             aria-label="Search everything said"
             aria-expanded={search.rows.length > 0}
             aria-controls={listId}
-            aria-activedescendant={current && !nothing ? rowId(listId, current.key) : undefined}
+            aria-activedescendant={current ? rowId(listId, current.key) : undefined}
             autoComplete="off"
             spellCheck={false}
             maxLength={MAX_SEARCH_LENGTH}
@@ -165,7 +182,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
             )}
             {nothing && <NothingFound search={search} onCleared={() => input.current?.focus()} />}
             <SearchResultList
-              ref={list}
+              ref={showList}
               id={listId}
               sections={sections}
               currentKey={current?.key}

@@ -42,8 +42,9 @@ export function searchedDays(choice: DateChoice, today: string): DayRange {
   const { from, to } = chosenDays(choice, today)
   if ('preset' in choice || !choice.around) return { from, to }
   const wide = addDays(to, AROUND_DAYS)
-  // No meeting is still to come, so don't say that its days are searched.
-  return { from: addDays(from, -AROUND_DAYS), to: wide > today && to <= today ? today : wide }
+  // No meeting is still to come, so it is never widened past today. This month still runs to its own end.
+  const last = to > today ? to : today
+  return { from: addDays(from, -AROUND_DAYS), to: wide > last ? last : wide }
 }
 
 export function monthRange(month: string): DayRange {
