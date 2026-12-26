@@ -38,10 +38,7 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOut, .
       <DialogContent
         aria-describedby={undefined}
         focusSelfOnOpen
-        // Fading a see-through panel fades its blur too, so the page shows sharply
-        // through the text, and this one covers most of it. The panel is there
-        // whole from the first frame and gone at once; only what is on it fades in.
-        className="top-1/2 flex h-[min(700px,calc(100dvh-3rem))] w-[960px] max-w-[calc(100vw-1.5rem)] -translate-y-1/2 flex-col overflow-hidden p-0 data-[state=closed]:animate-none data-[state=open]:animate-none md:max-w-[calc(100vw-3rem)]"
+        className="top-[8vh] flex h-[min(700px,84vh)] w-[960px] max-w-[92vw] flex-col overflow-hidden p-0"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnFocusTo.current?.focus()
@@ -108,7 +105,7 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
   }, [section, searching])
 
   return (
-    <div className="flex min-h-0 flex-1 animate-[fadeIn_150ms_ease-out] flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border pl-6 pr-4">
         <DialogTitle>Settings</DialogTitle>
         <div className="flex items-center gap-3">

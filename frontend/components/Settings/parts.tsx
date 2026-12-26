@@ -70,6 +70,9 @@ export function Row({ id, hint, children, below, decidedBy }: {
   )
 }
 
+/** The look of a drop-down here: no box, only its value and an arrow. */
+export const QUIET_FIELD = 'w-auto border-transparent bg-transparent hover:bg-subtle'
+
 /** A quiet drop-down: its value and an arrow, as wide as it needs. */
 export function Choice<Value extends string>({ id, value, options, onChange, disabled }: {
   id: SettingId
@@ -82,7 +85,7 @@ export function Choice<Value extends string>({ id, value, options, onChange, dis
     <Select value={value} onValueChange={(next) => onChange(next as Value)} disabled={disabled}>
       <SelectTrigger
         aria-labelledby={rowLabelId(id)}
-        className="w-auto shrink-0 border-transparent bg-transparent hover:bg-subtle"
+        className={cn(QUIET_FIELD, 'shrink-0')}
       >
         <SelectValue />
       </SelectTrigger>

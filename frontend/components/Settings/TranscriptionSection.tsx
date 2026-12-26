@@ -14,7 +14,8 @@ import {
 import { isProjectAvailable } from '@/core/projects/tree'
 import type { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
-import { Choice, Group, Hint, Row, SAVED_HERE, rowLabelId } from './parts'
+import { cn } from '@/lib/utils'
+import { Choice, Group, Hint, QUIET_FIELD, Row, SAVED_HERE, rowLabelId } from './parts'
 import type { SavedSettings } from './useSavedSettings'
 
 const ENGINES = TRANSCRIPTION_ENGINES.map((value) => ({ value, label: TRANSCRIPTION_ENGINE_LABELS[value] }))
@@ -80,9 +81,13 @@ export function TranscriptionSection({ settings, field }: {
       </Group>
       <Group title="Filled in every time" hint={SAVED_HERE}>
         <Row id="defaultProject" hint="Where new transcripts go. Capture opened inside a project still uses that project.">
-          <div className="w-full shrink-0 sm:w-64">
+          <div className="min-w-0 max-w-full shrink-0 sm:max-w-64">
             <CaptureProjectField
               labelledBy={rowLabelId('defaultProject')}
+              className={cn(
+                QUIET_FIELD,
+                'h-9 max-w-full focus:border-transparent focus:ring-2 focus:ring-trust-blue/30 data-[state=open]:border-transparent data-[state=open]:bg-subtle'
+              )}
               projectId={projectGone ? null : project}
               onProjectChange={(defaultProjectId) => save({ defaultProjectId })}
               disabled={!ready}
