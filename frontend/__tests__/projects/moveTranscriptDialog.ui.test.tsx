@@ -52,18 +52,21 @@ describe('MoveTranscriptDialog', () => {
     const view = render(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
     expect(screen.getByText('Loading projects…')).toBeInTheDocument()
     expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New Project' })).toBeDisabled()
 
     mockUseProjectsData.mockReturnValue({ ...unread, projectError: new Error('offline') })
     view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
     expect(screen.getByRole('alert')).toHaveTextContent('We couldn\'t load your projects.')
     expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New Project' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(refetchProjects).toHaveBeenCalledTimes(1)
 
-    // A list that has loaded once stays through a later failure.
+    // With a list to show, an error doesn't replace it.
     mockUseProjectsData.mockReturnValue({ ...unread, tree: buildProjectTree([destination]), projectError: new Error('offline') })
     view.rerender(<MoveTranscriptDialog onClose={vi.fn()} transcript={target} />)
     expect(screen.getByRole('treeitem', { name: /Destination/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'New Project' })).toBeEnabled()
   })
 
   test('creates under the selected node and selects the new project', async () => {
