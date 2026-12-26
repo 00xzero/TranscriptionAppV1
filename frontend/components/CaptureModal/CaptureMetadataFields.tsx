@@ -10,6 +10,8 @@ interface CaptureMetadataFieldsProps {
   setTitle: (value: string) => void
   titleError: string | null
   keyTerms: string[]
+  /** The saved terms are in: until then nothing can be added to the list. */
+  keyTermsReady: boolean
   keyTermInput: string
   setKeyTermInput: (value: string) => void
   keyTermsError: string | null
@@ -28,6 +30,7 @@ export default function CaptureMetadataFields({
   setTitle,
   titleError,
   keyTerms,
+  keyTermsReady,
   keyTermInput,
   setKeyTermInput,
   keyTermsError,
@@ -53,7 +56,7 @@ export default function CaptureMetadataFields({
         keyTermInput={keyTermInput}
         setKeyTermInput={setKeyTermInput}
         keyTermsError={keyTermsError}
-        disabled={disabled}
+        disabled={disabled || !keyTermsReady}
         onKeyDown={handleKeyTermKeyDown}
         onAddClick={handleAddTermClick}
         onRemoveTerm={removeTerm}

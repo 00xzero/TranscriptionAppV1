@@ -1,0 +1,16 @@
+What a person sees: the key terms they keep in Settings never reach an upload or a recording.
+test: vitest run __tests__/captureModal/useCaptureForm.test.tsx
+fails: are filled in as the dialog opens and sent with the upload
+
+diff --git a/components/CaptureModal/useCaptureForm.ts b/components/CaptureModal/useCaptureForm.ts
+--- a/components/CaptureModal/useCaptureForm.ts
++++ b/components/CaptureModal/useCaptureForm.ts
+@@ -41,7 +41,7 @@
+   const [keyTermsReady, setKeyTermsReady] = useState(false)
+   if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
+     setKeyTermsReady(true)
+-    setKeyTerms(savedKeyTerms)
++    setKeyTerms([])
+   }
+   // The options of the last transcript begun in this browser, read as the
+   // dialog opens: another tab may have begun one since, and a change made here

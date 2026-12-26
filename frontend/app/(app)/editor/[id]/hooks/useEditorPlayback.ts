@@ -22,6 +22,7 @@ export function useEditorPlayback({
   onSegmentSeek,
   setWaveformCollapsed,
   shouldCollapseWaveform,
+  startingRate,
 }: {
   transcriptId: string
   audioSrc: string | null
@@ -38,6 +39,8 @@ export function useEditorPlayback({
   onSegmentSeek: (segId: string) => void
   setWaveformCollapsed: (collapsed: boolean) => void
   shouldCollapseWaveform: () => boolean
+  /** The speed to open at, from Settings; null until it is known. Later changes don't touch this transcript. */
+  startingRate: number | null
 }) {
   const audioPlayerRef = useRef<AudioPlayerRef | null>(null)
   const wasPlayingBeforeScrubRef = useRef(false)
@@ -49,7 +52,7 @@ export function useEditorPlayback({
   const [audioProgress, setAudioProgress] = useState(0)
   const [audioCurrentTime, setAudioCurrentTime] = useState(0)
   const [audioDuration, setAudioDuration] = useState(0)
-  const [playbackRate, setPlaybackRate] = useState(1.0)
+  const [playbackRate, setPlaybackRate] = useState(startingRate ?? 1)
   const [expandedPlayerScrubbing, setExpandedPlayerScrubbing] = useState(false)
   const readyRef = useRef(false)
   const pendingSeekRef = useRef<number | null>(null)
@@ -256,11 +259,18 @@ export function useEditorPlayback({
     player.seekRelative(sec)
   }, [seekToMs, seekWhileHeld, audioState])
 
+  // The first speed to be known or picked stands: the setting never replaces
+  // one the person has chosen here.
+  const rateSettled = useRef(startingRate !== null)
   const onRateChange = useCallback((r: number) => {
+    rateSettled.current = true
     setPlaybackRate(r)
     const player = audioPlayerRef.current
     if (player) player.setPlaybackRate(r)
   }, [])
+  useEffect(() => {
+    if (startingRate !== null && !rateSettled.current) onRateChange(startingRate)
+  }, [startingRate, onRateChange])
 
   const onWordClick = useCallback((segId: string, ms: number) => {
     onWordSeek(segId)

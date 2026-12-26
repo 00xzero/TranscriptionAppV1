@@ -19,6 +19,7 @@ The explanations behind the rules below are in `.docs/how-it-works/`. **Read the
 | Transcript editor and exports | `editor.md` |
 | Realtime, list performance, links | `live-updates-and-lists.md` |
 | Sidebar, header, crash page, security headers, colours | `app-shell.md` |
+| Settings dialog, saved preferences, the privacy text | `settings.md` |
 | Browser journeys, their local stack and its stand-ins | `browser-tests.md` |
 
 ## Commands
@@ -141,6 +142,12 @@ The layering is load-bearing. Respect it when adding code:
 - Lists are drawn whole and rely on unchanged rows not being drawn again: give memoised rows stable props, with no inline callbacks or fresh arrays. `rowRenders.test.tsx` counts the draws.
 - Navigate with links (`GuardedLink`), not buttons that push a route. Don't prefetch editor links.
 - Never read the clock while rendering: use `useClockText`.
+
+### Settings
+
+- A setting that doesn't work yet is marked `comingSoon` in `components/Settings/sections.ts`. Never give it a control or a made-up value.
+- Read and save preferences through `usePreferences`. They belong to one account: key terms can hold client names.
+- The privacy text states what the code does. Change it in the same PR as any change to where audio goes or how long it stays.
 
 ## Design
 

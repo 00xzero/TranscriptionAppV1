@@ -37,12 +37,13 @@ function setup(overrides?: Partial<Parameters<typeof useTranscriptSync>[0]>) {
     segments,
     editingId: null,
     speakerPopover: null,
+    followAudio: true,
     ...overrides,
   }
 
   return renderHook(
-    ({ segments, editingId, speakerPopover }) =>
-      useTranscriptSync({ segments, editingId, speakerPopover }),
+    ({ segments, editingId, speakerPopover, followAudio }) =>
+      useTranscriptSync({ segments, editingId, speakerPopover, followAudio }),
     { initialProps: defaultProps },
   )
 }
@@ -73,7 +74,7 @@ describe('useTranscriptSync', () => {
 
     let sync!: Sync
     function Editor({ undo }: { undo: boolean }) {
-      sync = useTranscriptSync({ segments: undo ? segments : split, editingId: null, speakerPopover: null })
+      sync = useTranscriptSync({ segments: undo ? segments : split, editingId: null, speakerPopover: null, followAudio: true })
       return createElement(RangeReport, { endIndex: undo ? 2 : 4, report: sync.handleRangeChanged })
     }
 
@@ -172,7 +173,7 @@ describe('useTranscriptSync', () => {
 
       expect(result.current.isFollowMode).toBe(true)
 
-      rerender({ segments, editingId: 's1', speakerPopover: null })
+      rerender({ segments, editingId: 's1', speakerPopover: null, followAudio: true })
 
       expect(result.current.isFollowMode).toBe(false)
     })
@@ -182,10 +183,10 @@ describe('useTranscriptSync', () => {
     it('re-enables follow mode', () => {
       const { result, rerender } = setup()
 
-      rerender({ segments, editingId: 's1', speakerPopover: null })
+      rerender({ segments, editingId: 's1', speakerPopover: null, followAudio: true })
       expect(result.current.isFollowMode).toBe(false)
 
-      rerender({ segments, editingId: null, speakerPopover: null })
+      rerender({ segments, editingId: null, speakerPopover: null, followAudio: true })
 
       act(() => {
         result.current.resumeFollow()
@@ -199,10 +200,10 @@ describe('useTranscriptSync', () => {
     it('does not auto-resume follow mode when editing ends', () => {
       const { result, rerender } = setup()
 
-      rerender({ segments, editingId: 's1', speakerPopover: null })
+      rerender({ segments, editingId: 's1', speakerPopover: null, followAudio: true })
       expect(result.current.isFollowMode).toBe(false)
 
-      rerender({ segments, editingId: null, speakerPopover: null })
+      rerender({ segments, editingId: null, speakerPopover: null, followAudio: true })
 
       expect(result.current.isFollowMode).toBe(false)
     })
@@ -219,7 +220,7 @@ describe('useTranscriptSync', () => {
         container.dispatchEvent(new Event('wheel'))
       })
       // Any re-render before the scroll arrives, such as new segments.
-      rerender({ segments: [...segments], editingId: null, speakerPopover: null })
+      rerender({ segments: [...segments], editingId: null, speakerPopover: null, followAudio: true })
       act(() => {
         container.dispatchEvent(new Event('scroll'))
       })

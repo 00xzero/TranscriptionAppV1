@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createMicLevelMonitor, type MicLevelMonitor } from './micLevelMonitor'
-import { PREFERRED_DEVICE_KEY } from '@/lib/recording/preferredDevice'
+import { PREFERRED_DEVICE_KEY, readSavedDeviceId } from '@/lib/recording/preferredDevice'
 import { buildRecordingMicConstraints } from '@/lib/recording/micConstraints'
 import {
   SAFARI_MIC_PREWARM_MS,
@@ -54,15 +54,6 @@ export interface AcquiredMic {
 export type MicRequestResult =
   | { ok: true; acquired: AcquiredMic }
   | { ok: false; error: MicTestError }
-
-function readSavedDeviceId(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.localStorage.getItem(PREFERRED_DEVICE_KEY)
-  } catch {
-    return null
-  }
-}
 
 function persistDeviceId(id: string | null): void {
   if (typeof window === 'undefined') return

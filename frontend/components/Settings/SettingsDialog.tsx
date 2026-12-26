@@ -1,0 +1,188 @@
+'use client'
+
+import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
+import { Search } from 'lucide-react'
+import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { AccountSection } from './AccountSection'
+import { AppearanceSection, type ThemeControl } from './AppearanceSection'
+import { EditorSection } from './EditorSection'
+import { NotificationsSection } from './NotificationsSection'
+import { ComingSoon, rowId } from './parts'
+import { PrivacySection } from './PrivacySection'
+import { RecordingSection } from './RecordingSection'
+import { SECTIONS, searchSettings, settingEntry, type SectionId, type SettingId } from './sections'
+import { TranscriptionSection } from './TranscriptionSection'
+import { useSavedSettings } from './useSavedSettings'
+
+const sectionLabel = (id: SectionId) => SECTIONS.find((section) => section.id === id)!.label
+
+const NAV_BUTTON =
+  'flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md px-3 text-left text-sm font-medium text-foreground transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50 md:w-full'
+
+interface SettingsDialogProps extends ThemeControl {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** The button that leads here: focus goes back to it. */
+  returnFocusTo: RefObject<HTMLElement | null>
+  /** Signs out, or says why it can't yet. Runs once the dialog has gone, as it may open one of its own. */
+  onSignOut: () => void
+}
+
+export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOut, ...theme }: SettingsDialogProps) {
+  const signingOut = useRef(false)
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        focusSelfOnOpen
+        className="top-1/2 flex h-[min(700px,calc(100dvh-3rem))] w-[960px] max-w-[calc(100vw-1.5rem)] -translate-y-1/2 flex-col overflow-hidden p-0 [background:var(--surface)] md:max-w-[calc(100vw-3rem)]"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusTo.current?.focus()
+          if (!signingOut.current) return
+          signingOut.current = false
+          onSignOut()
+        }}
+      >
+        <Settings
+          theme={theme}
+          onSignOut={() => {
+            signingOut.current = true
+            onOpenChange(false)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Mounted with the dialog, so it always opens on Account. */
+function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => void }) {
+  const [section, setSection] = useState<SectionId>('account')
+  const [query, setQuery] = useState('')
+  /** The row to go to once its section is drawn. A new object each time, so the same row can be asked for twice. */
+  const [target, setTarget] = useState<{ id: SettingId } | null>(null)
+  const settings = useSavedSettings()
+  const [unfinished, setUnfinished] = useState(false)
+  const body = useRef<HTMLDivElement>(null)
+
+  const openSection = (id: SectionId) => {
+    setSection(id)
+    setTarget(null)
+    settings.clearSaved()
+    if (body.current) body.current.scrollTop = 0
+  }
+  const openSetting = (id: SettingId) => {
+    setSection(settingEntry(id).section)
+    settings.clearSaved()
+    setQuery('')
+    setTarget({ id })
+  }
+
+  useEffect(() => {
+    if (!target) return
+    const row = document.getElementById(rowId(target.id))
+    row?.scrollIntoView({ block: 'center' })
+    row?.focus({ preventScroll: true })
+  }, [target])
+
+  const searching = query.trim() !== ''
+  const results = searchSettings(query)
+
+  return (
+    <>
+      <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border pl-6 pr-4">
+        <DialogTitle>Settings</DialogTitle>
+        <div className="flex items-center gap-3">
+          <span role="status" className="text-[13px] text-muted">{settings.justSaved && !unfinished && 'Saved'}</span>
+          <DialogCloseButton />
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-surface-alt p-3 md:w-58 md:overflow-y-auto md:border-b-0 md:border-r md:py-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <Input
+              type="search"
+              aria-label="Search settings"
+              placeholder="Search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || !results[0]) return
+                event.preventDefault()
+                openSetting(results[0])
+              }}
+              className="pl-9"
+            />
+          </div>
+          {searching ? (
+            <div className="max-h-[min(12rem,25dvh)] overflow-y-auto md:max-h-none md:overflow-visible">
+              <p role="status" className={results.length > 0 ? 'sr-only' : 'px-3 py-2 text-sm text-muted'}>
+                {results.length === 0 ? 'No settings found' : `${results.length} found`}
+              </p>
+              <ul className="space-y-0.5">
+                {results.map((id) => {
+                  const { label, section: of, comingSoon } = settingEntry(id)
+                  return (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        onClick={() => openSetting(id)}
+                        className="w-full rounded-md px-3 py-2 text-left transition-colors hover:bg-subtle focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
+                      >
+                        <span className="block text-sm font-medium text-foreground">{label}</span>
+                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">
+                          {sectionLabel(of)}{comingSoon && <ComingSoon />}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ) : (
+            <nav aria-label="Settings sections" className="scrollbar-thin flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+              {SECTIONS.map(({ id, label, icon: Icon, group }, index) => (
+                <Fragment key={id}>
+                  {index > 0 && SECTIONS[index - 1].group !== group && (
+                    <hr className="mx-3 my-1.5 hidden border-border md:block" />
+                  )}
+                  <button
+                    type="button"
+                    aria-current={section === id ? 'page' : undefined}
+                    onClick={() => openSection(id)}
+                    className={cn(NAV_BUTTON, 'h-9 md:h-10', section === id ? 'bg-subtle-hover' : 'hover:bg-subtle')}
+                  >
+                    <Icon className="h-[18px] w-[18px] shrink-0 opacity-80" strokeWidth={1.75} aria-hidden="true" />
+                    {label}
+                  </button>
+                </Fragment>
+              ))}
+            </nav>
+          )}
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {settings.unsaved && (
+            <p role="alert" className="shrink-0 border-b border-ember-red/40 bg-ember-red/10 px-5 py-2.5 md:px-8 text-[13px] text-foreground">
+              Couldn&apos;t save this in your browser. It lasts in this tab until you reload or close it.
+            </p>
+          )}
+          <div ref={body} role="region" aria-label={sectionLabel(section)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 md:px-8 md:py-6">
+            {section === 'account' && <AccountSection onSignOut={onSignOut} />}
+            {section === 'appearance' && <AppearanceSection {...theme} settings={settings} />}
+            {section === 'notifications' && <NotificationsSection />}
+            {section === 'privacy' && <PrivacySection />}
+            {section === 'transcription' && <TranscriptionSection settings={settings} onUnfinished={setUnfinished} />}
+            {section === 'recording' && <RecordingSection />}
+            {section === 'editor' && <EditorSection settings={settings} onOpenAppearance={() => openSetting('textSize')} />}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

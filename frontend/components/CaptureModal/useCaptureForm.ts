@@ -17,12 +17,15 @@ interface UseCaptureFormParams {
   closeCaptureModal: () => void
   /** Where the dialog was opened from, if anywhere: the default destination. */
   intentProjectId?: string | null
+  /** The terms kept in Settings; null until it is known whose they are. */
+  savedKeyTerms: string[] | null
 }
 
 export function useCaptureForm({
   isCaptureModalOpen,
   closeCaptureModal,
   intentProjectId,
+  savedKeyTerms,
 }: UseCaptureFormParams) {
   const guardedNav = useGuardedNavigate()
   const { upload, isUploading, error, progress, uploadBytes, resetError, cancel, canCancel,
@@ -32,6 +35,14 @@ export function useCaptureForm({
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [keyTerms, setKeyTerms] = useState<string[]>([])
+  // The saved terms are filled in once each time the dialog opens, before
+  // anything can be added or sent. From then on the list belongs to this
+  // capture: nothing here changes the saved terms, or the other way round.
+  const [keyTermsReady, setKeyTermsReady] = useState(false)
+  if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
+    setKeyTermsReady(true)
+    setKeyTerms(savedKeyTerms)
+  }
   // The options of the last transcript begun in this browser, read as the
   // dialog opens: another tab may have begun one since, and a change made here
   // but never used is dropped.
@@ -64,6 +75,7 @@ export function useCaptureForm({
       setSelectedFile(null)
       setTitle('')
       setKeyTerms([])
+      setKeyTermsReady(false)
       setKeyTermInput('')
       setKeyTermsError(null)
       setFileError(null)
@@ -121,7 +133,7 @@ export function useCaptureForm({
   }, [title])
 
   const handleSubmit = useCallback(async () => {
-    if (!selectedFile || isUploading) return
+    if (!selectedFile || !keyTermsReady || isUploading) return
     if (blockOverLongTitle()) return
 
     // A cleared title is sent empty so the upload's filename fallback, which fits
@@ -144,12 +156,12 @@ export function useCaptureForm({
       }
       guardedNav.push(`/transcripts?${params.toString()}`)
     }
-  }, [selectedFile, title, keyTerms, projectId, transcriptionOptions, isUploading, upload, closeCaptureModal, guardedNav, blockOverLongTitle])
+  }, [selectedFile, title, keyTerms, keyTermsReady, projectId, transcriptionOptions, isUploading, upload, closeCaptureModal, guardedNav, blockOverLongTitle])
 
   // Clears itself once the title fits again.
   const titleError = titleSubmitBlocked && transcriptTitleTooLong(title) ? TRANSCRIPT_TITLE_TOO_LONG : null
 
-  const canSubmit = Boolean(selectedFile && !isUploading && !fileError && online !== false)
+  const canSubmit = Boolean(selectedFile && keyTermsReady && !isUploading && !fileError && online !== false)
   const displayError = fileError ?? error ?? null
   const maxFileSizeLabel = formatFileSize(MAX_FILE_SIZE_BYTES)
 
@@ -174,6 +186,7 @@ export function useCaptureForm({
     titleError,
     blockOverLongTitle,
     keyTerms,
+    keyTermsReady,
     keyTermInput,
     setKeyTermInput,
     keyTermsError,

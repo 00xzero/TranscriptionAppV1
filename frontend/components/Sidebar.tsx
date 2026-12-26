@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, type CSSProperties } from 'react'
+import { useState, useEffect, useCallback, useRef, type CSSProperties } from 'react'
 import { usePathname } from 'next/navigation'
 import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
 import { GuardedLink } from '@/lib/recording/guardedNavigation'
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { toast } from '@/components/ui/toaster'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
 import AccountMenu from '@/components/AccountMenu'
+import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
 import {
   DARK_MODE_MEDIA_QUERY,
@@ -134,6 +135,8 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const { user, signOut } = useAuth()
   const remoteRecording = useRemotePresenceStatus()
   const [mounted, setMounted] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const accountButton = useRef<HTMLButtonElement>(null)
   // Gates transition classes so the first real-DOM paint (at the persisted
   // width) never animates in from the SSR placeholder width. Flipped a frame
   // after `mounted` so the correct width paints once before motion is armed.
@@ -407,6 +410,18 @@ export default function Sidebar({ className = '' }: SidebarProps) {
         <AccountMenu
           user={user}
           isCollapsed={isCollapsed}
+          theme={theme}
+          supportsSystemTheme={supportsSystemTheme}
+          onSetTheme={setThemePreference}
+          onSignOut={handleSignOut}
+          onOpenSettings={() => setSettingsOpen(true)}
+          buttonRef={accountButton}
+        />
+        {/* Here because the sidebar owns the theme and the guards on signing out. */}
+        <SettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          returnFocusTo={accountButton}
           theme={theme}
           supportsSystemTheme={supportsSystemTheme}
           onSetTheme={setThemePreference}

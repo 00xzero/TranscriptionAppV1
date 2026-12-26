@@ -2,6 +2,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MAX_KEY_TERMS } from '@/contracts/api'
+import { cn } from '@/lib/utils'
 
 const DEFAULT_KEY_TERMS_INPUT_ID = 'capture-key-terms-input'
 
@@ -15,6 +16,8 @@ interface KeyTermsInputProps {
   onAddClick: () => void
   onRemoveTerm: (index: number) => void
   inputId?: string
+  /** Leaves out the label and the line above, where a heading already says what this is. */
+  bare?: boolean
 }
 
 export default function KeyTermsInput({
@@ -27,11 +30,12 @@ export default function KeyTermsInput({
   onAddClick,
   onRemoveTerm,
   inputId = DEFAULT_KEY_TERMS_INPUT_ID,
+  bare = false,
 }: KeyTermsInputProps) {
   const keyTermsInputId = inputId
   return (
-    <div className="space-y-3 pt-2 border-t border-border">
-      <Label className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60 mt-4" htmlFor={keyTermsInputId}>Key Terms (Optional)</Label>
+    <div className={cn('space-y-3', !bare && 'pt-2 border-t border-border')}>
+      {!bare && <Label className="block text-[11px] font-mono uppercase tracking-wider text-muted dark:text-foreground/60 mt-4" htmlFor={keyTermsInputId}>Key Terms (Optional)</Label>}
 
       <div className="flex gap-2">
         <Input
@@ -60,8 +64,8 @@ export default function KeyTermsInput({
       </div>
 
       <div className="flex justify-between items-center">
-        <p className="text-[11px] text-muted dark:text-foreground/40">Add up to 100 terms. Separate with commas.</p>
-        <p className="text-[11px] font-mono text-muted dark:text-foreground/40">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
+        <p className="text-[11px] text-muted">Add up to 100 terms. Separate with commas.</p>
+        <p className="text-[11px] font-mono text-muted">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
       </div>
 
       {keyTermsError && (
@@ -69,7 +73,7 @@ export default function KeyTermsInput({
       )}
 
       {keyTerms.length > 0 && (
-        <div className="scrollbar-thin flex flex-wrap gap-2 max-h-24 overflow-y-auto">
+        <div className={cn('scrollbar-thin flex flex-wrap gap-2', !bare && 'max-h-24 overflow-y-auto')}>
           {keyTerms.map((term, index) => (
             <span
               key={`${term}-${index}`}
@@ -77,6 +81,7 @@ export default function KeyTermsInput({
             >
               <span className="max-w-[150px] truncate">{term}</span>
               <button
+                type="button"
                 onClick={() => onRemoveTerm(index)}
                 aria-label={`Remove term ${index + 1}: ${term}`}
                 title={`Remove term ${term}`}

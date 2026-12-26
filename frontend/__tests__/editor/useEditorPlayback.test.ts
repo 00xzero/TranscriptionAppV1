@@ -53,6 +53,7 @@ function setup(overrides?: Partial<Parameters<typeof useEditorPlayback>[0]>) {
     onSegmentSeek,
     setWaveformCollapsed,
     shouldCollapseWaveform,
+    startingRate: 1 as number | null,
     ...overrides,
   }
 
@@ -74,6 +75,30 @@ function setup(overrides?: Partial<Parameters<typeof useEditorPlayback>[0]>) {
     shouldCollapseWaveform,
   }
 }
+
+describe('the speed a transcript opens at', () => {
+  it('is the one chosen in Settings, even when that is known only after the player', () => {
+    expect(setup({ startingRate: 1.5 }).result.current.playbackRate).toBe(1.5)
+
+    const { result, rerender, props } = setup({ startingRate: null })
+    const player = createPlayer()
+    act(() => result.current.handleAudioPlayerRef(player as never))
+    rerender({ ...props, startingRate: 1.25 })
+    expect(result.current.playbackRate).toBe(1.25)
+    expect(player.setPlaybackRate).toHaveBeenCalledWith(1.25)
+  })
+
+  it('never replaces a speed already in use', () => {
+    const open = setup({ startingRate: 1.5 })
+    open.rerender({ ...open.props, startingRate: 2 })
+    expect(open.result.current.playbackRate).toBe(1.5)
+
+    const picked = setup({ startingRate: null })
+    act(() => picked.result.current.onRateChange(0.75))
+    picked.rerender({ ...picked.props, startingRate: 2 })
+    expect(picked.result.current.playbackRate).toBe(0.75)
+  })
+})
 
 describe('useEditorPlayback', () => {
   it('commits the current player position after mini scrub ends', () => {
