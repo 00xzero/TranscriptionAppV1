@@ -11,7 +11,7 @@ import { usePeopleDirectory } from '@/lib/people/usePeopleData'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { projectIdFromPathname } from '@/lib/projects/routes'
 import { useTags } from '@/lib/tags/TagsProvider'
-import { firstRow, idleSections, knownLines, lineKey, resultSections, shownLines, type SearchRow } from './rows'
+import { firstRow, idleSections, knownLines, lineKey, openFurther, resultSections, type Opened, type SearchRow } from './rows'
 import { useSearchAnswer } from './useSearchAnswer'
 
 const RECENT = 5
@@ -36,7 +36,7 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
   const [composing, setComposing] = useState(false)
   const [chosenFilters, setChosenFilters] = useState<SearchFilter[]>([])
   const [chosen, setChosen] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
+  const [opened, setOpened] = useState<Opened>(new Map())
   const [recent, setRecent] = useState<readonly string[]>([])
 
   // A project's page searches that project, set once for each visit to the
@@ -84,8 +84,8 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
   const { results, phase, readLines, readMore } = answer
 
   const sections = useMemo(() => results
-    ? resultSections(results, expanded, { projects: [...tree.byId.values()], ...(directory.data ?? NOBODY) })
-    : idleSections(recent, transcripts), [directory.data, expanded, recent, results, transcripts, tree])
+    ? resultSections(results, opened, { projects: [...tree.byId.values()], ...(directory.data ?? NOBODY) })
+    : idleSections(recent, transcripts), [directory.data, opened, recent, results, transcripts, tree])
   const rows = useMemo(() => sections.flatMap((section) => section.rows), [sections])
   const current: SearchRow | undefined = rows.find(({ key }) => key === chosen) ?? firstRow(rows)
   /** The rows answer an earlier search: they are only for looking at. */
@@ -98,26 +98,29 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
 
   const startOver = () => {
     setChosen(null)
-    setExpanded(new Set())
+    setOpened(new Map())
   }
   const changeFilters = (next: SearchFilter[]) => {
     setChosenFilters(next)
     startOver()
   }
 
-  /** Lists all of a transcript's matching lines, or its next hundred. */
+  /** Never less than it was opened already. */
+  const openTo = (transcriptId: string, count: number) =>
+    setOpened((held) => new Map(held).set(transcriptId, Math.max(count, held.get(transcriptId) ?? 0)))
+
+  /** Lists a few more of a transcript's matching lines, reading on once those read are all listed. */
   const showLines = async (transcriptId: string) => {
     const transcript = results?.answer.transcripts.find(({ id }) => id === transcriptId)
     if (!results || !transcript) return
-    const read = results.lines[transcriptId] ?? []
-    // Known already, from the preview: they only need showing.
-    const next = !expanded.has(transcriptId) && read.length ? results : await readLines(transcriptId)
-    if (!next) return
-    const shown = new Set(shownLines(transcript, read, expanded.has(transcriptId)).map(({ id }) => id))
-    const first = next.lines[transcriptId]?.find(({ id }) => !shown.has(id))
-    setExpanded((opened) => new Set(opened).add(transcriptId))
-    // Its button may be gone: carry on from the first line it added.
-    if (first) setChosen((key) => (key === `more:${transcriptId}` ? lineKey(transcriptId, first.id) : key))
+    const from = opened.get(transcriptId)
+    let further = openFurther(transcript, results.lines[transcriptId], from)
+    if (!further.first) further = openFurther(transcript, (await readLines(transcriptId))?.lines[transcriptId], from)
+    const { first } = further
+    if (!first) return
+    openTo(transcriptId, further.opened)
+    // Carry on from the first line it added.
+    setChosen((key) => (key === `more:${transcriptId}` ? lineKey(transcriptId, first.id) : key))
   }
 
   /** The next page of transcripts, carrying on from the first of them. */
@@ -144,12 +147,13 @@ export function useSearch({ open, visit, returned }: { open: boolean; visit: num
       known = next.lines[transcriptId] ?? known
     }
     const line = known[at + step]
-    if (line) chooseLine(transcriptId, line.id)
+    if (line) chooseLine(transcriptId, line.id, known)
   }
 
-  const chooseLine = (transcriptId: string, lineId: string) => {
+  const chooseLine = (transcriptId: string, lineId: string, read = results?.lines[transcriptId] ?? []) => {
     const listed = rows.some(({ key }) => key === lineKey(transcriptId, lineId))
-    if (!listed) setExpanded((opened) => new Set(opened).add(transcriptId))
+    // As far as this line, no further.
+    if (!listed) openTo(transcriptId, read.findIndex(({ id }) => id === lineId) + 1)
     setChosen(lineKey(transcriptId, lineId))
   }
 

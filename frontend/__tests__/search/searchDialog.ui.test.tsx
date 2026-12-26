@@ -205,6 +205,29 @@ describe('the list', () => {
     expect(within(results()).getAllByRole('option', { selected: true })).toHaveLength(1)
   })
 
+  test('the arrow buttons move through it too, stop at its ends, and light up with the keys', async () => {
+    search.mockResolvedValue(two)
+    const { user } = await openWith('risk')
+    await waitFor(() => expect(current()).toHaveTextContent('first risk'))
+    const up = screen.getByRole('button', { name: 'Previous result' })
+    const down = screen.getByRole('button', { name: 'Next result' })
+    await user.click(down)
+    expect(current()).toHaveTextContent('third risk')
+    expect(box()).toHaveFocus()
+    await user.click(up)
+    expect(current()).toHaveTextContent('first risk')
+
+    const atRest = down.className
+    await user.keyboard('{ArrowDown}')
+    expect(down.className).not.toBe(atRest)
+    await waitFor(() => expect(down.className).toBe(atRest))
+
+    for (let i = 0; i < 6; i++) await user.click(down)
+    expect(current()).toHaveTextContent('other risk')
+    expect(down).toHaveAttribute('aria-disabled', 'true')
+    expect(up).not.toHaveAttribute('aria-disabled')
+  })
+
   test('the rest of a meeting is read in order, and choosing goes on from the first line it added', async () => {
     const all = Array.from({ length: 5 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i}`))
     search.mockImplementation(async (request) => said('risk', [meeting('a', request.transcriptId ? all : [all[4], all[0], all[2]], 5)]))
@@ -213,6 +236,35 @@ describe('the list', () => {
     await waitFor(() => expect(current()).toHaveTextContent('risk number 1'))
     expect(within(results()).getAllByRole('option').map((row) => row.textContent).filter((text) => text?.includes('number')))
       .toEqual(all.map(({ text }) => expect.stringContaining(text)))
+  })
+
+  test('a meeting with many matches opens up ten at a time, reading on when it must', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    // Its best lines come late; the rest arrives twenty at a time.
+    search.mockImplementation(async ({ transcriptId, lineOffset = 0 }) =>
+      said('risk', [meeting('a', transcriptId ? all.slice(lineOffset, lineOffset + 20) : [all[4], all[26]], 28)]))
+    const { user } = await openWith('risk')
+    const listed = () => within(results()).getAllByRole('option', { name: /risk number/ }).map((row) => Number(/number (\d+)/.exec(row.textContent!)![1]))
+    const upTo = (end: number) => [...Array(end).keys()]
+    await user.click(await screen.findByRole('option', { name: '+ 26 more in this meeting' }))
+    await user.click(await screen.findByRole('option', { name: '+ 16 more in this meeting' }))
+    expect(await screen.findByRole('option', { name: '+ 7 more in this meeting' })).toBeInTheDocument()
+    expect(listed()).toEqual([...upTo(20), 26])
+    expect(current()).toHaveTextContent('risk number 11;')
+    await user.click(screen.getByRole('option', { name: '+ 7 more in this meeting' }))
+    await waitFor(() => expect(listed()).toEqual(upTo(28)))
+    expect(screen.queryByRole('option', { name: /more in this meeting/ })).not.toBeInTheDocument()
+  })
+
+  test('a match picked in the preview is listed, with those before it and no more', async () => {
+    const all = Array.from({ length: 28 }, (_, i) => line(`l${i}`, i * 1000, `risk number ${i};`))
+    search.mockImplementation(async ({ transcriptId }) => said('risk', [meeting('a', transcriptId ? all : all.slice(0, 3), 28)]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /Meeting a/ }))
+    await user.click(await screen.findByRole('button', { name: /risk number 14;/ }))
+    expect(current()).toHaveTextContent('risk number 14;')
+    expect(within(results()).getAllByRole('option', { name: /risk number/ })).toHaveLength(15)
+    expect(screen.getByRole('option', { name: '+ 13 more in this meeting' })).toBeInTheDocument()
   })
 
   test('the next transcripts are added below, without any twice', async () => {

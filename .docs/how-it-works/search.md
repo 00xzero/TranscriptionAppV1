@@ -30,11 +30,12 @@ The reader's time zone is always needed: a transcript without a meeting date has
 `components/Search/`, with its state in `lib/search/`. `SearchHost` mounts the first time search is opened and then stays, which is how the words, filters, chosen row and scroll position are still there. All of it, recent searches too, is in memory only: nothing typed goes to disk, an address or a log.
 
 - **Rows are chosen by key, not place**, so the choice survives a list that changed. `lib/search/rows.ts` is the one place that decides what is listed.
+- A transcript shows its best three lines, then ten more a click, in the order they were said. `opened` counts how many of the lines read are listed; a page read is a hundred.
 - **Only `phase: 'ready'` answers what is asked now.** Until then the earlier results stay, dimmed, and nothing may open them. The same goes after a failure.
 - It asks 200 ms after typing stops, and at once for a filter, Enter or search being opened. Spellings wait 500 ms. Nothing is asked while an input method is building a word.
 - **Back finds it open again** on the page it was left from. That page's history entry is marked as the reader leaves (`lib/search/returnToSearch.ts`), and closing search there takes the mark off. It shows the latest search, filters untouched. Back or Forward to any other page closes it.
 - Opened again, it reads as many pages as were loaded before it shows them.
-- It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`), the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
+- It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`) and its arrow buttons (`components/ui/step-arrows.tsx`), the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
 - The preview of a transcript with matches lists them. Any other reads who spoke and the first lines with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.
 - The box keeps the focus and points at the chosen row. Only totals are announced.
 - A project page sets its project as the filter once per visit to the page.

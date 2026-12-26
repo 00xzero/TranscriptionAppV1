@@ -24,6 +24,7 @@ test('a search opens the transcript at the words found, and is still there after
 
   // The twelfth time it was said, a long way down.
   await page.getByRole('option', { name: /17 more in this meeting/ }).click()
+  await expect(page.getByRole('option', { name: /7 more in this meeting/ })).toHaveText(/\+ 7 /)
   const twelfth = page.getByRole('option', { name: /What about the budget/ }).nth(11)
   await twelfth.click()
   const open = page.getByRole('link', { name: /^Open at / })

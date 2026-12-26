@@ -6,6 +6,7 @@ import { countLabel } from '@/components/Projects/format'
 import { EmptyState } from '@/components/EmptyState'
 import { Button, buttonClassName } from '@/components/ui/button'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { StepArrows, usePressedKey } from '@/components/ui/step-arrows'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { MAX_SEARCH_LENGTH } from '@/contracts/search'
@@ -46,6 +47,7 @@ const plural = (count: number, one: string, many: string) => `${count.toLocaleSt
 export function SearchDialog({ search, open, onClose }: { search: Search; open: boolean; onClose: () => void }) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
+  const [pressed, press] = usePressedKey()
   const list = useRef<HTMLDivElement>(null)
   const scrolledTo = useRef(0)
   const { push } = useGuardedNavigate()
@@ -118,6 +120,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
     if (event.nativeEvent.isComposing) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      press(event.key)
       search.move(event.key === 'ArrowDown' ? 1 : -1)
     } else if (event.key === 'Enter') {
       event.preventDefault()
@@ -248,14 +251,22 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
           )}
         </div>
         <div className="hidden min-h-[61px] flex-none items-center justify-between gap-4 border-t border-border bg-subtle px-5 py-3 md:flex">
-          <div aria-hidden="true" className="flex items-center gap-4 font-mono text-[11px] text-muted [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5">
+          <div className="flex items-center gap-4">
             {current && (
-              <>
-                <span><Kbd>↑</Kbd><Kbd>↓</Kbd> move</span>
-                <span><Kbd>↵</Kbd> open</span>
-              </>
+              <StepArrows
+                previous="Previous result"
+                next="Next result"
+                pressed={pressed}
+                onPrevious={() => search.move(-1)}
+                onNext={() => search.move(1)}
+                canPrevious={current !== search.rows[0]}
+                canNext={current !== search.rows.at(-1)}
+                keepFocus
+              />
             )}
-            {search.filters.length > 0 && <span><Kbd>⌫</Kbd> remove last filter</span>}
+            {search.filters.length > 0 && (
+              <span aria-hidden="true" className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted"><Kbd>⌫</Kbd> remove last filter</span>
+            )}
           </div>
           {current && !nothing && (
             <div className="flex items-center gap-3"><PreviewActions row={current} search={search} openAction={openAction} /></div>
