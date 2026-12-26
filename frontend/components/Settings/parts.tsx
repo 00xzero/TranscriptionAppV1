@@ -34,17 +34,19 @@ export function Group({ title, hint, children }: { title?: string; hint?: ReactN
  * A placeholder shows "Coming soon" where the control would be, whatever it is
  * given, so nothing that doesn't work can look as if it does.
  */
-export function Row({ id, hint, children, below }: {
+export function Row({ id, hint, children, below, decidedBy }: {
   id: SettingId
   hint?: ReactNode
   /** The control. */
   children?: ReactNode
   /** What needs the full width, under the name. */
   below?: ReactNode
+  /** The setting that decides this one for now. Greyed out, like its control, and a screen reader says why. */
+  decidedBy?: SettingId | false
 }) {
   const { label, comingSoon } = settingEntry(id)
   // A screen reader says these of the row a search led to.
-  const about = cn(comingSoon && `soon-${id}`, hint && `about-${id}`)
+  const about = cn(comingSoon && `soon-${id}`, hint && `about-${id}`, decidedBy && `decided-${id}`)
   return (
     <div
       id={rowId(id)}
@@ -56,9 +58,10 @@ export function Row({ id, hint, children, below }: {
       className="rounded-sm py-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
     >
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 sm:flex-nowrap">
-        <div className="min-w-0">
+        <div className={cn('min-w-0', decidedBy && 'opacity-50')}>
           <p id={rowLabelId(id)} className="text-sm text-foreground">{label}</p>
           {hint && <Hint id={`about-${id}`}>{hint}</Hint>}
+          {decidedBy && <span id={`decided-${id}`} className="sr-only">Turn off {settingEntry(decidedBy).label} to change this.</span>}
         </div>
         {comingSoon ? <ComingSoon id={`soon-${id}`} /> : children}
       </div>

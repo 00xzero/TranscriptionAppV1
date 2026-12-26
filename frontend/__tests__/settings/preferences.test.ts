@@ -20,6 +20,8 @@ describe('preferences', () => {
   it('starts as the app has always behaved', () => {
     expect(readPreferences(me)).toEqual({
       textSize: 'normal', textFont: 'sans', textWidth: 'normal', startingSpeed: 1, skipSeconds: 2, followAudio: true, keyTerms: [],
+      dateFormat: 'automatic', timeFormat: 'automatic', rememberLastOptions: true, defaultEngine: 'deepgram', defaultLanguage: 'en',
+      defaultDetectSpeakers: true, defaultKeepFillerWords: true, defaultMaskProfanity: false, defaultProjectId: null,
     })
   })
 

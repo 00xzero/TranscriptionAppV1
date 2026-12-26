@@ -13,13 +13,16 @@ interface CaptureProjectFieldProps {
   projectId: string | null
   onProjectChange: (projectId: string | null) => void
   disabled: boolean
+  /** The element that names the field, where something else already does: no label is drawn then. */
+  labelledBy?: string
 }
 
 /** Where the capture will be filed, changed through the project tree. */
-export default function CaptureProjectField({ projectId, onProjectChange, disabled }: CaptureProjectFieldProps) {
+export default function CaptureProjectField({ projectId, onProjectChange, disabled, labelledBy }: CaptureProjectFieldProps) {
   const { tree, projectsLoading, projectError, refetchProjects } = useProjectsData()
   const [open, setOpen] = useState(false)
-  const labelId = useId()
+  const ownLabelId = useId()
+  const labelId = labelledBy ?? ownLabelId
   const valueId = useId()
 
   const label = projectsLoading ? null : transcriptProjectLabel(tree, projectId)
@@ -39,8 +42,8 @@ export default function CaptureProjectField({ projectId, onProjectChange, disabl
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between gap-3">
-        <Label id={labelId} className="text-xs font-medium opacity-80">Project</Label>
+      <div className="flex items-center justify-between gap-3 empty:hidden">
+        {!labelledBy && <Label id={labelId} className="text-xs font-medium opacity-80">Project</Label>}
         {loadFailed && (
           <button
             type="button"

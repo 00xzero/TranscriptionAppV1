@@ -25,6 +25,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { isPrewarmAbortError } from '@/lib/recording/safariPrewarm'
 import { saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'
 import { usePreferences } from '@/lib/settings/usePreferences'
+import { defaultTranscriptionOptions } from '@/contracts/preferences'
 import { useCaptureForm } from './useCaptureForm'
 import UploadAudioPanel from './UploadAudioPanel'
 import RecordAudioPanel from './RecordAudioPanel'
@@ -164,6 +165,8 @@ export default function CaptureModal() {
     closeCaptureModal: handleClose,
     intentProjectId: captureModalIntent?.projectId ?? null,
     savedKeyTerms: preferencesReady ? preferences.keyTerms : null,
+    defaultOptions: preferences.rememberLastOptions ? null : defaultTranscriptionOptions(preferences),
+    defaultProjectId: preferences.defaultProjectId,
   })
 
   const isRecordTab = activeTab === 'record' && !isUploading

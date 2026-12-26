@@ -1,9 +1,10 @@
 import { formatDuration } from '@/components/Projects/format'
 import { talkShare } from '@/core/people/directory'
+import type { DateWriter } from '@/lib/settings/DateFormats'
 
-/** A calendar date as the directory shows it: `12 Sep 2026`, in the reader's locale. */
-export function formatPeopleDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+/** A calendar date as the directory shows it: `12 Sep 2026`, in the reader's locale, unless Settings says otherwise. */
+export function formatPeopleDate(iso: string, dates: DateWriter): string {
+  return dates.day(iso, (date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }))
 }
 
 /**

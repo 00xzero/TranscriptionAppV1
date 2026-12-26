@@ -19,6 +19,10 @@ interface UseCaptureFormParams {
   intentProjectId?: string | null
   /** The terms kept in Settings; null until it is known whose they are. */
   savedKeyTerms: string[] | null
+  /** The defaults set in Settings. Null starts with the options this browser used last. */
+  defaultOptions?: TranscriptionOptions | null
+  /** The destination set in Settings, for a capture not opened from inside a project. */
+  defaultProjectId?: string | null
 }
 
 export function useCaptureForm({
@@ -26,6 +30,8 @@ export function useCaptureForm({
   closeCaptureModal,
   intentProjectId,
   savedKeyTerms,
+  defaultOptions,
+  defaultProjectId,
 }: UseCaptureFormParams) {
   const guardedNav = useGuardedNavigate()
   const { upload, isUploading, error, progress, uploadBytes, resetError, cancel, canCancel,
@@ -35,14 +41,11 @@ export function useCaptureForm({
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [title, setTitle] = useState('')
   const [keyTerms, setKeyTerms] = useState<string[]>([])
-  // The saved terms are filled in once each time the dialog opens, before
-  // anything can be added or sent. From then on the list belongs to this
-  // capture: nothing here changes the saved terms, or the other way round.
+  // What Settings holds is filled in once each time the dialog opens, before
+  // anything can be added or sent. From then on it belongs to this capture:
+  // nothing here changes Settings, or the other way round.
   const [keyTermsReady, setKeyTermsReady] = useState(false)
-  if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
-    setKeyTermsReady(true)
-    setKeyTerms(savedKeyTerms)
-  }
+  const [startingProjectId, setStartingProjectId] = useState<string | null>(null)
   // The options of the last transcript begun in this browser, read as the
   // dialog opens: another tab may have begun one since, and a change made here
   // but never used is dropped.
@@ -52,6 +55,13 @@ export function useCaptureForm({
     // Set while rendering the opening, so its first frame already shows them.
     setOptionsReadForOpen(isCaptureModalOpen)
     if (isCaptureModalOpen) setTranscriptionOptions(readTranscriptionPreferences())
+  }
+  // After the last options are read, as defaults set in Settings replace them.
+  if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
+    setKeyTermsReady(true)
+    setKeyTerms(savedKeyTerms)
+    setStartingProjectId(defaultProjectId ?? null)
+    if (defaultOptions) setTranscriptionOptions(defaultOptions)
   }
   const [fileError, setFileError] = useState<string | null>(null)
   const [titleSubmitBlocked, setTitleSubmitBlocked] = useState(false)
@@ -113,7 +123,7 @@ export function useCaptureForm({
     setTitleSubmitBlocked(false)
   }, [resetError])
 
-  const chosenProjectId = pickedProjectId !== undefined ? pickedProjectId : (intentProjectId ?? null)
+  const chosenProjectId = pickedProjectId !== undefined ? pickedProjectId : (intentProjectId ?? startingProjectId)
   // Only a successfully loaded tree can show the project is gone: a failed first
   // fetch leaves the tree empty. Otherwise the choice stands, and the server
   // files the transcript Unfiled if its project has disappeared.

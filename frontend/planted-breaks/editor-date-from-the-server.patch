@@ -6,12 +6,12 @@ at: errors the page threw and nothing caught
 diff --git a/app/(app)/editor/[id]/components/EditorHeader.tsx b/app/(app)/editor/[id]/components/EditorHeader.tsx
 --- a/app/(app)/editor/[id]/components/EditorHeader.tsx
 +++ b/app/(app)/editor/[id]/components/EditorHeader.tsx
-@@ -10,7 +10,7 @@
- 
+@@ -12,7 +12,7 @@
  /** The day it was made, where the reader is. The server can't know that, so UTC's stands in until the page has hydrated. */
  function CreatedOn({ date }: { date: string }) {
--  return <span>{useClockText(() => formatTranscriptDate(date), formatTranscriptDate(date, 'UTC'))}</span>
-+  return <span>{formatTranscriptDate(date)}</span>
+   const { dateFormat } = useDates()
+-  return <span>{useClockText(() => formatTranscriptDate(date, undefined, dateFormat), formatTranscriptDate(date, 'UTC'))}</span>
++  return <span>{formatTranscriptDate(date, undefined, dateFormat)}</span>
  }
  
  export default function EditorHeader({

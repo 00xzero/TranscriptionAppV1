@@ -5,8 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [2026-12-26] - Settings
 
 - Settings opens from the account menu, with a search. Profile, which never worked, is gone from the menu.
-- Working now: transcript text size, font and width; the speed a transcript opens at; how far J and L skip; whether the text follows the audio; key terms filled in for every upload and recording; choosing and testing the microphone; the theme; a password reset link; signing out. Privacy says where audio goes and how long each engine keeps it.
-- Marked "Coming soon": changing your name, two-step verification, other sessions, deleting your account, notifications and exporting your data.
+- Working now: how dates and times are written; the engine, language and other options Capture starts with, either the last ones used or your own defaults; a default project; transcript text size, font and width; the speed a transcript opens at; how far J and L skip; whether the text follows the audio; key terms filled in for every upload and recording; choosing and testing the microphone; the theme; a password reset link; signing out. Privacy says where audio goes and how long each engine keeps it.
+- Marked "Coming soon": changing your name or email, connected Google and Microsoft accounts, two-step verification, other sessions, deleting your account, notifications and exporting your data.
 - Settings are kept in one browser, separately for each account; theme and microphone are shared by everyone who uses it. They don't follow you to another computer yet.
 - The editor's shortcuts no longer reach the player while a dialog is open.
 

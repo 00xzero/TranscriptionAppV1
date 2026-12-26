@@ -5,10 +5,14 @@ import userEvent from '@testing-library/user-event'
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SECTIONS, SETTINGS, searchSettings, settingEntry, type SettingId } from '@/components/Settings/sections'
-import { preferencesKey } from '@/lib/settings/preferences'
+import { preferencesKey, updatePreferences } from '@/lib/settings/preferences'
 import { resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { makeProject, projectProviderData } from '@/__tests__/projects/fixtures'
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+const CLIENTS = '3b0a5c3e-6f0b-4c55-9d0a-0f6f5a1f7b11'
+const projects = projectProviderData([makeProject({ id: CLIENTS, name: 'Clients' })])
+vi.mock('@/lib/projects/ProjectsProvider', () => ({ useProjectsData: () => projects }))
 const resetLink = vi.fn()
 vi.mock('@/app/auth/actions', () => ({ requestPasswordReset: (...args: unknown[]) => resetLink(...args) }))
 
@@ -96,6 +100,65 @@ describe('Settings', () => {
     await userEvent.type(within(dialog()).getByRole('searchbox'), 'starting speed{Enter}')
     expect(seen.mock.contexts).toContain(within(dialog()).getByRole('button', { name: 'Editor' }))
     expect(row('startingSpeed')).toHaveFocus()
+  })
+
+  it('keeps the way dates and times are written', async () => {
+    render(<Page />)
+    await openSection('Appearance')
+    for (const [name, option] of [['Date format', 'DD/MM/YYYY'], ['Time format', '24-hour']]) {
+      await userEvent.click(within(dialog()).getByRole('combobox', { name }))
+      await userEvent.click(await screen.findByRole('option', { name: option }))
+    }
+    expect(stored()).toMatchObject({ dateFormat: 'day-first', timeFormat: '24-hour' })
+  })
+
+  it('greys out the default options while the last ones are remembered', async () => {
+    render(<Page />)
+    await openSection('Transcription')
+    const field = (role: string, name: string) => within(dialog()).getByRole(role, { name })
+    const defaults = () => [
+      field('combobox', 'Default engine'), field('combobox', 'Default language'),
+      field('switch', 'Detect speakers'), field('switch', 'Keep filler words'), field('switch', 'Mask profanity'),
+    ]
+    for (const control of defaults()) expect(control).toBeDisabled()
+    expect(row('defaultEngine')).toHaveAccessibleDescription('Turn off Remember last options to change this.')
+    // The project and the terms are never remembered, so they stay open to change.
+    expect(field('button', 'Default project Unfiled')).toBeEnabled()
+
+    await userEvent.click(field('switch', 'Remember last options'))
+    for (const control of defaults()) expect(control).toBeEnabled()
+    expect(row('defaultEngine')).not.toHaveAccessibleDescription()
+    await userEvent.click(field('switch', 'Detect speakers'))
+    await userEvent.click(field('switch', 'Mask profanity'))
+    expect(stored()).toMatchObject({ rememberLastOptions: false, defaultDetectSpeakers: false, defaultMaskProfanity: true })
+
+    await userEvent.click(field('switch', 'Remember last options'))
+    for (const control of defaults()) expect(control).toBeDisabled()
+    expect(stored()).toMatchObject({ rememberLastOptions: true, defaultDetectSpeakers: false })
+  })
+
+  it("offers no default the chosen engine can't follow", async () => {
+    localStorage.setItem(preferencesKey(me), JSON.stringify({ rememberLastOptions: false, defaultEngine: 'soniox', defaultMaskProfanity: true }))
+    render(<Page />)
+    await openSection('Transcription')
+    const profanity = within(dialog()).getByRole('switch', { name: 'Mask profanity' })
+    expect(profanity).toBeDisabled()
+    expect(profanity).not.toBeChecked()
+    expect(row('maskProfanity')).toHaveTextContent('Not available with Soniox')
+  })
+
+  it('keeps a default project, and says Unfiled once it is gone', async () => {
+    const { unmount } = render(<Page />)
+    await openSection('Transcription')
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Default project Unfiled' }))
+    await userEvent.click(await screen.findByText('Clients'))
+    expect(stored().defaultProjectId).toBe(CLIENTS)
+    expect(within(dialog()).getByRole('button', { name: 'Default project Clients' })).toBeVisible()
+    unmount()
+    updatePreferences(me, { defaultProjectId: '9d1f0c52-7f4e-4a3e-8a64-2f7c9f0f6d22' })
+    render(<Page />)
+    await openSection('Transcription')
+    expect(within(dialog()).getByRole('button', { name: 'Default project Unfiled' })).toBeEnabled()
   })
 
   it('saves key terms, and says so', async () => {

@@ -29,6 +29,8 @@ test('what is chosen in Settings lasts, and is used by the editor and the next u
   await settings.getByRole('button', { name: 'Editor', exact: true }).click()
   await choose(page, 'Starting speed', '1.5x')
   await settings.getByRole('button', { name: 'Transcription', exact: true }).click()
+  await settings.getByRole('switch', { name: 'Remember last options' }).click()
+  await choose(page, 'Default language', 'Spanish')
   await settings.getByRole('textbox', { name: 'Key terms' }).fill('Priya, Olivetti')
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
@@ -44,14 +46,14 @@ test('what is chosen in Settings lasts, and is used by the editor and the next u
   await expect(speed).toHaveText('1.5x')
   await expect.poll(() => rate(page)).toBe(1.5)
 
-  // The terms come with the next upload, where one can be left out.
+  // The defaults and the terms come with the next upload, where one can be left out.
   await page.getByRole('link', { name: 'Library', exact: true }).click()
   const capture = await chooseFile(page, 'With terms')
   await capture.getByRole('button', { name: /^Remove term .*: Priya$/ }).click()
   await capture.getByRole('button', { name: 'Begin Transcription' }).click()
   const id = await transcriptId(account, 'With terms')
-  const { data } = await db.from('transcripts').select('key_terms').eq('id', id).single()
-  expect(data?.key_terms).toEqual(['Olivetti'])
+  const { data } = await db.from('transcripts').select('key_terms, language').eq('id', id).single()
+  expect(data).toEqual({ key_terms: ['Olivetti'], language: 'es' })
 })
 
 test('a recording is made with the key terms kept in Settings', { tag: ['@full', '@not-webkit'] }, async ({ page, account }) => {

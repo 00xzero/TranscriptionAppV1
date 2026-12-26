@@ -8,6 +8,7 @@ import { speakerInitials } from '@/lib/speakers/palette'
 import { countLabel, formatDuration } from '@/components/Projects/format'
 import { cn } from '@/lib/utils'
 import { formatPeopleDate } from './format'
+import { useDates, type DateWriter } from '@/lib/settings/DateFormats'
 import { HiddenBadge } from './HiddenBadge'
 
 type RowPerson = {
@@ -27,9 +28,9 @@ const ROW = cn(ROW_LAYOUT, 'sm:skip-offscreen group transition-colors hover:bg-s
 /** A grey bar on a line of text, so the line keeps the text's height. */
 const BAR = 'inline-block max-w-full rounded-sm bg-subtle align-middle'
 
-function secondFigure({ talk_ms, last_seen_at }: RowPerson): string {
+function secondFigure({ talk_ms, last_seen_at }: RowPerson, dates: DateWriter): string {
   if (talk_ms !== undefined) return `${formatDuration(talk_ms / 1000)} speaking`
-  return last_seen_at ? `Last seen ${formatPeopleDate(last_seen_at)}` : 'Not in any transcript yet'
+  return last_seen_at ? `Last seen ${formatPeopleDate(last_seen_at, dates)}` : 'Not in any transcript yet'
 }
 
 /**
@@ -46,6 +47,7 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
   href?: string
   onOpen: (personId: string) => void
 }) {
+  const dates = useDates()
   // The page behind a row is fetched once a click looks likely, not for every
   // row on screen.
   const [likely, setLikely] = useState(false)
@@ -66,7 +68,7 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
       </span>
       <span className="col-start-2 block min-w-0 font-mono text-[11px] text-muted sm:shrink-0 sm:text-right">
         <span className="block">{countLabel(person.transcript_count, 'transcript', 'transcripts')}</span>
-        <span className="block">{secondFigure(person)}</span>
+        <span className="block">{secondFigure(person, dates)}</span>
       </span>
     </>
   )

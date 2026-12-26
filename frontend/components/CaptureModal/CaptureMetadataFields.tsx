@@ -10,7 +10,7 @@ interface CaptureMetadataFieldsProps {
   setTitle: (value: string) => void
   titleError: string | null
   keyTerms: string[]
-  /** The saved terms are in: until then nothing can be added to the list. */
+  /** What Settings holds is in: until then the terms and options can't be changed. */
   keyTermsReady: boolean
   keyTermInput: string
   setKeyTermInput: (value: string) => void
@@ -64,7 +64,7 @@ export default function CaptureMetadataFields({
       <CaptureAdvancedOptions
         options={transcriptionOptions}
         onOptionsChange={onTranscriptionOptionsChange}
-        disabled={disabled}
+        disabled={disabled || !keyTermsReady}
       />
     </>
   )

@@ -50,9 +50,17 @@ export function AccountSection({ onSignOut }: { onSignOut: () => void }) {
         <Row id="name">{value(user ? user.name ?? 'No name set' : '…')}</Row>
         <Row id="changeName" hint="You can't change your name here yet." />
         <Row id="email">{value(user?.email ?? '…')}</Row>
+        <Row
+          id="changeEmail"
+          hint="You can't change your email here yet. We'll send a code to the new address to check it's yours."
+        />
       </Group>
       <Group title="Signing in">
         <PasswordRow email={user?.email ?? null} />
+        <Row
+          id="connectedAccounts"
+          hint="You'll be able to see whether you can also sign in to this account with Google or Microsoft."
+        />
         <Row
           id="twoStep"
           hint="Setup and status aren't available here yet. You'll be able to use a code from an authenticator app when signing in."

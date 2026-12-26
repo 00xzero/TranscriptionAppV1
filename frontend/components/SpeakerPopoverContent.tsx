@@ -21,6 +21,7 @@ import type { EditorPeopleContext, EditorPerson, Speaker } from '@/contracts/db'
 import type { Seg } from '@/app/(app)/editor/[id]/types'
 import { formatElapsedTime } from '@/lib/utils'
 import type { ApplyTo, SpeakerTarget } from '@/app/(app)/editor/[id]/hooks/useSpeakerAssignments'
+import { useDates, type DateWriter } from '@/lib/settings/DateFormats'
 
 type Props = {
   /** The open transcript, which People pages link back to. */
@@ -77,9 +78,9 @@ export function rankPeople(people: readonly EditorPerson[], transcriptPersonIds:
 }
 
 /** What tells namesakes apart: `ACME · last in "Q3 steering", 12 Sep`. */
-function contextLine(person: EditorPerson): string | null {
+function contextLine(person: EditorPerson, dates: DateWriter): string | null {
   const lastSeen = person.last_other_title && person.last_other_seen_at
-    ? `last in “${person.last_other_title}”, ${new Date(person.last_other_seen_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+    ? `last in “${person.last_other_title}”, ${dates.day(person.last_other_seen_at, (date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}`
     : null
   return [person.organisation_name, lastSeen].filter(Boolean).join(' · ') || null
 }
@@ -94,6 +95,7 @@ function passageSpan(segments: readonly Seg[]): string {
 export default function SpeakerPopoverContent({ transcriptId, presentation, peopleContext, currentSpeaker, scopes, removable,
   labelForSpeaker, displayForSpeaker, onSelectTarget, onRemove, onRenameLocal, onRenamePerson,
   onHoldOpenChange, onShowInSpeakers }: Props) {
+  const dates = useDates()
   const personById = useMemo(() => new Map(peopleContext.people.map((person) => [person.id, person])),
     [peopleContext.people])
   const transcriptPersonIds = useMemo(() =>
@@ -143,7 +145,7 @@ export default function SpeakerPopoverContent({ transcriptId, presentation, peop
       key: identity.key,
       target: identity.personId ? { kind: 'person', id: identity.personId } : { kind: 'speaker', id: speakerId },
       label: identity.label,
-      detail: person ? contextLine(person) : null,
+      detail: person ? contextLine(person, dates) : null,
       avatar: { text: display.avatarText, color: display.color },
     }
   }
@@ -151,7 +153,7 @@ export default function SpeakerPopoverContent({ transcriptId, presentation, peop
     key: `person:${person.id}`,
     target: { kind: 'person', id: person.id },
     label: person.name,
-    detail: contextLine(person),
+    detail: contextLine(person, dates),
     avatar: { text: speakerInitials(person.name), color: person.preferred_color },
   })
   // A search result already in this transcript looks as it does on the page,

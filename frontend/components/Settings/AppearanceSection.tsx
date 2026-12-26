@@ -16,6 +16,17 @@ export interface ThemeControl {
   onSetTheme: (theme: AppTheme) => void
 }
 
+const DATES = [
+  { value: 'automatic', label: 'Automatic' },
+  { value: 'day-first', label: 'DD/MM/YYYY' },
+  { value: 'month-first', label: 'MM/DD/YYYY' },
+  { value: 'iso', label: 'YYYY-MM-DD' },
+] as const
+const TIMES = [
+  { value: 'automatic', label: 'Automatic' },
+  { value: '12-hour', label: '12-hour' },
+  { value: '24-hour', label: '24-hour' },
+] as const
 const SIZES = [
   { value: 'small', label: 'Small' },
   { value: 'normal', label: 'Normal' },
@@ -66,6 +77,14 @@ export function AppearanceSection({ theme, supportsSystemTheme, onSetTheme, sett
               </Item>
             ))}
           </RadioGroup>
+        </Row>
+      </Group>
+      <Group title="Dates and times" hint={SAVED_HERE}>
+        <Row id="dateFormat" hint="In lists, transcripts and People. Exported files and recording names keep their own.">
+          <Choice id="dateFormat" value={preferences.dateFormat} options={DATES} disabled={!ready} onChange={(dateFormat) => save({ dateFormat })} />
+        </Row>
+        <Row id="timeFormat" hint="Where a time of day is shown, such as in the list of transcripts.">
+          <Choice id="timeFormat" value={preferences.timeFormat} options={TIMES} disabled={!ready} onChange={(timeFormat) => save({ timeFormat })} />
         </Row>
       </Group>
       <Group title="Transcripts" hint={SAVED_HERE}>

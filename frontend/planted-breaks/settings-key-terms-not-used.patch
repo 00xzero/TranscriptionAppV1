@@ -5,12 +5,12 @@ fails: are filled in as the dialog opens and sent with the upload
 diff --git a/components/CaptureModal/useCaptureForm.ts b/components/CaptureModal/useCaptureForm.ts
 --- a/components/CaptureModal/useCaptureForm.ts
 +++ b/components/CaptureModal/useCaptureForm.ts
-@@ -41,7 +41,7 @@
-   const [keyTermsReady, setKeyTermsReady] = useState(false)
+@@ -59,7 +59,7 @@
+   // After the last options are read, as defaults set in Settings replace them.
    if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
      setKeyTermsReady(true)
 -    setKeyTerms(savedKeyTerms)
 +    setKeyTerms([])
+     setStartingProjectId(defaultProjectId ?? null)
+     if (defaultOptions) setTranscriptionOptions(defaultOptions)
    }
-   // The options of the last transcript begun in this browser, read as the
-   // dialog opens: another tab may have begun one since, and a change made here

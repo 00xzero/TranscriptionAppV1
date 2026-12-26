@@ -108,6 +108,61 @@ describe('the key terms kept in Settings', () => {
   })
 })
 
+describe('the defaults set in Settings', () => {
+  const LAST: TranscriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox', language: 'fr' }
+  const DEFAULTS: TranscriptionOptions = { engine: 'assemblyai', language: 'es', detect_speakers: false, keep_filler_words: false, mask_profanity: true }
+  type Props = Partial<Parameters<typeof useCaptureForm>[0]>
+  const openForm = (props: Props) => renderHook((next: Props) =>
+    useCaptureForm({ isCaptureModalOpen: true, closeCaptureModal: vi.fn(), savedKeyTerms: NO_TERMS, ...next }), { initialProps: props })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    window.localStorage.clear()
+    window.localStorage.setItem(TRANSCRIPTION_PREFERENCES_KEY, JSON.stringify(LAST))
+    mockUseProjectsData.mockReturnValue(projectProviderData(loadedProjects))
+    uploadMock.mockResolvedValue({ transcriptId: 't1', outcome: 'started' })
+  })
+
+  test('replace the last options, each time the dialog opens, and are sent', async () => {
+    const { result, rerender } = openForm({ defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions).toEqual(DEFAULTS)
+    act(() => result.current.setTranscriptionOptions({ ...DEFAULTS, language: 'de' }))
+    rerender({ defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions.language).toBe('de')
+    rerender({ defaultOptions: DEFAULTS, isCaptureModalOpen: false })
+    rerender({ defaultOptions: DEFAULTS, isCaptureModalOpen: true })
+    act(() => result.current.handleFileSelect(new File(['audio'], 'sample.wav', { type: 'audio/wav' })))
+    await act(async () => { await result.current.handleSubmit() })
+    expect(uploadMock.mock.calls[0][4]).toEqual(DEFAULTS)
+  })
+
+  test('give way to the last options while those are remembered', () => {
+    expect(openForm({ defaultOptions: null }).result.current.transcriptionOptions).toEqual(LAST)
+  })
+
+  test('arrive with the account when the dialog opens before it is known', () => {
+    const { result, rerender } = openForm({ savedKeyTerms: null, defaultOptions: null })
+    expect(result.current.keyTermsReady).toBe(false)
+    rerender({ savedKeyTerms: NO_TERMS, defaultOptions: DEFAULTS })
+    expect(result.current.transcriptionOptions).toEqual(DEFAULTS)
+  })
+
+  test('file the capture in the default project, unless it was opened in one or another is picked', () => {
+    expect(openForm({ defaultProjectId: 'project-2' }).result.current.projectId).toBe('project-2')
+    expect(openForm({ defaultProjectId: 'project-2', intentProjectId: 'project-1' }).result.current.projectId).toBe('project-1')
+    expect(openForm({ defaultProjectId: 'gone' }).result.current.projectId).toBeNull()
+    const { result, rerender } = openForm({ defaultProjectId: 'project-2' })
+    // Changed in another tab meanwhile: it counts from the next time.
+    rerender({ defaultProjectId: 'project-1' })
+    expect(result.current.projectId).toBe('project-2')
+    rerender({ defaultProjectId: 'project-1', isCaptureModalOpen: false })
+    rerender({ defaultProjectId: 'project-1', isCaptureModalOpen: true })
+    expect(result.current.projectId).toBe('project-1')
+    act(() => result.current.setProjectId(null))
+    expect(result.current.projectId).toBeNull()
+  })
+})
+
 describe('useCaptureForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
