@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 - Narrow it by who spoke, project, tag or meeting date. A preview shows the lines around each match, or who spoke in a meeting and how it starts.
 - Opening a result goes to that line, with the words selected in Find and the audio ready there. ⌘-click on Open uses a new tab, where the line lights up instead.
 - Back from a result finds search open where it was left. Reopening it also brings back the words, filters and place in the list, until the page is reloaded.
-- Not yet: the preview on phones, opening search from inside a transcript on one, and spelling help for Japanese.
+- Not yet: the preview on phones, and spelling help for Japanese.
 
 ## [2026-12-25] - Meeting dates
 

@@ -89,4 +89,12 @@ test('a search opens the transcript at the words found, and is still there after
   await expect(open).toHaveText(/^Open at 00:0/)
   await page.keyboard.press('Enter')
   await expect(page.getByText(/^00:00:0\S* \/ 00:01:30/)).toBeVisible()
+
+  // Only a narrow screen, which may have no ⌘K, has the button in a transcript.
+  const button = page.getByRole('button', { name: 'Search', exact: true })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await button.click()
+  await expect(box).toBeFocused()
 })
