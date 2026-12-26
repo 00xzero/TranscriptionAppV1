@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
 import { Search } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { cn } from '@/lib/utils'
 import { AccountSection } from './AccountSection'
 import { AppearanceSection, type ThemeControl } from './AppearanceSection'
@@ -37,7 +38,10 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOut, .
       <DialogContent
         aria-describedby={undefined}
         focusSelfOnOpen
-        className="top-1/2 flex h-[min(700px,calc(100dvh-3rem))] w-[960px] max-w-[calc(100vw-1.5rem)] -translate-y-1/2 flex-col overflow-hidden p-0 [background:var(--surface)] md:max-w-[calc(100vw-3rem)]"
+        // Fading a see-through panel fades its blur too, so the page shows sharply
+        // through the text, and this one covers most of it. The panel is there
+        // whole from the first frame and gone at once; only what is on it fades in.
+        className="top-1/2 flex h-[min(700px,calc(100dvh-3rem))] w-[960px] max-w-[calc(100vw-1.5rem)] -translate-y-1/2 flex-col overflow-hidden p-0 data-[state=closed]:animate-none data-[state=open]:animate-none md:max-w-[calc(100vw-3rem)]"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnFocusTo.current?.focus()
@@ -65,8 +69,14 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
   /** The row to go to once its section is drawn. A new object each time, so the same row can be asked for twice. */
   const [target, setTarget] = useState<{ id: SettingId } | null>(null)
   const settings = useSavedSettings()
-  const [unfinished, setUnfinished] = useState(false)
+  // Held here, not in its section, so a term half typed is still there after a look at another section.
+  const keyTermsField = useKeyTermsField({
+    keyTerms: settings.preferences.keyTerms,
+    onKeyTermsChange: (keyTerms) => settings.save({ keyTerms }),
+  })
+  const unfinishedHere = section === 'transcription' && keyTermsField.keyTermInput.trim() !== ''
   const body = useRef<HTMLDivElement>(null)
+  const nav = useRef<HTMLElement>(null)
 
   const openSection = (id: SectionId) => {
     setSection(id)
@@ -91,18 +101,24 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
   const searching = query.trim() !== ''
   const results = searchSettings(query)
 
+  // On a narrow screen the sections are a strip that scrolls sideways, drawn from its start again after a search.
+  useEffect(() => {
+    if (searching) return
+    nav.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [section, searching])
+
   return (
-    <>
+    <div className="flex min-h-0 flex-1 animate-[fadeIn_150ms_ease-out] flex-col">
       <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border pl-6 pr-4">
         <DialogTitle>Settings</DialogTitle>
         <div className="flex items-center gap-3">
-          <span role="status" className="text-[13px] text-muted">{settings.justSaved && !unfinished && 'Saved'}</span>
+          <span role="status" className="text-[13px] text-muted">{settings.justSaved && !unfinishedHere && 'Saved'}</span>
           <DialogCloseButton />
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-surface-alt p-3 md:w-58 md:overflow-y-auto md:border-b-0 md:border-r md:py-4">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-subtle p-3 md:w-58 md:overflow-y-auto md:border-b-0 md:border-r md:py-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input
@@ -145,7 +161,7 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
               </ul>
             </div>
           ) : (
-            <nav aria-label="Settings sections" className="scrollbar-thin flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+            <nav ref={nav} aria-label="Settings sections" className="scrollbar-thin flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
               {SECTIONS.map(({ id, label, icon: Icon, group }, index) => (
                 <Fragment key={id}>
                   {index > 0 && SECTIONS[index - 1].group !== group && (
@@ -177,12 +193,12 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
             {section === 'appearance' && <AppearanceSection {...theme} settings={settings} />}
             {section === 'notifications' && <NotificationsSection />}
             {section === 'privacy' && <PrivacySection />}
-            {section === 'transcription' && <TranscriptionSection settings={settings} onUnfinished={setUnfinished} />}
+            {section === 'transcription' && <TranscriptionSection settings={settings} field={keyTermsField} />}
             {section === 'recording' && <RecordingSection />}
             {section === 'editor' && <EditorSection settings={settings} onOpenAppearance={() => openSetting('textSize')} />}
           </div>
         </div>
       </div>
-    </>
+    </div>
   )
 }

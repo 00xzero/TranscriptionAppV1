@@ -57,12 +57,21 @@ export type SettingId = keyof typeof SETTINGS
 
 export const settingEntry = (id: SettingId): SettingEntry => SETTINGS[id]
 
+/** The rows that match, best first: the one with exactly that name, then those with it in their name, then the rest. */
 export function searchSettings(query: string): SettingId[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
-  return (Object.keys(SETTINGS) as SettingId[]).filter((id) => {
-    const { section, label, keywords = '' } = settingEntry(id)
-    const text = `${label} ${section} ${keywords}`.toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  const phrase = words.join(' ')
+  const rank = (id: SettingId) => {
+    const label = settingEntry(id).label.toLowerCase()
+    if (label === phrase) return 0
+    return words.every((word) => label.includes(word)) ? 1 : 2
+  }
+  return (Object.keys(SETTINGS) as SettingId[])
+    .filter((id) => {
+      const { section, label, keywords = '' } = settingEntry(id)
+      const text = `${label} ${section} ${keywords}`.toLowerCase()
+      return words.every((word) => text.includes(word))
+    })
+    .sort((a, b) => rank(a) - rank(b))
 }

@@ -1,26 +1,16 @@
 'use client'
 
-import { useEffect } from 'react'
 import KeyTermsInput from '@/components/CaptureModal/KeyTermsInput'
-import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
+import type { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { Group, Hint, Row, SAVED_HERE } from './parts'
 import type { SavedSettings } from './useSavedSettings'
 
-export function TranscriptionSection({ settings, onUnfinished }: {
+export function TranscriptionSection({ settings, field }: {
   settings: SavedSettings
-  /** Whether a term is typed but not added, and so not saved. */
-  onUnfinished: (unfinished: boolean) => void
+  field: ReturnType<typeof useKeyTermsField>
 }) {
-  const { preferences, ready, save } = settings
-  const field = useKeyTermsField({
-    keyTerms: preferences.keyTerms,
-    onKeyTermsChange: (keyTerms) => save({ keyTerms }),
-  })
+  const { preferences, ready } = settings
   const unfinished = field.keyTermInput.trim() !== ''
-  useEffect(() => {
-    onUnfinished(unfinished)
-    return () => onUnfinished(false)
-  }, [unfinished, onUnfinished])
   return (
     <Group>
       <Row

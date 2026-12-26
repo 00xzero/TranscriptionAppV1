@@ -84,6 +84,20 @@ describe('Settings', () => {
     expect(searchSettings('   ')).toEqual([])
   })
 
+  it('puts the setting with that name first', () => {
+    expect(searchSettings('Font')).toEqual(['textFont', 'look', 'textSize'])
+    expect(searchSettings(' text  size ')[0]).toBe('textSize')
+    expect(searchSettings('delete')[0]).toBe('deleteAccount')
+  })
+
+  it("brings the open section's button into view after a search", async () => {
+    render(<Page />)
+    const seen = vi.spyOn(HTMLElement.prototype, 'scrollIntoView')
+    await userEvent.type(within(dialog()).getByRole('searchbox'), 'starting speed{Enter}')
+    expect(seen.mock.contexts).toContain(within(dialog()).getByRole('button', { name: 'Editor' }))
+    expect(row('startingSpeed')).toHaveFocus()
+  })
+
   it('saves key terms, and says so', async () => {
     render(<Page />)
     await openSection('Transcription')
@@ -111,6 +125,33 @@ describe('Settings', () => {
     expect(stored().keyTerms).toEqual([])
     expect(field).toHaveValue('Priya')
     expect(within(dialog()).queryByText('Saved')).toBeNull()
+  })
+
+  it('keeps a term that was not added, and why, until the dialog closes', async () => {
+    render(<Page />)
+    await openSection('Transcription')
+    const field = () => within(dialog()).getByRole('textbox')
+    const tooLong = 'a'.repeat(300)
+    await userEvent.click(field())
+    await userEvent.paste(tooLong)
+    await userEvent.keyboard('{Enter}')
+    const why = dialog().querySelector('.text-ember-red')!.textContent!
+    expect(why).not.toBe('')
+
+    // Elsewhere, a change is still said to be saved.
+    await openSection('Editor')
+    await userEvent.click(within(dialog()).getByRole('switch'))
+    expect(within(dialog()).getByText('Saved')).toBeInTheDocument()
+    await openSection('Transcription')
+    expect(field()).toHaveValue(tooLong)
+    expect(within(dialog()).getByText(why)).toBeVisible()
+    expect(within(dialog()).queryByText('Saved')).toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByRole('button', { name: 'Account menu' }))
+    await openSection('Transcription')
+    expect(field()).toHaveValue('')
+    expect(within(dialog()).queryByText(why)).toBeNull()
   })
 
   it('says when the browser refuses to save, and keeps the choice on the page', async () => {
