@@ -42,6 +42,16 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - What is being read belongs to one answer, known by its `terms` object. A fresh answer to the same search starts without any.
 - A page is counted from what was read before. If a transcript is deleted elsewhere meanwhile, one can be missed until search is opened again.
 
+## Opening a line
+
+A line opens at `/editor/{transcript}?line={segment id}&t={start ms}` (`core/search/line-address.ts`), so it also works in a new tab, after a reload and as a link. The address never holds the words.
+
+- `useOpenAtLine` waits until the list has measured its first rows, because a scroll asked for before that is lost. Then it goes there once, at once, and moves the audio without playing it.
+- If that line is gone, it goes to the one now spoken at that time. If there is none, the transcript opens at its top and says the line has moved.
+- The words go to the editor in memory (`lib/search/openLine.ts`), used once, and only while the line still reads as it was searched. Find is then set to them and to that very match in one step (`selectAt`); typing them would wait and go to the first match. They must stand together, or have only common words between them. Otherwise, and in a new tab, the line lights up instead.
+- Find set this way leaves the page following the audio, unlike a search typed there.
+- In the transcript already open, the dialog asks the editor to go there. Nothing navigates, so the address keeps the line it was opened with.
+
 ## Speed
 
 Measured through the API on made-up lines, in a small cloud container:

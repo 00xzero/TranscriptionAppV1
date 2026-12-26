@@ -3,12 +3,13 @@
  * database took them. A phrase is marked only where its words stand together.
  */
 import type { SearchMeaning } from '@/contracts/search'
+import { isCommonWord } from './query'
 
 export type Span = { start: number; end: number }
 export type LineMarks = {
   /** In order, never overlapping. */
   spans: Span[]
-  /** One unbroken stretch holding every term, for the editor's Find. Null when they are apart. */
+  /** One stretch holding every term, for the editor's Find: only words too common to be searched for may come between. Null when they are apart. */
   together: Span | null
 }
 
@@ -55,7 +56,7 @@ function spansOf(meaning: SearchMeaning, line: string, lineTokens: Token[]): Spa
   return []
 }
 
-/** Joins spans that touch, or have less than a word between them if `gap` says so. */
+/** Joins spans that touch, or have only what `gap` allows between them. */
 function joined(spans: Span[], gap: (between: string) => boolean, line: string): Span[] {
   const result: Span[] = []
   for (const span of [...spans].sort((a, b) => a.start - b.start || a.end - b.end)) {
@@ -72,7 +73,9 @@ export function markLine(line: string, meanings: readonly SearchMeaning[]): Line
   const perTerm = meanings.filter((meaning) => 'plain' in meaning || 'phrase' in meaning || 'words' in meaning || 'prefix' in meaning)
     .map((meaning) => spansOf(meaning, line, lineTokens))
   const all = perTerm.flat()
-  const together = joined(all, (between) => !/[\p{L}\p{N}]/u.test(between), line)
+  const holdingAll = (gap: (between: string) => boolean) => joined(all, gap, line)
     .find((stretch) => perTerm.every((spans) => spans.some((span) => span.start >= stretch.start && span.end <= stretch.end)))
+  const together = holdingAll((between) => !words(between).length)
+    ?? holdingAll((between) => words(between).every(isCommonWord))
   return { spans: joined(all, () => false, line), together: together ?? null }
 }

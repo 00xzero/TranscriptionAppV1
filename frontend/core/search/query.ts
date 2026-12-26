@@ -9,11 +9,14 @@ import { NO_SPACE_CHAR } from '@/core/transcript/text-utils'
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 
 /** Said in nearly every line, so left out unless there is nothing else, or they are quoted. */
-const COMMON = new Set((
+const COMMON: ReadonlySet<string> = new Set((
   'a an the and or but of to in on at by for from with as is am are was were be been it its this that these those ' +
   'i you he she we they me him her us them my your his our their do does did have has had not so if then ' +
   'there what which who when where how will would can could should just about'
 ).split(' '))
+
+/** Whether a word is too common to be searched for beside others, given in lower case. */
+export const isCommonWord = (word: string) => COMMON.has(word)
 
 /** The terms of a search, at most as many as the database takes. Empty when there is nothing to look for. */
 export function searchTerms(typed: string): SearchTerm[] {

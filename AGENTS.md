@@ -18,6 +18,7 @@ The explanations behind the rules below are in `.docs/how-it-works/`. **Read the
 | Recording in the browser | `recording.md` |
 | Transcript editor and exports | `editor.md` |
 | Realtime, list performance, links | `live-updates-and-lists.md` |
+| Searching everything said, and opening a transcript at a line | `search.md` |
 | Sidebar, header, crash page, security headers, colours | `app-shell.md` |
 | Browser journeys, their local stack and its stand-ins | `browser-tests.md` |
 
@@ -134,6 +135,13 @@ The layering is load-bearing. Respect it when adding code:
 - Every in-app navigation goes through `lib/recording/guardedNavigation.tsx`, so unsaved work is never dropped without asking.
 - Undoable actions belong in the editor's single history (`useEditorHistory`).
 - An export reads the database, so save what is waiting first.
+
+### Search
+
+- `search_transcripts` and `search_meeting_days` skip row security for speed, so every read in them must start from the caller's own completed transcripts.
+- `search_text` and `core/search/marks.ts` split words the same way: change them together. A migration that changes `search_text` must rebuild `segments_search_idx`.
+- What someone searched for stays in memory: never in an address, on disk or in a log.
+- Results of an earlier search may be shown, dimmed, but never opened.
 
 ### Live updates and lists
 

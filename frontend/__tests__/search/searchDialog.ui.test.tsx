@@ -7,6 +7,7 @@ import { SearchProvider, useOpenSearch } from '@/components/Search/SearchProvide
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { markLine } from '@/core/search/marks'
+import { setOpenTranscript, takeWords } from '@/lib/search/openLine'
 import { fetchLinesAround, fetchMeetingDays, fetchPeopleDirectory, searchTranscripts } from '@/lib/supabase/queries'
 import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
@@ -104,7 +105,7 @@ describe('asking', () => {
     await next.answer(said('risk', [meeting('b', [line('l2', 0, 'The risk log.')])]))
     expect(await screen.findByRole('option', { name: /The risk log/ })).toBeInTheDocument()
     await user.keyboard('{Enter}')
-    expect(mocks.push).toHaveBeenCalledWith('/editor/b')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/b?line=l2&t=0')
   })
 
   test('the same search typed again after clearing opens nothing until it is answered', async () => {
@@ -120,7 +121,7 @@ describe('asking', () => {
     expect(mocks.push).not.toHaveBeenCalled()
     await again.answer(said('budget', [meeting('a', [line('l1', 0, 'The budget holds.')])]))
     await user.keyboard('{Enter}')
-    expect(mocks.push).toHaveBeenCalledWith('/editor/a')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=0')
   })
 
   test('an answer that comes after the next search is dropped', async () => {
@@ -575,4 +576,34 @@ test('⌘K leaves another dialog alone', async () => {
   render(app(<Dialog open><DialogContent aria-describedby={undefined}><DialogTitle>Another</DialogTitle></DialogContent></Dialog>))
   await user.keyboard('{Meta>}k{/Meta}')
   expect(screen.queryByRole('dialog', { name: 'Search' })).not.toBeInTheDocument()
+})
+
+describe('opening a line', () => {
+  const found = said('budget', [meeting('a', [line('l1', 61_000, 'The budget holds.')])])
+
+  test('names the line in the address, never the words, which it hands to the editor', async () => {
+    search.mockResolvedValue(found)
+    const { user } = await openWith('budget')
+    await screen.findByRole('option', { name: /The budget holds/ })
+    expect(screen.getByRole('link', { name: 'Open at 01:01' })).toHaveAttribute('href', '/editor/a?line=l1&t=61000')
+    await user.keyboard('{Enter}')
+    expect(mocks.push).toHaveBeenCalledWith('/editor/a?line=l1&t=61000')
+    expect(takeWords('l1')).toEqual({ lineId: 'l1', text: 'The budget holds.', place: { start: 4, end: 10 } })
+  })
+
+  test('in the transcript already open, it goes there without leaving the page', async () => {
+    search.mockResolvedValue(found)
+    const goTo = vi.fn()
+    const close = setOpenTranscript({ transcriptId: 'a', goTo })
+    try {
+      const { user } = await openWith('budget')
+      await screen.findByRole('option', { name: /The budget holds/ })
+      await user.keyboard('{Enter}')
+      expect(goTo).toHaveBeenCalledWith({ lineId: 'l1', startMs: 61_000 })
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    } finally {
+      close()
+    }
+  })
 })

@@ -9,8 +9,11 @@ import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { MAX_SEARCH_LENGTH } from '@/contracts/search'
 import { filterKey } from '@/core/search/filters'
+import { lineHref } from '@/core/search/line-address'
+import { markLine } from '@/core/search/marks'
 import { personHref } from '@/lib/people/routes'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
+import { handOverWords, openHere } from '@/lib/search/openLine'
 import { foundNothing, type SearchRow } from '@/lib/search/rows'
 import type { Search } from '@/lib/search/useSearch'
 import { cn } from '@/lib/utils'
@@ -23,7 +26,7 @@ import { useSearchDetails } from './useSearchDetails'
 /** The page a row opens. The other rows do something here instead. */
 function hrefOf(row: SearchRow): string | null {
   switch (row.kind) {
-    case 'line':
+    case 'line': return lineHref(row.transcript.id, row.line)
     case 'group':
     case 'transcript': return `/editor/${row.transcript.id}`
     case 'project': return `/projects/${row.project.id}`
@@ -72,13 +75,22 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
     onClose()
   }
 
+  /** Leaves for a row's page. True when that is the transcript already open, so there is nowhere to navigate. */
+  const goTo = (row: SearchRow): boolean => {
+    leave()
+    if (row.kind === 'line') {
+      handOverWords(row.line, markLine(row.line.text, results?.answer.terms ?? []).together)
+      return openHere(row.transcript.id, { lineId: row.line.id, startMs: row.line.start_ms })
+    }
+    return (row.kind === 'group' || row.kind === 'transcript') && openHere(row.transcript.id, null)
+  }
+
   const act = (row: SearchRow) => {
     // Rows of an earlier search are only there to look at.
     if (stale) return
     const href = hrefOf(row)
     if (href) {
-      leave()
-      push(href)
+      if (!goTo(row)) push(href)
       return
     }
     switch (row.kind) {
@@ -116,7 +128,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
       <GuardedLink
         href={href}
         prefetch={false}
-        onNavigate={leave}
+        onNavigate={(event) => { if (goTo(current)) event.preventDefault() }}
         className={cn('inline-flex items-center font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40', look)}
       >
         <EnterLabel>{label}</EnterLabel>

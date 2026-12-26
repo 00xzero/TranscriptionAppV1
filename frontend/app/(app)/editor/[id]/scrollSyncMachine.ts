@@ -26,7 +26,7 @@ export type ScrollSyncEvent =
   | { type: 'SEEK_COMMITTED'; now: number; segId?: string; lockSeekUntil?: number | null }
   | { type: 'SEGMENT_SEEK'; now: number; segId: string; lockSeekUntil: number }
   | { type: 'WORD_SEEK'; now: number; segId: string; lockSeekUntil: number }
-  | { type: 'SEGMENT_JUMP'; now: number; segId: string; lockSeekUntil: number }
+  | { type: 'SEGMENT_JUMP'; now: number; segId: string; lockSeekUntil: number; behavior?: ScrollBehavior }
   | { type: 'FOLLOW_REQUESTED'; now: number }
   | { type: 'FOLLOW_SUSPENDED'; now: number; reason?: 'search' | 'ui' }
   | { type: 'EDIT_BLOCKED'; now: number }
@@ -190,12 +190,12 @@ function transition(
       }
     }
 
-    // "Take me and the audio there", from the speakers sidebar. Unlike a click
+    // "Take me and the audio there", from the speakers sidebar or search. Unlike a click
     // on a card, the target is usually off screen, so the jump always scrolls,
     // exactly once, and resumes follow from the new spot. The caller closes any
     // edit or popover as it jumps; their UNBLOCKED events then change nothing.
     case 'SEGMENT_JUMP': {
-      commands.push({ type: 'CLEAR_USER_SCROLLED' }, { type: 'SCROLL_TO_ACTIVE', behavior: 'smooth' })
+      commands.push({ type: 'CLEAR_USER_SCROLLED' }, { type: 'SCROLL_TO_ACTIVE', behavior: event.behavior ?? 'smooth' })
       return {
         state: {
           ...state,

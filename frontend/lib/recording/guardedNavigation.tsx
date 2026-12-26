@@ -20,8 +20,9 @@ export function GuardedLink({ onNavigate, ...props }: GuardedLinkProps) {
     <Link
       {...props}
       onNavigate={(event) => {
-        onNavigate?.(event)
-        if (holdLeave({ href, replace, scroll })) event.preventDefault()
+        let stopped = false
+        onNavigate?.({ preventDefault: () => { stopped = true; event.preventDefault() } })
+        if (!stopped && holdLeave({ href, replace, scroll })) event.preventDefault()
       }}
     />
   )

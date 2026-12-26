@@ -1,0 +1,55 @@
+/** Searching everything said, and opening what was found. */
+import { expect, test } from '../../fixtures'
+import { FIRST_LINE, moveTranscript, newProject, transcriptId, upload } from '../../steps'
+
+test('a search opens the transcript at the words found, and is still there afterwards', async ({ page, account }) => {
+  await account.engine('long', 'complete')
+  await upload(page, 'All-day workshop')
+  const id = await transcriptId(account, 'All-day workshop')
+  await upload(page, 'Weekly planning')
+  await transcriptId(account, 'Weekly planning')
+  await newProject(page, 'Offsite')
+  await page.goto('/transcripts')
+  await moveTranscript(page, 'All-day workshop', 'Offsite')
+
+  // The same is said in both, until only the project is searched.
+  const box = page.getByRole('combobox', { name: 'Search everything said' })
+  await page.keyboard.press('ControlOrMeta+k')
+  await box.fill('budget')
+  await expect(page.getByText('21 matches in 2 transcripts').last()).toBeVisible()
+  await page.getByRole('button', { name: 'Project', exact: true }).click()
+  await page.getByRole('treeitem', { name: 'Offsite' }).click()
+  await expect(page.getByText('20 matches in 1 transcript').last()).toBeVisible()
+
+  // The twelfth time it was said, a long way down.
+  await page.getByRole('option', { name: /17 more in this meeting/ }).click()
+  const twelfth = page.getByRole('option', { name: /What about the budget/ }).nth(11)
+  await twelfth.click()
+  const open = page.getByRole('link', { name: /^Open at / })
+  await expect(page.getByText('Match 12 of 20 in this meeting')).toBeVisible()
+  await expect(open).toHaveText('Open at 17:39')
+  await open.click()
+
+  await expect(page).toHaveURL(new RegExp(`/editor/${id}\\?line=[0-9a-f-]+&t=\\d+$`))
+  const line = page.getByRole('button', { name: /^Jump playback to 00:17:39/ })
+  await expect(line).toBeInViewport()
+  await expect(page.getByText(FIRST_LINE)).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+f')
+  await expect(page.getByRole('textbox', { name: 'Find text' })).toHaveValue('budget')
+  await expect(page.getByTestId('match-summary')).toHaveText('12 of 20 matches')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // Back where it was left; the next one opens in the transcript already open.
+  await page.keyboard.press('ControlOrMeta+k')
+  await expect(box).toHaveValue('budget')
+  await expect(twelfth).toHaveAttribute('aria-selected', 'true')
+  await expect(twelfth).toBeInViewport()
+  await page.keyboard.press('ArrowDown')
+  // It searched again on opening, and opens nothing until that is answered.
+  await expect(open).toHaveText('Open at 19:08')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: /^Jump playback to 00:19:08/ })).toBeInViewport()
+  await page.keyboard.press('ControlOrMeta+f')
+  await expect(page.getByTestId('match-summary')).toHaveText('13 of 20 matches')
+})
