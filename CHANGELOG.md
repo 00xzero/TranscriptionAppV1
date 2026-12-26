@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [2026-12-26] - Search everything said
 
 - The search in the header, or ⌘K / Ctrl+K, looks through every finished transcript as you type. It forgives misspellings, and quotes keep words together.
-- Narrow it by who spoke, project, tag or meeting date. A preview shows the lines around each match, or who spoke in a meeting and how it starts.
+- Narrow it by who spoke, project, tag or meeting date. A preview shows the lines around each match, or how much each person spoke in a meeting and how it starts.
 - Opening a result goes to that line, with the words selected in Find and the audio ready there. ⌘-click on Open uses a new tab, where the line lights up instead.
 - Back from a result finds search open where it was left. Reopening it also brings back the words, filters and place in the list, until the page is reloaded.
 - Not yet: the preview on phones, and spelling help for Japanese.

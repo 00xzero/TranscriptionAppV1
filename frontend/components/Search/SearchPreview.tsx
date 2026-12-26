@@ -8,7 +8,7 @@ import { branchIds, pathLabel } from '@/core/projects/tree'
 import { AppearanceList } from '@/components/People/AppearanceList'
 import { PersonHeading } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
-import { formatPeopleDate } from '@/components/People/format'
+import { formatPeopleDate, formatShare } from '@/components/People/format'
 import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
 import { CompactTranscriptRow, ProjectList } from '@/components/Projects/ProjectList'
 import { TagChipList } from '@/components/Tags/TagChip'
@@ -292,25 +292,26 @@ function TranscriptPreview({ transcript, details }: PreviewProps & { transcript:
   const { speakers = [], lines = [] } = opening.state === 'ready' ? opening.value : {}
   const speakerOf = details.nameVoices(speakers)
   const voices = [...speakers].sort((a, b) => b.talk_ms - a.talk_ms)
-  const most = Math.max(1, ...voices.map(({ talk_ms }) => talk_ms))
+  const spoken = voices.reduce((sum, { talk_ms }) => sum + talk_ms, 0)
   return (
     <Preview {...useTranscriptHead(transcript, details)}>
-      {opening.state === 'failed' && <Hint>Who spoke couldn’t be loaded. <TryAgainLink onRetry={opening.retry} /></Hint>}
+      {opening.state === 'failed' && <Hint>The preview couldn’t be loaded. <TryAgainLink onRetry={opening.retry} /></Hint>}
       {opening.state === 'loading' && <div className="mt-5"><LineSkeleton /><LineSkeleton /><LineSkeleton /></div>}
       {voices.length > 0 && (
         <>
-          <div className="mb-3 mt-5 border-b border-border pb-2"><Label>Who spoke</Label></div>
+          <div className="mb-3 mt-5 border-b border-border pb-2"><Label>Speakers</Label></div>
           <ul className="grid gap-2.5 px-2.5">
             {voices.map((voice) => {
               const speaker = speakerOf(voice.id)
+              const share = spoken > 0 ? voice.talk_ms / spoken : 0
               return (
                 <li key={voice.id} className={cn('grid grid-cols-[20px_minmax(0,140px)_1fr_auto] items-center gap-2.5 text-sm', !details.isAskedFor(voice) && 'opacity-60')}>
                   <SpeakerFace speaker={speaker} />
                   <span className="truncate">{speaker.label}</span>
                   <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-subtle-hover">
-                    <span className="block h-full rounded-full bg-accent" style={{ width: `${(voice.talk_ms / most) * 100}%` }} />
+                    <span className="block h-full rounded-full bg-accent" style={{ width: `${share > 0 ? Math.max(share, 0.01) * 100 : 0}%` }} />
                   </span>
-                  <span className="min-w-14 text-right font-mono text-[11px] text-muted">{formatDuration(voice.talk_ms / 1000)}</span>
+                  <span className="min-w-10 text-right font-mono text-[11px] tabular-nums text-muted">{formatShare(share)}</span>
                 </li>
               )
             })}
@@ -319,7 +320,7 @@ function TranscriptPreview({ transcript, details }: PreviewProps & { transcript:
       )}
       {lines.length > 0 && (
         <>
-          <div className="mb-2 mt-6 border-b border-border pb-2"><Label>How it starts</Label></div>
+          <div className="mb-2 mt-6 border-b border-border pb-2"><Label>Transcript intro</Label></div>
           {lines.map((line) => <SaidLine key={line.id} line={line} speaker={speakerOf(line.speaker_id)} />)}
         </>
       )}

@@ -36,7 +36,7 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - **Back finds it open again** on the page it was left from. That page's history entry is marked as the reader leaves (`lib/search/returnToSearch.ts`), and closing search there takes the mark off. It shows the latest search, filters untouched. Back or Forward to any other page closes it.
 - Opened again, it reads as many pages as were loaded before it shows them.
 - It is built from what the other dialogs use: the shared see-through background, Find and Replace's box, chosen row and highlight (`components/ui/found.ts`), its arrow buttons (`components/ui/step-arrows.tsx`) and its Clear (`components/ui/clear-button.tsx`), which takes off the words and every filter, the lists' filter chips, and the People page's headings and rows in the preview. The footer holds the actions.
-- The preview of a transcript with matches lists them. Any other reads who spoke and the first lines with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.
+- The preview of a transcript with matches lists them. Any other shows each speaker's share of the speaking, as the editor's Speakers panel does, and the first lines, read with `transcript_opening`, under row security, because an answer names the speakers only of the transcripts it lists.
 - A click chooses a result, and a click on the chosen one opens it, as Enter does: there is no double-click to time, which a match picked in the preview would need for no visible reason.
 - The box keeps the focus and points at the chosen row. Only totals are announced.
 - A project page sets its project as the filter once per visit to the page.
