@@ -9,27 +9,42 @@ import { cn } from '@/lib/utils'
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
 
+/** Stripes: days taken in around the ones chosen. */
+const AROUND = '[background:repeating-linear-gradient(135deg,color-mix(in_oklab,var(--accent)_18%,transparent)_0_3px,transparent_3px_7px)]'
+
 const say = (day: string, options: Intl.DateTimeFormatOptions) =>
   dayAtUtc(day).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' })
 
+type Days = { from: string; to: string }
+
 /**
- * A small calendar to pick one day from: a month of days, or a year of months
- * to get further back quickly. Days are calendar days, YYYY-MM-DD. It focuses
- * the picked day as it opens; the arrow keys, Home, End, Page Up and Page Down
+ * A small calendar to pick from: a month of days, or a year of months to get
+ * further back quickly. Days are calendar days, YYYY-MM-DD. It focuses the
+ * picked day as it opens; the arrow keys, Home, End, Page Up and Page Down
  * move from there.
+ *
+ * It picks one day, `value`. Given a `range` it shows that instead, `value`
+ * only says where to open, and a month can be picked whole.
  */
-export function Calendar({ value, min, max, today, disabled = false, onPick }: {
+export function Calendar({ value, min, max, today, disabled = false, onPick, range, openOn = 'days', onPickMonth, meetings }: {
   value: string
   min: string
   max: string
   today: string
   disabled?: boolean
   onPick: (day: string) => void
+  /** The days chosen, or null for none yet, and those taken in around them. */
+  range?: { chosen: Days | null; around: Days | null }
+  openOn?: 'days' | 'months'
+  /** Picks a month, YYYY-MM. Without it a month only leads to its days. */
+  onPickMonth?: (month: string) => void
+  /** How many meetings a day has. */
+  meetings?: ReadonlyMap<string, number>
 }) {
   const within = (day: string) => (day < min ? min : day > max ? max : day)
   // The day the keyboard is on. The month shown is always its month.
   const [active, setActive] = useState(value)
-  const [view, setView] = useState<'days' | 'months'>('days')
+  const [view, setView] = useState<'days' | 'months'>(openOn)
   const [shownValue, setShownValue] = useState(value)
   if (shownValue !== value) {
     setShownValue(value)
@@ -62,6 +77,23 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
   // As much of the date as the view turns by: the month, or the year.
   const page = (day: string) => day.slice(0, view === 'days' ? 7 : 4)
   const unit = view === 'days' ? 'month' : 'year'
+
+  const picks = range ? range.chosen : { from: value, to: value }
+  const isPicked = (days: Days) => !!picks && days.from >= picks.from && days.to <= picks.to
+  const isAround = (days: Days) => !!range?.around && days.to >= range.around.from && days.from <= range.around.to
+  const heldIn = (month: string) => {
+    let count = 0
+    for (const [day, held] of meetings ?? []) if (day.startsWith(month)) count += held
+    return count
+  }
+  const sayMeetings = (count: number) => `${count} ${count === 1 ? 'meeting' : 'meetings'}`
+
+  const onMonthKeyDown = (event: React.KeyboardEvent) => {
+    const months = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3, PageUp: -12, PageDown: 12 }[event.key]
+    if (!months) return
+    event.preventDefault()
+    moveTo(addMonths(active, months))
+  }
 
   const onDayKeyDown = (event: React.KeyboardEvent) => {
     const to = {
@@ -145,20 +177,34 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
               {week.map((day, column) => {
                 if (!day) return <span key={column} role="gridcell" />
                 const off = disabled || day < min || day > max
-                const selected = day === value
+                const picked = isPicked({ from: day, to: day })
+                // The ends of a range are solid, and the days between them a band.
+                const selected = picked && (day === picks?.from || day === picks?.to)
+                const held = meetings?.get(day) ?? 0
                 return (
                   // By day, so a button never becomes another month's day under the keyboard.
-                  <span key={day} role="gridcell" aria-selected={selected} className="grid place-items-center">
+                  <span
+                    key={day}
+                    role="gridcell"
+                    aria-selected={picked}
+                    className={cn(
+                      'grid place-items-center',
+                      picked && picks?.from !== picks?.to && 'bg-accent/15',
+                      range && picked && day === picks?.from && 'rounded-l-full',
+                      range && picked && day === picks?.to && 'rounded-r-full',
+                      !picked && isAround({ from: day, to: day }) && AROUND
+                    )}
+                  >
                     <button
                       ref={day === active ? activeRef : undefined}
                       type="button"
                       tabIndex={day === active ? 0 : -1}
-                      aria-label={say(day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                      aria-label={say(day, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + (held ? `, ${sayMeetings(held)}` : '')}
                       aria-current={day === today ? 'date' : undefined}
                       aria-disabled={off || undefined}
                       onClick={() => { if (!off) onPick(day) }}
                       className={cn(
-                        'grid h-7 w-7 place-items-center rounded-full text-[13px] tabular-nums transition-colors',
+                        'relative grid h-7 w-7 place-items-center rounded-full text-[13px] tabular-nums transition-colors',
                         selected ? 'bg-accent font-medium text-accent-foreground' : off ? 'cursor-default' : 'hover:bg-subtle-hover',
                         day === today && !selected && 'ring-1 ring-inset ring-muted',
                         (day < min || day > max) && !selected && 'opacity-30',
@@ -166,6 +212,9 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
                       )}
                     >
                       {Number(day.slice(8))}
+                      {held > 0 && (
+                        <span aria-hidden="true" className={cn('absolute bottom-0.5 h-1 w-1 rounded-full', selected ? 'bg-accent-foreground' : 'bg-accent dark:bg-foreground/60')} />
+                      )}
                     </button>
                   </span>
                 )
@@ -174,30 +223,44 @@ export function Calendar({ value, min, max, today, disabled = false, onPick }: {
           ))}
         </div>
       ) : (
-        <div className="grid min-h-[166px] grid-cols-3 gap-1">
+        <div role="group" aria-label={active.slice(0, 4)} onKeyDown={onMonthKeyDown} className="grid min-h-[166px] grid-cols-3 gap-1">
           {Array.from({ length: 12 }, (_, index) => {
             const month = `${active.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`
             const off = month < min.slice(0, 7) || month > max.slice(0, 7)
-            const selected = month === value.slice(0, 7)
+            const days = { from: `${month}-01`, to: addDays(addMonths(`${month}-01`, 1), -1) }
+            const selected = range ? isPicked(days) : month === value.slice(0, 7)
+            const partly = !selected && !!range && !!picks && days.to >= picks.from && days.from <= picks.to
+            const held = heldIn(month)
             return (
               <button
                 key={month}
+                ref={month === active.slice(0, 7) ? activeRef : undefined}
                 type="button"
-                aria-label={say(`${month}-01`, { month: 'long', year: 'numeric' })}
-                aria-current={selected ? 'true' : undefined}
+                tabIndex={month === active.slice(0, 7) ? 0 : -1}
+                aria-label={say(`${month}-01`, { month: 'long', year: 'numeric' }) + (held ? `, ${sayMeetings(held)}` : '')}
+                aria-current={!range && selected ? 'true' : undefined}
+                aria-pressed={range ? selected : undefined}
                 disabled={off}
                 onClick={() => {
                   focusActive.current = true
                   setActive(within(addMonths(active, index + 1 - Number(active.slice(5, 7)))))
-                  setView('days')
+                  if (onPickMonth) onPickMonth(month)
+                  else setView('days')
                 }}
                 className={cn(
                   'rounded-md text-[13px] transition-colors disabled:cursor-default disabled:opacity-30',
+                  partly && 'bg-accent/15',
+                  !partly && !selected && isAround(days) && AROUND,
                   selected ? 'bg-accent font-medium text-accent-foreground' : 'enabled:hover:bg-subtle-hover',
                   FOCUS_RING
                 )}
               >
                 {say(`${month}-01`, { month: 'short' })}
+                {meetings && (
+                  <span aria-hidden="true" className={cn('block text-[11px] leading-tight', selected ? 'text-accent-foreground' : 'text-muted')}>
+                    {held ? sayMeetings(held) : '–'}
+                  </span>
+                )}
               </button>
             )
           })}

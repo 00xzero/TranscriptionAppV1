@@ -1,6 +1,6 @@
 # Recall search
 
-Search across everything said in a person's finished transcripts. The database half is built; the dialog that uses it is not yet.
+Search across everything said in a person's finished transcripts, in a dialog opened from the header or with ⌘K / Ctrl+K.
 
 ## One answer decides everything
 
@@ -24,6 +24,23 @@ They are `SECURITY DEFINER` because row security keeps Postgres off the word ind
 A key left out is no filter; an empty list matches nothing. People and organisations are one "said by" filter, about who spoke the line, not who was in the meeting. Lines of voices nobody has named are left out of it and counted; a speaker named in one transcript only has a name. Titles, lists and the calendar show no line, so there someone chosen must have at least one.
 
 The reader's time zone is always needed: a transcript without a meeting date has the day it was added, where they are.
+
+## The dialog
+
+`components/Search/`, with its state in `lib/search/`. `SearchHost` mounts the first time search is opened and then stays, which is how the words, filters, chosen row and scroll position are still there. All of it, recent searches too, is in memory only: nothing typed goes to disk, an address or a log.
+
+- **Rows are chosen by key, not place**, so the choice survives a list that changed. `lib/search/rows.ts` is the one place that decides what is listed.
+- **Only `phase: 'ready'` answers what is asked now.** Until then the earlier results stay, dimmed, and nothing may open them. The same goes after a failure.
+- It asks 200 ms after typing stops, and at once for a filter, Enter or search being opened. Spellings wait 500 ms. Nothing is asked while an input method is building a word.
+- Opened again, it reads as many pages as were loaded before it shows them.
+- The box keeps the focus and points at the chosen row. Only totals are announced.
+- A project page sets its project as the filter once per visit to the page.
+- Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
+- Projects, people and organisations are matched by name in the browser (`core/search/names.ts`), and offered only while no filter is on, because no filter applies to them.
+- The date filter is a draft until Apply. Ready-made ranges are kept by name, so "Last 7 days" moves on with the calendar.
+- The editor's own shortcuts, and ⌘K, do nothing while another dialog is open (`lib/dialogOpen.ts`). The browser's own undo reaches the text field behind a dialog too, so the field refuses it then.
+- What is being read belongs to one answer, known by its `terms` object. A fresh answer to the same search starts without any.
+- A page is counted from what was read before. If a transcript is deleted elsewhere meanwhile, one can be missed until search is opened again.
 
 ## Speed
 

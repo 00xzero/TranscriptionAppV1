@@ -11,6 +11,8 @@ const day = z.iso.date()
 /** Limits the database also holds (search_terms). */
 export const MAX_SEARCH_TERMS = 12
 export const MAX_SEARCH_LENGTH = 200
+/** Tags, people or organisations in one search. The database refuses more. */
+export const MAX_FILTER_CHOICES = 200
 
 /** One thing every matching line must say. */
 export const SearchTermSchema = z.union([
@@ -26,10 +28,10 @@ export type SearchTerm = z.infer<typeof SearchTermSchema>
 /** A key left out is no filter; an empty list matches nothing. */
 export const SearchFiltersSchema = z.strictObject({
   project_id: UuidSchema.optional(),
-  tag_ids: z.array(UuidSchema).max(200).optional(),
+  tag_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
   // Said by any of these people, or anyone now in these organisations.
-  person_ids: z.array(UuidSchema).max(200).optional(),
-  organisation_ids: z.array(UuidSchema).max(200).optional(),
+  person_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
+  organisation_ids: z.array(UuidSchema).max(MAX_FILTER_CHOICES).optional(),
   from: day.optional(),
   to: day.optional(),
   include_unnamed: z.boolean().optional(),
@@ -60,12 +62,13 @@ export const SearchMeaningSchema = z.union([
 ])
 export type SearchMeaning = z.infer<typeof SearchMeaningSchema>
 
-const SearchLineSchema = z.object({
+export const SearchLineSchema = z.object({
   id: UuidSchema,
   start_ms: z.number().int(),
   speaker_id: UuidSchema.nullable(),
   text: z.string(),
 })
+export type SearchLine = z.infer<typeof SearchLineSchema>
 
 const SearchTitleSchema = z.object({
   id: UuidSchema,
@@ -94,6 +97,12 @@ export const SearchAnswerSchema = z.object({
   unfiltered: z.object(totals).nullable(),
 })
 export type SearchAnswer = z.infer<typeof SearchAnswerSchema>
+export type SearchTranscript = SearchAnswer['transcripts'][number]
+export type SearchSpeaker = SearchAnswer['speakers'][number]
+
+/** The answer's page sizes (search_transcripts). */
+export const SEARCH_PAGE = 20
+export const SEARCH_LINES_PAGE = 100
 
 export const MeetingDaysSchema = z.array(z.object({ day, count: z.number().int() }))
 export type MeetingDays = z.infer<typeof MeetingDaysSchema>

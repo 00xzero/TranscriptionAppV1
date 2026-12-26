@@ -1,9 +1,10 @@
-import type { ProjectSpeakerPreview, ProjectVoicePeer, Speaker } from '@/contracts/db'
+import type { ProjectSpeakerPreview, ProjectVoicePeer } from '@/contracts/db'
 import {
   displayedIdentityKey,
   resolveSpeakerLabels,
   speakerLabelFor,
   UNKNOWN_SPEAKER_LABEL,
+  type LabelledSpeaker,
   type SpeakerPresentation,
 } from '@/core/speakers/labels'
 import { resolveTranscriptColors, SPEAKER_COLOR_FALLBACK, speakerInitials } from './palette'
@@ -27,7 +28,7 @@ type DisplayPerson = { id: string; name: string; organisation_name: string | nul
  * initials or `S{ordinal}`, and Unknown a neutral `?`.
  */
 export function buildSpeakerDisplay(
-  speakers: readonly Speaker[],
+  speakers: readonly LabelledSpeaker[],
   presentation: SpeakerPresentation,
   people: readonly DisplayPerson[]
 ): (speakerId: string | null | undefined) => SpeakerDisplay {

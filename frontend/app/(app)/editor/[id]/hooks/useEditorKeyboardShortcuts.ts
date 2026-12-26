@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { dialogOpen } from '@/lib/dialogOpen'
 import { undoShortcut } from '@/lib/editor/undoShortcut'
 
 export function useEditorKeyboardShortcuts({
@@ -30,22 +31,26 @@ export function useEditorKeyboardShortcuts({
         e.getModifierState?.('AltGraph') ||
         (e.ctrlKey && e.altKey && !e.metaKey)
 
+      // A dialog covers the transcript: search, or one of the editor's own.
+      const covered = dialogOpen()
       const historyAction = undoShortcut(e)
-      if (historyAction && !e.defaultPrevented && !isEditableTarget && !target?.closest('[role="dialog"]')) {
+      if (historyAction && !covered && !e.defaultPrevented && !isEditableTarget && !target?.closest('[role="dialog"]')) {
         e.preventDefault(); onHistory(historyAction); return
       }
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault()
+        if (covered) return
         openFindReplaceModal()
         return
       }
       if (!isEditableTarget && !e.altKey && !isAltGraph && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault()
+        if (covered) return
         openExportModal()
         return
       }
-      if (isEditableTarget || isInteractiveTarget) return
+      if (isEditableTarget || isInteractiveTarget || covered) return
       if (e.key === ' ') { e.preventDefault(); togglePlay(); return }
       if (e.key.toLowerCase() === 'j') { seekRelative(-2); return }
       if (e.key.toLowerCase() === 'l') { seekRelative(2); return }
