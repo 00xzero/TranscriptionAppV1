@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createMicLevelMonitor, type MicLevelMonitor } from './micLevelMonitor'
-import { PREFERRED_DEVICE_KEY, readSavedDeviceId } from '@/lib/recording/preferredDevice'
+import { PREFERRED_DEVICE_KEY, readSavedDeviceId, saveDeviceId, subscribeToSavedDevice } from '@/lib/recording/preferredDevice'
 import { buildRecordingMicConstraints } from '@/lib/recording/micConstraints'
 import {
   SAFARI_MIC_PREWARM_MS,
@@ -26,6 +26,7 @@ export type MicTestError =
 export interface MicTestState {
   permissionGranted: boolean
   devices: MicDevice[]
+  /** The microphone in use, or the saved one that would be. */
   selectedDeviceId: string | null
   meter: MicLevelMonitor
   error: MicTestError | null
@@ -55,19 +56,6 @@ export type MicRequestResult =
   | { ok: true; acquired: AcquiredMic }
   | { ok: false; error: MicTestError }
 
-function persistDeviceId(id: string | null): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (id) {
-      window.localStorage.setItem(PREFERRED_DEVICE_KEY, id)
-    } else {
-      window.localStorage.removeItem(PREFERRED_DEVICE_KEY)
-    }
-  } catch {
-    // localStorage may be disabled — non-fatal
-  }
-}
-
 function normalizeMicError(err: unknown): MicTestError {
   const maybeError = err as Partial<MicTestError> | undefined
   if (
@@ -93,7 +81,8 @@ function normalizeMicError(err: unknown): MicTestError {
 export function useMicTest(): MicTestApi {
   const [permissionGranted, setPermissionGranted] = useState(false)
   const [devices, setDevices] = useState<MicDevice[]>([])
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [liveDeviceId, setLiveDeviceId] = useState<string | null>(null)
+  const savedDeviceId = useSyncExternalStore(subscribeToSavedDevice, readSavedDeviceId, () => null)
   const [meter] = useState(createMicLevelMonitor)
   const [error, setError] = useState<MicTestError | null>(null)
   const [requesting, setRequesting] = useState(false)
@@ -146,11 +135,13 @@ export function useMicTest(): MicTestApi {
     clearPrewarm()
   }, [clearPrewarm, stopTracks])
 
-  const enumerate = useCallback(async (currentDeviceId: string | null) => {
+  const enumerate = useCallback(async (currentDeviceId: string | null, isCurrent: () => boolean) => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
       return
     }
     const list = await navigator.mediaDevices.enumerateDevices()
+    // Without a microphone in use, some browsers leave out which ones there are.
+    if (!isCurrent()) return
     const inputs: MicDevice[] = list
       .filter((d) => d.kind === 'audioinput')
       .map((d) => ({
@@ -164,12 +155,12 @@ export function useMicTest(): MicTestApi {
     if (saved && inputs.some((d) => d.deviceId === saved)) {
       resolvedId = resolvedId ?? saved
     } else if (saved && !inputs.some((d) => d.deviceId === saved)) {
-      persistDeviceId(null)
+      saveDeviceId(null)
     }
     if (resolvedId == null && inputs.length > 0) {
       resolvedId = inputs[0].deviceId
     }
-    setSelectedDeviceId(resolvedId)
+    setLiveDeviceId(resolvedId)
   }, [])
 
   const acquireRaw = useCallback(async (deviceId: string | null): Promise<MediaStream> => {
@@ -201,14 +192,18 @@ export function useMicTest(): MicTestApi {
   // Wraps acquireRaw with stale-deviceId fallback: if a saved id no longer
   // matches an available device, clear it and retry without a constraint.
   const acquireWithFallback = useCallback(
-    async (deviceId: string | null): Promise<{ stream: MediaStream; deviceId: string | null }> => {
+    async (
+      deviceId: string | null,
+      isCurrent: () => boolean
+    ): Promise<{ stream: MediaStream; deviceId: string | null }> => {
       try {
         const stream = await acquireRaw(deviceId)
         return { stream, deviceId }
       } catch (err) {
         const e = err as MicTestError
-        if (e.kind === 'no_devices' && deviceId) {
-          persistDeviceId(null)
+        if (e.kind === 'no_devices' && deviceId && isCurrent()) {
+          // Another one may have been chosen since, in another tab.
+          if (readSavedDeviceId() === deviceId) saveDeviceId(null)
           const stream = await acquireRaw(null)
           return { stream, deviceId: null }
         }
@@ -244,6 +239,7 @@ export function useMicTest(): MicTestApi {
 
   const request = useCallback(async (): Promise<MicRequestResult> => {
     const generation = ++requestGenerationRef.current
+    const isCurrent = () => generation === requestGenerationRef.current
     setRequesting(true)
     setError(null)
     // Drop any prior live stream before acquiring a new one — otherwise
@@ -251,8 +247,8 @@ export function useMicTest(): MicTestApi {
     dropCurrentStream()
     try {
       const savedId = readSavedDeviceId()
-      const { stream: s } = await acquireWithFallback(savedId)
-      if (generation !== requestGenerationRef.current) {
+      const { stream: s } = await acquireWithFallback(savedId, isCurrent)
+      if (!isCurrent()) {
         stopTracks(s)
         return {
           ok: false,
@@ -266,18 +262,21 @@ export function useMicTest(): MicTestApi {
       setPermissionGranted(true)
       const firstTrack = s.getAudioTracks()[0]
       const actualId = firstTrack?.getSettings?.().deviceId ?? null
-      await enumerate(actualId)
-      if (generation !== requestGenerationRef.current) {
+      setLiveDeviceId(actualId ?? savedId)
+      await enumerate(actualId, isCurrent)
+      if (!isCurrent()) {
         return {
           ok: false,
           error: { kind: 'unknown', message: 'Microphone request was canceled.' },
         }
       }
-      if (actualId) persistDeviceId(actualId)
+      // A test isn't a choice: it doesn't replace one made meanwhile in another tab.
+      const savedNow = readSavedDeviceId()
+      if (actualId && (savedNow === savedId || savedNow === null)) saveDeviceId(actualId)
       startMeter(s)
       return { ok: true, acquired: { stream: s, deviceId: actualId } }
     } catch (err) {
-      if (generation !== requestGenerationRef.current) {
+      if (!isCurrent()) {
         return {
           ok: false,
           error: { kind: 'unknown', message: 'Microphone request was canceled.' },
@@ -290,7 +289,7 @@ export function useMicTest(): MicTestApi {
       dropCurrentStream()
       return { ok: false, error: e }
     } finally {
-      if (generation === requestGenerationRef.current) {
+      if (isCurrent()) {
         setRequesting(false)
       }
     }
@@ -298,6 +297,7 @@ export function useMicTest(): MicTestApi {
 
   const changeDevice = useCallback(async (deviceId: string | null): Promise<AcquiredMic | null> => {
     const generation = ++requestGenerationRef.current
+    const isCurrent = () => generation === requestGenerationRef.current
     setRequesting(true)
     setError(null)
     // Stop the previous stream so its tracks don't keep running alongside the
@@ -305,8 +305,8 @@ export function useMicTest(): MicTestApi {
     // a stopped stream as the current one.
     dropCurrentStream()
     try {
-      const { stream: s, deviceId: resolvedId } = await acquireWithFallback(deviceId)
-      if (generation !== requestGenerationRef.current) {
+      const { stream: s, deviceId: resolvedId } = await acquireWithFallback(deviceId, isCurrent)
+      if (!isCurrent()) {
         stopTracks(s)
         return null
       }
@@ -315,19 +315,19 @@ export function useMicTest(): MicTestApi {
       streamRef.current = s
       setStream(s)
       startPrewarmIfNeeded()
-      setSelectedDeviceId(selectedId)
-      persistDeviceId(selectedId)
+      setLiveDeviceId(selectedId)
+      saveDeviceId(selectedId)
       startMeter(s)
       return { stream: s, deviceId: selectedId }
     } catch (err) {
-      if (generation !== requestGenerationRef.current) {
+      if (!isCurrent()) {
         return null
       }
       setError(normalizeMicError(err))
       dropCurrentStream()
       return null
     } finally {
-      if (generation === requestGenerationRef.current) {
+      if (isCurrent()) {
         setRequesting(false)
       }
     }
@@ -371,7 +371,7 @@ export function useMicTest(): MicTestApi {
   return {
     permissionGranted,
     devices,
-    selectedDeviceId,
+    selectedDeviceId: stream ? liveDeviceId : savedDeviceId,
     meter,
     error,
     requesting,

@@ -43,7 +43,7 @@ Each write starts from what it reads in storage, so a tab that changes one setti
 - **Following the audio, off:** the scroll machine rests in `idle` instead of `following`. A jump from the Speakers panel still scrolls once, and Sync to audio follows until the reader scrolls away.
 - **Key terms and the default options** are filled in once each time the capture window opens. Nothing can be sent before that, and changes there never reach Settings. The default options are used only while "Remember last options" is off, and are greyed out while it is on.
 - **The default project** is used when Capture isn't opened from inside a project. One that has been deleted counts as Unfiled.
-- **The microphone test** lets go of the microphone when it is stopped, the section changes, the dialog closes, or a recording starts in another tab.
+- **The microphone test** lets go of the microphone when it is stopped, the section changes, the dialog closes, or a recording starts in another tab. Capture and Settings each have their own test but one saved choice (`lib/recording/preferredDevice.ts`): while neither listens, both show what is saved. A test never overwrites a choice made meanwhile in another tab.
 - The editor's shortcuts wait while any dialog is open (`lib/dialogOpen.ts`).
 
 ## The privacy text

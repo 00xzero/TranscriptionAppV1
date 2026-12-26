@@ -19,16 +19,20 @@ export function MicrophoneSelect({ micTest, disabled, id, className }: {
   id?: string
   className?: string
 }) {
+  const value = micTest.selectedDeviceId ?? 'default'
   const items = useMemo(() => {
-    if (!microphonesKnown(micTest)) return [{ value: 'default', label: unnamedMicrophone() }]
-    return micTest.devices.map((d) => ({ value: d.deviceId, label: d.label }))
+    if (!microphonesKnown(micTest)) return [{ value, label: unnamedMicrophone() }]
+    const known = micTest.devices.map((d) => ({ value: d.deviceId, label: d.label }))
+    // It may have been plugged in after the list was read.
+    if (known.some((d) => d.value === value)) return known
+    return [{ value, label: value === 'default' ? 'Default microphone' : 'Saved microphone' }, ...known]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- micTest is new on every render
-  }, [micTest.devices, micTest.permissionGranted])
+  }, [micTest.devices, micTest.permissionGranted, value])
 
   return (
     <Select
-      value={micTest.selectedDeviceId ?? 'default'}
-      onValueChange={(value) => { void micTest.changeDevice(value === 'default' ? null : value) }}
+      value={value}
+      onValueChange={(next) => { void micTest.changeDevice(next === 'default' ? null : next) }}
       disabled={disabled}
     >
       <SelectTrigger id={id} aria-label="Microphone input device" className={className}>
