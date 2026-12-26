@@ -177,6 +177,8 @@ export function useSearch({ open, visit }: { open: boolean; visit: number }) {
     chooseProject: (id: string | null) => {
       setSeenVisit(visit)
       setSeededProject(pageProject ?? null)
+      // Chosen already: the place in the list stays.
+      if (id ? chosenFilters.some((held) => filterKey(held) === `project:${id}`) : !chosenFilters.some(({ kind }) => kind === 'project')) return
       changeFilters(id ? withFilter(chosenFilters, { kind: 'project', id }) : chosenFilters.filter(({ kind }) => kind !== 'project'))
     },
     clearFilters: () => changeFilters([]),

@@ -456,6 +456,15 @@ describe('filters', () => {
     expect(screen.queryByText('In Atlas')).not.toBeInTheDocument()
   })
 
+  test('choosing all projects again keeps the place in the list', async () => {
+    search.mockResolvedValue(said('risk', [meeting('a', [line('l1', 0, 'first risk'), line('l2', 1000, 'second risk')])]))
+    const { user } = await openWith('risk')
+    await user.click(await screen.findByRole('option', { name: /second risk/ }))
+    await user.click(screen.getByRole('button', { name: 'Project' }))
+    await user.click(await screen.findByRole('treeitem', { name: 'All projects' }))
+    expect(current()).toHaveTextContent('second risk')
+  })
+
   test('the arrow keys bring the person they reach into view', async () => {
     vi.mocked(fetchPeopleDirectory).mockResolvedValue({ people: [], organisations: ['Halden', 'Kestrel'].map((name, i) => ({
       id: `${i}1111111-1111-4111-8111-111111111111`, name, person_count: 1,
