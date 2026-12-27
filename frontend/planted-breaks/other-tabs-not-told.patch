@@ -1,7 +1,7 @@
 What a person sees: a transcript added in one tab doesn't show in another until it is reloaded.
 test: playwright test tests/library --grep left.open --trace off
 fails: a list left open follows what another tab adds, renames and deletes
-at: hasText: 'Draft name'
+at: transcriptRow(second, 'Draft name')
 
 diff --git a/lib/supabase/realtime/subscription.ts b/lib/supabase/realtime/subscription.ts
 --- a/lib/supabase/realtime/subscription.ts
