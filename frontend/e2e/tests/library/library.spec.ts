@@ -213,3 +213,34 @@ test("on a phone, the sidebar's icon opens the tree, down to a sub-project and t
   await expect(page).toHaveURL('/unfiled')
   await expect(drawer).toBeHidden()
 })
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('columns keep the order they were given, and the tap that closes a menu opens nothing', { tag: '@full' }, async ({ page, account }) => {
+    await page.goto('/')
+    await upload(page, 'Interview one')
+    await transcriptId(account, 'Interview one')
+    await page.goto('/transcripts')
+    const headings = page.getByRole('columnheader', { includeHidden: true })
+    await expect(headings).toHaveText(['Transcript', 'Date', 'Project', 'Duration', 'Tags', 'Actions'])
+    const title = await transcriptRow(page, 'Interview one').getByRole('link').boundingBox()
+
+    await page.getByRole('button', { name: 'Columns' }).tap()
+    const tags = page.getByRole('menuitemcheckbox', { name: /^Tags/ })
+    await tags.focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(headings).toHaveText(['Transcript', 'Date', 'Project', 'Tags', 'Duration', 'Actions'])
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(headings).toHaveText(['Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
+    await expect(tags).toBeFocused()
+
+    await page.touchscreen.tap(title!.x + 20, title!.y + title!.height / 2)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await page.reload()
+    await expect(page).toHaveURL('/transcripts')
+    await expect(headings).toHaveText(['Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
+    await page.touchscreen.tap(title!.x + 20, title!.y + title!.height / 2)
+    await expect(page).toHaveURL(/\/editor\//)
+  })
+})

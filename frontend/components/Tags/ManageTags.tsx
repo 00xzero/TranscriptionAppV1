@@ -99,7 +99,7 @@ function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
       <DialogContent
         ref={content}
         focusSelfOnOpen
-        className="top-[12dvh] flex max-h-[76dvh] flex-col p-0"
+        className="top-[12dvh] flex max-h-[min(76dvh,calc(88dvh-var(--keyboard,0px)-8px))] flex-col p-0"
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (!editing) return
@@ -223,6 +223,26 @@ function RenameTag({ tag, others, onRename, onMerge, onDone }: {
     return () => { here.current = false }
   }, [])
 
+  // A phone lays its keyboard over the page: the dialog ends above it, with this field in view.
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const view = window.visualViewport
+    const dialog = form.current?.closest<HTMLElement>('[role="dialog"]')
+    if (!view || !dialog) return
+    const fit = () => {
+      dialog.style.setProperty('--keyboard', `${Math.max(0, Math.round(window.innerHeight - view.height * view.scale))}px`)
+      form.current?.scrollIntoView({ block: 'nearest' })
+    }
+    view.addEventListener('resize', fit)
+    return () => {
+      view.removeEventListener('resize', fit)
+      dialog.style.removeProperty('--keyboard')
+    }
+  }, [])
+
+  // What it says under the field is in view too.
+  useEffect(() => { form.current?.scrollIntoView?.({ block: 'nearest' }) }, [error, clash])
+
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (pending) return
@@ -244,7 +264,7 @@ function RenameTag({ tag, others, onRename, onMerge, onDone }: {
   }
 
   return (
-    <form onSubmit={save} className="px-3 py-2">
+    <form ref={form} onSubmit={save} className="px-3 py-2">
       <div className="flex items-center gap-2">
         <Input
           autoFocus

@@ -276,6 +276,25 @@ describe('Manage tags', () => {
     expect(titles()).toEqual(['Review', 'Retro'])
   })
 
+  test('merging a tag that was already deleted elsewhere takes its filter off, and no other goes on', async () => {
+    const { user } = await show()
+    vi.mocked(mergeTags).mockResolvedValue({ tag: INTERVIEW, merged: false })
+    await user.click(filterButton())
+    await user.click(await screen.findByRole('menuitem', { name: /^Tag/ }))
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Research 2' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Manage tags…' }))
+    await user.click(await screen.findByRole('button', { name: 'Rename Research' }))
+    await user.clear(screen.getByRole('textbox', { name: 'New name for Research' }))
+    await user.keyboard('Interview{Enter}')
+    vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW], links: [{ transcript_id: 't1', tag_id: 'g1' }] })
+    await user.click(await screen.findByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(filterButton()).toHaveFocus())
+    expect(filterButton()).toHaveAccessibleName('Filter')
+    expect(titles()).toHaveLength(4)
+  })
+
   test('a name given in another tab while this one is typed is not written over', async () => {
     const { user } = await show()
     vi.mocked(renameTag).mockResolvedValue({ ...RESEARCH, name: 'Mine' })
