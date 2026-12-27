@@ -163,7 +163,7 @@ export default function RecoveryModal({
               aria-describedby={titleCountId}
               aria-invalid={titleTooLong ? true : undefined}
               aria-label="Recovered recording title"
-              className="w-full rounded-lg border border-border [background:color-mix(in_oklab,var(--surface)_60%,transparent)] px-3 py-2 text-sm text-ink outline-none transition-colors focus:border-trust-blue focus:bg-surface disabled:opacity-50 aria-invalid:border-ember-red dark:text-paper"
+              className="w-full rounded-lg border border-border [background:color-mix(in_oklab,var(--surface)_60%,transparent)] px-3 py-2 text-sm pointer-coarse:text-base text-ink outline-none transition-colors focus:border-trust-blue focus:bg-surface disabled:opacity-50 aria-invalid:border-ember-red dark:text-paper"
             />
           </label>
           <div className="-mt-3 flex items-start justify-between gap-3">

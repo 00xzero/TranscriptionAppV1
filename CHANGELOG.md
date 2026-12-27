@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-27] - The Library, redesigned
+
+- The sidebar has a searchable tree of projects, with their sub-projects counted in, and Unfiled has its own page. The Project Archive panel, Drafts and Shared are gone.
+- Transcripts, projects and people are tables that sort by any heading. Transcripts can be filtered by tag, project, status and date, and their columns hidden and reordered. Manage tags and Manage organisations each have a dialog.
+- Tick several transcripts to move, export or delete them. A move can be undone, and an export is one ZIP.
+- Deleting runs in the background with progress and Stop, and says which ones failed or couldn't be confirmed.
+- "Last seen" and a person's transcripts go by meeting date. Text fields no longer make an iPhone zoom in.
+- Limits: deleting thousands at once makes scrolling uneven in Safari. On an iPhone held sideways, the Projects icon may need a scroll. Merging a tag in another tab drops its filter here.
+- Before deploying, push the `last_seen_and_moves` migration together with the app: the earlier app calls a function it removes.
+
 ## [2026-12-27] - Newer engines, and more to choose from
 
 - Soniox now uses v6 and AssemblyAI uses STT-3.7, in place of models that are being retired early in 2027. AssemblyAI now follows Russian in mixed-language audio. Finished transcripts still name the model that made them.

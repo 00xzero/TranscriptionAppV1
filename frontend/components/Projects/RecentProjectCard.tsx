@@ -102,7 +102,7 @@ export function RecentProjectCard({
         />
       )}
       {/*
-        Rendered last so Tab reaches the link before the menu, matching ProjectRow,
+        Rendered last so Tab reaches the link before the menu, matching ProjectTableRow,
         and positioned rather than in flow so it still sits in the top-right corner.
         z-10 lifts it above the link's stretched ::after so it takes its own clicks.
       */}

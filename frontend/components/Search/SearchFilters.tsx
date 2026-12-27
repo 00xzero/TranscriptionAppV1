@@ -286,7 +286,7 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
             byKeyboard.current = event.key === 'ArrowDown' || event.key === 'ArrowUp'
             keys.onKeyDown(event)
           }}
-          className="h-6 w-full bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-muted"
+          className="h-6 w-full bg-transparent px-0.5 font-sans text-[13px] pointer-coarse:text-base text-foreground outline-none placeholder:text-muted"
         />
       </div>
       <div id={id} role="listbox" aria-label={label} aria-multiselectable className="max-h-64 overflow-y-auto p-1.5">

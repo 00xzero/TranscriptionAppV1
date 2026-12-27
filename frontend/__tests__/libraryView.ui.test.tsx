@@ -522,7 +522,7 @@ describe('LibraryView', () => {
     expect(link.contains(menu)).toBe(false)
     expect(link).toHaveTextContent('Client Work')
 
-    // Tab order follows DOM order: the link comes first, as it does in ProjectRow.
+    // Tab order follows DOM order: the link comes first, as it does in ProjectTableRow.
     expect(link.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 

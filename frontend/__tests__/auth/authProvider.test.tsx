@@ -63,12 +63,17 @@ function renderProvider() {
   )
 }
 
-/** Renders the provider for WorkOS user A, once it shows A's own user id. */
+/**
+ * Renders the provider for WorkOS user A, once it shows A's own user id and
+ * is listening for changes. `waitFor` is not enough: on a busy computer it
+ * returns when the id shows, just before the effect that starts listening.
+ */
 async function renderAsA(state: Parameters<typeof setAuthKitState>[0] = {}) {
   setAuthKitState({ user: workosUser('user_A'), ...state })
   mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
   const view = renderProvider()
-  await waitFor(() => expectIdentity('app-user-a', true))
+  await act(async () => {})
+  expectIdentity('app-user-a', true)
   return view
 }
 
