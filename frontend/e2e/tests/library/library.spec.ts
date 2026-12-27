@@ -73,7 +73,10 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   // The second tab was never touched.
   await expect(seen).toContainText('Research')
   await second.goto('/transcripts')
-  await second.getByRole('group', { name: 'Tags' }).getByRole('button', { name: /^follow-up/ }).click()
+  await second.getByRole('button', { name: 'Filter' }).click()
+  await second.getByRole('menuitem', { name: 'Tag' }).click()
+  await second.getByRole('menuitemcheckbox', { name: 'follow-up 1' }).click()
+  await second.keyboard.press('Escape')
   await expect(transcriptRow(second, 'Interview one')).toBeVisible()
   await expect(transcriptRow(second, 'Interview two')).toHaveCount(0)
 })

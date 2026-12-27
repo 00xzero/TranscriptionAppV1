@@ -410,9 +410,11 @@ describe('TranscriptsPage', () => {
       </TooltipProvider>
     )
 
-    const filter = await screen.findByRole('group', { name: 'Tags' })
-    expect(screen.getAllByText('Interview')).toHaveLength(2)
-    await user.click(within(filter).getByRole('button', { name: /^Interview/ }))
+    expect(await screen.findByText('Interview')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Filter' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Tag' }))
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Interview/ }))
+    await user.keyboard('{Escape}')
     expect(screen.queryByText('Transcript Alpha')).not.toBeInTheDocument()
     expect(screen.getByText('Transcript Beta')).toBeInTheDocument()
   })

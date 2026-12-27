@@ -1,8 +1,9 @@
 import type { TranscriptSummary } from '@/contracts/db'
+import type { TranscriptColumn } from '@/contracts/preferences'
 import { meetingDay } from './meeting-date'
 
 /** What a list of transcripts can be ordered by. */
-export type TranscriptSortKey = 'title' | 'date' | 'project' | 'duration' | 'tags'
+export type TranscriptSortKey = 'title' | TranscriptColumn
 export type TranscriptSort = { id: TranscriptSortKey; desc: boolean }
 
 export const NEWEST_FIRST: TranscriptSort = { id: 'date', desc: true }
@@ -39,6 +40,7 @@ export function sortTranscripts<T extends TranscriptSummary>(
       case 'project': return (transcript.project_id && nameOf.project(transcript.project_id)) || null
       case 'duration': return transcript.duration_seconds
       case 'tags': return nameOf.tags(transcript.id).map((tag) => tag.name).join('\n') || null
+      case 'added': return Date.parse(transcript.created_at)
       // The day alone decides, below.
       case 'date': return 0
     }

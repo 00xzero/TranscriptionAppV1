@@ -32,6 +32,16 @@ describe('sortTranscripts', () => {
     expect(sort(rows, NEWEST_FIRST, 'Asia/Tokyo')).toEqual(['late', 'next', 'dated'])
   })
 
+  test('by when each was added, whatever the meeting’s day', () => {
+    const rows = [
+      row('first', { created_at: '2026-12-01T09:00:00Z', meeting_date: '2026-12-20' }),
+      row('last', { created_at: '2026-12-02T10:00:00Z', meeting_date: '2020-01-01' }),
+      row('second', { created_at: '2026-12-02T09:00:00Z' }),
+    ]
+    expect(sort(rows, { id: 'added', desc: true })).toEqual(['last', 'second', 'first'])
+    expect(sort(rows, { id: 'added', desc: false })).toEqual(['first', 'second', 'last'])
+  })
+
   test('within a day goes by when each was added, the same way round, then by id', () => {
     const day = { meeting_date: '2026-12-10' }
     const rows = [

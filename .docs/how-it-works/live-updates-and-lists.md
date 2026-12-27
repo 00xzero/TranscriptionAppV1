@@ -24,12 +24,20 @@ Text that depends on the time or the reader's time zone (row ages, the Library g
 
 ## Tables
 
-All Transcripts and Unfiled are a `TranscriptList`: a search by title, the tag filter, and `TranscriptTable`. shadcn's Data Table pattern with two differences:
+All Transcripts and Unfiled are a `TranscriptList`: a search by title, filters, the Columns menu, and `TranscriptTable`. shadcn's Data Table pattern with two differences:
 
 - **Rows are grids of `div`s with table roles** (`components/ui/table.tsx`), because `skip-offscreen` does nothing on a real table row. The heading row sticks under the page's header, so no box around a table may scroll or clip it.
-- **TanStack Table holds the headings, not the rows' cells.** It keeps the order chosen and which columns show. `TranscriptTableRow` takes the transcript itself, since TanStack's row objects are new whenever any row changes, and would draw every row again.
+- **TanStack Table holds the headings, not the rows' cells.** It keeps the sorting chosen, and which columns show and in what order. `TranscriptTableRow` takes the transcript itself, since TanStack's row objects are new whenever any row changes, and would draw every row again.
 
-`sortTranscripts` (`core/transcripts/sort.ts`) does the sorting: what is empty comes last either way round, and equal rows go by meeting day, then when they were added. `fitColumns` gives titles the room first: Tags shrinks to one tag, then goes, then Duration, Project and Date. In a compact row (a phone) the status and the date are written under the title; a finished one has its project and duration there too. Tags are not shown. While the column sorted by has no room, the list goes by date. `useColumnFit` measures the table before it is first painted and answers with a new object only when a column changes, so dragging a window doesn't draw the rows at every pixel.
+`sortTranscripts` (`core/transcripts/sort.ts`) does the sorting: what is empty comes last either way round, and equal rows go by meeting day, then when they were added. `fitColumns` gives titles the room first: Tags shrinks to one tag, then goes, then Date added, Duration, Project and Date. In a compact row (a phone) the status and the date are written under the title; a finished one has its project and duration there too. Tags are not shown. While the column sorted by has no room, the list goes by date. `useColumnFit` measures the table before it is first painted and answers with a new object only when a column changes, so dragging a window doesn't draw the rows at every pixel.
+
+**Filters.** `core/transcripts/filter.ts` holds the rules: within a kind any choice is enough, a second kind narrows further, a project takes in those inside it, and the ready-made dates are Search's. `components/FilterMenu.tsx` draws the button, its menu and the labels for whatever kinds it is given, and knows nothing of transcripts. A page without a Project column has no Project filter. The choice belongs to the page and goes with it. The search and the filters are deferred, and new columns are fitted in a transition, so a tick shows at once while a long table catches up.
+
+**Manage tags** is one dialog for the whole app (`ManageTagsProvider`, opened with `useManageTags`), because a change in it can take away the row or the label it was opened from. Open it once the menu or box before it has closed and given its focus back.
+
+**Columns.** A page names the columns that belong there; `useTranscriptColumns` gives those the person shows, in their order (`transcriptColumns` in the preferences). While a column is dragged only CSS moves the items: moving one in the page would end the drag under a finger. The table changes once, on letting go. Hiding the column sorted by goes back to the newest first.
+
+A popover or menu over the rows is modal: otherwise a tap that closes it on a phone also opens the row under the finger.
 
 Starting a transcript lives in `ProjectsProvider` (`useTranscriptStarts`), so a start under way, and the key of one whose answer was lost, survive going to another page. It counts as under way until the list has been read again. A failed start is a toast. The Failed box reads its reason each time it opens. The Move and Delete dialogs belong to the page, not the list, which goes with its last transcript while the request may still fail.
 

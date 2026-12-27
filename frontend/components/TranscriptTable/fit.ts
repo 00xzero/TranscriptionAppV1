@@ -1,7 +1,6 @@
-import type { TranscriptSortKey } from '@/core/transcripts/sort'
+import type { TranscriptColumn } from '@/contracts/preferences'
 
-/** The columns after the title, which is always there. */
-export type TranscriptColumn = Exclude<TranscriptSortKey, 'title'>
+export type { TranscriptColumn }
 
 /** How the columns share a width. */
 export type ColumnFit = {
@@ -17,24 +16,27 @@ export type ColumnFit = {
   compact: boolean
 }
 
+/** What a compact row writes under the title when its column has no room. */
+export const UNDER_TITLE: readonly TranscriptColumn[] = ['date', 'project', 'duration']
+
 const ACTIONS = 48
 const ONE_TAG = 168
 /** The least a title keeps beside two tags, one tag, and any other column. */
-const TITLE = { twoTags: 400, oneTag: 300, other: 216, otherCompact: 178 }
+const TITLE = { twoTags: 400, oneTag: 300, added: 260, other: 216, otherCompact: 178 }
 /** What goes first when there is no room. */
-const LEAVE_ORDER = ['tags', 'duration', 'project', 'date'] as const
+const LEAVE_ORDER = ['tags', 'added', 'duration', 'project', 'date'] as const
 
 /**
  * Gives titles the room first: Tags shrinks to one tag, then goes, and then
- * the other columns, until the title has what it needs. `width` is the whole
+ * the other columns, Date last, until the title has what it needs. `width` is the whole
  * row's, in pixels.
  */
 export function fitColumns(width: number, wanted: readonly TranscriptColumn[]): ColumnFit {
   const roomy = width > 960
   const compact = width < 430
   const widths = roomy
-    ? { date: 122, project: 160, duration: 112, tags: 250 }
-    : { date: 112, project: 140, duration: 104, tags: 236 }
+    ? { date: 122, project: 160, duration: 112, tags: 250, added: 128 }
+    : { date: 112, project: 140, duration: 104, tags: 236, added: 116 }
   let shown = [...wanted]
   let tags: ColumnFit['tags'] = 2
   const title = () => width - ACTIONS - shown.reduce((sum, column) => sum + widths[column], 0)
@@ -45,7 +47,8 @@ export function fitColumns(width: number, wanted: readonly TranscriptColumn[]): 
   }
   const other = compact ? TITLE.otherCompact : TITLE.other
   for (const column of LEAVE_ORDER) {
-    if (title() < (column === 'tags' ? TITLE.oneTag : other)) shown = shown.filter((entry) => entry !== column)
+    const least = column === 'tags' ? TITLE.oneTag : column === 'added' ? TITLE.added : other
+    if (title() < least) shown = shown.filter((entry) => entry !== column)
   }
 
   return {

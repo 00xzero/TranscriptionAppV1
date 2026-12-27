@@ -94,7 +94,7 @@ describe.each([['/transcripts', TranscriptsPage], ['/unfiled', UnfiledPage]])('t
       </TooltipProvider>
     )
     await screen.findByText('three')
-    await waitFor(() => expect(screen.getAllByText('Interview')).toHaveLength(2))
+    await screen.findByText('Interview')
     mockDrawn.mockClear()
   })
 
@@ -113,7 +113,7 @@ describe.each([['/transcripts', TranscriptsPage], ['/unfiled', UnfiledPage]])('t
 
   test('only the tagged one redraws', async () => {
     await act(() => store.write({ edit: (s) => withLink(s, 'two', 'g1', true), send: async () => undefined }))
-    expect(screen.getAllByText('Interview')).toHaveLength(3)
+    expect(screen.getAllByText('Interview')).toHaveLength(2)
     expect(drawn()).toEqual(['two'])
   })
 })

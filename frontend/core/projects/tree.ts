@@ -136,7 +136,7 @@ export function transcriptsInProject<
 }
 
 export function transcriptCountsByProject(
-  transcripts: Pick<TranscriptSummary, 'project_id'>[]
+  transcripts: readonly Pick<TranscriptSummary, 'project_id'>[]
 ): Map<string, number> {
   const counts = new Map<string, number>()
   for (const transcript of transcripts) {
@@ -159,7 +159,7 @@ export type BranchTotals = {
  */
 export function branchTotals(
   tree: ProjectTree,
-  transcripts: Pick<TranscriptSummary, 'project_id'>[]
+  transcripts: readonly Pick<TranscriptSummary, 'project_id'>[]
 ): Map<string, BranchTotals> {
   const direct = transcriptCountsByProject(transcripts)
   const totals = new Map<string, BranchTotals>()

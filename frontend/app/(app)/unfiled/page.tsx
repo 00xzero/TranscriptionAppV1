@@ -10,7 +10,7 @@ import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
-const COLUMNS = ['date', 'duration', 'tags'] as const
+const COLUMNS = ['date', 'duration', 'tags', 'added'] as const
 
 /** The transcripts in no project. */
 export default function UnfiledPage() {

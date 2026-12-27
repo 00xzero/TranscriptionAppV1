@@ -31,6 +31,17 @@ describe('fitColumns gives titles the room first', () => {
     }
   })
 
+  test('Date added gives way after Tags and before the rest', () => {
+    const wanted = ['added', 'date', 'project', 'duration', 'tags'] as const
+    expect(fitColumns(1300, wanted).shown).toEqual(wanted)
+    expect(fitColumns(900, wanted).shown).toEqual(['added', 'date', 'project', 'duration'])
+    expect(fitColumns(700, wanted).shown).toEqual(['date', 'project', 'duration'])
+  })
+
+  test('keeps the order it is given', () => {
+    expect(fitColumns(1200, ['tags', 'duration', 'date']).shown).toEqual(['tags', 'duration', 'date'])
+  })
+
   test('without a Project column the others have its room', () => {
     expect(fitColumns(740, ['date', 'duration', 'tags']).shown).toEqual(['date', 'duration', 'tags'])
   })

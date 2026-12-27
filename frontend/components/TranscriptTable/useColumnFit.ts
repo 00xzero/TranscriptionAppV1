@@ -21,8 +21,12 @@ export function useColumnFit(wanted: readonly TranscriptColumn[]) {
     setFit((current) => (sameFit(current, next) ? current : next))
   }, [wanted])
 
+  const measured = useRef(false)
   useLayoutEffect(() => {
-    measure()
+    // Other columns chosen later draw every row again, which the menu they were chosen in needn't wait for.
+    if (measured.current) startTransition(measure)
+    else measure()
+    measured.current = true
     if (!ref.current || typeof ResizeObserver === 'undefined') return
     // A long list takes a moment to draw again; the resize itself doesn't wait for it.
     const observer = new ResizeObserver(() => startTransition(measure))
