@@ -35,10 +35,10 @@ function body(options: Partial<TranscriptionOptions> = {}, keyTerms?: string[]) 
 }
 
 describe('buildAssemblyAIRequest', () => {
-  test('asks Universal-3.5 Pro (Universal-2 behind it) for the audio at our URL, keeping fillers, calling back with our secret', () => {
+  test('asks STT-3.7 for the audio at our URL, keeping fillers, calling back with our secret', () => {
     expect(body()).toEqual({
       audio_url: 'https://storage.test/media.m4a',
-      speech_models: ['universal-3-5-pro', 'universal-2'],
+      speech_models: ['assemblyai-stt-3-7'],
       speaker_labels: true,
       disfluencies: true,
       language_code: 'en',
@@ -54,10 +54,10 @@ describe('buildAssemblyAIRequest', () => {
     expect(request).not.toHaveProperty('language_codes')
   })
 
-  test('mixed languages listen for the nine other than Russian', () => {
+  test('mixed languages listen for all ten', () => {
     const request = body({ language: 'multi' })
     expect(request).toEqual(expect.objectContaining({
-      language_codes: ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'ja', 'hi'],
+      language_codes: ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'ja', 'hi', 'ru'],
     }))
     expect(request).not.toHaveProperty('language_code')
   })
@@ -73,6 +73,11 @@ describe('buildAssemblyAIRequest', () => {
 
   test('fillers are kept whatever the switch was left at', () => {
     expect(body({ keep_filler_words: false })).toEqual(expect.objectContaining({ disfluencies: true }))
+  })
+
+  test('Universal-2 is asked for alone, and lets fillers go when asked to', () => {
+    expect(body({ model: 'universal-2' })).toEqual(expect.objectContaining({ speech_models: ['universal-2'], disfluencies: true }))
+    expect(body({ model: 'universal-2', keep_filler_words: false })).toEqual(expect.objectContaining({ disfluencies: false }))
   })
 
   test('key terms go in keyterms_prompt, and none sends none', () => {

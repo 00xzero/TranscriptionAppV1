@@ -60,6 +60,7 @@ const mockModalState = {
   },
 }
 const mockCaptureFormState = {
+  keyTerms: [] as string[],
   online: true,
   displayError: null as string | null,
   isUploading: false,
@@ -107,7 +108,7 @@ vi.mock('../components/CaptureModal/useCaptureForm', () => ({
     setTitle: vi.fn(),
     titleError: null,
     blockOverLongTitle: vi.fn(() => false),
-    keyTerms: [],
+    keyTerms: mockCaptureFormState.keyTerms,
     keyTermsReady: true,
     keyTermInput: '',
     setKeyTermInput: vi.fn(),
@@ -174,6 +175,7 @@ function resetModalTestState(): void {
   setTestAuth({ userId: 'user-1', ready: true })
   mockModalState.isCaptureModalOpen = true
   mockModalState.captureModalIntent = null
+  mockCaptureFormState.keyTerms = []
   mockCaptureFormState.online = true
   mockCaptureFormState.displayError = null
   mockCaptureFormState.isUploading = false
@@ -1145,9 +1147,68 @@ describe('CaptureModal advanced options', () => {
 
     await user.click(screen.getByRole('button', { name: /advanced/i }))
     await user.click(screen.getByRole('combobox', { name: 'Engine' }))
-    await user.click(await screen.findByRole('option', { name: 'Soniox v5' }))
+    await user.click(await screen.findByRole('option', { name: 'Soniox v6' }))
 
     expect(mockSetTranscriptionOptions).toHaveBeenCalledWith({ ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' })
+  })
+
+  test('choosing a model that lacks the language moves to English', async () => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, language: 'fr' }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    await user.click(screen.getByRole('combobox', { name: 'Engine' }))
+    await user.click(await screen.findByRole('option', { name: 'Deepgram Nova-3 Medical' }))
+
+    expect(mockSetTranscriptionOptions).toHaveBeenCalledWith({ ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'nova-3-medical', language: 'en' })
+  })
+
+  test('leaving a model for its engine lets the model go', async () => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'whisper-large' }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    await user.click(screen.getByRole('combobox', { name: 'Engine' }))
+    await user.click(await screen.findByRole('option', { name: 'Deepgram Nova-3' }))
+
+    expect(mockSetTranscriptionOptions).toHaveBeenCalledWith(DEFAULT_TRANSCRIPTION_OPTIONS)
+  })
+
+  test('Pharma offers only English and says so', async () => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'nova-3-pharma' }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    expect(screen.getByText('Nova-3 Pharma works only in English.')).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Language' }))
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['English'])
+  })
+
+  test('with Universal-2, key terms say how many are over its limit', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'assemblyai', model: 'universal-2' }
+    mockCaptureFormState.keyTerms = Array.from({ length: 68 }, (_, i) => `Name${i} of Place`)
+    renderModal()
+
+    expect(screen.getByText("Universal-2 takes 200 words of key terms in all, so the last 2 won't be used.")).toBeInTheDocument()
+  })
+
+  test('with Whisper, speakers and key terms say they are of no use', async () => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'whisper-large' }
+    renderModal()
+
+    expect(screen.getByText("Whisper Large can't use key terms, so these won't be used.")).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: /advanced/i })
+    expect(trigger).toHaveTextContent('Deepgram Whisper Large · English · speakers off')
+
+    await user.click(trigger)
+    const speakers = screen.getByRole('switch', { name: 'Detect speakers' })
+    expect(speakers).toBeDisabled()
+    expect(speakers).not.toBeChecked()
+    expect(screen.getAllByText('Not available with Whisper Large')).toHaveLength(3)
   })
 
   test('with Soniox, filler words and profanity masking are greyed out and say why, keeping their settings', async () => {
@@ -1161,7 +1222,7 @@ describe('CaptureModal advanced options', () => {
     renderModal()
 
     const trigger = screen.getByRole('button', { name: /advanced/i })
-    expect(trigger).toHaveTextContent('Soniox v5 · English · speakers on')
+    expect(trigger).toHaveTextContent('Soniox v6 · English · speakers on')
     expect(trigger).not.toHaveTextContent('profanity masked')
 
     await user.click(trigger)
@@ -1186,7 +1247,7 @@ describe('CaptureModal advanced options', () => {
     renderModal()
 
     const trigger = screen.getByRole('button', { name: /advanced/i })
-    expect(trigger).toHaveTextContent('AssemblyAI Universal-3.5 Pro · English · speakers on · profanity masked')
+    expect(trigger).toHaveTextContent('AssemblyAI STT-3.7 · English · speakers on · profanity masked')
     expect(trigger).not.toHaveTextContent('no um/uh')
 
     await user.click(trigger)
@@ -1218,14 +1279,14 @@ describe('CaptureModal advanced options', () => {
     expect(screen.getByText('Not available with AssemblyAI')).toBeInTheDocument()
   })
 
-  test('with AssemblyAI, mixed languages say which nine it follows', async () => {
+  test('with AssemblyAI, mixed languages say which ones it follows', async () => {
     const user = userEventLib.setup()
     mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'assemblyai', language: 'multi' }
     renderModal()
 
     await user.click(screen.getByRole('button', { name: /advanced/i }))
 
-    expect(screen.getByText(/Japanese and Hindi\. Not Russian\./)).toBeInTheDocument()
+    expect(screen.getByText(/Japanese, Hindi and Russian\./)).toBeInTheDocument()
   })
 
   test('locks while uploading', async () => {

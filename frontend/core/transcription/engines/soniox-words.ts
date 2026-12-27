@@ -97,7 +97,7 @@ export function sonioxResultToWords(rawJson: string): EngineWords {
     if (!parsed.success) {
         throw new Error(`Invalid Soniox result structure: ${parsed.error.issues[0]?.message ?? "Invalid input"}`);
     }
-    const { transcript } = parsed.data;
+    const { transcription, transcript } = parsed.data;
     const joined = joinPieces(transcript.tokens);
 
     // Labels were carried forward while joining; only words before the first
@@ -122,5 +122,5 @@ export function sonioxResultToWords(rawJson: string): EngineWords {
         };
     });
 
-    return { words, fallbackText: transcript.text };
+    return { words, fallbackText: transcript.text, model: transcription.model };
 }

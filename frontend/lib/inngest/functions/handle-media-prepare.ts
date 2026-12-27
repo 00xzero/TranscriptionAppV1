@@ -31,7 +31,7 @@ import {
 } from "@/lib/media/prepare-steps";
 import { resolveTranscriptionOptions } from "@/contracts/transcription-options";
 import { START_FAILED_MESSAGE } from "@/core/transcription/errors";
-import { ENGINE_CAPABILITIES, engineLengthRefusal } from "@/core/transcription/engines/capabilities";
+import { capabilitiesOf, engineLengthRefusal } from "@/core/transcription/engines/capabilities";
 import { writeTranscriptionFailureFallback } from "./_shared";
 
 const MEDIA_PREPARE_CONCURRENCY = readPositiveIntEnv("MEDIA_PREPARE_CONCURRENCY", 2);
@@ -118,8 +118,8 @@ export const handleMediaPrepare = inngest.createFunction(
 
         // An upload kept as it is is still measured when its engine has a
         // length limit; only its length is used then, never its decision.
-        const { engine } = resolveTranscriptionOptions(transcriptionOptions);
-        const probeKey = sourceKey ?? (ENGINE_CAPABILITIES[engine].maxDurationSeconds !== null ? source.sourceKey : null);
+        const transcription = resolveTranscriptionOptions(transcriptionOptions);
+        const probeKey = sourceKey ?? (capabilitiesOf(transcription).maxDurationSeconds !== null ? source.sourceKey : null);
 
         let decided: DecideResult | null = null;
         if (probeKey !== null) {
@@ -140,9 +140,9 @@ export const handleMediaPrepare = inngest.createFunction(
         // mistaken for one that could not be probed. An unknown length goes on,
         // and the engine refuses it itself if it must.
         const probedSeconds = decided?.probe?.audioDurationSeconds ?? null;
-        const lengthRefusal = probedSeconds === null ? null : engineLengthRefusal(engine, probedSeconds);
+        const lengthRefusal = probedSeconds === null ? null : engineLengthRefusal(transcription, probedSeconds);
         if (lengthRefusal) {
-            console.log(`[inngest] ${transcriptId} is too long for ${engine} (${probedSeconds}s)`);
+            console.log(`[inngest] ${transcriptId} is too long for ${transcription.engine} (${probedSeconds}s)`);
             return await failJob("too_long", lengthRefusal, lengthRefusal);
         }
 

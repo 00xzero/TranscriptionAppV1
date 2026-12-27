@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PREFERENCES } from '@/contracts/preferences'
+import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
 import { preferencesKey, readPreferences, subscribeToPreferences, updatePreferences } from '@/lib/settings/preferences'
 
 // The store keeps what a page couldn't save, so each test uses an account of its own.
@@ -20,7 +21,7 @@ describe('preferences', () => {
   it('starts as the app has always behaved', () => {
     expect(readPreferences(me)).toEqual({
       textSize: 'normal', textFont: 'sans', textWidth: 'normal', startingSpeed: 1, skipSeconds: 2, followAudio: true, keyTerms: [],
-      dateFormat: 'automatic', timeFormat: 'automatic', rememberLastOptions: true, defaultEngine: 'deepgram', defaultLanguage: 'en',
+      dateFormat: 'automatic', timeFormat: 'automatic', rememberLastOptions: true, defaultEngine: 'deepgram', defaultModel: null, defaultLanguage: 'en',
       defaultDetectSpeakers: true, defaultKeepFillerWords: true, defaultMaskProfanity: false, defaultProjectId: null,
     })
   })
@@ -51,6 +52,15 @@ describe('preferences', () => {
     otherTab({ keyTerms: ['Acme'] })
     updatePreferences(me, { skipSeconds: 5 })
     expect(stored()).toMatchObject({ textSize: 'large', keyTerms: ['Acme'], skipSeconds: 5 })
+  })
+
+  it('gives new transcripts a language their model can follow, whatever two tabs saved', () => {
+    otherTab({ defaultModel: 'nova-3-pharma' })
+    updatePreferences(me, { defaultLanguage: 'fr' })
+    expect(stored()).toMatchObject({ defaultModel: 'nova-3-pharma', defaultLanguage: 'fr' })
+    expect(defaultTranscriptionOptions(readPreferences(me))).toMatchObject({ model: 'nova-3-pharma', language: 'en' })
+    otherTab({ defaultModel: 'whisper-large' })
+    expect(defaultTranscriptionOptions(readPreferences(me))).toMatchObject({ model: 'whisper-large', language: 'fr' })
   })
 
   it('holds a refused change for this page, and never brings back what another tab removed since', () => {

@@ -18,6 +18,8 @@ interface KeyTermsInputProps {
   inputId?: string
   /** Leaves out the label and the line above, where a heading already says what this is. */
   bare?: boolean
+  /** Why some or all of the terms won't be used, instead of the line on how to add them. */
+  unused?: string
 }
 
 export default function KeyTermsInput({
@@ -31,6 +33,7 @@ export default function KeyTermsInput({
   onRemoveTerm,
   inputId = DEFAULT_KEY_TERMS_INPUT_ID,
   bare = false,
+  unused,
 }: KeyTermsInputProps) {
   const keyTermsInputId = inputId
   return (
@@ -63,9 +66,9 @@ export default function KeyTermsInput({
         </Button>
       </div>
 
-      <div className="flex justify-between items-center">
-        <p className="text-[11px] text-muted">Add up to 100 terms. Separate with commas.</p>
-        <p className="text-[11px] font-mono text-muted">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
+      <div className="flex justify-between items-center gap-3">
+        <p className="text-[11px] text-muted">{unused ?? 'Add up to 100 terms. Separate with commas.'}</p>
+        <p className="shrink-0 text-[11px] font-mono text-muted">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
       </div>
 
       {keyTermsError && (

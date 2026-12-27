@@ -13,7 +13,8 @@ import {
     AssemblyAITranscriptSchema,
     type AssemblyAITranscript,
 } from "@/contracts/assemblyai";
-import type { TranscriptionLanguage, TranscriptionOptions } from "@/contracts/transcription-options";
+import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { storedFillerWords } from "@/core/transcription/engines/capabilities";
 import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
 import { getPublicBaseUrl } from "@/infra/public-url";
@@ -26,16 +27,11 @@ export function getAssemblyAIApiUrl(): string {
 /** The header AssemblyAI sends with each callback, carrying our secret. */
 export const ASSEMBLYAI_WEBHOOK_AUTH_HEADER = "Authorization";
 
-// Universal-3.5 Pro first; a language it lacks (of ours, Russian) falls back to
-// Universal-2.
-export const ASSEMBLYAI_SPEECH_MODELS = ["universal-3-5-pro", "universal-2"] as const;
+/** AssemblyAI's main model. It has every language we offer, so nothing is listed behind it. */
+const ASSEMBLYAI_MAIN_MODEL = "assemblyai-stt-3-7";
 
-// Mixed languages: the nine of ours Universal-3.5 Pro follows. Russian is left
-// out: with it in the list AssemblyAI moves the whole file to Universal-2,
-// which keeps the Russian and drops every other language.
-export const ASSEMBLYAI_MIXED_LANGUAGES: readonly TranscriptionLanguage[] = [
-    "en", "es", "fr", "de", "pt", "it", "nl", "ja", "hi",
-];
+/** Mixed languages: all of ours. The main model follows them; Universal-2 is not offered for it. */
+const MIXED_LANGUAGES = TRANSCRIPTION_LANGUAGES.filter((language) => language !== "multi");
 
 /** The callback names the exact job attempt, so a late callback can't touch a newer one. */
 export function getAssemblyAICallbackUrl({ transcriptId, jobId }: { transcriptId: string; jobId: string }): string {
@@ -58,18 +54,17 @@ export function buildAssemblyAIRequest(input: {
     const { mediaUrl, keyTerms, options, webhookUrl, webhookSecret } = input;
     const body: Record<string, unknown> = {
         audio_url: mediaUrl,
-        speech_models: [...ASSEMBLYAI_SPEECH_MODELS],
+        speech_models: [options.model ?? ASSEMBLYAI_MAIN_MODEL],
         speaker_labels: options.detect_speakers,
-        // Universal-3.5 Pro keeps "um" and "uh" whatever it is asked; this has
-        // Universal-2 keep them too, so every AssemblyAI transcript does.
-        disfluencies: true,
+        // Always said: each model has a default of its own.
+        disfluencies: storedFillerWords(options),
         webhook_url: webhookUrl,
         webhook_auth_header_name: ASSEMBLYAI_WEBHOOK_AUTH_HEADER,
         webhook_auth_header_value: `Bearer ${webhookSecret}`,
     };
 
     if (options.language === "multi") {
-        body.language_codes = [...ASSEMBLYAI_MIXED_LANGUAGES];
+        body.language_codes = MIXED_LANGUAGES;
     } else {
         body.language_code = options.language;
     }

@@ -1,25 +1,17 @@
 'use client'
 
-import { DETECT_SPEAKERS_HINT, MULTI_LANGUAGE_HINTS, engineSwitches } from '@/components/CaptureModal/CaptureAdvancedOptions'
+import { ENGINES_OFFERED, engineSwitches, languageHint, languagesOffered, withEngineChoice } from '@/components/CaptureModal/CaptureAdvancedOptions'
 import CaptureProjectField from '@/components/CaptureModal/CaptureProjectField'
 import KeyTermsInput from '@/components/CaptureModal/KeyTermsInput'
 import { Switch } from '@/components/ui/switch'
-import { defaultTranscriptionOptions } from '@/contracts/preferences'
-import {
-  TRANSCRIPTION_ENGINES,
-  TRANSCRIPTION_ENGINE_LABELS,
-  TRANSCRIPTION_LANGUAGES,
-  TRANSCRIPTION_LANGUAGE_LABELS,
-} from '@/contracts/transcription-options'
+import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
+import { engineChoice } from '@/core/transcription/engines/capabilities'
 import { isProjectAvailable } from '@/core/projects/tree'
 import type { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
 import { cn } from '@/lib/utils'
 import { Choice, Group, Hint, QUIET_FIELD, Row, SAVED_HERE, rowLabelId } from './parts'
 import type { SavedSettings } from './useSavedSettings'
-
-const ENGINES = TRANSCRIPTION_ENGINES.map((value) => ({ value, label: TRANSCRIPTION_ENGINE_LABELS[value] }))
-const LANGUAGES = TRANSCRIPTION_LANGUAGES.map((value) => ({ value, label: TRANSCRIPTION_LANGUAGE_LABELS[value] }))
 
 export function TranscriptionSection({ settings, field }: {
   settings: SavedSettings
@@ -29,7 +21,11 @@ export function TranscriptionSection({ settings, field }: {
   const unfinished = field.keyTermInput.trim() !== ''
   const { tree, projectsLoading, projectError } = useProjectsData()
   const options = defaultTranscriptionOptions(preferences)
-  const { fillerWords, profanity } = engineSwitches(options)
+  const { speakers, fillerWords, profanity } = engineSwitches(options)
+  const chooseEngine = (choice: string) => {
+    const { engine, model, language } = withEngineChoice(options, choice)
+    save({ defaultEngine: engine, defaultModel: model ?? null, defaultLanguage: language })
+  }
   const remember = preferences.rememberLastOptions
   // A default that has been deleted since: Capture files in Unfiled then, so say that.
   const project = preferences.defaultProjectId
@@ -49,16 +45,16 @@ export function TranscriptionSection({ settings, field }: {
           />
         </Row>
         <Row id="defaultEngine" decidedBy={remember && 'rememberOptions'}>
-          <Choice id="defaultEngine" value={options.engine} options={ENGINES} disabled={!ready || remember} onChange={(defaultEngine) => save({ defaultEngine })} />
+          <Choice id="defaultEngine" value={engineChoice(options)} options={ENGINES_OFFERED} disabled={!ready || remember} onChange={chooseEngine} />
         </Row>
-        <Row id="defaultLanguage" decidedBy={remember && 'rememberOptions'} hint={options.language === 'multi' ? MULTI_LANGUAGE_HINTS[options.engine] : undefined}>
-          <Choice id="defaultLanguage" value={options.language} options={LANGUAGES} disabled={!ready || remember} onChange={(defaultLanguage) => save({ defaultLanguage })} />
+        <Row id="defaultLanguage" decidedBy={remember && 'rememberOptions'} hint={languageHint(options)}>
+          <Choice id="defaultLanguage" value={options.language} options={languagesOffered(options)} disabled={!ready || remember} onChange={(defaultLanguage) => save({ defaultLanguage })} />
         </Row>
-        <Row id="detectSpeakers" decidedBy={remember && 'rememberOptions'} hint={DETECT_SPEAKERS_HINT}>
+        <Row id="detectSpeakers" decidedBy={remember && 'rememberOptions'} hint={speakers.hint}>
           <Switch
             aria-labelledby={rowLabelId('detectSpeakers')}
-            checked={options.detect_speakers}
-            disabled={!ready || remember}
+            checked={speakers.checked}
+            disabled={!ready || remember || !speakers.available}
             onCheckedChange={(defaultDetectSpeakers) => save({ defaultDetectSpeakers })}
           />
         </Row>

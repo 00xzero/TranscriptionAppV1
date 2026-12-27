@@ -167,7 +167,7 @@ describe('project schemas', () => {
         capture_source: null,
         upload_intent_id: null,
         engine: 'deepgram',
-        engine_model: null,
+        model: null, engine_model: null,
         language: 'en',
         detect_speakers: true,
         keep_filler_words: null,
