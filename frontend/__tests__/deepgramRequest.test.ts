@@ -12,7 +12,6 @@ async function sentParams({
   transcription = {},
 }: { tag?: string; transcription?: Partial<TranscriptionOptions> } = {}) {
   vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
-  vi.stubEnv('DEEPGRAM_MODEL', undefined)
   vi.stubEnv('DEEPGRAM_TAG', undefined)
   if (tag) vi.stubEnv('DEEPGRAM_TAG', tag)
   try {
@@ -84,6 +83,23 @@ describe('Deepgram request options', () => {
       expect(params.get('diarize_model')).toBe('latest')
       expect(params.get('filler_words')).toBe('true')
       expect(params.has('profanity_filter')).toBe(false)
+    })
+
+    test.each(['nova-3-medical', 'nova-3-pharma'] as const)('%s is asked for with everything Nova-3 takes', async (model) => {
+      const params = await sentParams({ transcription: { model, mask_profanity: true } })
+
+      expect(params.get('model')).toBe(model)
+      expect(params.get('diarize_model')).toBe('latest')
+      expect(params.get('filler_words')).toBe('true')
+      expect(params.get('profanity_filter')).toBe('true')
+    })
+
+    test('Whisper is asked for without what it cannot do', async () => {
+      const params = await sentParams({ transcription: { model: 'whisper-large', mask_profanity: true } })
+
+      expect(params.get('model')).toBe('whisper-large')
+      expect(params.get('language')).toBe('en')
+      for (const option of ['diarize_model', 'filler_words', 'profanity_filter']) expect(params.has(option)).toBe(false)
     })
 
     test('speakers off leaves out the diarizer', async () => {

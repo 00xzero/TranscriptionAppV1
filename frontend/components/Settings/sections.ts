@@ -48,7 +48,7 @@ export const SETTINGS = {
   audio: { section: 'privacy', label: 'Where your audio goes', keywords: 'deepgram soniox assemblyai copy training eu delete' },
   exportData: { section: 'privacy', label: 'Export your data', keywords: 'download everything zip backup', comingSoon: true },
   rememberOptions: { section: 'transcription', label: 'Remember last options', keywords: 'transcription previous defaults' },
-  defaultEngine: { section: 'transcription', label: 'Default engine', keywords: 'deepgram soniox assemblyai model' },
+  defaultEngine: { section: 'transcription', label: 'Default engine', keywords: 'deepgram soniox assemblyai model whisper medical pharma universal' },
   defaultLanguage: { section: 'transcription', label: 'Default language', keywords: 'english mixed languages' },
   detectSpeakers: { section: 'transcription', label: 'Detect speakers', keywords: 'default people voices' },
   fillerWords: { section: 'transcription', label: 'Keep filler words', keywords: 'default um uh' },

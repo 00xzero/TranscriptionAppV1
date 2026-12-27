@@ -82,11 +82,11 @@ export function fakeEngines() {
     void callBack(job)
   }
 
-  async function start(engine, mediaUrl, makeCallback) {
+  async function start(engine, model, mediaUrl, makeCallback) {
     const owner = ownerOf(mediaUrl)
     const queue = plans.get(owner) ?? []
     const plan = queue.length > 1 ? queue.shift() : queue[0] ?? 'complete'
-    const job = { id: randomUUID(), engine, owner, plan, status: 'processing', callbacks: [], audioBytes: 0, startedAt: Date.now() }
+    const job = { id: randomUUID(), engine, model, owner, plan, status: 'processing', callbacks: [], audioBytes: 0, startedAt: Date.now() }
     jobs.set(job.id, job)
     if (plan === 'refuse') return null
     const audio = await fetch(mediaUrl)
@@ -102,7 +102,7 @@ export function fakeEngines() {
   async function deepgram(method, url, headers, body) {
     if (headers.authorization !== `Token ${ENGINE_KEYS.deepgram}`) return [401, { err_code: 'INVALID_AUTH', err_msg: 'Invalid credentials.' }]
     const extra = Object.fromEntries(url.searchParams.getAll('extra').map((pair) => pair.split(/:(.*)/s)))
-    const job = await start('deepgram', body.url, (made) => ({
+    const job = await start('deepgram', url.searchParams.get('model'), body.url, (made) => ({
       url: url.searchParams.get('callback'),
       headers: {},
       body: () => made.status === 'error'
@@ -122,7 +122,7 @@ export function fakeEngines() {
     if (headers.authorization !== `Bearer ${ENGINE_KEYS.soniox}`) return [401, { error_type: 'unauthenticated', message: 'Incorrect API key provided.' }]
     const [, id, transcript] = url.pathname.match(/\/transcriptions\/([^/]+)(\/transcript)?$/) ?? []
     if (!id) {
-      const job = await start('soniox', body.audio_url, (made) => ({
+      const job = await start('soniox', body.model, body.audio_url, (made) => ({
         url: body.webhook_url,
         headers: { [body.webhook_auth_header_name]: body.webhook_auth_header_value },
         body: () => ({ id: made.id, status: made.status }),
@@ -134,7 +134,7 @@ export function fakeEngines() {
     if (method === 'DELETE') { job.deleted = true; return [204, null] }
     if (transcript) return [200, { ...RESULTS.soniox.transcript, id }]
     return [200, {
-      ...RESULTS.soniox.transcription, id, status: job.status,
+      ...RESULTS.soniox.transcription, id, status: job.status, model: job.model,
       ...(job.status === 'error' ? { error_type: 'audio', error_message: 'Could not decode audio.' } : {}),
     }]
   }
@@ -143,7 +143,7 @@ export function fakeEngines() {
     if (headers.authorization !== ENGINE_KEYS.assemblyai) return [401, { error: 'Authentication error, API token missing/invalid' }]
     const id = url.pathname.match(/\/transcript\/([^/]+)$/)?.[1]
     if (!id) {
-      const job = await start('assemblyai', body.audio_url, (made) => ({
+      const job = await start('assemblyai', body.speech_models[0], body.audio_url, (made) => ({
         url: body.webhook_url,
         headers: { [body.webhook_auth_header_name]: body.webhook_auth_header_value },
         body: () => ({ transcript_id: made.id, status: made.status }),
@@ -154,7 +154,7 @@ export function fakeEngines() {
     if (!job) return [400, { error: 'Transcript lookup error, transcript id not found' }]
     if (method === 'DELETE') { job.deleted = true; return [200, { id, status: 'completed' }] }
     if (job.status !== 'completed') return [200, { id, status: job.status, error: job.status === 'error' ? 'Transcoding failed.' : null }]
-    return [200, { ...RESULTS.assemblyai, id }]
+    return [200, { ...RESULTS.assemblyai, id, speech_model_used: job.model }]
   }
 
   const ENGINES = { deepgram, soniox, assemblyai }

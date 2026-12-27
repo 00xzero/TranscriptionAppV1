@@ -5,7 +5,7 @@ import {
   DEFAULT_TRANSCRIPTION_OPTIONS,
   TranscriptionEngineSchema,
   TranscriptionLanguageSchema,
-  type TranscriptionOptions,
+  TranscriptionModelSchema,
 } from '@/contracts/transcription-options'
 
 /** The speeds the player offers, and the ones a transcript can start at. */
@@ -46,6 +46,8 @@ export const PreferencesSchema = z.object({
   /** Capture starts with the options this browser used last. Off: with the defaults below. */
   rememberLastOptions: z.boolean().catch(true),
   defaultEngine: TranscriptionEngineSchema.catch(DEFAULT_TRANSCRIPTION_OPTIONS.engine),
+  /** Null is the default engine's main model. */
+  defaultModel: TranscriptionModelSchema.nullable().catch(null),
   defaultLanguage: TranscriptionLanguageSchema.catch(DEFAULT_TRANSCRIPTION_OPTIONS.language),
   defaultDetectSpeakers: z.boolean().catch(DEFAULT_TRANSCRIPTION_OPTIONS.detect_speakers),
   defaultKeepFillerWords: z.boolean().catch(DEFAULT_TRANSCRIPTION_OPTIONS.keep_filler_words),
@@ -66,12 +68,3 @@ export type DateFormat = Preferences['dateFormat']
 export type TimeFormat = Preferences['timeFormat']
 
 export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({})
-
-/** The options set as defaults in Settings, as a transcript takes them. */
-export const defaultTranscriptionOptions = (preferences: Preferences): TranscriptionOptions => ({
-  engine: preferences.defaultEngine,
-  language: preferences.defaultLanguage,
-  detect_speakers: preferences.defaultDetectSpeakers,
-  keep_filler_words: preferences.defaultKeepFillerWords,
-  mask_profanity: preferences.defaultMaskProfanity,
-})

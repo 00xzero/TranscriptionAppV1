@@ -111,7 +111,7 @@ vi.mock('./lib/supabase/queries', async () => {
     fetchSpeakers: vi.fn().mockResolvedValue([]),
     fetchTranscriptById: vi.fn().mockResolvedValue({
       id: 'p1', title: 'Test Transcript', status: 'completed', project_id: null,
-      created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', engine_model: null,
+      created_at: '2024-01-01T00:00:00Z', engine: 'deepgram', model: null, engine_model: null,
       duration_seconds: null, meeting_date: null, waveform_status: 'skipped',
     }),
     fetchJobErrors: vi.fn().mockResolvedValue(new Map()),

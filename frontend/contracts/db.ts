@@ -7,7 +7,7 @@
 
 import { z } from 'zod'
 import { ProjectNameSchema, UuidSchema } from './primitives'
-import { TranscriptionEngineSchema, TranscriptionLanguageSchema } from './transcription-options'
+import { TranscriptionEngineSchema, TranscriptionLanguageSchema, TranscriptionModelSchema } from './transcription-options'
 
 // Status enums — canonical, imported by state-machine.ts and transition.ts
 export const JobStatusSchema = z.enum(['queued', 'processing', 'completed', 'error'])
@@ -32,6 +32,8 @@ export const TranscriptSchema = z.object({
   // How the transcript was made (contracts/transcription-options.ts). Filler
   // words are null on transcripts completed before they were recorded.
   engine: TranscriptionEngineSchema,
+  // The model chosen; null for the engine's main one.
+  model: TranscriptionModelSchema.nullable(),
   // The model that really made it, when the engine says (written by the
   // pipeline); null for engines that don't, and until it is done.
   engine_model: z.string().nullable(),

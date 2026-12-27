@@ -380,6 +380,7 @@ describe('Start route idempotency', () => {
         source_object_key: 'source-4',
         status: 'created',
         engine: 'deepgram',
+        model: 'nova-3-medical',
         language: 'multi',
         detect_speakers: false,
         keep_filler_words: false,
@@ -399,6 +400,7 @@ describe('Start route idempotency', () => {
       data: expect.objectContaining({
         transcriptionOptions: {
           engine: 'deepgram',
+          model: 'nova-3-medical',
           language: 'multi',
           detect_speakers: false,
           keep_filler_words: false,

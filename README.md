@@ -9,7 +9,7 @@ A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a 
 - Auth: Custom sign-in page with WorkOS AuthKit sessions
 - Data/Storage/Realtime: Supabase (Postgres with RLS, Storage, Realtime)
 - Background jobs: Inngest
-- Speech-to-text, chosen per transcript: Deepgram (Nova-3), Soniox (v5) or AssemblyAI (Universal-3.5 Pro, EU servers)
+- Speech-to-text, chosen per transcript: Deepgram (Nova-3, Nova-3 Medical, Nova-3 Pharma or Whisper Large), Soniox (v6) or AssemblyAI (STT-3.7 or Universal-2, EU servers)
 - Local infrastructure: Supabase CLI, Docker Compose, and optional ngrok
 
 ## Repository Layout
@@ -161,7 +161,7 @@ Commonly used vars:
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
 - `DEEPGRAM_CALLBACK_URL` for the public Deepgram webhook URL
 - `DEEPGRAM_USE_PROXY` for the local media proxy
-- `DEEPGRAM_CONCURRENCY_LIMIT` and `DEEPGRAM_MODEL`
+- `DEEPGRAM_CONCURRENCY_LIMIT`
 - `TRANSCRIPTION_TIMEOUT_MINUTES` and `RATE_LIMIT_MODE`
 - `WEBHOOK_HEALTHCHECK_SECRET` for the webhook health endpoint
 

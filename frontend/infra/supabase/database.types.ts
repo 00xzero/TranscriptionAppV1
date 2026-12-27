@@ -530,6 +530,7 @@ export type Database = {
           language: string
           mask_profanity: boolean
           meeting_date: string | null
+          model: string | null
           project_id: string | null
           source_object_key: string | null
           status: string
@@ -556,6 +557,7 @@ export type Database = {
           language?: string
           mask_profanity?: boolean
           meeting_date?: string | null
+          model?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -582,6 +584,7 @@ export type Database = {
           language?: string
           mask_profanity?: boolean
           meeting_date?: string | null
+          model?: string | null
           project_id?: string | null
           source_object_key?: string | null
           status?: string
@@ -1257,6 +1260,7 @@ export type Database = {
           language: string
           mask_profanity: boolean
           meeting_date: string | null
+          model: string | null
           project_id: string | null
           source_object_key: string | null
           status: string
@@ -1374,6 +1378,7 @@ export type Database = {
           language: string
           mask_profanity: boolean
           meeting_date: string | null
+          model: string | null
           project_id: string | null
           source_object_key: string | null
           status: string
