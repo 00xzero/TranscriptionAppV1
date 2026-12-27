@@ -16,11 +16,22 @@ export const SKIP_SECONDS = [2, 5, 10, 15] as const
 export const DATE_FORMATS = ['automatic', 'day-first', 'month-first', 'iso'] as const
 export const TIME_FORMATS = ['automatic', '12-hour', '24-hour'] as const
 
+/** The columns a table of transcripts can have after the title, in the order they start in. */
+export const TRANSCRIPT_COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
+export type TranscriptColumn = (typeof TRANSCRIPT_COLUMNS)[number]
+
+/** Every column once, in the order chosen, each shown or not. */
+const TranscriptColumnsSchema = z
+  .array(z.object({ id: z.enum(TRANSCRIPT_COLUMNS), shown: z.boolean() }))
+  .refine((columns) => columns.length === TRANSCRIPT_COLUMNS.length &&
+    TRANSCRIPT_COLUMNS.every((id) => columns.some((column) => column.id === id)))
+export type TranscriptColumnChoice = z.infer<typeof TranscriptColumnsSchema>[number]
+
 const oneOf = <const T extends readonly number[]>(values: T) =>
   z.number().refine((value): value is T[number] => values.includes(value))
 
 /**
- * What a person chose in Settings. A value that can't be read falls back on its
+ * What a person chose, in Settings or in a table's Columns menu. A value that can't be read falls back on its
  * own, so one bad value never loses the others.
  */
 export const PreferencesSchema = z.object({
@@ -45,6 +56,9 @@ export const PreferencesSchema = z.object({
   keyTerms: z.array(KeyTermSchema).max(MAX_KEY_TERMS).catch([]),
   /** The projects whose Sub-projects table was closed. It starts open everywhere else. */
   closedSubprojects: z.array(UuidSchema).catch([]),
+  /** The tables of transcripts. Chosen from their Columns menu, not in Settings. */
+  transcriptColumns: TranscriptColumnsSchema.catch(
+    TRANSCRIPT_COLUMNS.map((id) => ({ id, shown: id !== 'added' }))),
 })
 
 export type Preferences = z.infer<typeof PreferencesSchema>

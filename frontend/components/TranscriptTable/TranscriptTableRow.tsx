@@ -7,7 +7,7 @@ import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { CompactLine, NothingHere, ROW_LINK, ROW_NAME, TableCell, TableRow } from '@/components/ui/table'
 import type { Tag, TranscriptSummary } from '@/contracts/db'
-import { meetingDay } from '@/core/transcripts/meeting-date'
+import { calendarDay, meetingDay } from '@/core/transcripts/meeting-date'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { useDates } from '@/lib/settings/DateFormats'
 import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
@@ -59,6 +59,7 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
     project: () => project,
     duration: () => formatDuration(transcript.duration_seconds),
     tags: () => tags.length > 0 && <TagsCell tags={tags} max={fit.tags} title={title} />,
+    added: () => dates.calendarDay(calendarDay(transcript.created_at)),
   }
 
   return (

@@ -137,7 +137,7 @@ export function transcriptsInProject<
 }
 
 export function transcriptCountsByProject(
-  transcripts: Pick<TranscriptSummary, 'project_id'>[]
+  transcripts: readonly Pick<TranscriptSummary, 'project_id'>[]
 ): Map<string, number> {
   const counts = new Map<string, number>()
   for (const transcript of transcripts) {
@@ -165,7 +165,7 @@ const laterDay = (a: string | null, b: string) => (a !== null && a > b ? a : b)
  */
 export function branchTotals(
   tree: ProjectTree,
-  transcripts: Pick<TranscriptSummary, 'project_id' | 'meeting_date' | 'created_at'>[]
+  transcripts: readonly Pick<TranscriptSummary, 'project_id' | 'meeting_date' | 'created_at'>[]
 ): Map<string, BranchTotals> {
   const direct = transcriptCountsByProject(transcripts)
   const latest = new Map<string, string>()

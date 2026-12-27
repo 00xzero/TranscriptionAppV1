@@ -9,8 +9,6 @@ import {
   addTranscriptTag,
   createTranscriptTag,
   fetchTagsSnapshot,
-  mergeTags,
-  renameTag,
 } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 import { makeProject, makeTranscript, NOTHING_STARTING, projectProviderData, transcriptProviderData } from '../projects/fixtures'
@@ -73,7 +71,6 @@ function renderPage() {
 }
 
 const row = (id: string) => screen.getByTestId(`transcript-row-${id}`)
-const filter = () => screen.getByRole('group', { name: 'Tags' })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -87,47 +84,6 @@ test('rows show their tags as chips', async () => {
   expect(within(row('t1')).getByText('Research')).toBeInTheDocument()
   expect(within(row('t2')).getByText('Research')).toBeInTheDocument()
   expect(within(row('t3')).queryByText('Interview')).not.toBeInTheDocument()
-})
-
-test('the filter offers the tags this list carries, with counts', async () => {
-  renderPage()
-  await waitFor(() => expect(filter()).toBeInTheDocument())
-  const chips = within(filter()).getAllByRole('button')
-  expect(chips.map((chip) => chip.textContent)).toEqual(['All 3', 'Interview1', 'Research2'])
-})
-
-test('selecting tags shows transcripts with any of them; Clear filter brings back every one', async () => {
-  const user = userEvent.setup()
-  renderPage()
-  await waitFor(() => expect(filter()).toBeInTheDocument())
-
-  await user.click(within(filter()).getByRole('button', { name: /^Interview/ }))
-  expect(screen.queryByTestId('transcript-row-t2')).not.toBeInTheDocument()
-  expect(row('t1')).toBeInTheDocument()
-
-  await user.click(within(filter()).getByRole('button', { name: /^Research/ }))
-  expect(row('t2')).toBeInTheDocument()
-  expect(screen.queryByTestId('transcript-row-t3')).not.toBeInTheDocument()
-
-  await user.click(within(filter()).getByRole('button', { name: /^All/ }))
-  expect(row('t3')).toBeInTheDocument()
-})
-
-test('a filter that matches nothing says so and can be cleared', async () => {
-  const user = userEvent.setup()
-  renderPage()
-  await waitFor(() => expect(filter()).toBeInTheDocument())
-  await user.click(within(filter()).getByRole('button', { name: /^Interview/ }))
-
-  // Interview comes off Kickoff from the row's tag box: nothing matches now.
-  await user.click(within(row('t1')).getByRole('button', { name: 'More options for Kickoff' }))
-  await user.click(await screen.findByRole('menuitem', { name: 'Tags…' }))
-  await user.click(await screen.findByRole('button', { name: 'Remove Interview' }))
-  await user.keyboard('{Escape}')
-
-  expect(await screen.findByText('No transcripts match.')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Clear search and filters' }))
-  expect(row('t3')).toBeInTheDocument()
 })
 
 test('Tags… opens the tag box with focus in its search, and choices write at once', async () => {
@@ -160,18 +116,17 @@ test('closing the tag box gives focus back to the row’s ⋯ button', async () 
   expect(more).toHaveFocus()
 })
 
-test('clicking elsewhere closes the tag box and leaves focus where the click put it', async () => {
-  const user = userEvent.setup()
+test('clicking elsewhere only closes the tag box, and gives focus back to the row’s ⋯ button', async () => {
+  // The page under the box takes no clicks, which user-event would refuse to make.
+  const user = userEvent.setup({ pointerEventsCheck: 0 })
   renderPage()
   const more = await within(row('t3')).findByRole('button', { name: 'More options for Retro' })
   await user.click(more)
   await user.click(await screen.findByRole('menuitem', { name: 'Tags…' }))
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Search or create a tag' })).toHaveFocus())
-  const all = within(filter()).getByRole('button', { name: /^All/ })
-  await user.click(all)
+  await user.click(document.body)
   await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Search or create a tag' })).not.toBeInTheDocument())
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(all).toHaveFocus()
+  await waitFor(() => expect(more).toHaveFocus())
 })
 
 test('after a failed first load, Retry brings the tag box back and a new tag shows at once', async () => {
@@ -190,57 +145,18 @@ test('after a failed first load, Retry brings the tag box back and a new tag sho
   await waitFor(() => expect(within(row('t3')).getByText('Planning')).toBeInTheDocument())
 })
 
-describe('the selected tag’s menu', () => {
-  async function selectOnly(user: ReturnType<typeof userEvent.setup>, name: string) {
-    await waitFor(() => expect(filter()).toBeInTheDocument())
-    await user.click(within(filter()).getByRole('button', { name: new RegExp(`^${name}`) }))
-    await user.click(screen.getByRole('button', { name: `More options for ${name}` }))
-  }
-
-  test('renames the tag everywhere', async () => {
-    const user = userEvent.setup()
-    vi.mocked(renameTag).mockResolvedValue({ ...RESEARCH, name: 'Discovery' })
-    renderPage()
-    await selectOnly(user, 'Research')
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename tag…' }))
-    const field = await screen.findByRole('textbox', { name: 'Tag name' })
-    await user.clear(field)
-    await user.type(field, 'Discovery{Enter}')
-    expect(renameTag).toHaveBeenCalledWith('g2', 'Research', 'Discovery')
-    await waitFor(() => expect(within(row('t2')).getByText('Discovery')).toBeInTheDocument())
-  })
-
-  test('renaming onto another tag’s name asks to merge them', async () => {
-    const user = userEvent.setup()
-    vi.mocked(mergeTags).mockResolvedValue({ tag: INTERVIEW, merged: true })
-    renderPage()
-    await selectOnly(user, 'Research')
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename tag…' }))
-    const field = await screen.findByRole('textbox', { name: 'Tag name' })
-    await user.clear(field)
-    await user.type(field, 'interview')
-    expect(screen.getByText(/“Interview” already exists/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Merge…' }))
-
-    const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText('Merge Research into Interview?')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Merge' }))
-    expect(renameTag).not.toHaveBeenCalled()
-    expect(mergeTags).toHaveBeenCalledWith('g2', 'g1')
-    await waitFor(() => expect(within(row('t2')).getByText('Interview')).toBeInTheDocument())
-    expect(within(row('t1')).getAllByText('Interview')).toHaveLength(1)
-  })
-
-  test('closing the colour picker gives focus back to the tag’s ⋯ button', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await selectOnly(user, 'Research')
-    await user.click(await screen.findByRole('menuitem', { name: 'Change colour…' }))
-    await screen.findByRole('radiogroup', { name: 'Colour' })
-    await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('radiogroup', { name: 'Colour' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'More options for Research' })).toHaveFocus()
-  })
+test('a project’s page filters by tag, and its heading says how many are left', async () => {
+  const user = userEvent.setup()
+  renderPage()
+  await screen.findByText('Interview')
+  await user.click(screen.getByRole('button', { name: 'Filter' }))
+  // They are all in this project.
+  expect(screen.queryByRole('menuitem', { name: 'Project' })).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('menuitem', { name: 'Tag' }))
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Research/ }))
+  await user.keyboard('{Escape}')
+  expect(screen.queryByTestId('transcript-row-t3')).not.toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('2 of 3 transcripts')
 })
 
 test('Unfiled filters by its own transcripts\' tags', async () => {
@@ -252,20 +168,12 @@ test('Unfiled filters by its own transcripts\' tags', async () => {
   ]))
   render(<TooltipProvider><TagsProvider><UnfiledPage /></TagsProvider></TooltipProvider>)
 
-  await waitFor(() => expect(filter()).toBeInTheDocument())
-  expect(within(filter()).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All 2', 'Elsewhere1'])
-  await user.click(within(filter()).getByRole('button', { name: /^Elsewhere/ }))
+  await screen.findByText('Elsewhere')
+  await user.click(screen.getByRole('button', { name: 'Filter' }))
+  // Every transcript here is in no project.
+  expect(screen.queryByRole('menuitem', { name: 'Project' })).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('menuitem', { name: 'Tag' }))
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Elsewhere/ }))
   expect(row('t4')).toBeInTheDocument()
   expect(screen.queryByTestId('transcript-row-t5')).not.toBeInTheDocument()
-})
-
-test('Unfiled shows no filter while none of its transcripts has a tag', async () => {
-  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
-    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
-    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
-  ]))
-  render(<TooltipProvider><TagsProvider><UnfiledPage /></TagsProvider></TooltipProvider>)
-  await waitFor(() => expect(fetchTagsSnapshot).toHaveBeenCalled())
-  await screen.findByTestId('transcript-row-t5')
-  expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument()
 })

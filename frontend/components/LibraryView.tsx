@@ -13,6 +13,7 @@ import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { RecentProjectsCarousel } from '@/components/Projects/RecentProjectsCarousel'
 import { TranscriptTable } from '@/components/TranscriptTable/TranscriptTable'
+import { useTranscriptColumns } from '@/components/TranscriptTable/useTranscriptColumns'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { TableSkeleton } from '@/components/ui/table'
 import { selectRecentProjects } from '@/core/projects/activity'
@@ -28,7 +29,7 @@ import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 /** Cards in the carousel. The creation control is extra and never counts against it. */
 const RECENT_PROJECT_LIMIT = 6
 const RECENT_TRANSCRIPT_LIMIT = 5
-const TRANSCRIPT_COLUMNS = ['date', 'project', 'duration', 'tags'] as const
+const TRANSCRIPT_COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
 
 function greeting(): string {
   const hour = new Date().getHours()
@@ -83,6 +84,8 @@ export default function LibraryView() {
   )
 
   // The list is held newest added first.
+  // As chosen in the Columns menu of a whole list.
+  const columns = useTranscriptColumns(TRANSCRIPT_COLUMNS)
   const recentTranscripts = useMemo(() => transcripts.slice(0, RECENT_TRANSCRIPT_LIMIT), [transcripts])
 
   const projectsAreLoading = projectsLoading || isLoading
@@ -150,7 +153,7 @@ export default function LibraryView() {
         ) : (
           <TranscriptTable
             transcripts={recentTranscripts}
-            columns={TRANSCRIPT_COLUMNS}
+            columns={columns}
             actions={transcriptActions}
             sortable={false}
           />

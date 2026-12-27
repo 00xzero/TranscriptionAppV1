@@ -23,6 +23,7 @@ describe('preferences', () => {
       dateFormat: 'automatic', timeFormat: 'automatic', rememberLastOptions: true, defaultEngine: 'deepgram', defaultLanguage: 'en',
       defaultDetectSpeakers: true, defaultKeepFillerWords: true, defaultMaskProfanity: false, defaultProjectId: null,
       closedSubprojects: [],
+      transcriptColumns: ['date', 'project', 'duration', 'tags', 'added'].map((id) => ({ id, shown: id !== 'added' })),
     })
   })
 
@@ -37,6 +38,17 @@ describe('preferences', () => {
     expect(readPreferences(me)).toEqual({ ...DEFAULT_PREFERENCES, skipSeconds: 10, keyTerms: ['Acme'] })
     localStorage.setItem(preferencesKey(me), '{not json')
     expect(readPreferences(me)).toEqual(DEFAULT_PREFERENCES)
+  })
+
+  it('takes a choice of columns only whole: each one once', () => {
+    const { transcriptColumns } = DEFAULT_PREFERENCES
+    const turned = [...transcriptColumns].reverse()
+    updatePreferences(me, { transcriptColumns: turned })
+    expect(readPreferences(me).transcriptColumns).toEqual(turned)
+    for (const broken of [turned.slice(1), [...turned.slice(1), turned[1]], [...turned.slice(1), { id: 'speakers', shown: true }], 'date']) {
+      otherTab({ transcriptColumns: broken })
+      expect(readPreferences(me).transcriptColumns).toEqual(transcriptColumns)
+    }
   })
 
   it('gives the same object until something changes', () => {

@@ -4,6 +4,7 @@ import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContex
 import Sidebar from '@/components/Sidebar'
 import ContextualHeader from '@/components/ContextualHeader'
 import CaptureModal from '@/components/CaptureModal'
+import { ManageTagsProvider } from '@/components/Tags/ManageTags'
 import { SearchProvider } from '@/components/Search/SearchProvider'
 import AccountChangedScreen, { CurrentAccountOnly } from '@/components/AccountChangedScreen'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -53,7 +54,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                               <ContextualHeader />
                             </div>
                             <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
-                              {children}
+                              <ManageTagsProvider>{children}</ManageTagsProvider>
                             </div>
                           </main>
                           <CaptureModal />

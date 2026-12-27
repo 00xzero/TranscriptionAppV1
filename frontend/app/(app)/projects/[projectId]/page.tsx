@@ -32,7 +32,7 @@ import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 // The project is the page's own, so it has no column.
-const TRANSCRIPT_COLUMNS = ['date', 'duration', 'tags'] as const
+const TRANSCRIPT_COLUMNS = ['date', 'duration', 'tags', 'added'] as const
 const TRANSCRIPTS_HEADING = { id: 'project-transcripts-heading', title: 'Transcripts' }
 
 function ProjectLoadingState({ label = 'Loading project' }: { label?: string }) {

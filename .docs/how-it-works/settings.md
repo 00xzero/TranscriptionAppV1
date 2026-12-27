@@ -29,6 +29,7 @@ A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming
 | --- | --- |
 | Date and time formats, text size, font, width, whether the last options are remembered, the default options and project, key terms, starting speed, J and L, following the audio | In this browser, separately for each account (`settings:<our user id>`) |
 | Which projects have their Sub-projects table closed (set on the project page, not in Settings) | The same |
+| Which columns the tables of transcripts show, and their order (from the table's Columns menu, not this dialog) | The same |
 | Theme, microphone | In this browser, for everyone who uses it, as before |
 | The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
 

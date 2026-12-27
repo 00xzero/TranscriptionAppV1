@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable, type Column, type ColumnDef,
+  columnOrderingFeature, columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable, type Column, type ColumnDef,
 } from '@tanstack/react-table'
 import { ariaSort, SortButton, Table, TableBody, TableCell, TableHead, TableHeader, TableHeaderRow } from '@/components/ui/table'
 import type { TranscriptSummary } from '@/contracts/db'
@@ -18,14 +18,19 @@ import { useColumnFit } from './useColumnFit'
 
 // Sorting is ours (sortTranscripts): it breaks ties and keeps empty values
 // last, and reads names the rows don't hold. TanStack keeps which heading is
-// on, which way each turns first, and which columns show.
-const features = tableFeatures({ columnVisibilityFeature, rowSortingFeature })
-const COLUMNS: (ColumnDef<typeof features, TranscriptSummary> & { id: TranscriptSortKey; header: string })[] = [
-  { id: 'title', header: 'Transcript', accessorKey: 'title', sortDescFirst: false },
-  { id: 'date', header: 'Date', accessorKey: 'meeting_date', sortDescFirst: true },
-  { id: 'project', header: 'Project', accessorKey: 'project_id', sortDescFirst: false },
-  { id: 'duration', header: 'Duration', accessorKey: 'duration_seconds', sortDescFirst: true },
-  { id: 'tags', header: 'Tags', accessorKey: 'id', sortDescFirst: false },
+// on, which way each turns first, and which columns show and in what order.
+const features = tableFeatures({ columnOrderingFeature, columnVisibilityFeature, rowSortingFeature })
+/** The headings, and what the Columns menu calls them. */
+export const COLUMN_NAMES: Record<TranscriptSortKey, string> = {
+  title: 'Transcript', date: 'Date', project: 'Project', duration: 'Duration', tags: 'Tags', added: 'Date added',
+}
+const COLUMNS: (ColumnDef<typeof features, TranscriptSummary> & { id: TranscriptSortKey })[] = [
+  { id: 'title', header: COLUMN_NAMES.title, accessorKey: 'title', sortDescFirst: false },
+  { id: 'date', header: COLUMN_NAMES.date, accessorKey: 'meeting_date', sortDescFirst: true },
+  { id: 'project', header: COLUMN_NAMES.project, accessorKey: 'project_id', sortDescFirst: false },
+  { id: 'duration', header: COLUMN_NAMES.duration, accessorKey: 'duration_seconds', sortDescFirst: true },
+  { id: 'tags', header: COLUMN_NAMES.tags, accessorKey: 'id', sortDescFirst: false },
+  { id: 'added', header: COLUMN_NAMES.added, accessorKey: 'created_at', sortDescFirst: true },
 ]
 
 /**
@@ -36,7 +41,7 @@ const COLUMNS: (ColumnDef<typeof features, TranscriptSummary> & { id: Transcript
 export function TranscriptTable({ transcripts, columns, actions, sortable = true, empty }: {
   /** The same array until the list changes. */
   transcripts: readonly TranscriptSummary[]
-  /** After the title, in order. A constant: a new array measures again. */
+  /** After the title, in order. The same array until the choice changes: a new one measures again. */
   columns: readonly TranscriptColumn[]
   actions: TranscriptActions
   /** Off, the rows keep the order they are given in and the headings are only names. */
@@ -49,6 +54,8 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
   const { tagsOf } = useTags()
   const { ref, fit } = useColumnFit(columns)
   const [chosen, setChosen] = useState(NEWEST_FIRST)
+  // Hiding the column sorted by goes back to the newest first, also once it is shown again.
+  if (chosen !== NEWEST_FIRST && chosen.id !== 'title' && !columns.includes(chosen.id)) setChosen(NEWEST_FIRST)
   // A heading with no room sorts nothing: the date does, until it is back.
   const sort = chosen.id === 'title' || !fit || fit.shown.includes(chosen.id) || chosen.id === 'date' ? chosen : NEWEST_FIRST
 
@@ -64,6 +71,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
   )
   const state = useMemo(() => ({
     sorting: sortable ? [sort] : [],
+    columnOrder: ['title', ...(fit?.shown ?? [])],
     columnVisibility: Object.fromEntries(COLUMNS.map(({ id }) => [id, id === 'title' || !!fit?.shown.includes(id)])),
   }), [sortable, sort, fit])
 
