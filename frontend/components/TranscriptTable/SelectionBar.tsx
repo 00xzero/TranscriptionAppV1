@@ -40,7 +40,7 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
         // No sliding in on a touch screen: an iPhone drops a tap made while something appears, such as the next tick.
         aria-label="Selected transcripts"
         data-selection-bar=""
-        className="pointer-events-auto flex min-h-[46px] max-w-full pointer-fine:animate-[slideUp_150ms_ease-out] items-center gap-0.5 rounded-lg border border-border bg-surface py-1 pl-3 pr-1.5 text-[13px] shadow-float dark:bg-field md:pl-4"
+        className="pointer-events-auto relative flex min-h-[46px] max-w-full pointer-fine:animate-[slideUp_150ms_ease-out] items-center gap-0.5 rounded-lg border border-border bg-surface py-1 pl-3 pr-1.5 text-[13px] shadow-float dark:bg-field md:pl-4"
       >
         <p className="mr-1 flex font-medium tabular-nums max-md:flex-col md:mr-2">
           <span>{count} selected</span>
@@ -60,11 +60,15 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
         <Divider />
         {children}
         <Divider />
-        {/* Only while the keyboard is on a tick box. */}
-        <span aria-hidden="true" className="hidden px-1.5 text-[11px] text-muted in-[main:has(input[type=checkbox]:focus-visible)]:md:inline">
+        <IconButton label="Clear selection" icon={<X className="h-4 w-4" aria-hidden="true" />} onClick={onClear} />
+        {/*
+          Only while the keyboard is on a tick box, as it also is after Shift and
+          a click. Pressing a button hides it, so it takes no room: the buttons
+          would move from under the pointer, and the press be lost.
+        */}
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-full right-0 mb-1.5 hidden rounded-sm border border-border bg-surface px-1.5 py-0.5 text-[11px] text-muted in-[main:has(input[type=checkbox]:focus-visible)]:md:block dark:bg-field">
           Enter to reach
         </span>
-        <IconButton label="Clear selection" icon={<X className="h-4 w-4" aria-hidden="true" />} onClick={onClear} />
       </div>
     </div>,
     document.querySelector('[data-page-foot]') ?? document.body

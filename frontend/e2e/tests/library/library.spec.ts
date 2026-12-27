@@ -216,8 +216,11 @@ test('two ticked in Unfiled move to a project together, and are exported from it
     return data?.map(({ status }) => status)
   }, { timeout: 30_000 }).toEqual(['completed', 'completed'])
   await page.goto('/unfiled')
-  await page.getByRole('checkbox', { name: 'Select all 2 shown' }).check()
+  // With Shift, which also shows how the keyboard reaches the bar: that must not move the buttons as one is pressed.
+  await page.getByRole('checkbox', { name: 'Select Harbour at dusk' }).first().click()
+  await page.getByRole('checkbox', { name: 'Select Harbour at dusk' }).last().click({ modifiers: ['Shift'] })
   const bar = page.getByRole('region', { name: 'Selected transcripts' })
+  await expect(bar).toContainText('2 selected')
   await bar.getByRole('button', { name: 'Move' }).click()
   const moving = page.getByRole('dialog', { name: 'Move 2 transcripts' })
   await moving.getByRole('treeitem', { name: 'Fieldwork' }).click()
