@@ -248,3 +248,23 @@ test("renaming a project draws none of its page's transcripts again: they don't 
   expect(screen.getByRole('heading', { level: 1, name: 'Fieldwork' })).toBeInTheDocument()
   expect(drawn()).toEqual([])
 })
+
+test('hiding the Project column draws each row once', async () => {
+  const user = userEvent.setup()
+  vi.mocked(fetchProjects).mockResolvedValue([{
+    id: 'p1', name: 'Research', user_id: 'u1', parent_id: null, deleting_at: null, created_at: STAMP, updated_at: STAMP,
+  }])
+  rows = rows.map((row) => ({ ...row, project_id: 'p1' }))
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><TagsProvider><Probe /><TranscriptsPage /></TagsProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByText('Interview')
+  await user.click(screen.getByRole('button', { name: 'Columns' }))
+  mockDrawn.mockClear()
+
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Project/ }))
+  expect(screen.queryByRole('columnheader', { name: 'Project', hidden: true })).not.toBeInTheDocument()
+  expect(mockDrawn.mock.calls.map(([id]) => id).sort()).toEqual(['one', 'three', 'two'])
+})

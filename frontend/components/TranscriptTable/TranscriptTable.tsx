@@ -89,6 +89,8 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
     onSortingChange: (change) =>
       setChosen((typeof change === 'function' ? change([sort]) : change)[0] as TranscriptSort),
   })
+  // Read from what is drawn, not from `columns`, which changes a moment sooner: the rows are then drawn once.
+  const showsProject = !!fit && (fit.shown.includes('project') || (fit.compact && fit.lost.includes('project')))
   const dateInTitle = sortable && fit?.lost.includes('date') && table.getColumn('date')
 
   return (
@@ -118,7 +120,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
           <TableBody>
             {table.getRowModel().rows.map(({ id, original }) => {
               // Only where it is shown: a project renamed elsewhere then draws no row again.
-              const project = original.project_id !== null && columns.includes('project') ? projects.get(original.project_id) : undefined
+              const project = original.project_id !== null && showsProject ? projects.get(original.project_id) : undefined
               return (
                 <TranscriptTableRow
                   key={id}

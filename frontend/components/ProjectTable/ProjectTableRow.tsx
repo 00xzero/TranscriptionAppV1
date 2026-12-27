@@ -39,7 +39,8 @@ export const ProjectTableRow = memo(function ProjectTableRow({
   }
 
   return (
-    <TableRow data-testid={`project-row-${project.id}`}>
+    // Under the name the lines may be two or three, so the height can't be told before the row is drawn.
+    <TableRow data-testid={`project-row-${project.id}`} className={inOwnLine ? '[--row-visibility:visible]' : undefined}>
       <TableCell className="relative flex items-center gap-2.5 self-stretch pl-3 md:pl-[18px]">
         <Folder className="h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 py-1.5">
