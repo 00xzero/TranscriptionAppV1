@@ -80,6 +80,8 @@ function ExportForm({ request, running, onClose }: {
     status === 'completed' ? [] : [{ id, title, why: NOT_READY[status] }]))
   /** How many files have been downloaded. */
   const [exported, setExported] = useState(0)
+  /** Some have been downloaded and others not. What Try again adds is in the same format. */
+  const [partial, setPartial] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   // Not every edit was confirmed saved: the next click exports what is.
@@ -122,6 +124,7 @@ function ExportForm({ request, running, onClose }: {
         if (signal.aborted) return
         downloadFile(file)
       }
+      if (results.files.length > 0 && results.files.length < left.length) setPartial(true)
       setExported((count) => count + results.files.length)
       setSkipped((before) => [...before, ...results.skipped.map(({ transcript: { id, title }, reason }) => ({ id, title, why: SKIPPED[reason] }))])
       setLeft(results.failed)
@@ -139,7 +142,7 @@ function ExportForm({ request, running, onClose }: {
 
   return (
     <>
-      <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-1 pt-6">
+      <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-5 pt-6">
         <div>
           <DialogTitle>
             {!many ? 'Export Transcript' : ready < transcripts.length
@@ -152,22 +155,22 @@ function ExportForm({ request, running, onClose }: {
           </DialogDescription>
         </div>
 
+        {many && left.length > 0 && (failed.length > 0 || partial) && <TitleList label="Not exported" items={left} />}
         {skipped.length > 0 && <TitleList label="Skipped" items={skipped} />}
 
-        {ready > 0 && (
+        {ready > 0 && !partial && (
           <RadioGroup
             aria-label="File format"
             value={format}
             onValueChange={(value) => setFormat(value as ExportFormat)}
-            // Try again adds to what was downloaded, so it is in the same format.
-            disabled={busy || exported > 0}
+            disabled={busy || complete}
           >
             {FORMATS.map(({ value, label, description }) => (
               <label
                 key={value}
                 className={cn(
                   'flex items-center gap-3 rounded-lg border p-3',
-                  busy || exported > 0 ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+                  busy || complete ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
                   format === value ? 'border-trust-blue bg-trust-blue/10 dark:bg-trust-blue/20' : 'border-border hover:bg-subtle'
                 )}
               >
@@ -180,23 +183,24 @@ function ExportForm({ request, running, onClose }: {
             ))}
           </RadioGroup>
         )}
+      </div>
 
+      {/* How it is going stands by the buttons, where it is seen however long the lists above are. */}
+      <div className="shrink-0 border-t border-border bg-subtle px-6 py-4 text-sm">
         {(error || failed.length > 0) && (
-          <div role="alert" className="text-sm text-ember-red">
+          <p role="alert" className="mb-3 text-ember-red">
             {error ?? (
               <>
                 {exported > 0 && `${countLabel(exported, 'transcript', 'transcripts')} exported. `}
                 {many ? `${failed.length} couldn’t be exported.` : 'This transcript couldn’t be exported.'}
               </>
             )}
-          </div>
+          </p>
         )}
-        {many && failed.length > 0 && <TitleList label="Not exported" items={failed} />}
-
         {/* Always here, so that what changes inside it is read out. The count isn't: it changes with every file. */}
-        <div role="status" className="pb-4 text-sm empty:pb-0">
+        <div role="status" className="mb-3 empty:mb-0">
           {busy && (
-            <div className="flex items-center gap-2.5 rounded-lg border border-border bg-subtle p-3">
+            <div className="flex items-center gap-2.5">
               <span aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin rounded-full border-b-2 border-trust-blue motion-reduce:animate-none" />
               <p>
                 Preparing your export…
@@ -205,33 +209,28 @@ function ExportForm({ request, running, onClose }: {
               </p>
             </div>
           )}
-          {complete && (
-            <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-              Download started.
-            </p>
-          )}
+          {complete && <p className="text-emerald-700 dark:text-emerald-300">Download started.</p>}
           {phase === 'finished' && !complete && failed.length === 0 && (
-            <p>{exported > 0 ? `${countLabel(exported, 'transcript', 'transcripts')} exported. The rest were skipped, as listed above.` : 'Nothing was exported.'}</p>
+            <p>{exported > 0 ? `${countLabel(exported, 'transcript', 'transcripts')} exported. The rest were skipped.` : 'Nothing was exported.'}</p>
           )}
         </div>
-      </div>
-
-      <div className="flex shrink-0 justify-end gap-3 border-t border-border bg-subtle px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {phase === 'finished' || ready === 0 ? 'Close' : 'Cancel'}
-        </Button>
-        {(left.length > 0 || complete) && (
-          <Button
-            type="button"
-            variant="primary"
-            // Not `disabled`, which would take the keyboard away from it.
-            aria-disabled={busy || complete || undefined}
-            className="aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={() => void run()}
-          >
-            {busy ? 'Exporting…' : failed.length > 0 || (exported > 0 && !complete) ? 'Try again' : editsUnsaved ? 'Export anyway' : 'Export'}
+        <div className="flex justify-end gap-3">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {phase === 'finished' || ready === 0 ? 'Close' : 'Cancel'}
           </Button>
-        )}
+          {(left.length > 0 || complete) && (
+            <Button
+              type="button"
+              variant="primary"
+              // Not `disabled`, which would take the keyboard away from it.
+              aria-disabled={busy || complete || undefined}
+              className="aria-disabled:cursor-default aria-disabled:opacity-50"
+              onClick={() => void run()}
+            >
+              {busy ? 'Exporting…' : failed.length > 0 || (partial && !complete) ? 'Try again' : editsUnsaved ? 'Export anyway' : 'Export'}
+            </Button>
+          )}
+        </div>
       </div>
     </>
   )

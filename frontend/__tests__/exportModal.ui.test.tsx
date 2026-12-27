@@ -175,7 +175,7 @@ describe('many', () => {
     expect(Object.keys(await unzip(downloads()[0]))).toEqual(['kickoff.docx', 'Weekly.docx'])
     expect(onExported).toHaveBeenLastCalledWith(new Set(['review', 'notes']))
     // What comes next belongs with what was downloaded.
-    expect(screen.getByRole('radio', { name: 'TXT' })).toBeDisabled()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
 
     fetchMock.mockClear()
     // The same name as one in the first ZIP.
