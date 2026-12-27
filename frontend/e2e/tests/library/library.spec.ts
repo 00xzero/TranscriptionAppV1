@@ -184,3 +184,29 @@ test('a long name never covers the buttons beside it', { tag: '@full' }, async (
     expect(covered, `covered at ${width} pixels wide`).toEqual([])
   }
 })
+
+test("on a phone, the sidebar's icon opens the tree, down to a sub-project and to Unfiled", async ({ page }) => {
+  await newProject(page, 'Research')
+  await page.getByRole('main').getByRole('link', { name: /Research/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Research' })).toBeVisible()
+  await page.getByRole('button', { name: 'New Project' }).first().click()
+  const naming = page.getByRole('dialog', { name: 'New Project' })
+  await naming.getByRole('textbox', { name: 'Project name' }).fill('Interviews')
+  await naming.getByRole('button', { name: 'Create' }).click()
+  await expect(naming).toBeHidden()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const drawer = page.getByRole('dialog', { name: 'Projects' })
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
+  await drawer.getByRole('button', { name: 'Expand Research' }).click()
+  await drawer.getByRole('link', { name: /^Interviews/ }).click()
+  await expect(drawer).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: 'Interviews' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Projects', exact: true }).click()
+  await expect(drawer.getByRole('link', { name: /^Interviews/ })).toHaveAttribute('aria-current', 'page')
+  await drawer.getByRole('link', { name: /^Unfiled/ }).click()
+  await expect(page).toHaveURL('/unfiled')
+  await expect(drawer).toBeHidden()
+})

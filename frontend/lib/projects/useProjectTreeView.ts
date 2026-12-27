@@ -1,47 +1,44 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { Project } from '@/contracts/db'
 import { ancestorsOf, type ProjectTree } from '@/core/projects/tree'
 
 export type VisibleProjectNode = { project: Project; depth: number }
 
-function revealedIds(tree: ProjectTree, id: string | null, includeSelf: boolean): string[] {
-  if (!id || !tree.byId.has(id)) return []
-  const ids = (ancestorsOf(tree, id) ?? []).map((project) => project.id)
-  return includeSelf ? [...ids, id] : ids
+function revealedIds(tree: ProjectTree, id: string | null): string[] {
+  return id ? (ancestorsOf(tree, id) ?? []).map((project) => project.id) : []
 }
 
 /**
  * Expand/collapse and search state for rendering a project tree, excluding
- * projects that are being deleted. `revealId` is expanded into view once it
+ * projects that are being deleted. The folders above `revealId` open once it
  * resolves in the tree; the user stays free to collapse it afterwards.
  */
 export function useProjectTreeView(
   tree: ProjectTree,
-  revealId: string | null,
-  { expandRevealed = false }: { expandRevealed?: boolean } = {}
+  revealId: string | null
 ) {
   const [query, setQuery] = useState('')
   const revealKey = revealId && tree.byId.has(revealId) ? revealId : null
   const [expanded, setExpanded] = useState(
-    () => new Set(revealedIds(tree, revealKey, expandRevealed))
+    () => new Set(revealedIds(tree, revealKey))
   )
   const [lastRevealKey, setLastRevealKey] = useState(revealKey)
 
   if (lastRevealKey !== revealKey) {
     setLastRevealKey(revealKey)
-    setExpanded(new Set([...expanded, ...revealedIds(tree, revealKey, expandRevealed)]))
+    setExpanded(new Set([...expanded, ...revealedIds(tree, revealKey)]))
   }
 
-  const setNodeExpanded = (id: string, next: boolean | 'toggle') => {
+  const setNodeExpanded = useCallback((id: string, next: boolean | 'toggle') => {
     setExpanded((current) => {
       const updated = new Set(current)
       if (next === true || (next === 'toggle' && !current.has(id))) updated.add(id)
       else updated.delete(id)
       return updated
     })
-  }
+  }, [])
 
   const available = useMemo(
     () => new Set([...tree.byId.values()].filter((project) => !project.deleting_at).map((project) => project.id)),

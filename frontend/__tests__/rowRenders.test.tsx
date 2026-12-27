@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { FolderOpen } from 'lucide-react'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
 import UnfiledPage from '@/app/(app)/unfiled/page'
 import { PeopleListView } from '@/components/People/PeopleListView'
+import { SidebarProjects } from '@/components/SidebarProjects'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { PeopleDirectory, TranscriptSummary } from '@/contracts/db'
+import type { PeopleDirectory, Project, TranscriptSummary } from '@/contracts/db'
 import { PeopleDirectoryProvider } from '@/lib/people/PeopleDirectoryContext'
-import { ProjectsProvider, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { ProjectsProvider, useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import {
   fetchPeopleDirectory, fetchProjects, fetchTagsSnapshot, fetchTranscriptSummaries,
 } from '@/lib/supabase/queries'
@@ -44,6 +46,12 @@ vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => { mockDrawn(children); return null },
 }))
 
+// A row of the project tree draws its folder.
+vi.mock('lucide-react', async () => ({
+  ...(await vi.importActual('lucide-react')),
+  Folder: () => { mockDrawn('folder'); return null },
+}))
+
 const drawn = () => [...new Set(mockDrawn.mock.calls.map(([id]) => id))]
 const STAMP = '2026-12-01T00:00:00Z'
 const summary = (id: string, overrides: Partial<TranscriptSummary> = {}): TranscriptSummary => ({
@@ -55,7 +63,9 @@ let store: TagsStore
 let refetch: () => Promise<void>
 function Probe() {
   store = useTags()
-  refetch = useTranscriptsData().refetchTranscripts
+  const { refetchTranscripts } = useTranscriptsData()
+  const { refetchProjects } = useProjectsData()
+  refetch = async () => { await Promise.all([refetchTranscripts(), refetchProjects()]) }
   return null
 }
 
@@ -151,4 +161,36 @@ test('a person row redraws only when that person changed', async () => {
   await act(async () => { window.dispatchEvent(new Event('focus')) })
   expect(screen.getByText('Grace Murray')).toBeInTheDocument()
   expect(drawn()).toEqual(['GM'])
+})
+
+test('a row of the project tree redraws only when that project changed', async () => {
+  const project = (id: string, name: string): Project => ({
+    id, name, user_id: 'u1', parent_id: null, deleting_at: null, created_at: STAMP, updated_at: STAMP,
+  })
+  const projects = [project('p1', 'Research'), project('p2', 'Studio')]
+  vi.mocked(fetchProjects).mockImplementation(async () => projects.map((row) => ({ ...row })))
+  rows = [summary('one', { project_id: 'p1' })]
+  render(
+    <TooltipProvider>
+      <ProjectsProvider>
+        <TagsProvider><Probe /></TagsProvider>
+        <SidebarProjects
+          item={{ label: 'Projects', icon: FolderOpen, href: '/projects', at: () => null }}
+          pathname="/"
+          isCollapsed={false}
+          labelClass=""
+        />
+      </ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByRole('link', { name: 'Research 1 transcript' })
+  mockDrawn.mockClear()
+
+  await reloadAll()
+  expect(mockDrawn).not.toHaveBeenCalled()
+
+  rows = [...rows, summary('two', { project_id: 'p2' })]
+  await reloadAll()
+  expect(screen.getByRole('link', { name: 'Studio 1 transcript' })).toBeInTheDocument()
+  expect(mockDrawn).toHaveBeenCalledTimes(1)
 })

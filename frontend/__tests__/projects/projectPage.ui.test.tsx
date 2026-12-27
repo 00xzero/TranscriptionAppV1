@@ -264,20 +264,21 @@ describe('ProjectPage', () => {
     ])
   })
 
-  test('summarizes direct transcripts and nested projects in the header', () => {
+  test('says in the header how many transcripts are here, and how many with the sub-projects', () => {
     const child = makeProject({ id: 'child', name: 'Child', parent_id: 'current' })
     mockData(
       [makeCurrent(), child],
       [
         makeTranscript({ id: 'direct', project_id: 'current' }),
         makeTranscript({ id: 'nested', project_id: 'child' }),
+        makeTranscript({ id: 'nested-2', project_id: 'child' }),
       ]
     )
 
     render(<ProjectPage />)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Current' })).toBeInTheDocument()
-    expect(screen.getByText('1 transcript · 1 nested project')).toBeInTheDocument()
+    expect(screen.getByText('1 here · 3 including sub-projects')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Sub-projects' })).toBeInTheDocument()
     expect(screen.getByText('1 project')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Transcripts' })).toBeInTheDocument()

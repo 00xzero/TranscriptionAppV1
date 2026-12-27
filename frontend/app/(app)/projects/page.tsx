@@ -8,10 +8,7 @@ import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
 import { ProjectRow } from '@/components/Projects/ProjectRow'
 import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import {
-  descendantCount,
-  transcriptCountsByProject,
-} from '@/core/projects/tree'
+import { branchTotals } from '@/core/projects/tree'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
@@ -42,7 +39,7 @@ export default function ProjectsPage() {
   }
 
   const hasProjects = tree.roots.length > 0
-  const counts = transcriptCountsByProject(transcripts)
+  const totals = branchTotals(tree, transcripts)
 
   return (
     <>
@@ -59,8 +56,8 @@ export default function ProjectsPage() {
               <ProjectRow
                 key={project.id}
                 project={project}
-                directTranscriptCount={counts.get(project.id) ?? 0}
-                nestedProjectCount={descendantCount(tree, project.id)}
+                transcriptCount={totals.get(project.id)?.transcripts ?? 0}
+                nestedProjectCount={totals.get(project.id)?.projects ?? 0}
                 actions={(
                   <ProjectActionsMenu
                     project={project}
