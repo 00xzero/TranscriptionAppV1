@@ -146,13 +146,11 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
         <SelectionBar count={ticked.size} notShown={hidden.size} onShowSelected={showOnly} onClear={clearSelection}>
           <BarAction icon={<FolderInput className="h-4 w-4" aria-hidden="true" />} label="Move" onClick={() => actions.openMoveAll({ ...everyTicked(), onMoved: clearTicks })} />
           <BarAction
-            compact
             icon={<Download className="h-4 w-4" aria-hidden="true" />}
             label="Export"
             onClick={() => actions.openExportWith({ transcripts: everyTicked().transcripts, onExported: keep })}
           />
           <BarAction
-            compact
             icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
             label="Delete"
             className="text-ember-red dark:text-red-300"
