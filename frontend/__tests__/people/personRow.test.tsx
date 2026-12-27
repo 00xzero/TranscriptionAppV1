@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
+import { PeopleTable } from '@/components/People/PeopleTable'
 import { PersonRow } from '@/components/People/PersonRow'
 
 vi.mock('@/lib/recording/guardedNavigation', () => ({
@@ -17,11 +18,15 @@ const person = {
   hidden: false,
   transcript_count: 1,
   last_meeting_date: null, last_undated_at: null,
+  user_id: 'u1', organisation_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
 }
 
-describe('PersonRow link', () => {
+describe.each([
+  ['a row of the People table', <PeopleTable key="table" people={[person]} from={null} openPersonId={null} onOpen={vi.fn()} empty={null} />],
+  ['PersonRow', <PersonRow key="row" person={person} href="/people/person-a" onOpen={vi.fn()} />],
+])('the link of %s', (_name, element) => {
   const renderRow = () => {
-    render(<PersonRow person={person} href="/people/person-a" onOpen={vi.fn()} />)
+    render(element)
     return screen.getByRole('link')
   }
 

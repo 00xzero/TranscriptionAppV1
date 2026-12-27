@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, Search } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
-import { AppearanceList } from '@/components/People/AppearanceList'
+import { AppearanceTable } from '@/components/People/AppearanceTable'
 import { TryAgainLink } from '@/components/ui/try-again'
 import { PersonHeading, PersonHeadingSkeleton } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
@@ -65,7 +65,7 @@ function isTextEntry(target: EventTarget): boolean {
  * Where it is lives in the address (`route`), so browser Back and Forward step
  * through it and coming back from a transcript finds it as it was left: the
  * screen and person from the address, the filter, the unnamed voices section
- * and both scroll positions from the view saved for that history entry.
+ * both scroll positions and the transcripts' order from the view saved for that history entry.
  *
  * Mount it only while the address has it open, keyed by project id, so each
  * opening loads afresh. `onLoaded` hears the speaker total of every successful
@@ -93,14 +93,14 @@ export function ProjectPeopleDialog({ project, tree, branchTranscripts, returnFo
 
   // Each step shows its own saved view: the one it opened on, then whichever
   // the route hands over as Back, Forward or a choice moves to another entry.
-  // A person's scroll changes only when arriving on a person, so the screen
+  // A person's scroll and order change only when arriving on a person, so the screen
   // sliding away is never seen to jump.
   const [listRestore, setListRestore] = useState({ view: initial, seq: 0 })
-  const [personRestore, setPersonRestore] = useState({ position: initialPersonId ? initial.personScroll : 0, seq: 0 })
+  const [personRestore, setPersonRestore] = useState({ view: initial, seq: 0 })
   const { subscribeRestore } = route
   useEffect(() => subscribeRestore((view, toPerson) => {
     setListRestore((current) => ({ view, seq: current.seq + 1 }))
-    if (toPerson) setPersonRestore((current) => ({ position: view.personScroll, seq: current.seq + 1 }))
+    if (toPerson) setPersonRestore((current) => ({ view, seq: current.seq + 1 }))
   }), [subscribeRestore])
 
   // The person stays drawn after Back, so their screen is still full as it
@@ -185,7 +185,7 @@ export function ProjectPeopleDialog({ project, tree, branchTranscripts, returnFo
         }}
         // On the person screen the dialog is named and described by that person.
         {...(showingPerson && person ? { 'aria-labelledby': headingId, 'aria-describedby': `${headingId}-summary` } : {})}
-        className={cn('top-[8vh] flex h-[min(640px,84vh)] w-[640px] max-w-[92vw] flex-col overflow-hidden p-0', noEntrance)}
+        className={cn('top-[8vh] flex h-[min(640px,84vh)] w-[800px] max-w-[92vw] flex-col overflow-hidden p-0', noEntrance)}
       >
         {/* Both screens stay fully drawn and move as one strip, so the one coming
             back is seen arriving rather than fading up from nothing. Under
@@ -234,8 +234,8 @@ export function ProjectPeopleDialog({ project, tree, branchTranscripts, returnFo
                 headingId={headingId}
                 backRef={backRef}
                 onBack={route.backToList}
-                scrollRestore={personRestore}
-                onScrolled={(personScroll) => route.updateView({ personScroll })}
+                restore={personRestore}
+                onViewChange={route.updateView}
               />
             )}
           </div>
@@ -480,7 +480,7 @@ function UnnamedVoices({ project, tree, voices, open, onOpenChange }: {
  * by id, and the heading holds its shape until the person arrives.
  */
 function PersonScreen({
-  project, tree, personId, person, peopleError, onRetryPeople, headingId, backRef, onBack, scrollRestore, onScrolled,
+  project, tree, personId, person, peopleError, onRetryPeople, headingId, backRef, onBack, restore, onViewChange,
 }: {
   project: Project
   tree: ProjectTree
@@ -492,9 +492,9 @@ function PersonScreen({
   headingId: string
   backRef: RefObject<HTMLButtonElement | null>
   onBack: () => void
-  /** The scroll to show, and which step asked for it. */
-  scrollRestore: { position: number; seq: number }
-  onScrolled: (scrollTop: number) => void
+  /** The scroll and order to show, and which step asked for them. */
+  restore: { view: PeopleDialogView; seq: number }
+  onViewChange: (change: Partial<PeopleDialogView>) => void
 }) {
   const dates = useDates()
   // Keyed by person by the caller: a new person starts from skeleton rows and
@@ -507,7 +507,14 @@ function PersonScreen({
   )
   const totals = rows ? appearanceTotals(rows) : null
   const bodyRef = useRef<HTMLDivElement>(null)
-  useRestoreScroll(bodyRef, scrollRestore.position, scrollRestore.seq, rows !== null)
+  const [sort, setSort] = useState(restore.view.personSort)
+  // In the same render, so the scroll lands on the rows in the order it was made in.
+  const [shownSeq, setShownSeq] = useState(restore.seq)
+  if (restore.seq !== shownSeq) {
+    setShownSeq(restore.seq)
+    setSort(restore.view.personSort)
+  }
+  useRestoreScroll(bodyRef, restore.view.personScroll, restore.seq, rows !== null)
 
   return (
     <>
@@ -559,16 +566,22 @@ function PersonScreen({
       </div>
       <div
         ref={bodyRef}
-        onScroll={(event) => onScrolled(event.currentTarget.scrollTop)}
-        className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4"
+        onScroll={(event) => onViewChange({ personScroll: event.currentTarget.scrollTop })}
+        className="min-h-0 flex-1 overflow-y-auto px-5 pb-5"
       >
-        <AppearanceList
+        <AppearanceTable
+          label={`Transcripts with ${person?.name ?? 'this person'} in ${project.name}`}
           rows={rows}
           error={appearances.error}
           onRetry={appearances.reload}
           empty={<>{person?.name ?? 'This person'} isn&apos;t in any transcript in {project.name} any more.</>}
-          projectLabel={(projectId) => transcriptProjectLabel(tree, projectId, project.id)}
-          action={() => <RowChevron />}
+          tree={tree}
+          sort={sort}
+          onSort={(next) => {
+            setSort(next)
+            onViewChange({ personSort: next })
+          }}
+          showProject={branch.size > 1}
         />
       </div>
     </>

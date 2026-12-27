@@ -8,7 +8,7 @@ Other tabs follow transcripts and projects by signal and reload. Statement trigg
 
 ## Prefetching
 
-Navigation uses links (`GuardedLink`), not buttons with a router push, so Next has the page before the click. A route with an `[id]` is not prefetched usefully unless the link says `prefetch`; `PersonRow` does once the pointer or keyboard focus reaches it, not for every row on screen, since its page is all client code. Editor links don't: that would read the database ahead of the click and could open with an old title.
+Navigation uses links (`GuardedLink`), not buttons with a router push, so Next has the page before the click. A route with an `[id]` is not prefetched usefully unless the link says `prefetch`; a person's row does once the pointer or keyboard focus reaches it, not for every row on screen, since its page is all client code. Editor links don't: that would read the database ahead of the click and could open with an old title.
 
 ## When a list can't be read
 
@@ -18,7 +18,7 @@ A Try again hands its button the read's promise (`useBusyAction`, through `Error
 
 ## Long lists
 
-Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptTableRow`, `ProjectTableRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
+Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptTableRow`, `ProjectTableRow`, `PersonTableRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
 
 Text that depends on the time or the reader's time zone (row ages, the Library greeting, the editor's date) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering.
 
@@ -39,7 +39,13 @@ All Transcripts, Unfiled and a project's Transcripts are a `TranscriptList`: a s
 
 A popover or menu over the rows is modal: otherwise a tap that closes it on a phone also opens the row under the finger.
 
-`ProjectTable` is the same pattern for projects, on `/projects` and for a project's sub-projects. Its counts and latest meeting day come from `branchTotals`, so they include every sub-project but one being deleted. `/projects` lists the top level, and a search looks at every project and says where each one is. Both tables share their headings and row parts (`components/ui/table.tsx`) and how they are measured (`lib/hooks/useFit.ts`).
+`ProjectTable` is the same pattern for projects, on `/projects` and for a project's sub-projects. Its counts and latest meeting day come from `branchTotals`, so they include every sub-project but one being deleted. `/projects` lists the top level, and a search looks at every project and says where each one is. The tables share their headings and row parts (`components/ui/table.tsx`) and how they are measured (`lib/hooks/useFit.ts`).
+
+Every table but the transcripts' is a `SortedTable`: headings that sort, over rows the caller has put in order.
+
+**People.** The People table, and `AppearanceTable` for the transcripts in a person's dialog, on the People page and in a project's people dialog. `core/people/directory.ts` sorts both. In a dialog the headings stick to the top of its own scroller (its own `--header-height`). `AppearanceTable` measures the box around the table, which is there while the rows load: they are then drawn as they arrive, so a dialog can put its scroll back. `lastSeenDay` gives the day of a person's latest meeting. A count above 0 with no day means it isn't known, and says so.
+
+The filter's menu also has Show hidden people (`toggle`) and leads to **Manage organisations**, the same idea as Manage tags. A write there goes into the directory at once, before the list is read again. A field in a dialog that can sit low on a phone uses `useAboveKeyboard`, so the dialog ends above the keyboard.
 
 Starting a transcript lives in `ProjectsProvider` (`useTranscriptStarts`), so a start under way, and the key of one whose answer was lost, survive going to another page. It counts as under way until the list has been read again. A failed start is a toast. The Failed box reads its reason each time it opens. The Move and Delete dialogs belong to the page, not the list, which goes with its last transcript while the request may still fail.
 

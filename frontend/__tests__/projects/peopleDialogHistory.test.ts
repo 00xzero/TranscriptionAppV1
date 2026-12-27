@@ -80,10 +80,11 @@ describe('what the dialog steps do', () => {
 
 describe('saved views', () => {
   test('are read back defensively', () => {
-    expect(readView({ query: 'ada', voicesOpen: true, listScroll: 120, personScroll: 40 }))
-      .toEqual({ query: 'ada', voicesOpen: true, listScroll: 120, personScroll: 40 })
-    expect(readView({ query: 'ada', voicesOpen: true, listScroll: -5, personScroll: 'x' }))
-      .toEqual({ query: 'ada', voicesOpen: true, listScroll: 0, personScroll: 0 })
+    const personSort = { id: 'speaking', desc: false }
+    expect(readView({ query: 'ada', voicesOpen: true, listScroll: 120, personScroll: 40, personSort }))
+      .toEqual({ query: 'ada', voicesOpen: true, listScroll: 120, personScroll: 40, personSort })
+    expect(readView({ query: 'ada', voicesOpen: true, listScroll: -5, personScroll: 'x', personSort: { id: 'x', desc: true } }))
+      .toEqual({ query: 'ada', voicesOpen: true, listScroll: 0, personScroll: 0, personSort: { id: 'date', desc: true } })
     expect(readView({ voicesOpen: true })).toBeNull()
     expect(readView('nonsense')).toBeNull()
   })

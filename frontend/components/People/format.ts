@@ -18,10 +18,11 @@ export function formatShare(share: number): string {
  * How long someone spoke in a transcript and their share of all its speaking:
  * `15 mins · 21% of the talking`. A share under half a percent reads `<1%`;
  * with no speaking time known for the transcript, only the time is shown.
+ * `short` leaves the last words to a column's heading.
  */
-export function formatTalk(talkMs: number, transcriptTalkMs: number): string {
+export function formatTalk(talkMs: number, transcriptTalkMs: number, short = false): string {
   const time = formatDuration(talkMs / 1000) ?? ''
   const share = talkShare(talkMs, transcriptTalkMs)
   if (share === null) return time
-  return `${time} · ${share === 0 && talkMs > 0 ? '<1%' : `${share}%`} of the talking`
+  return `${time} · ${share === 0 && talkMs > 0 ? '<1%' : `${share}%`}${short ? '' : ' of the talking'}`
 }

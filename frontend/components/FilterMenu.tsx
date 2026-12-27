@@ -36,10 +36,22 @@ export type FilterKind<K extends string = string> = {
   manage?: { label: string; onSelect: () => void }
 }
 
+/** Something the list leaves out until it is asked for. */
+export type FilterToggle = {
+  /** Its item in the menu. */
+  label: string
+  /** Its label while it is on. */
+  onLabel: string
+  count: number
+  on: boolean
+  onChange: (on: boolean) => void
+}
+
 type FilterProps<K extends string> = {
   kinds: readonly FilterKind<K>[]
   selected: Readonly<Record<K, readonly string[]>>
   onChange: (kind: K, values: readonly string[]) => void
+  toggle?: FilterToggle
   /** The Filter button, which gets the focus when a label it had goes. */
   button: RefObject<HTMLButtonElement | null>
 }
@@ -48,10 +60,11 @@ const ITEM = 'min-h-9 gap-2.5 px-3 py-1.5 text-[13px] justify-start focus:bg-sub
 const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60'
 
 /** Opens a menu of what the list can be filtered by, and says how many kinds are on. */
-export function FilterButton<K extends string>({ kinds, selected, onChange, button }: FilterProps<K>) {
-  const on = kinds.filter(({ kind }) => selected[kind].length > 0).length
+export function FilterButton<K extends string>(props: FilterProps<K>) {
+  const { kinds, selected, toggle, button } = props
+  const on = kinds.filter(({ kind }) => selected[kind].length > 0).length + (toggle?.on ? 1 : 0)
   return (
-    <FilterMenu kinds={kinds} selected={selected} onChange={onChange} button={button}>
+    <FilterMenu {...props}>
       <Button
         ref={button}
         data-filter-button=""
@@ -70,18 +83,18 @@ export function FilterButton<K extends string>({ kinds, selected, onChange, butt
 
 /** The filters that are on, one label for each kind: a press changes it, its cross takes it off. */
 export function FilterLabels<K extends string>({ onClear, ...props }: FilterProps<K> & { onClear: () => void }) {
-  const { kinds, selected, onChange, button } = props
+  const { kinds, selected, onChange, toggle, button } = props
   // A label stays while its menu is open, also with nothing left ticked in it.
   const [open, setOpen] = useState<K | null>(null)
   const on = kinds.filter(({ kind }) => selected[kind].length > 0 || open === kind)
-  if (on.length === 0) return null
+  if (on.length === 0 && !toggle?.on) return null
   return (
     <div role="group" aria-label="Filters on" className="flex flex-wrap items-center gap-2">
       {on.map(({ kind, label, choices }) => {
         const chosen = choices.filter(({ value }) => selected[kind].includes(value))
         const text = chosen.length === 0 ? 'Any' : chosen.length > 2 ? `${chosen.length} selected` : chosen.map((choice) => choice.path ?? choice.label).join(' or ')
         return (
-          <span key={kind} className="inline-flex h-7 max-w-full items-stretch overflow-hidden rounded-sm border border-border bg-control text-xs pointer-coarse:h-9">
+          <span key={kind} className={LABEL}>
             <FilterMenu {...props} start={kind} onOpenChange={(next) => setOpen(next ? kind : null)}>
               <button
                 type="button"
@@ -93,17 +106,16 @@ export function FilterLabels<K extends string>({ onClear, ...props }: FilterProp
                 <span className="truncate">{text}</span>
               </button>
             </FilterMenu>
-            <button
-              type="button"
-              aria-label={`Remove ${label.toLowerCase()} filter`}
-              className={cn('flex w-[26px] shrink-0 items-center justify-center border-l border-border text-muted hover:bg-subtle-hover hover:text-foreground focus-visible:ring-inset pointer-coarse:w-9', RING)}
-              onClick={() => { onChange(kind, []); button.current?.focus() }}
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-            </button>
+            <LabelCross name={`Remove ${label.toLowerCase()} filter`} onClick={() => { onChange(kind, []); button.current?.focus() }} />
           </span>
         )
       })}
+      {toggle?.on && (
+        <span className={LABEL}>
+          <span className="flex min-w-0 items-center px-2.5"><span className="truncate">{toggle.onLabel}</span></span>
+          <LabelCross name={`Remove “${toggle.onLabel}”`} onClick={() => { toggle.onChange(false); button.current?.focus() }} />
+        </span>
+      )}
       <Button size="sm" variant="ghost" className="px-2 py-1" onClick={() => { onClear(); button.current?.focus() }}>
         Clear all
       </Button>
@@ -111,15 +123,34 @@ export function FilterLabels<K extends string>({ onClear, ...props }: FilterProp
   )
 }
 
+const LABEL = 'inline-flex h-7 max-w-full items-stretch overflow-hidden rounded-sm border border-border bg-control text-xs pointer-coarse:h-9'
+
+function LabelCross({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      className={cn('flex w-[26px] shrink-0 items-center justify-center border-l border-border text-muted hover:bg-subtle-hover hover:text-foreground focus-visible:ring-inset pointer-coarse:w-9', RING)}
+      onClick={onClick}
+    >
+      <X className="h-3 w-3" aria-hidden="true" />
+    </button>
+  )
+}
+
 const Dot = ({ color }: { color: string }) => (
   <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+)
+
+const Ticked = ({ on }: { on: boolean }) => (
+  <Check aria-hidden="true" className={cn('h-4 w-4 shrink-0', !on && 'invisible')} />
 )
 
 /**
  * The menu: the kinds, then the choices of the one picked, in the same box, so
  * it works in the width of a phone. It stays open while choices are ticked.
  */
-function FilterMenu<K extends string>({ kinds, selected, onChange, button, start = null, onOpenChange, children }: FilterProps<K> & {
+function FilterMenu<K extends string>({ kinds, selected, onChange, toggle, button, start = null, onOpenChange, children }: FilterProps<K> & {
   /** Opens on this kind's choices. */
   start?: K | null
   onOpenChange?: (open: boolean) => void
@@ -161,7 +192,8 @@ function FilterMenu<K extends string>({ kinds, selected, onChange, button, start
         className={cn('max-h-[min(26rem,var(--radix-dropdown-menu-content-available-height))] max-w-[calc(100vw-16px)] overflow-y-auto', current ? 'w-72' : 'w-52')}
         onKeyDown={(event) => {
           const item = (event.target as HTMLElement).dataset.item
-          if (event.key === 'ArrowRight' && !current && item) go(item as K, '')
+          const kind = kinds.find((entry) => entry.kind === item)?.kind
+          if (event.key === 'ArrowRight' && !current && kind) go(kind, '')
           else if (event.key === 'ArrowLeft' && current) go(null, current.kind)
           else return
           event.preventDefault()
@@ -206,6 +238,21 @@ function FilterMenu<K extends string>({ kinds, selected, onChange, button, start
                 <ChevronRight className="-mr-1 h-3.5 w-3.5 text-muted" aria-hidden="true" />
               </DropdownMenuItem>
             ))}
+            {toggle && (
+              <>
+                {kinds.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuCheckboxItem
+                  data-item="toggle"
+                  checked={toggle.on}
+                  className={ITEM}
+                  onSelect={(event) => { event.preventDefault(); toggle.onChange(!toggle.on) }}
+                >
+                  <Ticked on={toggle.on} />
+                  <span className="flex-1">{toggle.label}</span>
+                  <span className="text-xs tabular-nums text-muted">{toggle.count}</span>
+                </DropdownMenuCheckboxItem>
+              </>
+            )}
           </>
         )}
       </DropdownMenuContent>
@@ -235,7 +282,7 @@ function Choices<K extends string>({ label, choices, counts, single, none, manag
       style={{ paddingLeft: 12 + Math.min(depth, 6) * 18 }}
       onSelect={(event) => { event.preventDefault(); toggle(value) }}
     >
-      <Check aria-hidden="true" className={cn('h-4 w-4 shrink-0', !selected.includes(value) && 'invisible')} />
+      <Ticked on={selected.includes(value)} />
       {color && <Dot color={color} />}
       <span title={path ?? name} className="min-w-0 flex-1 truncate">{name}{path && <span className="sr-only"> ({path})</span>}</span>
       <span className="shrink-0 text-xs tabular-nums text-muted">{count.get(value) ?? 0}</span>

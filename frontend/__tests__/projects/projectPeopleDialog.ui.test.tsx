@@ -65,7 +65,7 @@ function deferred<T>() {
 }
 
 /** The page's part: the header button, and the dialog mounted while the address has it open. */
-function Harness({ onLoaded = vi.fn() }: { onLoaded?: (total: number) => void }) {
+function Harness({ onLoaded = vi.fn(), project = root }: { onLoaded?: (total: number) => void; project?: typeof root }) {
   const route = usePeopleDialogRoute()
   const pill = useRef<HTMLButtonElement>(null)
   return (
@@ -74,7 +74,7 @@ function Harness({ onLoaded = vi.fn() }: { onLoaded?: (total: number) => void })
       {route.screen.kind !== 'closed' && (
         <ProjectPeopleDialog
           key="root"
-          project={root}
+          project={project}
           tree={tree}
           branchTranscripts={branchTranscripts}
           returnFocusRef={pill}
@@ -189,9 +189,11 @@ describe('ProjectPeopleDialog', () => {
     // Only transcripts inside the folder; a nested one names its sub-project.
     expect(await screen.findByTestId('appearance-t-root')).toBeInTheDocument()
     expect(screen.queryByTestId('appearance-t-outside')).not.toBeInTheDocument()
-    expect(screen.getByTestId('appearance-t-child')).toHaveTextContent('Morning Alignment ·')
-    expect(screen.getByTestId('appearance-t-root')).not.toHaveTextContent('Northwind ·')
-    expect(screen.getByTestId('appearance-t-root')).toHaveTextContent('2 mins · 25% of the talking')
+    const projectOf = (id: string) => within(within(screen.getByTestId(`appearance-${id}`)).getAllByRole('cell')[1]).getByRole('link')
+    expect(projectOf('t-child')).toHaveTextContent('Morning Alignment')
+    expect(projectOf('t-child')).toHaveAttribute('title', 'Northwind / Morning Alignment')
+    expect(projectOf('t-root')).toHaveTextContent('Northwind')
+    expect(screen.getByTestId('appearance-t-root')).toHaveTextContent('2 mins · 25%')
     expect(screen.getByRole('link', { name: /^Risk assessment/ })).toHaveAttribute('href', '/editor/t-root')
     // The summary counts the rows shown: the two in the folder, not the one outside.
     expect(screen.getByText(/^2 transcripts in Northwind · 4 mins speaking · last heard /)).toBeInTheDocument()
@@ -199,6 +201,16 @@ describe('ProjectPeopleDialog', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/2 transcripts in Northwind/)
     // Looking only: no remove button.
     expect(screen.queryByRole('button', { name: /Remove Alice/ })).not.toBeInTheDocument()
+  })
+
+  test.each([
+    ['has a Project column where the project has sub-projects', root, ['Transcript', 'Project', 'Date', 'Speaking']],
+    ['has none where it has not', child, ['Transcript', 'Date', 'Speaking']],
+  ])('a person’s transcripts: %s', async (_name, project, headings) => {
+    arriveAt(`?people=${ALICE}`)
+    mockFetchAppearances.mockResolvedValue([appearance('t-child', 'child', 'Morning alignment 14.10')])
+    render(<Harness project={project} />)
+    expect((await screen.findAllByRole('columnheader')).map((cell) => cell.textContent)).toEqual(headings)
   })
 
   test('the summary follows the rows it sits above, even when the people list read differently', async () => {
@@ -651,7 +663,7 @@ describe('ProjectPeopleDialog', () => {
 
       await user.click(screen.getByTestId(`person-row-${ALICE}`))
 
-      expect(savedViews()[currentEntry()]).toEqual({ query: 'Ali', voicesOpen: true, listScroll: 0, personScroll: 0 })
+      expect(savedViews()[currentEntry()]).toEqual({ query: 'Ali', voicesOpen: true, listScroll: 0, personScroll: 0, personSort: { id: 'date', desc: true } })
     })
 
     test('a Back straight after scrolling still saves the step being left, under its own id', async () => {
@@ -762,6 +774,32 @@ describe('ProjectPeopleDialog', () => {
 
       await waitFor(() => expect(personBody.scrollTop).toBe(0))
       expect(savedViews()[currentEntry()]?.personScroll).toBe(0)
+    })
+
+    test("a person's transcripts come back in the order chosen, and start by date when opened anew", async () => {
+      const user = userEvent.setup()
+      mockFetchAppearances.mockResolvedValue([
+        { ...appearance('t-new', 'root', 'New'), created_at: '2026-10-14T00:00:00Z' },
+        { ...appearance('t-long', 'root', 'Long'), talk_ms: 300_000 },
+      ])
+      const rows = () => screen.getAllByTestId(/^appearance-/).map((row) => row.dataset.testid)
+      const { unmount } = render(<Harness />)
+      await user.click(await screen.findByTestId(`person-row-${ALICE}`))
+      await screen.findByTestId('appearance-t-new')
+      expect(rows()).toEqual(['appearance-t-new', 'appearance-t-long'])
+      await user.click(screen.getByRole('button', { name: 'Speaking' }))
+      expect(rows()).toEqual(['appearance-t-long', 'appearance-t-new'])
+
+      // To a transcript and back.
+      unmount()
+      render(<Harness />)
+      await screen.findByTestId('appearance-t-new')
+      expect(rows()).toEqual(['appearance-t-long', 'appearance-t-new'])
+
+      await user.click(screen.getByRole('button', { name: 'People in Northwind' }))
+      await screen.findByRole('dialog', { name: 'People in Northwind' })
+      await user.click(screen.getByTestId(`person-row-${ALICE}`))
+      await waitFor(() => expect(rows()).toEqual(['appearance-t-new', 'appearance-t-long']))
     })
 
     test('a failed load of the transcripts keeps the scroll to restore after Try again', async () => {
