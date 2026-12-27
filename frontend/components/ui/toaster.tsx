@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from 'react'
+import { GuardedLink } from '@/lib/recording/guardedNavigation'
+import { cn } from '@/lib/utils'
 import {
   Toast,
   ToastAction,
@@ -17,6 +19,8 @@ export interface ToastOptions {
   /** Auto-dismiss delay; defaults to 5s. */
   durationMs?: number
   action?: { label: string; onClick: () => void }
+  /** A page to go to, before the action. */
+  link?: { label: string; href: string }
   /** Keep recoverable editor text with this toast until explicit dismissal. */
   recovery?: { texts: readonly string[]; previews: readonly string[] }
 }
@@ -27,6 +31,7 @@ interface ToastItem extends ToastOptions {
 }
 
 const REMOVE_DELAY_MS = 200
+const ACTION = 'max-w-full rounded-sm border border-current px-2 py-1 text-sm font-semibold'
 
 // Module-level store so any client code can fire a toast via `toast()` without a
 // context/provider in scope, and without re-rendering the whole app subtree (only
@@ -41,6 +46,14 @@ function emit(): void {
 
 export function retainedToastTexts(): string[] {
   return items.flatMap((item) => item.open ? item.recovery?.texts ?? [] : [])
+}
+
+/**
+ * Closes every toast that offers to do something. For a change of account:
+ * what they would do belongs to the one before. Text being kept stays.
+ */
+export function closeActionToasts(): void {
+  for (const item of items) if (item.open && (item.action || item.link) && !item.recovery) setOpen(item.id, false)
 }
 
 /** Returns a dismiss function for notices that move into another UI surface. */
@@ -152,13 +165,22 @@ export function Toaster(): React.JSX.Element {
                   onClick={() => setOpen(item.id, false)}>Close</button>
               </div>
             </>
-          ) : item.action ? (
-            <ToastAction altText={item.action.label} asChild>
-              <button type="button" className="mt-2 rounded-sm border border-current px-2 py-1 text-sm font-semibold"
-                onClick={() => { item.action?.onClick(); setOpen(item.id, false) }}>
-                {item.action.label}
-              </button>
-            </ToastAction>
+          ) : (item.link || item.action) ? (
+            // Pressing either closes the toast (ToastAction).
+            <div className="mt-2 flex flex-wrap gap-2">
+              {item.link && (
+                <ToastAction altText={item.link.label} asChild>
+                  <GuardedLink href={item.link.href} prefetch={false} title={item.link.label} className={cn(ACTION, 'truncate')}>
+                    {item.link.label}
+                  </GuardedLink>
+                </ToastAction>
+              )}
+              {item.action && (
+                <ToastAction altText={item.action.label} asChild>
+                  <button type="button" className={ACTION} onClick={item.action.onClick}>{item.action.label}</button>
+                </ToastAction>
+              )}
+            </div>
           ) : null}
         </Toast>
       ))}

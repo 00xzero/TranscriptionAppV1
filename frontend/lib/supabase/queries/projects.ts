@@ -65,23 +65,29 @@ export async function renameProject(id: string, name: string): Promise<Project> 
     return data
 }
 
-export async function moveTranscriptToProject(
-    transcriptId: string,
-    projectId: string | null
-): Promise<string> {
-    const supabase = createClient()
-    const { data, error } = await supabase
-        .from('transcripts')
-        .update({ project_id: projectId })
-        .eq('id', transcriptId)
-        .select('id')
-        .single()
+/** Longer than the database gives a statement, so that a slow answer is still heard. */
+const MOVE_LIMIT_MS = 20_000
 
-    if (error) throw error
-    if (!data || data.id !== transcriptId) {
-        throw new Error('The transcript could not be moved because it is no longer available.')
+/**
+ * Gives up on a move that hears nothing, which its dialog or its Undo is
+ * waiting for. It may have gone through all the same: the error is one of an
+ * unknown outcome (`isUncertainOutcome`).
+ */
+async function withinMoveLimit<T>(send: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const limit = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Raced, not only aborted: the wait can also be for a sign-in token, before there is a request to abort.
+    const expired = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            reject(Object.assign(new Error('The move took too long to answer.'), { code: '' }))
+            limit.abort()
+        }, MOVE_LIMIT_MS)
+    })
+    try {
+        return await Promise.race([send(limit.signal), expired])
+    } finally {
+        clearTimeout(timer)
     }
-    return data.id
 }
 
 /**
@@ -93,10 +99,10 @@ export async function moveTranscriptToProject(
 export async function moveTranscripts(ids: string[], projectId: string | null): Promise<MoveTranscriptsResult> {
     // A function, so that the ids travel in the request's body: in an address,
     // a few hundred are more than a gateway may accept.
-    return callRpc('move_transcripts', {
+    return withinMoveLimit((signal) => callRpc('move_transcripts', {
         p_ids: [...new Set(ids)],
         p_project_id: projectId,
-    }, MoveTranscriptsResultSchema)
+    }, MoveTranscriptsResultSchema, signal))
 }
 
 /**
@@ -108,11 +114,11 @@ export async function returnTranscriptsToProject(
     from: string | null,
     to: string | null
 ): Promise<ReturnTranscriptsResult> {
-    return callRpc('return_transcripts_to_project', {
+    return withinMoveLimit((signal) => callRpc('return_transcripts_to_project', {
         p_ids: [...new Set(ids)],
         p_from: from,
         p_to: to,
-    }, ReturnTranscriptsResultSchema)
+    }, ReturnTranscriptsResultSchema, signal))
 }
 
 export async function fetchProjectBranchTranscriptCount(id: string): Promise<number> {

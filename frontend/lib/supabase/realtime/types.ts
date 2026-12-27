@@ -15,13 +15,16 @@ export interface UseLiveListOptions<T> {
     initialData?: T[]
 }
 
-/** What the signal channel asks of a list. Stable within a scope. */
+export type ReloadReason = 'signal' | 'connected' | 'write'
+
+/** What the signal channel, and a write that must be followed, ask of a list. Stable within a scope. */
 export interface ListReloads {
     /**
-     * The list changed elsewhere (`signal`), or changes may have been missed
-     * (`connected`). It stays due until a read that started later succeeds.
+     * The list changed elsewhere (`signal`), changes may have been missed
+     * (`connected`), or this tab changed it (`write`). It stays due until a
+     * read that started later succeeds.
      */
-    requestReload: (reason: 'signal' | 'connected') => void
+    requestReload: (reason: ReloadReason) => void
     /** An ordinary read, unless one is already running or due. */
     poll: () => void
 }

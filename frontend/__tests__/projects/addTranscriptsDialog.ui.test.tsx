@@ -17,7 +17,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 describe('AddTranscriptsDialog', () => {
   test('excludes direct members, searches, shows paths, and batches selected ids', async () => {
     const user = userEvent.setup()
-    const addTranscripts = vi.fn().mockResolvedValue({ moved: [{ id: 'other', from_project_id: null }], already_there: [], missing: [] })
+    const moveTranscripts = vi.fn().mockResolvedValue({ moved: [{ id: 'other', from_project_id: null }], already_there: [], missing: [] })
     const source = makeProject({ id: 'source', name: 'Source' })
     const deleting = makeProject({
       id: 'deleting',
@@ -34,7 +34,7 @@ describe('AddTranscriptsDialog', () => {
         makeTranscript({ id: 'unfiled', title: 'Another note' }),
         makeTranscript({ id: 'deleting-note', title: 'Deletion in progress', project_id: 'deleting' }),
       ],
-      addTranscripts,
+      moveTranscripts,
     })
 
     render(<AddTranscriptsDialog projectId="target" onClose={vi.fn()} />)
@@ -45,19 +45,19 @@ describe('AddTranscriptsDialog', () => {
     expect(screen.queryByText('Another note')).not.toBeInTheDocument()
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(addTranscripts).toHaveBeenCalledWith(['other'], 'target'))
+    await waitFor(() => expect(moveTranscripts).toHaveBeenCalledWith(['other'], 'target'))
   })
 
   test('closes quietly when adding is cancelled by a scope change', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    const addTranscripts = vi.fn().mockRejectedValue(new RealtimeScopeAbortError())
+    const moveTranscripts = vi.fn().mockRejectedValue(new RealtimeScopeAbortError())
     mockUseProjectsData.mockReturnValue({
       tree: buildProjectTree([]),
     })
     mockUseTranscriptsData.mockReturnValue({
       transcripts: [makeTranscript({ id: 'other', title: 'Research call' })],
-      addTranscripts,
+      moveTranscripts,
     })
     render(<AddTranscriptsDialog projectId="target" onClose={onClose} />)
 

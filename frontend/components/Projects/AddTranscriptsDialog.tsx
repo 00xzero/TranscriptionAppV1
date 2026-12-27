@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { pathLabel } from '@/core/projects/tree'
-import { mapProjectWriteError } from '@/lib/supabase/project-errors'
+import { mapMoveError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useDates } from '@/lib/settings/DateFormats'
@@ -47,7 +47,7 @@ export function AddTranscriptsDialog({
 }) {
   const { tree } = useProjectsData()
   const dates = useDates()
-  const { transcripts, addTranscripts } = useTranscriptsData()
+  const { transcripts, moveTranscripts } = useTranscriptsData()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [pending, setPending] = useState(false)
@@ -94,14 +94,14 @@ export function AddTranscriptsDialog({
     setPending(true)
     setError(null)
     try {
-      await addTranscripts([...selected], projectId)
+      await moveTranscripts([...selected], projectId)
       onClose()
     } catch (caught) {
       if (isRealtimeScopeAbortError(caught)) {
         onClose()
         return
       }
-      setError(mapProjectWriteError(caught))
+      setError(mapMoveError(caught))
     } finally {
       setPending(false)
     }

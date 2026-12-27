@@ -260,7 +260,7 @@ describe('TranscriptsPage', () => {
     deleteTranscript: mockDeleteTranscript,
     refetchTranscripts: mockRefetch,
   })
-  const titles = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
+  const titles = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent)
 
   test('a finished transcript opens; any other says where it stands', () => {
     listing(
@@ -281,12 +281,12 @@ describe('TranscriptsPage', () => {
       makeTranscript({ id: 'loose', title: 'Loose', duration_seconds: null }),
     )
     renderTranscriptsPage()
-    const filed = within(screen.getByRole('row', { name: /^Filed/ }))
+    const filed = within(screen.getByRole('row', { name: /^Select Filed/ }))
     expect(filed.getByText('Mar 8, 2025')).toBeInTheDocument()
     expect(filed.getByText('1 hr 34 mins')).toBeInTheDocument()
     expect(filed.getByRole('link', { name: 'Mixes' })).toHaveAttribute('href', '/projects/p2')
     expect(filed.getByRole('link', { name: 'Mixes' })).toHaveAttribute('title', 'Studio / Mixes')
-    expect(within(screen.getByRole('row', { name: /^Loose/ })).getByText('Unfiled')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /^Select Loose/ })).getByText('Unfiled')).toBeInTheDocument()
   })
 
   test('starts newest first, and a heading sorts, then turns round', async () => {

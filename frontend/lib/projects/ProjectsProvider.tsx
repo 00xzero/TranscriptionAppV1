@@ -88,8 +88,8 @@ function useTranscriptsDataValue(
     transcriptError: transcriptData.error,
     transcriptConnectionStatus: connectionStatus,
     deleteTranscript: transcriptData.deleteTranscript,
-    moveTranscript: transcriptData.moveTranscript,
-    addTranscripts: transcriptData.addTranscripts,
+    moveTranscripts: transcriptData.moveTranscripts,
+    returnTranscripts: transcriptData.returnTranscripts,
     mutateTranscripts: transcriptData.mutate,
     refetchTranscripts: transcriptData.refetch,
   }), [authPending, connectionStatus, transcriptData])

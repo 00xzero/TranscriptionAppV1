@@ -15,6 +15,7 @@ import type {
     PendingFetch,
     RealtimeScopeAccess,
     RealtimeState,
+    ReloadReason,
     ReloadRequests,
     ScopedRevision,
     ScopedTimeout,
@@ -502,7 +503,7 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         }
     }, [applyMutation, queueReconciliation, scopeAccess, scopeEpoch])
 
-    const requestReload = useCallback((reason: 'signal' | 'connected') => {
+    const requestReload = useCallback((reason: ReloadReason) => {
         const runtime = scopeAccess.getRuntime()
         if (
             !runtime
@@ -515,7 +516,8 @@ export function useRealtimeReconciliation<T extends { id: string }>({
         // reads run one at a time, so it is newer than the list on screen, and
         // discarding it would freeze the list while changes keep coming.
         reloadsRef.current.requested += 1
-        queueReconciliation(scopeEpoch, reason === 'connected')
+        // Only signals come in bursts worth waiting out.
+        queueReconciliation(scopeEpoch, reason !== 'signal')
     }, [queueReconciliation, scopeAccess, scopeEpoch])
 
     /** Starts a fetch only when no other reconciliation is in flight. */

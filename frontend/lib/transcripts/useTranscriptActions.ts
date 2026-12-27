@@ -1,18 +1,30 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
 
-/** Which transcript, if any, a surface's single Move or Delete dialog is open for. */
+/** What a Move dialog is open for. It stays the same while the dialog is open, whatever the list does. */
+export type MoveRequest = {
+  transcripts: readonly TranscriptActionTarget[]
+  /** Those among them that the list isn't showing. */
+  notShown?: ReadonlySet<string>
+  /** Once they have moved. */
+  onMoved?: () => void
+}
+
+/** What a surface's single Move or Delete dialog is open for, if anything. */
 export function useTranscriptActions() {
-  const [moveTarget, setMoveTarget] = useState<TranscriptActionTarget | null>(null)
+  const [moveRequest, setMoveRequest] = useState<MoveRequest | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<TranscriptActionTarget | null>(null)
 
   return {
-    moveTarget,
+    moveRequest,
     deleteTarget,
-    openMove: setMoveTarget,
+    /** For one transcript, from its own menu. Stable, as the rows need. */
+    openMove: useCallback((target: TranscriptActionTarget) => setMoveRequest({ transcripts: [target] }), []),
+    /** For the ticked ones. */
+    openMoveAll: setMoveRequest,
     openDelete: setDeleteTarget,
-    closeMove: () => setMoveTarget(null),
-    closeDelete: () => setDeleteTarget(null),
+    closeMove: useCallback(() => setMoveRequest(null), []),
+    closeDelete: useCallback(() => setDeleteTarget(null), []),
   }
 }
 

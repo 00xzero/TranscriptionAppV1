@@ -33,7 +33,7 @@ export function TableHeaderRow({ className, ...props }: DivProps) {
   return <div role="row" className={cn(ROW, 'h-10', className)} {...props} />
 }
 
-/** 62px with its line. What is reached by keyboard scrolls clear of the heading row. */
+/** 62px with its line. What is reached by keyboard scrolls clear of the heading row, and of a bar over the foot of the page. */
 export function TableRow({ className, ...props }: DivProps) {
   return (
     <div
@@ -41,7 +41,7 @@ export function TableRow({ className, ...props }: DivProps) {
       className={cn(
         ROW,
         'skip-offscreen min-h-[62px] border-b border-border transition-colors [--row-content:61px] last:border-b-0 hover:bg-subtle',
-        '[&_:is(a,button)]:scroll-mt-10',
+        '[&_:is(a,button,input)]:scroll-mb-20 [&_:is(a,button,input)]:scroll-mt-10',
         className
       )}
       {...props}

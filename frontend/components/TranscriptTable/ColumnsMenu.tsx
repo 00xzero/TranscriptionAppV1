@@ -44,7 +44,8 @@ export function ColumnsMenu({ available, tableWidth }: {
   const list = useRef<HTMLDivElement>(null)
 
   const shown = columns.filter((column) => column.shown && available.includes(column.id)).map(({ id }) => id)
-  const { lost, compact } = fitColumns(width || 1200, shown)
+  // The lists with this menu have tick boxes.
+  const { lost, compact } = fitColumns(width || 1200, shown, true)
   /** Why a ticked column isn't in the table. */
   const absence = (id: TranscriptColumn) =>
     !available.includes(id) ? 'Not used here' : !lost.includes(id) ? null : compact && UNDER_TITLE.includes(id) ? 'Under the title' : 'No room'

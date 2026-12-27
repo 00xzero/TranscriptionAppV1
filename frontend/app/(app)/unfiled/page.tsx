@@ -9,6 +9,7 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 
 const COLUMNS = ['date', 'duration', 'tags', 'added'] as const
 
@@ -17,6 +18,7 @@ export default function UnfiledPage() {
   const { transcripts, transcriptsLoading, transcriptError, refetchTranscripts } = useTranscriptsData()
   const retry = useRetry(refetchTranscripts)
   const actions = useTranscriptActions()
+  const selection = useTranscriptSelection()
   const unfiled = useMemo(() => transcripts.filter((transcript) => transcript.project_id === null), [transcripts])
 
   // A list that never loaded isn't an empty one; one that has keeps its rows.
@@ -39,10 +41,10 @@ export default function UnfiledPage() {
         <LoadingStatus message="Loading transcripts…">
           <TranscriptListSkeleton />
         </LoadingStatus>
-      ) : unfiled.length === 0 ? (
+      ) : unfiled.length === 0 && selection.ticked.size === 0 ? (
         <ProjectsEmptyState variant="empty-unfiled" />
       ) : (
-        <TranscriptList transcripts={unfiled} columns={COLUMNS} actions={actions} />
+        <TranscriptList transcripts={unfiled} columns={COLUMNS} actions={actions} selection={selection} name="Unfiled" />
       )}
       <TranscriptActionDialogs actions={actions} />
     </div>

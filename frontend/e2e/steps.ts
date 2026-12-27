@@ -85,6 +85,11 @@ export async function moveTranscript(page: Page, title: string, project: string)
   await dialog.getByRole('treeitem', { name: project }).click()
   await dialog.getByRole('button', { name: 'Move', exact: true }).click()
   await expect(dialog).toBeHidden()
+  // Or an Escape meant for a dialog opened a moment ago may close this instead.
+  const said = page.getByText(`Moved “${title}” to ${project}`, { exact: true })
+  await expect(said).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(said).toBeHidden()
 }
 
 /** Replaces the first paragraph's text by typing, and leaves it still being edited. */

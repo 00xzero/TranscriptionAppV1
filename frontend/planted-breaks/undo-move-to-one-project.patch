@@ -1,0 +1,16 @@
+What a person sees: Undo after moving several transcripts puts them all in one project, not back where each came from.
+test: vitest run __tests__/projects/moveTranscriptDialog.ui.test.tsx
+fails: Undo sends each back to where the database says it came from, not to where the page had it
+
+diff --git a/core/transcripts/move.ts b/core/transcripts/move.ts
+--- a/core/transcripts/move.ts
++++ b/core/transcripts/move.ts
+@@ -30,7 +30,7 @@ export type MoveOrigin = { projectId: string | null; ids: string[] }
+ export function moveOrigins(moved: MoveTranscriptsResult['moved']): MoveOrigin[] {
+   const origins = new Map<string | null, string[]>()
+   for (const { id, from_project_id } of moved) {
+-    const ids = origins.get(from_project_id)
++    const ids = [...origins.values()][0]
+     if (ids) ids.push(id)
+     else origins.set(from_project_id, [id])
+   }

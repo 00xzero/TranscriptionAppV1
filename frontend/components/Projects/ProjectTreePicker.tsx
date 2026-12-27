@@ -8,7 +8,7 @@ import { useProjectTreeView } from '@/lib/projects/useProjectTreeView'
 
 const UNFILED = { label: 'Unfiled', icon: Inbox }
 
-/** Projects as a tree to choose one from. The first row, `none`, is choosing no project. */
+/** Projects as a tree to choose one from. The first row, `none`, is choosing no project; undefined, nothing is chosen yet. */
 export function ProjectTreePicker({
   tree,
   value,
@@ -16,7 +16,7 @@ export function ProjectTreePicker({
   none = UNFILED,
 }: {
   tree: ProjectTree
-  value: string | null
+  value: string | null | undefined
   onChange: (projectId: string | null) => void
   none?: { label: string; icon: LucideIcon }
 }) {
@@ -31,7 +31,7 @@ export function ProjectTreePicker({
     isManuallyExpanded,
     setNodeExpanded,
     isAvailable,
-  } = useProjectTreeView(tree, value)
+  } = useProjectTreeView(tree, value ?? null)
   const [focusId, setFocusId] = useState(value ?? 'unfiled')
   const itemRefs = useRef(new Map<string, HTMLButtonElement>())
 
@@ -81,6 +81,8 @@ export function ProjectTreePicker({
         placeholder="Search projects…"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        // An iPhone zooms the page in on a field with smaller text.
+        className="pointer-coarse:text-base"
       />
       <div role="tree" aria-label="Project destinations" className="max-h-72 overflow-y-auto rounded-sm border border-border bg-field/30 p-1">
         <button

@@ -39,6 +39,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 }))
 
 const COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
+const selection = { ticked: new Set<string>(), tick: vi.fn(), clear: vi.fn(), only: null, showOnly: vi.fn(), showAll: vi.fn() }
 const actions = { openMove: vi.fn(), openDelete: vi.fn() } as unknown as TranscriptActions
 let person = 0
 let me = ''
@@ -48,7 +49,7 @@ async function show(columns: readonly (typeof COLUMNS)[number][] = COLUMNS) {
   const view = render(
     <TooltipProvider delayDuration={0}>
       <TagsProvider><ManageTagsProvider>
-        <TranscriptList transcripts={ROWS} columns={columns} actions={actions} />
+        <TranscriptList transcripts={ROWS} columns={columns} actions={actions} selection={selection} name="All Transcripts" />
       </ManageTagsProvider></TagsProvider>
     </TooltipProvider>
   )
@@ -61,7 +62,8 @@ type User = Awaited<ReturnType<typeof show>>['user']
 
 // An open menu hides the page behind it, so what is there is asked for as hidden.
 const titles = () => screen.getAllByTestId(/^transcript-row-/).map((row) => row.querySelector('[title]')?.textContent)
-const headings = () => screen.getAllByRole('columnheader', { hidden: true }).slice(0, -1).map((cell) => cell.textContent)
+// Between the tick box for all and the menus.
+const headings = () => screen.getAllByRole('columnheader', { hidden: true }).slice(1, -1).map((cell) => cell.textContent)
 const filterButton = () => screen.getByRole('button', { name: /^Filter/ })
 
 beforeEach(() => {

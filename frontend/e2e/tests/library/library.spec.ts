@@ -84,6 +84,44 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   await expect(transcriptRow(second, 'Interview two')).toHaveCount(0)
 })
 
+test('several ticked transcripts move together, and Undo sends each back to its own project', async ({ page, account }) => {
+  await newProject(page, 'Fieldwork')
+  await newProject(page, 'Finished')
+  await page.goto('/')
+  await upload(page, 'Harbour at dusk')
+  await upload(page, 'Weekly catch-up')
+  await transcriptId(account, 'Harbour at dusk')
+  await transcriptId(account, 'Weekly catch-up')
+  await page.goto('/transcripts')
+  await moveTranscript(page, 'Harbour at dusk', 'Fieldwork')
+
+  const owner = await account.id()
+  const stored = async () => {
+    const { data } = await db.from('transcripts').select('title, projects(name)').eq('user_id', owner).order('title')
+    return data?.map((row) => [row.title, row.projects?.name ?? 'Unfiled'])
+  }
+  await expect.poll(stored).toEqual([['Harbour at dusk', 'Fieldwork'], ['Weekly catch-up', 'Unfiled']])
+
+  await page.getByRole('checkbox', { name: 'Select Harbour at dusk' }).check()
+  await page.getByRole('textbox', { name: 'Search transcripts' }).fill('weekly')
+  await page.getByRole('checkbox', { name: 'Select all 1 shown' }).check()
+  const bar = page.getByRole('region', { name: 'Selected transcripts' })
+  await expect(bar).toContainText('2 selected')
+  await expect(bar).toContainText('1 not shown')
+  await bar.getByRole('button', { name: 'Move' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Move 2 transcripts' })
+  await expect(dialog.getByRole('listitem').filter({ hasText: 'Harbour at dusk' })).toContainText('Not shown')
+  await dialog.getByRole('treeitem', { name: 'Finished' }).click()
+  await dialog.getByRole('button', { name: 'Move', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(bar).toBeHidden()
+  expect(await stored()).toEqual([['Harbour at dusk', 'Finished'], ['Weekly catch-up', 'Finished']])
+
+  await page.locator('li', { hasText: 'Moved 2 transcripts to Finished' }).getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('Moved 2 transcripts back', { exact: true })).toBeVisible()
+  expect(await stored()).toEqual([['Harbour at dusk', 'Fieldwork'], ['Weekly catch-up', 'Unfiled']])
+})
+
 test('changing something another tab has deleted says what is gone', { tag: '@full' }, async ({ page, account, context }) => {
   await newProject(page, 'Short lived')
   await page.goto('/')
@@ -220,30 +258,39 @@ test("on a phone, the sidebar's icon opens the tree, down to a sub-project and t
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true })
 
-  test('columns keep the order they were given, and the tap that closes a menu opens nothing', { tag: '@full' }, async ({ page, account }) => {
+  test('columns keep their order, the tap that closes a menu opens nothing, and one beside a title ticks its row', { tag: '@full' }, async ({ page, account }) => {
     await page.goto('/')
     await upload(page, 'Interview one')
     await transcriptId(account, 'Interview one')
     await page.goto('/transcripts')
     const headings = page.getByRole('columnheader', { includeHidden: true })
-    await expect(headings).toHaveText(['Transcript', 'Date', 'Project', 'Duration', 'Tags', 'Actions'])
+    await expect(headings).toHaveText(['', 'Transcript', 'Date', 'Project', 'Duration', 'Tags', 'Actions'])
     const title = await transcriptRow(page, 'Interview one').getByRole('link').boundingBox()
 
     await page.getByRole('button', { name: 'Columns' }).tap()
     const tags = page.getByRole('menuitemcheckbox', { name: /^Tags/ })
     await tags.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    await expect(headings).toHaveText(['Transcript', 'Date', 'Project', 'Tags', 'Duration', 'Actions'])
+    await expect(headings).toHaveText(['', 'Transcript', 'Date', 'Project', 'Tags', 'Duration', 'Actions'])
     await page.keyboard.press('Alt+ArrowUp')
-    await expect(headings).toHaveText(['Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
+    await expect(headings).toHaveText(['', 'Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
     await expect(tags).toBeFocused()
 
     await page.touchscreen.tap(title!.x + 20, title!.y + title!.height / 2)
     await expect(page.getByRole('menu')).toHaveCount(0)
     await page.reload()
     await expect(page).toHaveURL('/transcripts')
-    await expect(headings).toHaveText(['Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
+    await expect(headings).toHaveText(['', 'Transcript', 'Date', 'Tags', 'Project', 'Duration', 'Actions'])
+    // Well off the little box, but still in its cell.
+    const box = page.getByRole('checkbox', { name: 'Select Interview one' })
+    const cell = await box.boundingBox()
+    await page.touchscreen.tap(cell!.x + cell!.width - 4, cell!.y + 4)
+    await expect(box).toBeChecked()
+    await expect(page).toHaveURL('/transcripts')
     await page.touchscreen.tap(title!.x + 20, title!.y + title!.height / 2)
     await expect(page).toHaveURL(/\/editor\//)
+    // Opening one clears the ticks.
+    await page.goBack()
+    await expect(box).not.toBeChecked()
   })
 })

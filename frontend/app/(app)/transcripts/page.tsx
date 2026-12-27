@@ -11,6 +11,7 @@ import { ErrorFallback } from '@/components/ErrorFallback'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useModal } from '@/lib/ModalContext'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 
 const COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
 
@@ -44,6 +45,7 @@ function TranscriptsPageContent() {
   } = useTranscriptsData()
   const retryLoad = useRetry(refetch)
   const actions = useTranscriptActions()
+  const selection = useTranscriptSelection()
   const [captureOutcome, setCaptureOutcome] = useState<string | null>(null)
   const [captureTranscriptId, setCaptureTranscriptId] = useState<string | null>(null)
 
@@ -129,7 +131,7 @@ function TranscriptsPageContent() {
           action={{ label: 'Capture', onClick: () => openCaptureModal() }}
         />
       )}
-      {transcripts.length > 0 && <TranscriptList transcripts={transcripts} columns={COLUMNS} actions={actions} />}
+      {transcripts.length > 0 && <TranscriptList transcripts={transcripts} columns={COLUMNS} actions={actions} selection={selection} name="All Transcripts" />}
       <TranscriptActionDialogs actions={actions} />
     </Page>
   )

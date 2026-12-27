@@ -30,6 +30,7 @@ import {
 } from '@/lib/projects/useProjectSpeakerSummaries'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 
 // The project is the page's own, so it has no column.
 const TRANSCRIPT_COLUMNS = ['date', 'duration', 'tags', 'added'] as const
@@ -88,6 +89,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   const [addOpen, setAddOpen] = useState(false)
   const projectActions = useProjectActions()
   const transcriptActions = useTranscriptActions()
+  const selection = useTranscriptSelection()
   const directTranscripts = useMemo(
     () => transcripts.filter((transcript) => transcript.project_id === projectId),
     [transcripts, projectId]
@@ -170,7 +172,9 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   }
 
   const children = tree.childrenOf.get(project.id) ?? []
-  const isEmpty = children.length === 0 && directTranscripts.length === 0
+  // Also while some are ticked that have all moved elsewhere: the list holds their bar.
+  const showsTranscripts = directTranscripts.length > 0 || selection.ticked.size > 0
+  const isEmpty = children.length === 0 && !showsTranscripts
   return (
     <>
       {project.deleting_at ? (
@@ -211,11 +215,13 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
           {children.length > 0 && (
             <SubprojectsSection projectId={project.id} projects={children} totals={totals} actions={projectActions} />
           )}
-          {directTranscripts.length > 0 && (
+          {showsTranscripts && (
             <TranscriptList
               transcripts={directTranscripts}
               columns={TRANSCRIPT_COLUMNS}
               actions={transcriptActions}
+              selection={selection}
+              name={project.name}
               heading={TRANSCRIPTS_HEADING}
             />
           )}

@@ -14,7 +14,7 @@ import { accountChangeFromMarker, type AccountChange } from '@/lib/auth/auth-pol
 import { goToSignIn } from '@/lib/auth/sign-in-page'
 import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
 import { copyText } from '@/lib/editor/unsavedToasts'
-import { retainedToastTexts } from '@/components/ui/toaster'
+import { closeActionToasts, retainedToastTexts } from '@/components/ui/toaster'
 import { useRecordingActions, useRecordingSession } from '@/lib/recording/RecordingSessionContext'
 import { getFinalizedRecordingFile } from '@/lib/recording/session'
 import { downloadRecording } from '@/lib/recording/downloadRecording'
@@ -67,6 +67,9 @@ function sessionNow(pageUserId: string | null, stoppedAs: AccountChange, markUnc
  */
 export function CurrentAccountOnly({ children }: { children: ReactNode }) {
   const { accountChange } = useAuth()
+  useEffect(() => {
+    if (accountChange) closeActionToasts()
+  }, [accountChange])
   return accountChange ? null : children
 }
 

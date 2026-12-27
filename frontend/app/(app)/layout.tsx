@@ -56,6 +56,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             <div className="app-scroll-root h-full w-full overflow-y-auto [scrollbar-gutter:stable]">
                               <ManageTagsProvider>{children}</ManageTagsProvider>
                             </div>
+                            {/* For a bar over the foot of the page (SelectionBar). Always here: Safari restyles every row when <main> itself gains a child. */}
+                            <div data-page-foot="" />
                           </main>
                           <CaptureModal />
                         </SearchProvider>
