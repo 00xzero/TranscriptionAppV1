@@ -33,6 +33,7 @@ The header's search box is a button that opens search (`search.md`). On narrow s
 
 ## Chosen, not missing
 
+- **On an iPhone held sideways with Safari's tab bar showing**, the Projects icon is reached by scrolling the sidebar's icons.
 - **The capture window loads with the shell.** Loading it on demand saved about 22 KB of 459 KB, measured in December 2026.
 - **Fonts are not preloaded.** Nobody has reported a visible effect. Measure one before changing it.
 - **Each tooltip has its own page listeners.** They dismiss it and decide when it may open again. The editor draws only the cards near the screen, which keeps their number down.

@@ -32,8 +32,8 @@ export interface EngineWords {
     words: NormalizedWord[];
     fallbackText: string;
     /**
-     * The model that really made the transcript, when the engine says and it
-     * can differ from the one shown when choosing (AssemblyAI's fallback).
+     * The model that really made the transcript, when the engine says. Kept so
+     * a transcript still names it once the engine's main model has moved on.
      */
     model?: string | null;
 }

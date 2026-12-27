@@ -21,7 +21,6 @@ beforeEach(() => {
   vi.stubEnv('SONIOX_API_KEY', 'test-key')
   vi.stubEnv('SONIOX_WEBHOOK_SECRET', 'test-secret')
   vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'https://tunnel.example/api/webhooks/deepgram')
-  vi.stubEnv('SONIOX_MODEL', undefined)
 })
 
 function body(options: Partial<TranscriptionOptions> = {}, keyTerms?: string[]) {
@@ -36,9 +35,9 @@ function body(options: Partial<TranscriptionOptions> = {}, keyTerms?: string[]) 
 }
 
 describe('buildSonioxRequest', () => {
-  test('asks stt-async-v5 for the audio at our URL, with speakers, and calls back with our secret', () => {
+  test('asks stt-async-v6 for the audio at our URL, with speakers, and calls back with our secret', () => {
     expect(body()).toEqual({
-      model: 'stt-async-v5',
+      model: 'stt-async-v6',
       audio_url: 'https://storage.test/media.m4a',
       client_reference_id: jobId,
       enable_speaker_diarization: true,
@@ -70,11 +69,6 @@ describe('buildSonioxRequest', () => {
   test('key terms go in context.terms, and none sends no context', () => {
     expect(body({}, ['Northwind', 'Contoso'])).toEqual(expect.objectContaining({ context: { terms: ['Northwind', 'Contoso'] } }))
     expect(body({}, [])).not.toHaveProperty('context')
-  })
-
-  test('SONIOX_MODEL overrides the model', () => {
-    vi.stubEnv('SONIOX_MODEL', 'stt-async-v6')
-    expect(body()).toEqual(expect.objectContaining({ model: 'stt-async-v6' }))
   })
 })
 

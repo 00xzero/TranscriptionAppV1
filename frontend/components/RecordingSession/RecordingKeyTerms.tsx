@@ -5,6 +5,7 @@ import {
   useRecordingActions,
   useRecordingSession,
 } from '@/lib/recording/RecordingSessionContext'
+import { keyTermsHint } from '@/components/CaptureModal/CaptureAdvancedOptions'
 import KeyTermsInput from '@/components/CaptureModal/KeyTermsInput'
 import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 
@@ -72,6 +73,7 @@ export default function RecordingKeyTerms() {
             onAddClick={handleAddTermClick}
             onRemoveTerm={removeTerm}
             inputId={KEY_TERMS_INPUT_ID}
+            unused={keyTermsHint(snapshot.transcriptionOptions, snapshot.keyTerms)}
           />
         </div>
       )}

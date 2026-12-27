@@ -25,9 +25,7 @@ const SONIOX_API_URL = "https://api.soniox.com/v1";
 /** The header Soniox sends with each callback, carrying our secret. */
 export const SONIOX_WEBHOOK_AUTH_HEADER = "Authorization";
 
-export function getSonioxModel(): string {
-    return process.env.SONIOX_MODEL || "stt-async-v5";
-}
+const SONIOX_MODEL = "stt-async-v6";
 
 /** The callback names the exact job attempt, so a late callback can't touch a newer one. */
 export function getSonioxCallbackUrl({ transcriptId, jobId }: { transcriptId: string; jobId: string }): string {
@@ -50,7 +48,7 @@ export function buildSonioxRequest(input: {
 }): Record<string, unknown> {
     const { mediaUrl, jobId, keyTerms, options, webhookUrl, webhookSecret } = input;
     const body: Record<string, unknown> = {
-        model: getSonioxModel(),
+        model: SONIOX_MODEL,
         audio_url: mediaUrl,
         client_reference_id: jobId,
         enable_speaker_diarization: options.detect_speakers,

@@ -58,7 +58,7 @@ export default function ContextualHeader() {
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           <span className="hidden flex-1 truncate font-serif text-sm italic text-muted md:block">Recall a decision…</span>
-          <span aria-hidden="true" className="hidden rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted md:block">{searchKeys}</span>
+          <span aria-hidden="true" className="hidden rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted lg:block">{searchKeys}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent>Search</TooltipContent>
@@ -244,7 +244,7 @@ export default function ContextualHeader() {
         <div className="flex shrink-0 items-center gap-3 md:gap-6">
           <RecordingPill />
           {/* Search: a box, or its icon alone on narrow screens */}
-          {searchButton('md:h-auto md:w-72 md:justify-start md:gap-3 md:rounded-lg md:border-border md:bg-field/50 md:px-3 md:py-1.5 md:text-left md:hover:border-trust-blue/50 md:active:scale-100')}
+          {searchButton('md:h-auto md:w-44 lg:w-72 md:justify-start md:gap-3 md:rounded-lg md:border-border md:bg-field/50 md:px-3 md:py-1.5 md:text-left md:hover:border-trust-blue/50 md:active:scale-100')}
 
           {/* Capture Button */}
           {!hideCapture && <Tooltip>

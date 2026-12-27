@@ -46,7 +46,7 @@ describe('DeleteProjectDialog', () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
     render(<DeleteProjectDialog project={current} onClose={onClose} />)
-    expect(await screen.findByText(/1 nested project and 2 transcripts/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 sub-project and 2 transcripts/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -66,7 +66,7 @@ describe('DeleteProjectDialog', () => {
       await request.promise
     })
 
-    expect(description).toHaveTextContent(/1 nested project and 2 transcripts/)
+    expect(description).toHaveTextContent(/1 sub-project and 2 transcripts/)
   })
 
   test('a failure stays open, says how many remain, counts again and offers Retry', async () => {

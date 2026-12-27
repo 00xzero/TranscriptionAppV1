@@ -1,15 +1,24 @@
 import { useRef } from 'react'
 import {
-  TRANSCRIPTION_ENGINES,
-  TRANSCRIPTION_ENGINE_BRANDS,
-  TRANSCRIPTION_ENGINE_LABELS,
-  TRANSCRIPTION_LANGUAGES,
   TRANSCRIPTION_LANGUAGE_LABELS,
-  TranscriptionEngineSchema,
   TranscriptionLanguageSchema,
   type TranscriptionOptions,
 } from '@/contracts/transcription-options'
-import { fillerWordsAlwaysKept, fillerWordsApply, profanityMaskingApplies } from '@/core/transcription/engines/capabilities'
+import {
+  ENGINE_CHOICES,
+  capabilitiesOf,
+  choiceLabel,
+  choiceName,
+  engineChoice,
+  engineOfChoice,
+  fillerWordsAlwaysKept,
+  fillerWordsApply,
+  keyTermsApply,
+  keyTermsUsed,
+  languageForChoice,
+  profanityMaskingApplies,
+  speakersApply,
+} from '@/core/transcription/engines/capabilities'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -29,47 +38,90 @@ interface CaptureAdvancedOptionsProps {
 /** The closed row's one line: the engine, language and speakers, then anything else changed. */
 export function summarizeTranscriptionOptions(options: TranscriptionOptions): string {
   const parts = [
-    TRANSCRIPTION_ENGINE_LABELS[options.engine],
+    choiceLabel(engineChoice(options)),
     TRANSCRIPTION_LANGUAGE_LABELS[options.language],
-    options.detect_speakers ? 'speakers on' : 'speakers off',
+    options.detect_speakers && speakersApply(options) ? 'speakers on' : 'speakers off',
   ]
-  if (fillerWordsApply(options.engine, options.language) && !options.keep_filler_words) parts.push('no um/uh')
-  if (profanityMaskingApplies(options.engine, options.language) && options.mask_profanity) parts.push('profanity masked')
+  if (fillerWordsApply(options) && !options.keep_filler_words) parts.push('no um/uh')
+  if (profanityMaskingApplies(options) && options.mask_profanity) parts.push('profanity masked')
   return parts.join(' · ')
 }
 
 /** The hint a switch shows when the chosen engine can't do what it does. */
 function unavailableHint(options: TranscriptionOptions): string {
-  return `Not available with ${TRANSCRIPTION_ENGINE_BRANDS[options.engine]}`
+  return `Not available with ${choiceName(engineChoice(options))}`
 }
 
 /** What the filler words switch says under its label. */
 function fillerWordsHint(options: TranscriptionOptions): string {
-  if (fillerWordsAlwaysKept(options.engine, options.language)) {
-    return `Always kept with ${TRANSCRIPTION_ENGINE_BRANDS[options.engine]}`
-  }
-  if (fillerWordsApply(options.engine, options.language)) return 'Keep "um" and "uh"'
-  return options.engine === 'deepgram' ? 'English only' : unavailableHint(options)
+  if (fillerWordsAlwaysKept(options)) return `Always kept with ${choiceName(engineChoice(options))}`
+  if (fillerWordsApply(options)) return 'Keep "um" and "uh"'
+  return capabilitiesOf(options).fillerWordLanguages.length > 0 ? 'English only' : unavailableHint(options)
 }
 
-export const DETECT_SPEAKERS_HINT = "Split the transcript by who's talking"
+const DETECT_SPEAKERS_HINT = "Split the transcript by who's talking"
+
+const OUR_LANGUAGES = 'English, Spanish, French, German, Portuguese, Italian, Dutch, Japanese, Hindi and Russian'
 
 /** Mixed languages: which ones each engine follows. */
-export const MULTI_LANGUAGE_HINTS: Record<TranscriptionOptions['engine'], string> = {
-  deepgram: 'For audio that switches between English, Spanish, French, German, Portuguese, Italian, Dutch, Japanese, Hindi and Russian.',
+const MULTI_LANGUAGE_HINTS: Record<TranscriptionOptions['engine'], string> = {
+  deepgram: `For audio that switches between ${OUR_LANGUAGES}.`,
   soniox: 'For audio that switches between languages. Each passage is transcribed in the language spoken.',
-  assemblyai: 'For audio that switches between English, Spanish, French, German, Portuguese, Italian, Dutch, Japanese and Hindi. Not Russian.',
+  assemblyai: `For audio that switches between ${OUR_LANGUAGES}.`,
 }
 
-/** How the two switches an engine may not support stand for these options. */
+/** What the language says under it: what Mixed languages means, or why only a few can be picked. */
+export function languageHint(options: TranscriptionOptions): string | undefined {
+  if (options.language === 'multi') return MULTI_LANGUAGE_HINTS[options.engine]
+  const { languages } = capabilitiesOf(options)
+  const name = choiceName(engineChoice(options))
+  if (languages.length === 1) return `${name} works only in English.`
+  if (languages.length === 2 && languages.includes('multi')) return `${name} works only in English or mixed languages.`
+  return undefined
+}
+
+/** The languages that can be picked with these options. */
+export const languagesOffered = (options: TranscriptionOptions) =>
+  capabilitiesOf(options).languages.map((value) => ({ value, label: TRANSCRIPTION_LANGUAGE_LABELS[value] }))
+
+/** The engines and models that can be picked. */
+export const ENGINES_OFFERED = ENGINE_CHOICES.map((value) => ({ value, label: choiceLabel(value) }))
+
+/** The options with this engine or model instead, in a language it can follow. */
+export function withEngineChoice(options: TranscriptionOptions, value: string): TranscriptionOptions {
+  const choice = ENGINE_CHOICES.find((offered) => offered === value)
+  return choice ? { ...options, ...engineOfChoice(choice), language: languageForChoice(choice, options.language) } : options
+}
+
+/** What the key terms say instead of their usual line when these options can't use them all. */
+export function keyTermsHint(options: TranscriptionOptions, keyTerms: readonly string[]): string | undefined {
+  const { keyTermLanguages, maxKeyTermWords } = capabilitiesOf(options)
+  const name = choiceName(engineChoice(options))
+  if (!keyTermsApply(options)) {
+    return keyTermLanguages.length > 0
+      ? `${name} uses key terms only in English, so these won't be used.`
+      : `${name} can't use key terms, so these won't be used.`
+  }
+  const left = keyTerms.length - keyTermsUsed(options, keyTerms).length
+  if (left === 0) return undefined
+  return `${name} takes ${maxKeyTermWords} words of key terms in all, so the last ${left === 1 ? 'one' : left} won't be used.`
+}
+
+/** How the switches an engine may not support stand for these options. */
 export function engineSwitches(options: TranscriptionOptions) {
-  const fillers = fillerWordsApply(options.engine, options.language)
-  const profanity = profanityMaskingApplies(options.engine, options.language)
+  const speakers = speakersApply(options)
+  const fillers = fillerWordsApply(options)
+  const profanity = profanityMaskingApplies(options)
   return {
+    speakers: {
+      hint: speakers ? DETECT_SPEAKERS_HINT : unavailableHint(options),
+      available: speakers,
+      checked: speakers && options.detect_speakers,
+    },
     fillerWords: {
       hint: fillerWordsHint(options),
       available: fillers,
-      checked: fillerWordsAlwaysKept(options.engine, options.language) || (fillers && options.keep_filler_words),
+      checked: fillerWordsAlwaysKept(options) || (fillers && options.keep_filler_words),
     },
     profanity: {
       hint: profanity ? 'Swear words become ****' : unavailableHint(options),
@@ -112,7 +164,8 @@ function OptionSwitch({
 // Closed whenever the dialog opens: the dialog's content mounts afresh each time.
 export default function CaptureAdvancedOptions({ options, onOptionsChange, disabled }: CaptureAdvancedOptionsProps) {
   const set = (patch: Partial<TranscriptionOptions>) => onOptionsChange({ ...options, ...patch })
-  const { fillerWords, profanity } = engineSwitches(options)
+  const { speakers, fillerWords, profanity } = engineSwitches(options)
+  const hint = languageHint(options)
   const itemRef = useRef<HTMLDivElement>(null)
 
   // The section sits at the foot of the dialog's scroll area, so once open it
@@ -136,21 +189,16 @@ export default function CaptureAdvancedOptions({ options, onOptionsChange, disab
           <div className="space-y-1">
             <Label className="text-xs font-medium opacity-80" htmlFor={engineSelectId}>Engine</Label>
             <Select
-              value={options.engine}
-              onValueChange={(value) => {
-                const engine = TranscriptionEngineSchema.safeParse(value)
-                if (engine.success) set({ engine: engine.data })
-              }}
+              value={engineChoice(options)}
+              onValueChange={(value) => onOptionsChange(withEngineChoice(options, value))}
               disabled={disabled}
             >
               <SelectTrigger id={engineSelectId} className="w-full bg-field/50 border-border rounded-sm px-3 py-2 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TRANSCRIPTION_ENGINES.map((engine) => (
-                  <SelectItem key={engine} value={engine}>
-                    {TRANSCRIPTION_ENGINE_LABELS[engine]}
-                  </SelectItem>
+                {ENGINES_OFFERED.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -170,24 +218,20 @@ export default function CaptureAdvancedOptions({ options, onOptionsChange, disab
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TRANSCRIPTION_LANGUAGES.map((language) => (
-                  <SelectItem key={language} value={language}>
-                    {TRANSCRIPTION_LANGUAGE_LABELS[language]}
-                  </SelectItem>
+                {languagesOffered(options).map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            {options.language === 'multi' && (
-              <p className="text-[11px] text-muted dark:text-foreground/40">{MULTI_LANGUAGE_HINTS[options.engine]}</p>
-            )}
+            {hint && <p className="text-[11px] text-muted dark:text-foreground/40">{hint}</p>}
           </div>
 
           <OptionSwitch
             label="Detect speakers"
-            hint={DETECT_SPEAKERS_HINT}
-            checked={options.detect_speakers}
+            hint={speakers.hint}
+            checked={speakers.checked}
             onCheckedChange={(checked) => set({ detect_speakers: checked })}
-            disabled={disabled}
+            disabled={disabled || !speakers.available}
           />
           <OptionSwitch
             label="Keep filler words"

@@ -14,7 +14,9 @@ export function useDialogFocusRestore(fallback?: () => HTMLElement | null) {
       return
     }
 
-    const activeElement = document.activeElement
+    // A dialog chosen from a menu outlives the menu, but not the button that opened it.
+    const menu = document.activeElement?.closest('[role="menu"]')
+    const activeElement = (menu && document.getElementById(menu.getAttribute('aria-labelledby') ?? '')) ?? document.activeElement
     previousFocusRef.current =
       activeElement instanceof HTMLElement && activeElement !== document.body
         ? activeElement

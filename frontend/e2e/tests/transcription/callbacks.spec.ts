@@ -28,6 +28,13 @@ async function runTimeoutCheckLater(id: string) {
   await runJob('handle-transcription-timeouts')
 }
 
+test('a chosen model is the one asked, and the transcript names it', { tag: '@full' }, async ({ page, account }) => {
+  await upload(page, 'Other model', undefined, 'Deepgram Whisper Large')
+  await page.goto(`/editor/${await transcriptId(account, 'Other model')}`)
+  await expect(page.getByText('Deepgram Whisper Large')).toBeVisible()
+  expect(await account.engineJobs()).toMatchObject([{ engine: 'deepgram', model: 'whisper-large' }])
+})
+
 /** Waits until the engine has the job and we have written down its id. */
 async function waitUntilStarted(account: Account, title: string) {
   const id = await transcriptId(account, title, 'processing')
@@ -36,8 +43,8 @@ async function waitUntilStarted(account: Account, title: string) {
 }
 
 for (const [engine, name, firstWords] of [
-  ['soniox', 'Soniox v5', /^Good morning, everyone\./],
-  ['assemblyai', 'AssemblyAI Universal-3.5 Pro', /^So, um, I was thinking/],
+  ['soniox', 'Soniox v6', /^Good morning, everyone\./],
+  ['assemblyai', 'AssemblyAI STT-3.7', /^So, um, I was thinking/],
 ] as const) {
   test(`${name} transcribes, and its own copy is deleted`, { tag: '@full' }, async ({ page, account }) => {
     await upload(page, 'Other engine', undefined, name)
@@ -122,7 +129,7 @@ test('an engine that never answers is given up on, and the person can start agai
 
 test('a finished result whose callback was lost is fetched, not paid for again', async ({ page, account }) => {
   await account.engine('lose')
-  await upload(page, 'Lost callback', undefined, 'Soniox v5')
+  await upload(page, 'Lost callback', undefined, 'Soniox v6')
   const id = await waitUntilStarted(account, 'Lost callback')
   await runTimeoutCheckLater(id)
   await transcriptId(account, 'Lost callback')

@@ -23,7 +23,7 @@ import { toast, type ToastOptions } from '@/components/ui/toaster'
 import type { Seg, Speaker, WordsBySegment } from '../types'
 import { groupEmbeddedWords, revisionsMatch } from '../utils'
 import { audioFailedToast, fetchAudioUrl } from './useAudioSessionRecovery'
-import type { TranscriptionEngine } from '@/contracts/transcription-options'
+import type { TranscriptionEngine, TranscriptionModel } from '@/contracts/transcription-options'
 
 const WaveformArtifactSchema = z.object({
   version: z.literal(WAVEFORM_ARTIFACT_VERSION),
@@ -103,7 +103,8 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
   const [transcriptCreatedAt, setTranscriptCreatedAt] = useState<string | null>(initialMetadata?.created_at ?? null)
   const [transcriptMeetingDate, setMeetingDate] = useState<string | null>(initialMetadata?.meeting_date ?? null)
   const [transcriptEngine, setTranscriptEngine] = useState<TranscriptionEngine | null>(initialMetadata?.engine ?? null)
-  // The model that really made it, when the engine says (AssemblyAI's fallback).
+  // The model chosen, and the one that really made it, when the engine says.
+  const [transcriptModel, setTranscriptModel] = useState<TranscriptionModel | null>(initialMetadata?.model ?? null)
   const [transcriptEngineModel, setTranscriptEngineModel] = useState<string | null>(initialMetadata?.engine_model ?? null)
   const [transcriptDurationSecs, setTranscriptDurationSecs] = useState<number | null>(initialMetadata?.duration_seconds ?? null)
   const [transcriptProjectId, setTranscriptProjectId] = useState<string | null>(initialMetadata?.project_id ?? null)
@@ -323,6 +324,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
           if (meetingDateVersion.current === expectedMeetingDateVersion) setMeetingDate(date)
         })
         read('engine', setTranscriptEngine)
+        read('model', setTranscriptModel)
         read('engine_model', setTranscriptEngineModel)
         read('duration_seconds', setTranscriptDurationSecs)
         read('project_id', setTranscriptProjectId)
@@ -520,6 +522,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
     transcriptCreatedAt,
     transcriptMeetingDate, setTranscriptMeetingDate,
     transcriptEngine,
+    transcriptModel,
     transcriptEngineModel,
     transcriptDurationSecs: chooseEditorDuration(transcriptDurationSecs, waveformDurationSecs),
     transcriptProjectId,

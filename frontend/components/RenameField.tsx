@@ -79,8 +79,7 @@ export function RenameField<T extends { id: string; name: string }>({ entry, max
             setDraft(event.target.value)
             setError(null)
           }}
-          // Safari on a phone zooms the whole page into a field with text under 16px.
-          className="h-8 min-w-0 flex-1 py-0 pointer-coarse:text-base"
+          className="h-8 min-w-0 flex-1 py-0"
         />
         <Button size="sm" variant="ghost" className="px-2" disabled={pending} onClick={onDone} type="button">Cancel</Button>
         <Button size="sm" variant="primary" disabled={pending} type="submit">

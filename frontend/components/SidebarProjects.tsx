@@ -137,7 +137,6 @@ function TreeSearch({ view, inputRef, className, onEscape }: {
   return (
     <div className={cn('relative shrink-0', className)}>
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden="true" />
-      {/* 16px on touch screens: an iPhone zooms in on a field with smaller text. */}
       <Input
         ref={inputRef}
         aria-label="Search projects"
@@ -151,7 +150,7 @@ function TreeSearch({ view, inputRef, className, onEscape }: {
           event.preventDefault()
           onEscape()
         }}
-        className="h-8 px-8 py-0 text-[13px] pointer-coarse:h-10 pointer-coarse:text-base"
+        className="h-8 px-8 py-0 text-[13px] pointer-coarse:h-10"
       />
       {view.query && (
         <IconButton

@@ -72,3 +72,11 @@ Weighed in the December 2026 clean-up and left as they are on purpose:
 - **The Library's speaker faces are read again** when the recent projects, the number of transcripts or the newest `updated_at` change, and on focus. It was measured and is fast enough.
 - **Tags, projects and people each handle a pending edit their own way.** One shared store would rewrite three working, tested paths and fix no bug.
 - **The project people dialog follows Back and Forward and returns to the same place.** That was asked for, and it is why the dialog has its own small router (`usePeopleDialogRoute`).
+
+And in the Library redesign:
+
+- **Dates are changed only in the editor**, and transcripts are opened, not edited, from a table. The Library's five have no ticks or sorting, and only Sub-projects folds away on a project's page.
+- **Add Transcripts offers no Undo**: they can be ticked and moved back.
+- **The tables use today's colours.** Lighter links and a softer red in the dark theme were drawn and turned down (#198).
+- **Small limits, left as they are.** Deleting thousands at once makes Safari scroll unevenly. With 5,000 rows a change of the window's width can pause for up to about 0.2 s. A tag merged in another tab goes from this one's filter. In the filter, a project named "Unfiled" looks like the built-in one.
+- **Not part of it:** deleting a project as a background job (#109), reaching Undo in a person's dialog by keyboard (#115), and getting deleted transcripts back (#146).

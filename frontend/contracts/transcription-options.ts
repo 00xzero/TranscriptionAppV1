@@ -10,10 +10,11 @@ export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai'] as con
 
 export const TranscriptionEngineSchema = z.enum(TRANSCRIPTION_ENGINES)
 
+// What each is called with its main model, the one used unless another is chosen.
 export const TRANSCRIPTION_ENGINE_LABELS: Record<TranscriptionEngine, string> = {
   deepgram: 'Deepgram Nova-3',
-  soniox: 'Soniox v5',
-  assemblyai: 'AssemblyAI Universal-3.5 Pro',
+  soniox: 'Soniox v6',
+  assemblyai: 'AssemblyAI STT-3.7',
 }
 
 // The brand alone, where the model would read oddly ("Not available with Soniox").
@@ -21,6 +22,26 @@ export const TRANSCRIPTION_ENGINE_BRANDS: Record<TranscriptionEngine, string> = 
   deepgram: 'Deepgram',
   soniox: 'Soniox',
   assemblyai: 'AssemblyAI',
+}
+
+// The other models offered, by the name the engine is asked for. `transcripts`
+// repeats this list and each one's limits in its CHECKs.
+export const TRANSCRIPTION_MODELS = ['nova-3-medical', 'nova-3-pharma', 'whisper-large', 'universal-2'] as const
+
+export const TranscriptionModelSchema = z.enum(TRANSCRIPTION_MODELS)
+
+export const TRANSCRIPTION_MODEL_ENGINES: Record<TranscriptionModel, TranscriptionEngine> = {
+  'nova-3-medical': 'deepgram',
+  'nova-3-pharma': 'deepgram',
+  'whisper-large': 'deepgram',
+  'universal-2': 'assemblyai',
+}
+
+export const TRANSCRIPTION_MODEL_NAMES: Record<TranscriptionModel, string> = {
+  'nova-3-medical': 'Nova-3 Medical',
+  'nova-3-pharma': 'Nova-3 Pharma',
+  'whisper-large': 'Whisper Large',
+  'universal-2': 'Universal-2',
 }
 
 // Nova-3 languages offered. `multi` follows audio that switches between ten of
@@ -43,8 +64,10 @@ export const TRANSCRIPTION_LANGUAGE_LABELS: Record<TranscriptionLanguage, string
   multi: 'Mixed languages',
 }
 
-export const TranscriptionOptionsSchema = z.object({
+const OptionFields = z.object({
   engine: TranscriptionEngineSchema,
+  // Left out for the engine's main model.
+  model: TranscriptionModelSchema.optional(),
   language: TranscriptionLanguageSchema,
   detect_speakers: z.boolean(),
   // Only some engines and languages keep "um" and "uh"; see fillerWordsApply.
@@ -52,14 +75,21 @@ export const TranscriptionOptionsSchema = z.object({
   mask_profanity: z.boolean(),
 })
 
+const modelOfEngine = ({ engine = 'deepgram', model }: { engine?: TranscriptionEngine; model?: TranscriptionModel }) =>
+  model === undefined || TRANSCRIPTION_MODEL_ENGINES[model] === engine
+const modelOfEngineError = { message: 'The model belongs to another engine.', path: ['model'] }
+
+export const TranscriptionOptionsSchema = OptionFields.refine(modelOfEngine, modelOfEngineError)
+
 // Options saved before the engine could be chosen: queued events, recordings
 // waiting in the browser, the last choice a browser remembers, and a tab opened
 // before then. Read them through resolveTranscriptionOptions.
-export const SavedTranscriptionOptionsSchema = TranscriptionOptionsSchema.extend({
+export const SavedTranscriptionOptionsSchema = OptionFields.extend({
   engine: TranscriptionEngineSchema.optional(),
-})
+}).refine(modelOfEngine, modelOfEngineError)
 
 export type TranscriptionEngine = z.infer<typeof TranscriptionEngineSchema>
+export type TranscriptionModel = z.infer<typeof TranscriptionModelSchema>
 export type TranscriptionLanguage = z.infer<typeof TranscriptionLanguageSchema>
 export type TranscriptionOptions = z.infer<typeof TranscriptionOptionsSchema>
 export type SavedTranscriptionOptions = z.infer<typeof SavedTranscriptionOptionsSchema>

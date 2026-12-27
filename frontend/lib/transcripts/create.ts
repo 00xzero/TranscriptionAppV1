@@ -16,7 +16,7 @@ import {
     type SavedTranscriptionOptions,
     type TranscriptionOptions,
 } from '@/contracts/transcription-options'
-import { storedFillerWords, storedProfanityMasking } from '@/core/transcription/engines/capabilities'
+import { storedDetectSpeakers, storedFillerWords, storedProfanityMasking } from '@/core/transcription/engines/capabilities'
 
 export interface TranscriptCreated {
     id: string
@@ -53,8 +53,8 @@ const TRANSCRIPT_RESULT_COLUMNS =
     'id, status, title, project_id, source_object_key, created_at, updated_at'
 
 /**
- * The options as the engine will be asked for them. Filler words and profanity
- * masking are recorded as the engine will really do them, whatever the
+ * The options as the engine will be asked for them. Speakers, filler words and
+ * profanity masking are recorded as the engine will really do them, whatever the
  * switches were left at. A tab opened before the engine could be chosen sends
  * none, and gets Deepgram.
  */
@@ -62,6 +62,7 @@ function recordedOptions(saved: SavedTranscriptionOptions): TranscriptionOptions
     const options = resolveTranscriptionOptions(saved)
     return {
         ...options,
+        detect_speakers: storedDetectSpeakers(options),
         keep_filler_words: storedFillerWords(options),
         mask_profanity: storedProfanityMasking(options),
     }

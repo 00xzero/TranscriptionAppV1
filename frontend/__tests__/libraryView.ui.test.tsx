@@ -59,7 +59,7 @@ const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
   capture_source: null,
   upload_intent_id: null,
   engine: 'deepgram',
-  engine_model: null,
+  model: null, engine_model: null,
   language: 'en',
   detect_speakers: true,
   keep_filler_words: true,
@@ -332,7 +332,7 @@ describe('LibraryView', () => {
     expect(screen.getByTitle('Open Client Work')).toBeInTheDocument()
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('2 transcripts total')
-    expect(rootCard).toHaveTextContent('2 nested projects')
+    expect(rootCard).toHaveTextContent('2 sub-projects')
     expect(screen.queryByTitle('Open Interviews')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Open Round Two')).not.toBeInTheDocument()
   })
@@ -356,7 +356,7 @@ describe('LibraryView', () => {
 
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('1 transcript total')
-    expect(rootCard).toHaveTextContent('0 nested projects')
+    expect(rootCard).not.toHaveTextContent('sub-project')
   })
 
   test('asks for branch speakers once for every card on the rail', async () => {
@@ -522,7 +522,7 @@ describe('LibraryView', () => {
     expect(link.contains(menu)).toBe(false)
     expect(link).toHaveTextContent('Client Work')
 
-    // Tab order follows DOM order: the link comes first, as it does in ProjectRow.
+    // Tab order follows DOM order: the link comes first, as it does in ProjectTableRow.
     expect(link.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 

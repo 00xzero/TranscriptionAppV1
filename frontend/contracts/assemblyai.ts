@@ -24,7 +24,7 @@ export const AssemblyAITranscriptSchema = z.object({
   error: z.string().nullable().optional(),
   text: z.string().nullable().optional(),
   words: z.array(AssemblyAIWordSchema).nullable().optional(),
-  // The model that really transcribed it (Russian falls back to universal-2).
+  // The model that really transcribed it, which can differ from the one asked for.
   speech_model_used: z.string().nullable().optional(),
   language_code: z.string().nullable().optional(),
   audio_duration: z.number().nullable().optional(),

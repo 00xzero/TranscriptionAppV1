@@ -32,6 +32,7 @@ export type StartTranscriptionResult =
  */
 function optionsFromRow(row: {
     engine: unknown
+    model: unknown
     language: unknown
     detect_speakers: unknown
     keep_filler_words: unknown
@@ -39,6 +40,7 @@ function optionsFromRow(row: {
 }): TranscriptionOptions {
     return TranscriptionOptionsSchema.parse({
         engine: row.engine,
+        model: row.model ?? undefined,
         language: row.language,
         detect_speakers: row.detect_speakers,
         keep_filler_words: row.keep_filler_words ?? DEFAULT_TRANSCRIPTION_OPTIONS.keep_filler_words,
@@ -76,7 +78,7 @@ export async function startTranscription(opts: {
     // Fetch transcript (RLS ensures ownership)
     const { data: transcript, error: transcriptError } = await supabase
         .from('transcripts')
-        .select('id, source_object_key, status, engine, language, detect_speakers, keep_filler_words, mask_profanity, key_terms')
+        .select('id, source_object_key, status, engine, model, language, detect_speakers, keep_filler_words, mask_profanity, key_terms')
         .eq('id', transcriptId)
         .single()
 
