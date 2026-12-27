@@ -73,7 +73,7 @@ export default function RecordingKeyTerms() {
             onAddClick={handleAddTermClick}
             onRemoveTerm={removeTerm}
             inputId={KEY_TERMS_INPUT_ID}
-            unused={keyTermsHint(snapshot.transcriptionOptions)}
+            unused={keyTermsHint(snapshot.transcriptionOptions, snapshot.keyTerms)}
           />
         </div>
       )}

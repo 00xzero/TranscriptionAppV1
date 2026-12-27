@@ -60,6 +60,7 @@ const mockModalState = {
   },
 }
 const mockCaptureFormState = {
+  keyTerms: [] as string[],
   online: true,
   displayError: null as string | null,
   isUploading: false,
@@ -107,7 +108,7 @@ vi.mock('../components/CaptureModal/useCaptureForm', () => ({
     setTitle: vi.fn(),
     titleError: null,
     blockOverLongTitle: vi.fn(() => false),
-    keyTerms: [],
+    keyTerms: mockCaptureFormState.keyTerms,
     keyTermsReady: true,
     keyTermInput: '',
     setKeyTermInput: vi.fn(),
@@ -174,6 +175,7 @@ function resetModalTestState(): void {
   setTestAuth({ userId: 'user-1', ready: true })
   mockModalState.isCaptureModalOpen = true
   mockModalState.captureModalIntent = null
+  mockCaptureFormState.keyTerms = []
   mockCaptureFormState.online = true
   mockCaptureFormState.displayError = null
   mockCaptureFormState.isUploading = false
@@ -1183,6 +1185,14 @@ describe('CaptureModal advanced options', () => {
     expect(screen.getByText('Nova-3 Pharma works only in English.')).toBeInTheDocument()
     await user.click(screen.getByRole('combobox', { name: 'Language' }))
     expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['English'])
+  })
+
+  test('with Universal-2, key terms say how many are over its limit', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'assemblyai', model: 'universal-2' }
+    mockCaptureFormState.keyTerms = Array.from({ length: 68 }, (_, i) => `Name${i} of Place`)
+    renderModal()
+
+    expect(screen.getByText("Universal-2 takes 200 words of key terms in all, so the last 2 won't be used.")).toBeInTheDocument()
   })
 
   test('with Whisper, speakers and key terms say they are of no use', async () => {

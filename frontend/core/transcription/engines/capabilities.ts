@@ -36,6 +36,8 @@ export interface EngineCapabilities {
     speakers: boolean;
     /** Languages in which it can be given key terms. */
     keyTermLanguages: readonly TranscriptionLanguage[];
+    /** How many words its key terms may have in all, or null when we hold it to no such limit. */
+    maxKeyTermWords: number | null;
     /** Languages in which keeping "um" and "uh" is the person's choice. */
     fillerWordLanguages: readonly TranscriptionLanguage[];
     /** Languages in which the engine keeps "um" and "uh" whatever it is asked. */
@@ -52,6 +54,7 @@ const NOVA_3: EngineCapabilities = {
     languages: TRANSCRIPTION_LANGUAGES,
     speakers: true,
     keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+    maxKeyTermWords: null,
     // Nova-3 keeps filler words only in English.
     fillerWordLanguages: ["en"],
     fillerWordsAlwaysKeptLanguages: [],
@@ -63,6 +66,7 @@ const ASSEMBLYAI: EngineCapabilities = {
     languages: TRANSCRIPTION_LANGUAGES,
     speakers: true,
     keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+    maxKeyTermWords: null,
     fillerWordLanguages: [],
     // STT-3.7 drops only most of them when asked to, so it is always asked to
     // keep them rather than offer a switch that half works.
@@ -84,6 +88,7 @@ export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
         speakers: false,
         // Key terms are refused; masking is accepted and does nothing.
         keyTermLanguages: [],
+        maxKeyTermWords: null,
         fillerWordLanguages: [],
         fillerWordsAlwaysKeptLanguages: [],
         profanityLanguages: [],
@@ -93,6 +98,7 @@ export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
         languages: TRANSCRIPTION_LANGUAGES,
         speakers: true,
         keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+        maxKeyTermWords: null,
         // Soniox has no setting for either.
         fillerWordLanguages: [],
         fillerWordsAlwaysKeptLanguages: [],
@@ -108,6 +114,8 @@ export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
         languages: allBut("multi", "ja"),
         // AssemblyAI refuses key terms for it in any other language.
         keyTermLanguages: ["en"],
+        // Over this it refuses the whole request.
+        maxKeyTermWords: 200,
         fillerWordLanguages: ["en"],
         fillerWordsAlwaysKeptLanguages: [],
     },
@@ -175,6 +183,15 @@ export function speakersApply(options: ChosenEngine): boolean {
 /** Whether key terms are any use in this language. */
 export function keyTermsApply(options: ChosenLanguage): boolean {
     return capabilitiesOf(options).keyTermLanguages.includes(options.language);
+}
+
+/** The key terms the engine is given: all it can use, or the first ones that fit. */
+export function keyTermsUsed(options: ChosenLanguage, keyTerms: readonly string[]): string[] {
+    if (!keyTermsApply(options)) return [];
+    const limit = capabilitiesOf(options).maxKeyTermWords ?? Infinity;
+    let words = 0;
+    const firstOver = keyTerms.findIndex((term) => (words += term.trim().split(/\s+/).length) > limit);
+    return firstOver === -1 ? [...keyTerms] : keyTerms.slice(0, firstOver);
 }
 
 /** Whether the engine can mask swear words in this language. */

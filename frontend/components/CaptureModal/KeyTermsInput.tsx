@@ -18,7 +18,7 @@ interface KeyTermsInputProps {
   inputId?: string
   /** Leaves out the label and the line above, where a heading already says what this is. */
   bare?: boolean
-  /** Why the terms won't be used, instead of the line on how to add them. */
+  /** Why some or all of the terms won't be used, instead of the line on how to add them. */
   unused?: string
 }
 

@@ -12,6 +12,7 @@ import {
   fillerWordsAlwaysKept,
   fillerWordsApply,
   keyTermsApply,
+  keyTermsUsed,
   languageForChoice,
   profanityMaskingApplies,
   storedDetectSpeakers,
@@ -137,6 +138,17 @@ describe('transcription engines', () => {
       expect(storedFillerWords(universal2)).toBe(true)
       expect(storedFillerWords({ ...universal2, keep_filler_words: false })).toBe(false)
       expect(storedFillerWords({ ...universal2, language: 'es' })).toBe(false)
+    })
+
+    // AssemblyAI refuses the whole request at 201 words, and counts them by spaces.
+    test('Universal-2 is given only the first key terms that fit in 200 words', () => {
+      const universal2 = { ...base, engine: 'assemblyai', model: 'universal-2' } as const
+      const names = Array.from({ length: 100 }, (_, i) => `Client-${i} & Sons`)
+      expect(keyTermsUsed(universal2, names)).toEqual(names.slice(0, 66))
+      const pairs = names.map((name) => name.replace(' &', ''))
+      expect(keyTermsUsed(universal2, pairs)).toEqual(pairs)
+      expect(keyTermsUsed({ ...base, engine: 'assemblyai' }, names)).toEqual(names)
+      expect(keyTermsUsed({ ...universal2, language: 'es' }, pairs)).toEqual([])
     })
   })
 

@@ -60,7 +60,7 @@ export default function CaptureMetadataFields({
         onKeyDown={handleKeyTermKeyDown}
         onAddClick={handleAddTermClick}
         onRemoveTerm={removeTerm}
-        unused={keyTermsHint(transcriptionOptions)}
+        unused={keyTermsHint(transcriptionOptions, keyTerms)}
       />
       <CaptureAdvancedOptions
         options={transcriptionOptions}

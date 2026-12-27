@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - Soniox now uses v6 and AssemblyAI uses STT-3.7, in place of models that are being retired early in 2027. AssemblyAI now follows Russian in mixed-language audio. Finished transcripts still name the model that made them.
 - Four more choices in the engine list: Deepgram Nova-3 Medical, Nova-3 Pharma and Whisper Large, and AssemblyAI Universal-2, which costs less.
-- Capture and Settings show only what each can do. Pharma is English only; Medical is English or mixed languages. Whisper can't tell speakers apart or use key terms, and may fail on very long files. Universal-2 has no Japanese or mixed languages, and uses key terms in English only.
+- Capture and Settings show only what each can do. Pharma is English only; Medical is English or mixed languages. Whisper can't tell speakers apart or use key terms, and may fail on very long files. Universal-2 has no Japanese or mixed languages, and uses key terms in English only, up to 200 words in all.
 - `DEEPGRAM_MODEL` and `SONIOX_MODEL` are no longer read and can be removed from environment files.
 - Before deploying, push the `transcription_models` migration.
 

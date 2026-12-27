@@ -19,7 +19,7 @@ import { jobQueued } from "@/lib/inngest/job-checks";
 import { ownedSourceKey, readSourceRow } from "@/lib/media/source-row";
 import { readPositiveIntEnv } from "@/lib/env";
 import { resolveTranscriptionOptions } from "@/contracts/transcription-options";
-import { keyTermsApply } from "@/core/transcription/engines/capabilities";
+import { keyTermsUsed } from "@/core/transcription/engines/capabilities";
 import { isReusedRequest } from "@/core/transcription/attempt";
 import { handOffEvent } from "@/lib/inngest/engine-callback";
 import { readAttempt } from "@/lib/transcription/attempt.server";
@@ -74,7 +74,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
             const options = resolveTranscriptionOptions(originalEvent.data.transcriptionOptions);
             const classified = classifyStartError(errorMessage, {
                 engine: options.engine,
-                keyTermsSent: keyTermsApply(options) && (originalEvent.data.keyTerms?.length ?? 0) > 0,
+                keyTermsSent: keyTermsUsed(options, originalEvent.data.keyTerms ?? []).length > 0,
             });
 
             // Emit transcription/failed to update job/transcript status
@@ -107,8 +107,9 @@ export const handleTranscriptionRequested = inngest.createFunction(
     async ({ event, step, attempt }) => {
         const { transcriptId, jobId, userId } = event.data;
         const transcription = resolveTranscriptionOptions(event.data.transcriptionOptions);
-        // Some models refuse the whole request over key terms, so they get none.
-        const keyTerms = keyTermsApply(transcription) ? event.data.keyTerms : undefined;
+        // Some models refuse the whole request over key terms, or over too many.
+        const usedKeyTerms = keyTermsUsed(transcription, event.data.keyTerms ?? []);
+        const keyTerms = usedKeyTerms.length > 0 ? usedKeyTerms : undefined;
         const { engine } = transcription;
 
         console.log(`[inngest] Transcription requested for transcript: ${transcriptId}`);

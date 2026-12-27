@@ -11,7 +11,7 @@ const transitionJobMock = vi.fn()
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 const mockFiles = { upload: vi.fn(), download: vi.fn(), remove: vi.fn() }
 const mockSoniox = { start: vi.fn(), transcription: vi.fn(), transcript: vi.fn() }
-const mockAssembly = { transcript: vi.fn() }
+const mockAssembly = { start: vi.fn(), transcript: vi.fn() }
 
 vi.mock('@/lib/inngest/job-checks', () => ({
     jobQueued: (...a: unknown[]) => jobQueuedMock(...a),
@@ -36,7 +36,7 @@ vi.mock('@/infra/soniox', () => ({
     fetchSonioxTranscript: (...a: unknown[]) => mockSoniox.transcript(...a),
 }))
 vi.mock('@/infra/assemblyai', () => ({
-    startAssemblyAITranscription: vi.fn(),
+    startAssemblyAITranscription: (...a: unknown[]) => mockAssembly.start(...a),
     fetchAssemblyAITranscript: (...a: unknown[]) => mockAssembly.transcript(...a),
     deleteAssemblyAITranscript: vi.fn(),
 }))
@@ -177,6 +177,16 @@ describe('handleTranscriptionRequested', () => {
         await execute({ transcriptionOptions: options })
 
         expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({ transcription: options, keyTerms: undefined }))
+    })
+
+    test('sends Universal-2 only the key terms it has room for', async () => {
+        const options = { engine: 'assemblyai', model: 'universal-2', language: 'en', detect_speakers: true, keep_filler_words: true, mask_profanity: false }
+        const keyTerms = Array.from({ length: 100 }, (_, i) => `Name${i} of Place`)
+        mockAssembly.start.mockResolvedValue({ requestId: 'aai-1', error: null })
+
+        await execute({ transcriptionOptions: options, keyTerms })
+
+        expect(mockAssembly.start).toHaveBeenCalledWith(expect.objectContaining({ keyTerms: keyTerms.slice(0, 66) }))
     })
 
     test('an event sent before the engine could be chosen goes to Deepgram', async () => {

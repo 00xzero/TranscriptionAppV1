@@ -14,6 +14,7 @@ import {
   fillerWordsAlwaysKept,
   fillerWordsApply,
   keyTermsApply,
+  keyTermsUsed,
   languageForChoice,
   profanityMaskingApplies,
   speakersApply,
@@ -92,13 +93,18 @@ export function withEngineChoice(options: TranscriptionOptions, value: string): 
   return choice ? { ...options, ...engineOfChoice(choice), language: languageForChoice(choice, options.language) } : options
 }
 
-/** What the key terms say instead of their usual line when these options can't use them. */
-export function keyTermsHint(options: TranscriptionOptions): string | undefined {
-  if (keyTermsApply(options)) return undefined
+/** What the key terms say instead of their usual line when these options can't use them all. */
+export function keyTermsHint(options: TranscriptionOptions, keyTerms: readonly string[]): string | undefined {
+  const { keyTermLanguages, maxKeyTermWords } = capabilitiesOf(options)
   const name = choiceName(engineChoice(options))
-  return capabilitiesOf(options).keyTermLanguages.length > 0
-    ? `${name} uses key terms only in English, so these won't be used.`
-    : `${name} can't use key terms, so these won't be used.`
+  if (!keyTermsApply(options)) {
+    return keyTermLanguages.length > 0
+      ? `${name} uses key terms only in English, so these won't be used.`
+      : `${name} can't use key terms, so these won't be used.`
+  }
+  const left = keyTerms.length - keyTermsUsed(options, keyTerms).length
+  if (left === 0) return undefined
+  return `${name} takes ${maxKeyTermWords} words of key terms in all, so the last ${left === 1 ? 'one' : left} won't be used.`
 }
 
 /** How the switches an engine may not support stand for these options. */
