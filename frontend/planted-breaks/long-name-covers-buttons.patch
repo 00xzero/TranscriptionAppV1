@@ -3,21 +3,15 @@ test: playwright test tests/library --grep long.name --trace off
 fails: a long name never covers the buttons beside it
 at: covered at 1280 pixels wide
 
-diff --git a/components/TranscriptTable/TranscriptTableRow.tsx b/components/TranscriptTable/TranscriptTableRow.tsx
---- a/components/TranscriptTable/TranscriptTableRow.tsx
-+++ b/components/TranscriptTable/TranscriptTableRow.tsx
-@@ -74,12 +74,12 @@
-                 href={`/editor/${transcript.id}`}
-                 prefetch={false}
-                 title={title}
--                className={cn('truncate text-sm font-medium leading-[22px] text-foreground after:absolute after:inset-0 md:text-[15px]', LINK)}
-+                className={cn('whitespace-nowrap text-sm font-medium leading-[22px] text-foreground after:absolute after:inset-0 md:text-[15px]', LINK)}
-               >
-                 {title}
-               </Link>
-             ) : (
--              <span title={title} className="truncate text-sm font-medium leading-[22px] text-foreground md:text-[15px]">{title}</span>
-+              <span title={title} className="whitespace-nowrap text-sm font-medium leading-[22px] text-foreground md:text-[15px]">{title}</span>
-             )}
-             {!fit.compact && status}
-           </div>
+diff --git a/components/ui/table.tsx b/components/ui/table.tsx
+--- a/components/ui/table.tsx
++++ b/components/ui/table.tsx
+@@ -58,7 +58,7 @@
+ }
+ 
+ /** A row's name, and a link in a row. */
+-export const ROW_NAME = 'truncate text-sm font-medium leading-[22px] text-foreground md:text-[15px]'
++export const ROW_NAME = 'whitespace-nowrap text-sm font-medium leading-[22px] text-foreground md:text-[15px]'
+ export const ROW_LINK = 'rounded-xs hover:text-trust-blue hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60'
+ 
+ /** A cell with nothing in it. */

@@ -68,7 +68,7 @@ export async function newProject(page: Page, name: string) {
   await expect(dialog).toBeHidden()
 }
 
-/** A transcript in All Transcripts or Unfiled. */
+/** A transcript in a table: the Library's, a project's, All Transcripts or Unfiled. */
 export const transcriptRow = (page: Page, title: string) => page.getByRole('row').filter({ hasText: title })
 
 /** Opens the box behind a row's Failed, which says why. */

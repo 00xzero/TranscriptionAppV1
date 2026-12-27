@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import React from 'react'
 import { act, render, screen } from '@testing-library/react'
-import { ListRow } from '@/components/Projects/ProjectList'
 import { RelativeTime } from '@/components/Projects/RelativeTime'
 
 const START = Date.parse('2026-12-01T12:00:00Z')
@@ -13,21 +12,15 @@ afterEach(() => { vi.useRealTimers() })
 
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
-test('a row left open for hours shows the right age, through reloads that change nothing', async () => {
-  const body = vi.fn(() => 'Alpha')
-  const Body = React.memo(function Body() { return <>{body()}</> })
-  const Row = React.memo(function Row({ updatedAt }: { updatedAt: string }) {
-    return <ListRow testId="row" updatedAt={updatedAt}><Body /></ListRow>
-  })
-  const { rerender } = render(<Row updatedAt={at(-5 * MINUTE)} />)
+test('a time left on screen for hours stays right, through reloads that change nothing', async () => {
+  const { rerender } = render(<RelativeTime date={at(-5 * MINUTE)} />)
   expect(screen.getByText('5m ago')).toBeInTheDocument()
 
   await pass(MINUTE)
   expect(screen.getByText('6m ago')).toBeInTheDocument()
-  rerender(<Row updatedAt={at(-5 * MINUTE)} />)
+  rerender(<RelativeTime date={at(-5 * MINUTE)} />)
   await pass(3 * 60 * MINUTE)
   expect(screen.getByText('3h ago')).toBeInTheDocument()
-  expect(body).toHaveBeenCalledTimes(1)
 })
 
 test('returning to the tab puts it right at once, and only words that changed redraw', async () => {

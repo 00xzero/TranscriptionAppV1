@@ -2,6 +2,12 @@
 // them apart: trimmed and without case. Case is folded the same in every
 // browser language (toLowerCase, not toLocaleLowerCase), as the database does.
 
+// One for every comparison: making one is what makes sorting names slow.
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/** The order names are listed in: without case, and "Session 9" before "Session 10". */
+export const compareNames: (a: string, b: string) => number = collator.compare
+
 /** Names equal once trimmed and compared without case. */
 export function sameName(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase()

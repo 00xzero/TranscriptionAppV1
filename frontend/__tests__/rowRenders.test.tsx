@@ -3,6 +3,8 @@ import React from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FolderOpen } from 'lucide-react'
+import ProjectPage from '@/app/(app)/projects/[projectId]/page'
+import ProjectsPage from '@/app/(app)/projects/page'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
 import UnfiledPage from '@/app/(app)/unfiled/page'
 import { PeopleListView } from '@/components/People/PeopleListView'
@@ -22,6 +24,8 @@ vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helper
 vi.mock('@/infra/workos/access-token', () => ({ getAccessToken: vi.fn(async () => 'token'), notifyAccountChanged: vi.fn() }))
 vi.mock('@/lib/ModalContext', () => ({ useModal: () => ({ openCaptureModal: vi.fn() }) }))
 vi.mock('next/navigation', () => ({
+  useParams: () => ({ projectId: 'p1' }),
+  notFound: () => { throw new Error('NEXT_NOT_FOUND') },
   usePathname: () => '/people',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
@@ -35,6 +39,7 @@ vi.mock('@/lib/supabase/queries', () => ({
   fetchProjects: vi.fn(),
   fetchTagsSnapshot: vi.fn(),
   fetchPeopleDirectory: vi.fn(),
+  fetchProjectSpeakerSummaries: vi.fn(async () => new Map()),
 }))
 
 // Each row draws one of these, so its draws are the row's.
@@ -46,7 +51,7 @@ vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => { mockDrawn(children); return null },
 }))
 
-// A row of the project tree draws its folder.
+// A row of the project tree or the projects table draws its folder.
 vi.mock('lucide-react', async () => ({
   ...(await vi.importActual('lucide-react')),
   Folder: () => { mockDrawn('folder'); return null },
@@ -193,4 +198,73 @@ test('a row of the project tree redraws only when that project changed', async (
   await reloadAll()
   expect(screen.getByRole('link', { name: 'Studio 1 transcript' })).toBeInTheDocument()
   expect(mockDrawn).toHaveBeenCalledTimes(1)
+})
+
+test('a row of the projects table redraws only when that project changed', async () => {
+  const project = (id: string, name: string): Project => ({
+    id, name, user_id: 'u1', parent_id: null, deleting_at: null, created_at: STAMP, updated_at: STAMP,
+  })
+  let projects = [project('p1', 'Research'), project('p2', 'Studio')]
+  vi.mocked(fetchProjects).mockImplementation(async () => projects.map((row) => ({ ...row })))
+  rows = [summary('one', { project_id: 'p1' })]
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><TagsProvider><Probe /><ProjectsPage /></TagsProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByRole('link', { name: 'Research' })
+  mockDrawn.mockClear()
+
+  await reloadAll()
+  expect(mockDrawn).not.toHaveBeenCalled()
+
+  rows = [...rows, summary('two', { project_id: 'p2' })]
+  await reloadAll()
+  expect(mockDrawn).toHaveBeenCalledTimes(1)
+
+  projects = [projects[0], { ...projects[1], name: 'Workshop' }]
+  await reloadAll()
+  expect(screen.getByRole('link', { name: 'Workshop' })).toBeInTheDocument()
+  expect(mockDrawn).toHaveBeenCalledTimes(2)
+})
+
+test("renaming a project draws none of its page's transcripts again: they don't show its name", async () => {
+  let name = 'Research'
+  vi.mocked(fetchProjects).mockImplementation(async () => [{
+    id: 'p1', name, user_id: 'u1', parent_id: null, deleting_at: null, created_at: STAMP, updated_at: STAMP,
+  }])
+  rows = rows.map((row) => ({ ...row, project_id: 'p1' }))
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><TagsProvider><Probe /><ProjectPage /></TagsProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByText('three')
+  await screen.findByText('Interview')
+  mockDrawn.mockClear()
+
+  name = 'Fieldwork'
+  await reloadAll()
+  expect(screen.getByRole('heading', { level: 1, name: 'Fieldwork' })).toBeInTheDocument()
+  expect(drawn()).toEqual([])
+})
+
+test('hiding the Project column draws each row once', async () => {
+  const user = userEvent.setup()
+  vi.mocked(fetchProjects).mockResolvedValue([{
+    id: 'p1', name: 'Research', user_id: 'u1', parent_id: null, deleting_at: null, created_at: STAMP, updated_at: STAMP,
+  }])
+  rows = rows.map((row) => ({ ...row, project_id: 'p1' }))
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><TagsProvider><Probe /><TranscriptsPage /></TagsProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByText('Interview')
+  await user.click(screen.getByRole('button', { name: 'Columns' }))
+  mockDrawn.mockClear()
+
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Project/ }))
+  expect(screen.queryByRole('columnheader', { name: 'Project', hidden: true })).not.toBeInTheDocument()
+  expect(mockDrawn.mock.calls.map(([id]) => id).sort()).toEqual(['one', 'three', 'two'])
 })

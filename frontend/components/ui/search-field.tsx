@@ -20,7 +20,7 @@ export function SearchField({ label, value, onChange, className }: {
         placeholder={label}
         autoComplete="off"
         // Safari on a phone zooms the whole page into a field with text under 16px.
-        className="h-[34px] px-8 py-0 pointer-coarse:text-base"
+        className="h-[34px] text-ellipsis px-8 py-0 pointer-coarse:text-base"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
