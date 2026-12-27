@@ -1,7 +1,7 @@
 import type { Project, TranscriptSummary } from '@/contracts/db'
 import {
   activeBranchIds,
-  transcriptCountsByProject,
+  branchTotals,
   type ProjectTree,
 } from './tree'
 
@@ -50,20 +50,17 @@ export function selectRecentProjects({ tree, transcripts, limit }: {
   if (limit <= 0) return []
 
   const latestTranscriptActivity = latestTranscriptActivityByProject(transcripts)
-  const transcriptCounts = transcriptCountsByProject(transcripts)
+  const totals = branchTotals(tree, transcripts)
 
   return tree.roots
     .filter((project) => !project.deleting_at)
     .map((project) => {
-      const branch = activeBranchIds(tree, project.id)
       let lastActivityAt = project.updated_at
-      let transcriptCount = 0
 
-      for (const id of branch) {
+      for (const id of activeBranchIds(tree, project.id)) {
         const node = tree.byId.get(id)
         if (node) lastActivityAt = newest(lastActivityAt, node.updated_at)
 
-        transcriptCount += transcriptCounts.get(id) ?? 0
         const transcriptActivity = latestTranscriptActivity.get(id)
         if (transcriptActivity) lastActivityAt = newest(lastActivityAt, transcriptActivity)
       }
@@ -71,8 +68,8 @@ export function selectRecentProjects({ tree, transcripts, limit }: {
       return {
         project,
         lastActivityAt,
-        transcriptCount,
-        nestedProjectCount: Math.max(0, branch.length - 1),
+        transcriptCount: totals.get(project.id)?.transcripts ?? 0,
+        nestedProjectCount: totals.get(project.id)?.projects ?? 0,
       }
     })
     .sort(byActivityThenId)

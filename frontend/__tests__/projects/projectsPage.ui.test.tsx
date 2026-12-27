@@ -36,7 +36,8 @@ describe('ProjectsPage', () => {
     const zulu = makeProject({ id: 'zulu', name: 'Zulu' })
     const loose = makeTranscript({ id: 'loose', title: 'Loose' })
     const filed = makeTranscript({ id: 'filed', title: 'Filed', project_id: 'alpha' })
-    mockData([zulu, child, alpha], [loose, filed])
+    const nested = makeTranscript({ id: 'nested', title: 'Nested', project_id: 'child' })
+    mockData([zulu, child, alpha], [loose, filed, nested])
 
     const { container } = render(<ProjectsPage />)
 
@@ -47,7 +48,8 @@ describe('ProjectsPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).not.toHaveClass(
       'sr-only'
     )
-    expect(screen.getByText('1 transcript · 1 nested project')).toBeInTheDocument()
+    // Counting what is in its sub-projects too.
+    expect(screen.getByText('2 transcripts · 1 nested project')).toBeInTheDocument()
     expect(screen.queryByText('Loose')).not.toBeInTheDocument()
   })
 

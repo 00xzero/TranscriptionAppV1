@@ -2,6 +2,7 @@
 
 import type { ReactNode, Ref } from 'react'
 import type { Project, ProjectSpeakerSummary } from '@/contracts/db'
+import type { BranchTotals } from '@/core/projects/tree'
 import { previewDisplay } from '@/lib/speakers/display'
 import { cn } from '@/lib/utils'
 import { countLabel } from './format'
@@ -11,7 +12,8 @@ import { SpeakerAvatarGroup } from './SpeakerAvatarGroup'
 interface ProjectHeaderCardProps {
   project: Project
   directTranscriptCount: number
-  nestedProjectCount: number
+  /** What it holds with every project inside it. */
+  totals: BranchTotals
   /**
    * Speakers of this project and every project nested in it, as its people
    * dialog lists them.
@@ -31,7 +33,7 @@ interface ProjectHeaderCardProps {
 export function ProjectHeaderCard({
   project,
   directTranscriptCount,
-  nestedProjectCount,
+  totals,
   speakerSummary,
   speakersLoading,
   onOpenSpeakers,
@@ -79,8 +81,9 @@ export function ProjectHeaderCard({
             arrive. Above it, the widest counts and faces fit side by side. */}
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 @max-md:flex-col @max-md:items-start">
           <p className="font-mono text-xs text-muted">
-            {countLabel(directTranscriptCount, 'transcript', 'transcripts')} ·{' '}
-            {countLabel(nestedProjectCount, 'nested project', 'nested projects')}
+            {totals.projects > 0
+              ? `${directTranscriptCount} here · ${totals.transcripts} including sub-projects`
+              : countLabel(directTranscriptCount, 'transcript', 'transcripts')}
           </p>
           {/* Dropped entirely on failure: "0 speakers" would be a false claim. */}
           {speakersClickable ? (

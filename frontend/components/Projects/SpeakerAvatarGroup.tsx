@@ -84,27 +84,23 @@ const SIZES = {
   // of its own (ProjectHeaderCard). The full count stays in the group's
   // accessible name either way.
   //
-  // A CONTAINER query, not a viewport one: the header card sits behind a nav rail
-  // and the project archive panel, so its row is only 719px on a 1440px screen.
-  // A viewport breakpoint would call that "desktop" and keep the text, which is
-  // exactly the case that pushed the action buttons onto a second row.
+  // A CONTAINER query, not a viewport one: how much of the screen the row gets
+  // depends on whether the sidebar is open.
   //
-  // 3xl (768px) is measured, not picked. Row width needed to fit counts, avatars,
-  // label and the action buttons on one line:
-  //     "1 transcript · 1 nested project"      728px
-  //     "12 transcripts · 3 nested projects"   750px
-  //     "128 transcripts · 34 nested projects" 764px
-  // So 768 clears the worst realistic case by 4px. Anything lower shows the label
-  // at widths where ordinary double-digit counts still wrap: at 2xl (672) the
-  // 719px row renders the label and the header grows 135px -> 171px, which makes
-  // the card's height depend on how many transcripts it happens to hold.
+  // 50rem (800px) is worked out, not picked. Row width needed to fit counts,
+  // avatars, label and the action buttons on one line:
+  //     "3 here · 12 including sub-projects"      750px
+  //     "128 here · 340 including sub-projects"   771px
+  //     "1280 here · 3400 including sub-projects" 786px
+  // Anything lower shows the label at widths where ordinary counts still wrap,
+  // which makes the card's height depend on how many transcripts it holds.
   header: {
     avatar: 'sm',
     row: 'min-h-6',
     overlap: '-ml-1',
-    count: 'font-mono text-xs @max-3xl:hidden',
+    count: 'font-mono text-xs @max-[50rem]:hidden',
     ghost: 'h-3.5 w-3.5',
-    // Below @sm the counts alone fill the row (223px of 244px at 390px), so the
+    // Below @sm the counts alone fill the row, so the
     // group goes onto a line of its own beneath them. It once stepped aside
     // there instead, saving ~32px of header, but the faces are now the button
     // that opens the project's people dialog, and hiding them would leave
@@ -327,7 +323,7 @@ export function SpeakerAvatarGroup({
       )}
       {/*
         The empty state travels as one unit: on the header `styles.count` drops
-        the text below @3xl, and a lone unexplained ghost is worse than nothing,
+        the text below 50rem, and a lone unexplained ghost is worse than nothing,
         so the icon lives inside the same span and leaves with it.
       */}
       <span

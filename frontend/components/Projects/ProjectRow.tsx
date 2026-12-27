@@ -8,14 +8,15 @@ import { countLabel } from './format'
 
 interface ProjectRowProps {
   project: Project
-  directTranscriptCount: number
+  /** In it and in every project inside it. */
+  transcriptCount: number
   nestedProjectCount: number
   actions?: ReactNode
 }
 
 export function ProjectRow({
   project,
-  directTranscriptCount,
+  transcriptCount,
   nestedProjectCount,
   actions,
 }: ProjectRowProps) {
@@ -44,7 +45,7 @@ export function ProjectRow({
           )}
         </div>
         <p className="font-mono text-[11px] text-muted dark:text-paper/50">
-          {countLabel(directTranscriptCount, 'transcript', 'transcripts')} ·{' '}
+          {countLabel(transcriptCount, 'transcript', 'transcripts')} ·{' '}
           {countLabel(nestedProjectCount, 'nested project', 'nested projects')}
         </p>
       </div>

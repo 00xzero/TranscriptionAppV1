@@ -146,6 +146,38 @@ export function transcriptCountsByProject(
   return counts
 }
 
+export type BranchTotals = {
+  /** Transcripts filed in the project or in any project inside it. */
+  transcripts: number
+  /** Projects inside it, at any depth. */
+  projects: number
+}
+
+/**
+ * What each project holds with everything inside it: the numbers every page
+ * shows. A project being deleted no longer counts towards the ones above it.
+ */
+export function branchTotals(
+  tree: ProjectTree,
+  transcripts: Pick<TranscriptSummary, 'project_id'>[]
+): Map<string, BranchTotals> {
+  const direct = transcriptCountsByProject(transcripts)
+  const totals = new Map<string, BranchTotals>()
+  const count = (project: Project): BranchTotals => {
+    const total = { transcripts: direct.get(project.id) ?? 0, projects: 0 }
+    for (const child of tree.childrenOf.get(project.id) ?? []) {
+      const inside = count(child)
+      if (child.deleting_at) continue
+      total.transcripts += inside.transcripts
+      total.projects += inside.projects + 1
+    }
+    totals.set(project.id, total)
+    return total
+  }
+  for (const root of tree.roots) count(root)
+  return totals
+}
+
 /** In the tree and not being deleted, so new work can still be filed there. */
 export function isProjectAvailable(tree: ProjectTree, id: string): boolean {
   const project = tree.byId.get(id)

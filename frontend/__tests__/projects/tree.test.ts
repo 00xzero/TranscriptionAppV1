@@ -3,6 +3,7 @@ import {
   activeBranchIds,
   ancestorsOf,
   branchIds,
+  branchTotals,
   collapsedPathLabel,
   buildProjectTree,
   collapseBreadcrumbs,
@@ -284,5 +285,31 @@ describe('transcriptProjectLabel relative to a project', () => {
   test('without a project to see from, the label is unchanged', () => {
     expect(transcriptProjectLabel(tree, 'b')).toEqual({ label: 'Alpha / Beta', full: 'Alpha / Beta' })
     expect(transcriptProjectLabel(tree, null)).toEqual({ label: 'Unfiled', full: 'Unfiled' })
+  })
+})
+
+describe('what a project holds', () => {
+  const projects = [
+    project('root', 'Root'),
+    project('child', 'Child', 'root'),
+    project('leaf', 'Leaf', 'child'),
+    { ...project('going', 'Going', 'root'), deleting_at: '2026-09-02T00:00:00Z' },
+    project('inside-going', 'Inside going', 'going'),
+  ]
+  const filed = ['root', 'child', 'leaf', 'leaf', 'going', 'inside-going', 'inside-going', null]
+  const totals = branchTotals(
+    buildProjectTree(projects),
+    filed.map((id, n) => transcript(`t${n}`, id, '2026-09-01T00:00:00Z'))
+  )
+
+  test('counts everything inside it, at any depth', () => {
+    expect(totals.get('leaf')).toEqual({ transcripts: 2, projects: 0 })
+    expect(totals.get('child')).toEqual({ transcripts: 3, projects: 1 })
+  })
+
+  test('leaves out a project being deleted, with what is inside that', () => {
+    expect(totals.get('root')).toEqual({ transcripts: 4, projects: 2 })
+    // Its own row still says what is left of it.
+    expect(totals.get('going')).toEqual({ transcripts: 3, projects: 1 })
   })
 })
