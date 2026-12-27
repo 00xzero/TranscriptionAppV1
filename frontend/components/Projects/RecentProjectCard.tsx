@@ -73,7 +73,7 @@ export function RecentProjectCard({
       </h3>
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-muted">
         <span>{countLabel(transcriptCount, 'transcript total', 'transcripts total')}</span>
-        <span>{countLabel(nestedProjectCount, 'nested project', 'nested projects')}</span>
+        {nestedProjectCount > 0 && <span>{countLabel(nestedProjectCount, 'sub-project', 'sub-projects')}</span>}
       </div>
       {/*
         Omitted entirely when the summary could not be loaded — rendering

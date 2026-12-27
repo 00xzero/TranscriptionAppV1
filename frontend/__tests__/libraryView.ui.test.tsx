@@ -332,7 +332,7 @@ describe('LibraryView', () => {
     expect(screen.getByTitle('Open Client Work')).toBeInTheDocument()
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('2 transcripts total')
-    expect(rootCard).toHaveTextContent('2 nested projects')
+    expect(rootCard).toHaveTextContent('2 sub-projects')
     expect(screen.queryByTitle('Open Interviews')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Open Round Two')).not.toBeInTheDocument()
   })
@@ -356,7 +356,7 @@ describe('LibraryView', () => {
 
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('1 transcript total')
-    expect(rootCard).toHaveTextContent('0 nested projects')
+    expect(rootCard).not.toHaveTextContent('sub-project')
   })
 
   test('asks for branch speakers once for every card on the rail', async () => {

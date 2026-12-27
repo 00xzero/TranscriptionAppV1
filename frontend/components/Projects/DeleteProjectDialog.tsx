@@ -60,7 +60,7 @@ export function DeleteProjectDialog({
   const nestedCount = descendantCount(tree, project.id)
   const description = countError ?? (transcriptCount === null
     ? 'Loading the number of transcripts in this project…'
-    : `This will permanently delete ${countLabel(nestedCount, 'nested project', 'nested projects')} and ${countLabel(transcriptCount, 'transcript', 'transcripts')}, including their media. This cannot be undone.`)
+    : `This will permanently delete ${countLabel(nestedCount, 'sub-project', 'sub-projects')} and ${countLabel(transcriptCount, 'transcript', 'transcripts')}, including their media. This cannot be undone.`)
 
   return (
     <ConfirmDialog

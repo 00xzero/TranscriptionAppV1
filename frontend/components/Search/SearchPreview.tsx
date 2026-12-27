@@ -342,7 +342,7 @@ function ProjectPreview({ project, details }: PreviewProps & { project: Extract<
       about={[
         project.parent_id && pathLabel(tree, project.id),
         countLabel(held.length, 'transcript', 'transcripts'),
-        countLabel(inside.size - 1, 'nested project', 'nested projects'),
+        countLabel(inside.size - 1, 'sub-project', 'sub-projects'),
       ].filter(Boolean).join(' · ')}
     >
       {held.length > 0 && (
