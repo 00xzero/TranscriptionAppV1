@@ -90,7 +90,7 @@ Planned:
 
 - DOCX, VTT, TXT and Markdown.
 - Export filename format: `{title}_{FORMAT}_{YYYY-MM-DD}.ext`.
-- Several transcripts at once, as one ZIP. Any that can't be exported are named, and those that failed can be tried again.
+- Several transcripts at once, in one ZIP when there is more than one file. Any that can't be exported are named, and those that failed can be tried again.
 - DOCX includes transcript metadata (date and duration when available).
 
 Planned:

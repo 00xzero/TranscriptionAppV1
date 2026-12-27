@@ -303,6 +303,15 @@ describe('Export', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Export…' }))
     expect(await screen.findByRole('dialog', { name: 'Export Transcript' })).toHaveTextContent('“Notes”')
   })
+
+  test.each(['Export…', 'Move to Project…', 'Delete'])('%s closed from a row’s menu leaves the keyboard on that row', async (item) => {
+    const { user } = await show()
+    await user.click(screen.getByRole('button', { name: 'More options for Notes' }))
+    await user.click(screen.getByRole('menuitem', { name: item }))
+    await screen.findByRole(item === 'Delete' ? 'alertdialog' : 'dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'More options for Notes' })).toHaveFocus())
+  })
 })
 
 test('a press with shift held is kept from the browser, which would select text with it', async () => {
