@@ -149,6 +149,7 @@ The layering is load-bearing. Respect it when adding code:
 - Tabs follow each other by signal and reload (`lib/supabase/realtime/`). Don't subscribe to row changes, publish a table or add a send policy.
 - Lists are drawn whole and rely on unchanged rows not being drawn again: give memoised rows stable props, with no inline callbacks or fresh arrays. `rowRenders.test.tsx` counts the draws.
 - Undo a move only from what the database says it moved (`moved`), never from what the page showed.
+- Whatever acts on a transcript checks `isBeingDeleted` first: this tab may be deleting it in the background.
 - Navigate with links (`GuardedLink`), not buttons that push a route. Don't prefetch editor links.
 - Never read the clock while rendering: use `useClockText`.
 

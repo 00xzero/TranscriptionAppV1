@@ -68,10 +68,12 @@ export const DeleteTranscriptResponseSchema = z.object({
 })
 
 // `gone` means the row no longer exists; its folder was still swept.
+// `unconfirmed` means the database gave no answer, so it may be deleted or not.
 export const DeleteTranscriptErrorSchema = z.object({
   error: z.string(),
   code: z.string().optional(),
   gone: z.literal(true).optional(),
+  unconfirmed: z.literal(true).optional(),
 })
 
 // Where the waveform stands once a retry was asked for: `pending` when it was

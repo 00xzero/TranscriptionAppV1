@@ -1,0 +1,16 @@
+What a person sees: they can close the tab while transcripts are being deleted without being warned, and the rest are kept without a word.
+test: vitest run __tests__/transcripts/deleting.ui.test.tsx
+fails: it carries on over other pages, and closing the tab asks first until it is done
+
+diff --git a/components/DeleteNotices.tsx b/components/DeleteNotices.tsx
+--- a/components/DeleteNotices.tsx
++++ b/components/DeleteNotices.tsx
+@@ -19,7 +19,7 @@
+  */
+ export function DeleteNotices() {
+   const { run, troubles } = useDeletes()
+-  useBeforeUnloadGuard(run !== null)
++  useBeforeUnloadGuard(false)
+ 
+   useEffect(() => {
+     deleteQueue.open((done) => {

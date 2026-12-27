@@ -3,7 +3,9 @@ import { act, renderHook } from '@testing-library/react'
 import { toast } from '@/components/ui/toaster'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 import { setTestAuth } from '../helpers/auth'
+import { holdDeletes } from '../helpers/deletes'
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 vi.mock('@/lib/auth/account-bound-fetch', () => ({ accountBoundFetch: vi.fn() }))
@@ -42,6 +44,18 @@ test('two starts of one transcript in the same moment send one request', async (
   expect([...result.current.starting]).toEqual(['a'])
   await act(async () => requests[0].answer(true))
   expect(result.current.starting.size).toBe(0)
+})
+
+test('one being deleted from this tab isn’t started', async () => {
+  const requests = heldRequests()
+  holdDeletes('a')
+  try {
+    const { result } = renderStart()
+    await act(async () => { void result.current.startTranscript(a); void result.current.startTranscript(b) })
+    expect(requests.map(({ url }) => url)).toEqual([expect.stringContaining('/a/delete'), expect.stringContaining('/b/')])
+  } finally {
+    deleteQueue.close()
+  }
 })
 
 test('a start stays under way until the list has been read again', async () => {

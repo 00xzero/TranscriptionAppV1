@@ -2,7 +2,7 @@
  * The Library's transcripts and projects lists: live lists plus the changes a
  * person can make to them, shown at once and reconciled with the server.
  */
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { runBackgroundRealtimeRefetch, useLiveList } from './realtime'
 import {
     fetchTranscriptSummaries,
@@ -14,6 +14,7 @@ import {
 } from './queries'
 import { buildProjectTree } from '@/core/projects/tree'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
+import { BeingDeletedError, isBeingDeleted, useDeletes } from '@/lib/transcripts/deleteQueue'
 import { randomId } from '@/lib/ids'
 import type {
     MoveTranscriptsResult,
@@ -60,7 +61,19 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         assertCurrentScope,
     } = useLiveList<TranscriptSummary>(fetchTranscriptSummaries, { enabled, scopeKey: userId })
 
-    // Action: Delete transcript with optimistic update
+    // Those the delete queue has confirmed stay out of the list, whatever an
+    // older read answers. Nothing here waits for the queue or discards a read.
+    const { deleted } = useDeletes()
+    const transcripts = useMemo(() => {
+        const left = deleted.size > 0 ? data.filter(({ id }) => !deleted.has(id)) : data
+        return left.length === data.length ? data : left
+    }, [data, deleted])
+    useEffect(() => {
+        // As a signal: they come in bursts too.
+        if (deleted.size > 0) reloads.requestReload('signal')
+    }, [deleted, reloads])
+
+    // The editor's delete, whose dialog waits for the answer. The row goes at once.
     const deleteTranscript = useCallback(
         async (id: string) => {
             assertCurrentScope()
@@ -152,6 +165,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
             assertCurrentScope()
             if (!userId) throw new Error('You must be signed in to move transcripts.')
             if (ids.length === 0) return { moved: [], already_there: [], missing: [] }
+            if (ids.some(isBeingDeleted)) throw new BeingDeletedError()
 
             const chosen = new Set(ids)
             const before = new Map(latest.current.flatMap(({ id, project_id }) =>
@@ -176,7 +190,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
     )
 
     return useMemo(() => ({
-        transcripts: data,
+        transcripts,
         isLoading,
         error,
         reloads,
@@ -186,7 +200,7 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         moveTranscripts,
         returnTranscripts,
     }), [
-        data,
+        transcripts,
         deleteTranscript,
         error,
         isLoading,

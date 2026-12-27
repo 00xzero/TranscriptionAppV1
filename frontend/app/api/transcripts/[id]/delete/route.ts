@@ -9,7 +9,7 @@ import { UuidSchema } from '@/contracts/primitives'
 import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { createAdminClient } from '@/infra/supabase/admin'
-import { errorCode } from '@/core/db-errors'
+import { errorCode, isUncertainOutcome } from '@/core/db-errors'
 import { deleteTranscriptsWithFiles } from '@/lib/transcripts/delete.server'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
@@ -22,6 +22,7 @@ const FILES_REMAIN_MESSAGE =
 const PROJECT_DELETING_MESSAGE = "This transcript's project is being deleted."
 const CHANGED_MESSAGE = 'The transcript changed while it was being deleted. Try again.'
 const GENERIC_MESSAGE = 'The transcript could not be deleted. Try again.'
+const UNCONFIRMED_MESSAGE = 'We couldn’t confirm that the transcript was deleted. Try again to make sure.'
 
 function errorResponse(body: DeleteTranscriptError, status: number) {
   return NextResponse.json(DeleteTranscriptErrorSchema.parse(body), { status })
@@ -46,12 +47,22 @@ export async function POST(
   }
   const transcriptId = parsedId.data
 
+  /**
+   * Refuses, if the transcript is certainly there. If not, an earlier request
+   * whose answer was lost may have deleted it, but files that weren't swept
+   * now may be left: the next try finds out.
+   */
+  const refuse = async (error: string, status: number) => {
+    const { data } = await supabase.from('transcripts').select('id').eq('id', transcriptId).maybeSingle()
+    return data ? errorResponse({ error }, status) : errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
+  }
+
   let trusted: DbClient
   try {
     trusted = createAdminClient()
   } catch (error) {
     console.error('[transcripts] Trusted storage verification is unavailable:', error)
-    return errorResponse({ error: FILES_REMAIN_MESSAGE }, 502)
+    return refuse(FILES_REMAIN_MESSAGE, 502)
   }
 
   const outcome = await deleteTranscriptsWithFiles({
@@ -68,7 +79,7 @@ export async function POST(
     case 'gone':
       return errorResponse({ error: 'Transcript not found', gone: true }, 404)
     case 'files-remain':
-      return errorResponse({ error: FILES_REMAIN_MESSAGE }, 502)
+      return refuse(FILES_REMAIN_MESSAGE, 502)
     case 'files-landed':
       return errorResponse({ error: CHANGED_MESSAGE }, 409)
     case 'failed':
@@ -76,6 +87,8 @@ export async function POST(
         return errorResponse({ error: PROJECT_DELETING_MESSAGE }, 409)
       }
       console.error(`[transcripts] Delete failed for ${transcriptId}:`, outcome.error)
-      return errorResponse({ error: GENERIC_MESSAGE }, 500)
+      return isUncertainOutcome(outcome.error)
+        ? errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
+        : refuse(GENERIC_MESSAGE, 500)
   }
 }

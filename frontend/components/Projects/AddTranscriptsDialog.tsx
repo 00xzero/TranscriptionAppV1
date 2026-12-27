@@ -9,6 +9,7 @@ import { mapMoveError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useDates } from '@/lib/settings/DateFormats'
+import { useDeletes } from '@/lib/transcripts/deleteQueue'
 
 const dateFormat = new Intl.DateTimeFormat()
 
@@ -48,6 +49,7 @@ export function AddTranscriptsDialog({
   const { tree } = useProjectsData()
   const dates = useDates()
   const { transcripts, moveTranscripts } = useTranscriptsData()
+  const { deleting } = useDeletes()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [pending, setPending] = useState(false)
@@ -59,6 +61,7 @@ export function AddTranscriptsDialog({
     return transcripts
       .filter((transcript) =>
         transcript.project_id !== projectId &&
+        !deleting.has(transcript.id) &&
         !(transcript.project_id && tree.byId.get(transcript.project_id)?.deleting_at)
       )
       .map((transcript) => {
@@ -74,7 +77,7 @@ export function AddTranscriptsDialog({
           detail: location ? `${date} · ${location}` : date,
         }
       })
-  }, [projectId, transcripts, tree, dates])
+  }, [projectId, transcripts, deleting, tree, dates])
 
   const normalizedQuery = query.trim().toLowerCase()
   const candidates = normalizedQuery

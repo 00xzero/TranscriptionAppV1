@@ -10,6 +10,7 @@ import { meetingDay } from '@/core/transcripts/meeting-date'
 import { useFit } from '@/lib/hooks/useFit'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { useDates } from '@/lib/settings/DateFormats'
+import { useDeletes } from '@/lib/transcripts/deleteQueue'
 import { cn } from '@/lib/utils'
 import { NoAppearances, type AppearancesProps } from './AppearanceList'
 import { fitAppearanceColumns, type AppearanceColumn } from './fit'
@@ -26,7 +27,7 @@ const HEADINGS: readonly Heading<AppearanceSortKey>[] = [
  * The transcripts a person appears in, in a dialog, under headings that sort
  * them. Each opens the editor.
  */
-export function AppearanceTable({ label, tree, sort: chosen, onSort, showProject = true, action, rows, ...none }: AppearancesProps & {
+export function AppearanceTable({ label, tree, sort: chosen, onSort, showProject = true, action, rows: all, ...none }: AppearancesProps & {
   label: string
   tree: ProjectTree
   sort: AppearanceSort
@@ -37,6 +38,9 @@ export function AppearanceTable({ label, tree, sort: chosen, onSort, showProject
   action?: (appearance: PersonAppearance, title: string) => ReactNode
 }) {
   const actions = action !== undefined
+  // Read apart from the transcripts' list, so these can still hold one that this tab has deleted.
+  const { deleting, deleted } = useDeletes()
+  const rows = useMemo(() => all?.filter(({ transcript_id }) => !deleted.has(transcript_id)) ?? null, [all, deleted])
   // Measured from the box around it, which is there while the rows load: they
   // are then drawn at once when they come, and a scroll put back has them to land on.
   const { ref, fit } = useFit(useCallback(
@@ -63,6 +67,7 @@ export function AppearanceTable({ label, tree, sort: chosen, onSort, showProject
               shown={fit.shown}
               showProject={showProject}
               action={action}
+              deleting={deleting.has(appearance.transcript_id)}
             />
           ))}
         </SortedTable>
@@ -72,12 +77,14 @@ export function AppearanceTable({ label, tree, sort: chosen, onSort, showProject
 }
 
 /** Redraws only when one of its props is a new value. */
-const AppearanceRow = memo(function AppearanceRow({ appearance, tree, shown, showProject, action }: {
+const AppearanceRow = memo(function AppearanceRow({ appearance, tree, shown, showProject, action, deleting }: {
   appearance: PersonAppearance
   tree: ProjectTree
   shown: readonly AppearanceColumn[]
   showProject: boolean
   action?: (appearance: PersonAppearance, title: string) => ReactNode
+  /** From this tab: it can't be opened or changed. */
+  deleting: boolean
 }) {
   const dates = useDates()
   const title = appearance.title || 'Untitled'
@@ -106,19 +113,27 @@ const AppearanceRow = memo(function AppearanceRow({ appearance, tree, shown, sho
     // Under the title the lines may be two or three, so the height can't be told before the row is drawn.
     <TableRow
       data-testid={`appearance-${appearance.transcript_id}`}
-      className={shown.length < 2 ? '[--row-visibility:visible]' : undefined}
+      aria-disabled={deleting || undefined}
+      className={cn(shown.length < 2 && '[--row-visibility:visible]', deleting && 'opacity-55 transition-none')}
     >
       <TableCell className="relative self-stretch pl-3 md:pl-[18px]">
         <div className="flex h-full flex-col justify-center py-1.5">
-          <div className="flex min-w-0">
-            <Link
-              href={`/editor/${appearance.transcript_id}`}
-              prefetch={false}
-              title={title}
-              className={cn(ROW_NAME, ROW_LINK, 'after:absolute after:inset-0')}
-            >
-              {title}
-            </Link>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {deleting ? (
+              <>
+                <span title={title} className={ROW_NAME}>{title}</span>
+                <span className="shrink-0 text-xs">Deleting…</span>
+              </>
+            ) : (
+              <Link
+                href={`/editor/${appearance.transcript_id}`}
+                prefetch={false}
+                title={title}
+                className={cn(ROW_NAME, ROW_LINK, 'after:absolute after:inset-0')}
+              >
+                {title}
+              </Link>
+            )}
           </div>
           <CompactLine>{[showProject && lost('project') && project]}</CompactLine>
           <CompactLine wrap>{[lost('date') && cells.date, lost('speaking') && talk(false)]}</CompactLine>
@@ -129,7 +144,7 @@ const AppearanceRow = memo(function AppearanceRow({ appearance, tree, shown, sho
           {cells[column] || <NothingHere />}
         </TableCell>
       ))}
-      {action && <TableCell className="flex justify-end pl-0 pr-2 md:pl-0">{action(appearance, title)}</TableCell>}
+      {action && <TableCell className="flex justify-end pl-0 pr-2 md:pl-0">{!deleting && action(appearance, title)}</TableCell>}
     </TableRow>
   )
 })
