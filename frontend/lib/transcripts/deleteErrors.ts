@@ -1,17 +1,16 @@
 import { DeleteTranscriptRequestError } from './delete-client'
 
-export const DELETE_TRANSCRIPT_ERROR_MESSAGE = 'Failed to delete transcript. Please try again.'
+/** For a delete whose answer never came: it may have gone through. */
+export const DELETE_UNCONFIRMED_MESSAGE = 'We couldn’t confirm that the transcript was deleted. Try again to make sure.'
 
 /** Answers whose text says what happened and whether trying again helps. */
 const EXPLAINED = [409, 500, 502]
 
 /**
- * What the delete dialog says about a failed delete: the route's own reason
- * where it is written for a person, else one line for them all.
+ * Why the route refused to delete a transcript, in its own words, which are
+ * written for a person. Null when there is no telling whether it is deleted:
+ * no answer came, or one that isn't about the transcript, such as a gateway's.
  */
-export function deleteTranscriptErrorMessage(error: unknown): string {
-  if (error instanceof DeleteTranscriptRequestError && error.reason && EXPLAINED.includes(error.status)) {
-    return error.reason
-  }
-  return DELETE_TRANSCRIPT_ERROR_MESSAGE
+export function deleteRefusal(error: unknown): string | null {
+  return error instanceof DeleteTranscriptRequestError && EXPLAINED.includes(error.status) ? error.reason : null
 }

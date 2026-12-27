@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import { TitleList } from '@/components/TitleList'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -12,13 +13,11 @@ import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { mapMoveError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { focusableInList } from '@/lib/transcripts/focusableInList'
 import { TranscriptsGoneError, useMoveTranscripts } from '@/lib/transcripts/useMoveTranscripts'
 import type { MoveRequest } from '@/lib/transcripts/useTranscriptActions'
 import { ProjectNameDialog } from './ProjectNameDialog'
 import { ProjectTreePicker } from './ProjectTreePicker'
-
-/** The row or the bar the dialog was opened from can go with the move. */
-const listTickBox = () => document.querySelector<HTMLElement>('[data-tick-all]')
 
 /** Moves one transcript or many. What it moves is settled as it opens. */
 export function MoveTranscriptDialog({ request, onClose }: {
@@ -30,7 +29,7 @@ export function MoveTranscriptDialog({ request, onClose }: {
   const [opened, setOpened] = useState({ request, count: 0 })
   if (request && request !== opened.request) setOpened({ request, count: opened.count + 1 })
   const [pending, setPending] = useState(false)
-  const { captureFocus, restoreFocus } = useDialogFocusRestore(listTickBox)
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(focusableInList)
 
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && !pending && onClose()}>
@@ -188,18 +187,12 @@ function MovingList({ transcripts, notShown }: Pick<MoveRequest, 'transcripts' |
         These {transcripts.length} will move.
         {hidden > 0 && ` ${hidden} of them ${hidden === 1 ? 'isn’t' : 'aren’t'} shown in the list at the moment.`}
       </p>
-      <ul
-        tabIndex={0}
-        aria-label="Transcripts to move"
-        className="max-h-44 divide-y divide-border overflow-y-auto rounded-sm border border-border text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60"
-      >
-        {transcripts.map(({ id, title }) => (
-          <li key={id} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
-            {notShown?.has(id) && <span className="shrink-0 text-xs text-muted">Not shown</span>}
-          </li>
-        ))}
-      </ul>
+      <TitleList
+        label="Transcripts to move"
+        transcripts={transcripts}
+        noteOf={(id) => notShown?.has(id) && 'Not shown'}
+        className="max-h-44"
+      />
     </div>
   )
 }

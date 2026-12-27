@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { act, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import UnfiledPage from '@/app/(app)/unfiled/page'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -61,21 +61,6 @@ describe('UnfiledPage', () => {
     expect(screen.getByText('Loose note')).toBeInTheDocument()
   })
 
-  test('a delete of the only one that fails says so, though its row went at once', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { data, rerender } = show([makeTranscript({ title: 'Loose note' })])
-    let fail!: (error: Error) => void
-    data.deleteTranscript.mockReturnValue(new Promise((_, reject) => { fail = reject }))
-    await userEvent.click(screen.getByRole('button', { name: 'More options for Loose note' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [] })
-    rerender(<UnfiledPage />)
-    await act(async () => fail(new Error('offline')))
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to delete transcript')
-    vi.mocked(console.error).mockRestore()
-  })
-
   test('what is ticked can still be reached once all of it has been filed elsewhere', async () => {
     const loose = makeTranscript({ title: 'Loose note' })
     const { data, rerender } = show([loose])
@@ -89,7 +74,7 @@ describe('UnfiledPage', () => {
 
   test.each([
     ['Move to Project…', 'dialog', 'Move “Loose note”'],
-    ['Delete', 'alertdialog', 'Delete "Loose note"?'],
+    ['Delete', 'alertdialog', 'Delete “Loose note”?'],
   ])('%s opens its dialog for the chosen row', async (item, role, name) => {
     show([makeTranscript({ title: 'Loose note' })])
     await userEvent.click(screen.getByRole('button', { name: 'More options for Loose note' }))

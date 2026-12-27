@@ -4,6 +4,7 @@ import * as React from 'react'
 import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { cn } from '@/lib/utils'
 import {
+  TOAST_ERROR,
   Toast,
   ToastAction,
   ToastDescription,
@@ -131,11 +132,7 @@ export function Toaster(): React.JSX.Element {
           onSwipeStart={item.recovery ? (event) => event.preventDefault() : undefined}
           onSwipeMove={item.recovery ? (event) => event.preventDefault() : undefined}
           onSwipeEnd={item.recovery ? (event) => event.preventDefault() : undefined}
-          className={
-            item.variant === 'error'
-              ? 'border-red-200/80 [background:color-mix(in_oklab,#fff1f2_78%,transparent)] text-ember-red dark:border-red-800/70 dark:[background:color-mix(in_oklab,rgb(127_29_29)_32%,transparent)] dark:text-red-100'
-              : undefined
-          }
+          className={item.variant === 'error' ? TOAST_ERROR : undefined}
           onOpenChange={(open) => { if (!item.recovery) setOpen(item.id, open) }}
         >
           <ToastTitle

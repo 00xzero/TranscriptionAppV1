@@ -22,6 +22,7 @@ import { markSearchLeft } from '@/lib/search/returnToSearch'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { foundNothing, type SearchRow } from '@/lib/search/rows'
 import type { Search } from '@/lib/search/useSearch'
+import { refuseOpening } from '@/lib/transcripts/refuseOpening'
 import { cn } from '@/lib/utils'
 import { Kbd } from './parts'
 import { SearchFilters } from './SearchFilters'
@@ -91,6 +92,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
 
   /** Leaves for a row's page, or for its place in the transcript already open. */
   const goTo = (row: SearchRow, href: string) => {
+    if (refuseOpening(href)) return
     leave()
     if (row.kind === 'line') {
       const words = foundWords(row.line, markLine(row.line.text, results?.answer.terms ?? []).together)
@@ -251,6 +253,7 @@ export function SearchDialog({ search, open, onClose }: { search: Search; open: 
                 const href = event.target instanceof Element && event.target.closest('a[href]')?.getAttribute('href')
                 if (!href) return
                 event.preventDefault()
+                if (refuseOpening(href)) return
                 leave()
                 if (!openHere(href.replace(/^\/editor\//, ''), null)) follow(href)
               }}

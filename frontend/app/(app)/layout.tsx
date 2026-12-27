@@ -4,6 +4,7 @@ import { RecordingSessionProvider } from '@/lib/recording/RecordingSessionContex
 import Sidebar from '@/components/Sidebar'
 import ContextualHeader from '@/components/ContextualHeader'
 import CaptureModal from '@/components/CaptureModal'
+import { DeleteNotices } from '@/components/DeleteNotices'
 import { ManageTagsProvider } from '@/components/Tags/ManageTags'
 import { SearchProvider } from '@/components/Search/SearchProvider'
 import AccountChangedScreen, { CurrentAccountOnly } from '@/components/AccountChangedScreen'
@@ -60,6 +61,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             <div data-page-foot="" />
                           </main>
                           <CaptureModal />
+                          <DeleteNotices />
                         </SearchProvider>
                       </DateFormatsProvider>
                     </TagsProvider>

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import {
   useProjectsRealtime,
@@ -6,6 +6,7 @@ import {
 } from '@/lib/supabase/hooks'
 import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import type { Project, TranscriptSummary } from '@/contracts/db'
+import { BeingDeletedError, deleteQueue } from '@/lib/transcripts/deleteQueue'
 
 const mockFetchTranscripts = vi.fn()
 const mockDeleteTranscript = vi.fn()
@@ -316,6 +317,60 @@ describe('useTranscriptsRealtime', () => {
       { ...there, project_id: 'project-b' },
     ])
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove + 1)
+  })
+})
+
+describe('while the delete queue runs', () => {
+  const [a, b] = ['a', 'b'].map((id) => ({ ...summary({ id }), title: id }))
+  const wait = () => {
+    const answer = deferred<void>()
+    mockDeleteTranscript.mockReturnValueOnce(answer.promise)
+    return answer
+  }
+  beforeEach(() => {
+    vi.resetAllMocks()
+    mockFetchTranscripts.mockResolvedValue([a, b])
+  })
+  afterEach(() => act(() => deleteQueue.close()))
+
+  async function renderList() {
+    const { result } = renderHook(() => useTranscriptsRealtime({ userId: 'user-a' }))
+    await waitFor(() => expect(result.current.transcripts).toHaveLength(2))
+    return () => result.current
+  }
+
+  test('the list goes on following other changes, and keeps a row until its delete is confirmed', async () => {
+    const list = await renderList()
+    const answer = wait()
+    act(() => deleteQueue.add([a], 'user-a'))
+    mockFetchTranscripts.mockResolvedValue([a, { ...b, title: 'renamed in another tab' }])
+    await act(() => list().refetch())
+    expect(list().transcripts.map(({ title }) => title)).toEqual(['a', 'renamed in another tab'])
+
+    await act(async () => answer.resolve())
+    expect(list().transcripts.map(({ id }) => id)).toEqual(['b'])
+  })
+
+  test('a read begun before the delete, and answered after it, doesn’t bring the row back', async () => {
+    const list = await renderList()
+    const answer = wait()
+    act(() => deleteQueue.add([a], 'user-a'))
+    const old = deferred<TranscriptSummary[]>()
+    mockFetchTranscripts.mockReturnValueOnce(old.promise)
+    let read!: Promise<void>
+    act(() => { read = list().refetch() })
+    await act(async () => answer.resolve())
+    await act(async () => { old.resolve([a, b]); await read })
+    expect(list().transcripts.map(({ id }) => id)).toEqual(['b'])
+  })
+
+  test('none of them can be moved', async () => {
+    const list = await renderList()
+    wait()
+    act(() => deleteQueue.add([a], 'user-a'))
+    await expect(list().moveTranscripts(['b', 'a'], 'project-1')).rejects.toBeInstanceOf(BeingDeletedError)
+    expect(mockMoveTranscripts).not.toHaveBeenCalled()
+    expect(list().transcripts).toEqual([a, b])
   })
 })
 

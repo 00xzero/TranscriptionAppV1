@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import LibraryView from '../components/LibraryView'
 import type { Project, Transcript } from '../contracts/db'
@@ -8,8 +8,13 @@ import { TooltipProvider } from '../components/ui/tooltip'
 import { ModalProvider } from '../lib/ModalContext'
 import { makeProject, NOTHING_STARTING, projectProviderData, rowTestIds, transcriptProviderData } from './projects/fixtures'
 import { setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 
-const mockDeleteTranscript = vi.fn()
+vi.mock('@/lib/transcripts/delete-client', async (original) => ({
+  ...await original<object>(), deleteTranscriptRequest: (...args: unknown[]) => mockDeleteRequest(...args),
+}))
+
+const mockDeleteRequest = vi.fn()
 const mockUseProjectsData = vi.fn()
 const mockUseTranscriptsData = vi.fn()
 const mockCreateProject = vi.fn()
@@ -31,7 +36,6 @@ function mockProjectsData(
   })
   mockUseTranscriptsData.mockReturnValue({
     ...transcriptProviderData(transcripts),
-    deleteTranscript: mockDeleteTranscript,
     transcriptsLoading: overrides.transcriptsLoading ?? false,
   })
 }
@@ -107,7 +111,7 @@ describe('LibraryView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setTestAuth({ userId: null, ready: true })
-    mockDeleteTranscript.mockResolvedValue(undefined)
+    mockDeleteRequest.mockReturnValue(new Promise(() => {}))
     mockCreateProject.mockResolvedValue(makeProject({ id: 'created' }))
     mockRenameProject.mockResolvedValue(makeProject({ id: 'p1', name: 'Renamed' }))
     mockFetchBranchCount.mockResolvedValue(0)
@@ -250,61 +254,27 @@ describe('LibraryView', () => {
     })
   })
 
-  test('calls deleteTranscript and closes the menu when delete is confirmed', async () => {
+  test('Delete asks first, then leaves it to the queue, and the row says so', async () => {
     const user = userEventLib.setup()
-
+    setTestAuth({ userId: 'account-a', ready: true })
     renderLibraryView()
-    await screen.findByText('Transcript Alpha')
+    const deleteAlpha = async () => {
+      await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
+      await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+      return screen.findByRole('alertdialog', { name: 'Delete “Transcript Alpha”?' })
+    }
 
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(within(await deleteAlpha()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteRequest).not.toHaveBeenCalled()
 
-    await waitFor(() => {
-      expect(mockDeleteTranscript).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111')
-    })
-    expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
-  })
-
-  test('does not delete and closes the menu when delete is canceled', async () => {
-    const user = userEventLib.setup()
-
-    renderLibraryView()
-    await screen.findByText('Transcript Alpha')
-
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(mockDeleteTranscript).not.toHaveBeenCalled()
-    await waitFor(() => {
-      expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
-    })
-  })
-
-  test('keeps a failed delete open with an inline error', async () => {
-    const user = userEventLib.setup()
-    mockDeleteTranscript.mockRejectedValueOnce(new Error('offline'))
-    renderLibraryView()
-    await screen.findByText('Transcript Alpha')
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete transcript')
-    expect(screen.getByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
+    await user.click(within(await deleteAlpha()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteRequest).toHaveBeenCalledExactlyOnceWith('11111111-1111-1111-1111-111111111111', 'account-a', expect.any(AbortSignal))
+    expect(screen.getByRole('row', { name: /Transcript Alpha/ })).toHaveTextContent('Deleting…')
+    expect(screen.queryByRole('link', { name: 'Transcript Alpha' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /More options for Transcript Alpha/i })).toBeDisabled()
+    act(() => deleteQueue.close())
   })
 
   test('ranks ground-level projects by branch activity and caps the carousel at six', () => {

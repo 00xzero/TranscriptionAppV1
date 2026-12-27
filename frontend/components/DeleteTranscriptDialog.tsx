@@ -1,35 +1,45 @@
 "use client"
 
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-
-const DELETE_TRANSCRIPT_DESCRIPTION =
-  'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-
-type DeleteTranscriptDialogProps = {
-  open: boolean
-  /** Transcript title shown in the heading. */
-  title: string
-  onOpenChange: (open: boolean) => void
-  onConfirm: () => void | Promise<void>
-}
+import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
+import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { DELETE_UNCONFIRMED_MESSAGE, deleteRefusal } from '@/lib/transcripts/deleteErrors'
 
 /**
- * Single source of truth for the "delete transcript" confirmation so every
- * entry point (library cards, transcripts page) shows the exact same dialog.
+ * The editor's own delete. It waits for the answer, holding the page that has
+ * the unsaved work, where a list leaves it to the queue (DeleteTranscriptsDialog).
  */
-export function DeleteTranscriptDialog({
-  open,
-  title,
-  onOpenChange,
-  onConfirm,
-}: DeleteTranscriptDialogProps) {
+export function DeleteTranscriptDialog({ target, onClose, onDeleted }: {
+  /** Null while it is closed. */
+  target: TranscriptActionTarget | null
+  onClose: () => void
+  onDeleted: () => void
+}) {
+  const { deleteTranscript } = useTranscriptsData()
+  if (!target) return null
+
+  const confirm = async () => {
+    try {
+      await deleteTranscript(target.id)
+    } catch (error) {
+      if (isRealtimeScopeAbortError(error)) {
+        onClose()
+        return
+      }
+      console.error('Failed to delete transcript:', error)
+      throw new Error(deleteRefusal(error) ?? DELETE_UNCONFIRMED_MESSAGE)
+    }
+    onDeleted()
+  }
+
   return (
     <ConfirmDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      heading={`Delete "${title}"?`}
-      description={DELETE_TRANSCRIPT_DESCRIPTION}
-      onConfirm={onConfirm}
+      open
+      onOpenChange={(open) => !open && onClose()}
+      heading={`Delete "${target.title}"?`}
+      description="This will permanently remove the transcript and all associated data. This action cannot be undone."
+      onConfirm={confirm}
       confirmLabel="Delete"
       pendingLabel="Deleting…"
     />

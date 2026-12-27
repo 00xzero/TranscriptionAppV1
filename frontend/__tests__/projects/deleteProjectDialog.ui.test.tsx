@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DeleteProjectDialog } from '@/components/Projects/DeleteProjectDialog'
 import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
+import { BeingDeletedError } from '@/lib/transcripts/deleteQueue'
 import { makeProject, projectProviderData } from './fixtures'
 import { ACCOUNT_CHANGED_MESSAGE, AccountChangedError } from '@/lib/auth/account-boundary'
 
@@ -97,6 +98,15 @@ describe('DeleteProjectDialog', () => {
     await waitFor(() => expect(mockFetchCount).toHaveBeenCalledTimes(2))
     expect(screen.getByText(/9 transcripts/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
+  })
+
+  test('one whose transcripts are being deleted says what to wait for', async () => {
+    const user = userEvent.setup()
+    mockDeleteProject.mockRejectedValueOnce(new BeingDeletedError())
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
+    await screen.findByText(/2 transcripts/)
+    await user.click(screen.getByRole('button', { name: 'Delete Project' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Transcripts in this project are being deleted.')
   })
 
   test('an answer that could not be read gets a plain message', async () => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FolderInput } from 'lucide-react'
+import { ArrowLeft, FolderInput, Trash2 } from 'lucide-react'
 import { FilterButton, FilterLabels } from '@/components/FilterMenu'
 import { countLabel } from '@/components/Projects/format'
 import { ListCount, ListSectionHeading } from '@/components/Projects/ProjectList'
@@ -76,15 +76,15 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
     clearTicks()
     focusTable()
   }, [clearTicks])
-  const moveTicked = () => {
+  /** What a dialog for them all opens with. */
+  const everyTicked = () => {
     const rows = everything.filter(({ id }) => ticked.has(id))
-    actions.openMoveAll({
+    return {
       // Those out of view first, where they are seen.
       transcripts: [...rows.filter(({ id }) => hidden.has(id)), ...rows.filter(({ id }) => !hidden.has(id))]
         .map((transcript) => transcriptActionTarget(transcript)),
       notShown: hidden,
-      onMoved: clearTicks,
-    })
+    }
   }
 
   const total = countLabel(transcripts.length, 'transcript', 'transcripts')
@@ -144,7 +144,14 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
       />
       {ticked.size > 0 && (
         <SelectionBar count={ticked.size} notShown={hidden.size} onShowSelected={showOnly} onClear={clearSelection}>
-          <BarAction icon={<FolderInput className="h-4 w-4" aria-hidden="true" />} label="Move" onClick={moveTicked} />
+          <BarAction icon={<FolderInput className="h-4 w-4" aria-hidden="true" />} label="Move" onClick={() => actions.openMoveAll({ ...everyTicked(), onMoved: clearTicks })} />
+          <BarAction
+            compact
+            icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+            label="Delete"
+            className="text-ember-red dark:text-red-300"
+            onClick={() => actions.openDeleteAll({ ...everyTicked(), onConfirmed: clearTicks })}
+          />
         </SelectionBar>
       )}
     </div>

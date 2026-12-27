@@ -25,6 +25,7 @@ import {
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 import {
   DARK_MODE_MEDIA_QUERY,
   applyThemePreference,
@@ -179,6 +180,15 @@ export default function Sidebar({ className = '' }: SidebarProps) {
         title: 'Finish your recording first',
         description:
           'A recording is in progress in another tab. Save & transcribe or discard it there before signing out.',
+      })
+      return
+    }
+    // Signing out would stop it partway, with no page left to say so. In
+    // another tab nothing holds it: the queue stops, and the rest are kept.
+    if (deleteQueue.getState().run) {
+      toast({
+        title: 'Transcripts are still being deleted',
+        description: 'Wait until that finishes, or stop it, before signing out.',
       })
       return
     }

@@ -210,6 +210,20 @@ describe('transcript delete route', () => {
     const response = await request()
 
     expect(response.status).toBe(500)
+    expect(await response.json()).not.toHaveProperty('unconfirmed')
+  })
+
+  test.each([
+    ['a lost connection to the database', { code: '', message: 'TypeError: fetch failed' }],
+    ['a gateway’s page in place of its answer', { message: '<html>502</html>' }],
+  ])('%s is said to be unconfirmed, not failed', async (_what, error) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteResults = [{ data: null, error }]
+
+    const response = await request()
+
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('couldn’t confirm'), unconfirmed: true })
   })
 
   test('a failed post-delete sweep is logged and still reports success', async () => {

@@ -11,7 +11,8 @@ import Waveform from '@/components/Waveform'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { toast } from '@/components/ui/toaster'
-import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
+import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
+import { MoveTranscriptDialog } from '@/components/Projects/MoveTranscriptDialog'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { transcriptActionTarget } from '@/lib/transcripts/actions'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
@@ -699,7 +700,12 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
         />
       )}
 
-      <TranscriptActionDialogs actions={transcriptActions} onDeleted={finishDeletion} />
+      <MoveTranscriptDialog request={transcriptActions.moveRequest} onClose={transcriptActions.closeMove} />
+      <DeleteTranscriptDialog
+        target={transcriptActions.deleteRequest?.transcripts[0] ?? null}
+        onClose={transcriptActions.closeDelete}
+        onDeleted={finishDeletion}
+      />
 
       <LeaveEditorDialog
         phase={leaving.phase}

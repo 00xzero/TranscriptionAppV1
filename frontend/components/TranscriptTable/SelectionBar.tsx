@@ -74,10 +74,12 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
 const Divider = () => <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border md:mx-1.5" />
 
 /** Something to do with everything ticked. */
-export function BarAction({ icon, label, onClick, className }: {
+export function BarAction({ icon, label, onClick, compact = false, className }: {
   icon: ReactNode
   label: string
   onClick: () => void
+  /** On a phone, only its icon. */
+  compact?: boolean
   className?: string
 }) {
   return (
@@ -92,7 +94,7 @@ export function BarAction({ icon, label, onClick, className }: {
       )}
     >
       {icon}
-      {label}
+      <span className={cn(compact && 'max-md:sr-only')}>{label}</span>
     </button>
   )
 }

@@ -5,7 +5,6 @@ import userEventLib from '@testing-library/user-event'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
 import type { Transcript } from '@/contracts/db'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { RealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { setTestAuth } from './helpers/auth'
 import { ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } from '@/lib/auth/account-boundary'
 import { getAccessToken } from '@/infra/workos/access-token'
@@ -26,7 +25,6 @@ vi.mock('@/components/ui/toaster', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
 
-const mockDeleteTranscript = vi.fn()
 const mockRefetch = vi.fn()
 const mockReplace = vi.fn()
 const mockOpenCaptureModal = vi.fn()
@@ -109,12 +107,10 @@ describe('TranscriptsPage', () => {
     vi.clearAllMocks()
     setTestAuth({ userId: 'account-a', ready: true })
     vi.mocked(getAccessToken).mockResolvedValue('token-for-a')
-    mockDeleteTranscript.mockResolvedValue(undefined)
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript()],
       transcriptsLoading: false,
       transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
       refetchTranscripts: mockRefetch,
     })
   })
@@ -125,11 +121,6 @@ describe('TranscriptsPage', () => {
     else Reflect.deleteProperty(global, 'fetch')
   })
 
-  const openDeleteDialog = async (user: ReturnType<typeof userEventLib.setup>) => {
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-  }
-
   test('retry-start retains the original account while preflight is pending', async () => {
     let release!: (token: string) => void
     vi.mocked(getAccessToken).mockReturnValueOnce(new Promise((resolve) => { release = resolve }))
@@ -137,7 +128,7 @@ describe('TranscriptsPage', () => {
     Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript({ status: 'created' })], transcriptsLoading: false,
-      transcriptConnectionStatus: 'connected', deleteTranscript: mockDeleteTranscript, refetchTranscripts: mockRefetch,
+      transcriptConnectionStatus: 'connected', refetchTranscripts: mockRefetch,
     })
     mockRefetch.mockResolvedValue(undefined)
     const user = userEventLib.setup()
@@ -160,7 +151,7 @@ describe('TranscriptsPage', () => {
     Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
     mockUseProjectsData.mockReturnValue({
       transcripts: [makeTranscript({ status: 'created' })], transcriptsLoading: false,
-      transcriptConnectionStatus: 'connected', deleteTranscript: mockDeleteTranscript, refetchTranscripts: mockRefetch,
+      transcriptConnectionStatus: 'connected', refetchTranscripts: mockRefetch,
     })
     const user = userEventLib.setup()
     renderTranscriptsPage()
@@ -174,7 +165,6 @@ describe('TranscriptsPage', () => {
       transcripts: [],
       transcriptsLoading: true,
       transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
       refetchTranscripts: mockRefetch,
     })
 
@@ -184,80 +174,10 @@ describe('TranscriptsPage', () => {
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
   })
 
-  test('deletes a transcript after alert dialog confirmation', async () => {
-    const user = userEventLib.setup()
-    renderTranscriptsPage()
-
-    await screen.findByText('Transcript Alpha')
-    await openDeleteDialog(user)
-
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-
-    await waitFor(() => {
-      expect(mockDeleteTranscript).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111')
-    })
-  })
-
-  test('does not delete a transcript when alert dialog is canceled', async () => {
-    const user = userEventLib.setup()
-    renderTranscriptsPage()
-
-    await screen.findByText('Transcript Alpha')
-    await openDeleteDialog(user)
-
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(mockDeleteTranscript).not.toHaveBeenCalled()
-  })
-
-  test('closes a cancelled delete without cleanup effects or an error', async () => {
-    const user = userEventLib.setup()
-    mockDeleteTranscript.mockRejectedValueOnce(new RealtimeScopeAbortError())
-    renderTranscriptsPage()
-    await screen.findByText('Transcript Alpha')
-
-    await openDeleteDialog(user)
-    await user.click(await screen.findByRole('button', { name: 'Delete' }))
-
-    await waitFor(() => {
-      expect(screen.queryByText('Delete "Transcript Alpha"?')).not.toBeInTheDocument()
-    })
-    expect(mockToast).not.toHaveBeenCalled()
-    expect(mockReplace).not.toHaveBeenCalled()
-    expect(screen.queryByText(/Failed to delete transcript/i)).not.toBeInTheDocument()
-  })
-
-  test('keeps a failed delete open with an inline error', async () => {
-    const user = userEventLib.setup()
-    mockDeleteTranscript.mockRejectedValueOnce(new Error('offline'))
-    renderTranscriptsPage()
-    await screen.findByText('Transcript Alpha')
-    await openDeleteDialog(user)
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete transcript')
-    expect(screen.getByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-  })
-
   const listing = (...transcripts: Transcript[]) => mockUseProjectsData.mockReturnValue({
     transcripts,
     transcriptsLoading: false,
     transcriptConnectionStatus: 'connected',
-    deleteTranscript: mockDeleteTranscript,
     refetchTranscripts: mockRefetch,
   })
   const titles = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent)
@@ -394,7 +314,6 @@ describe('TranscriptsPage', () => {
       transcripts: [alpha, beta],
       transcriptsLoading: false,
       transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
       refetchTranscripts: mockRefetch,
     })
     const stamp = '2026-11-01T00:00:00Z'
@@ -427,7 +346,6 @@ describe('TranscriptsPage', () => {
       transcriptsLoading: false,
       transcriptError: new Error('offline'),
       transcriptConnectionStatus: 'connecting',
-      deleteTranscript: mockDeleteTranscript,
       refetchTranscripts: mockRefetch,
     }
     mockUseProjectsData.mockReturnValue(data)

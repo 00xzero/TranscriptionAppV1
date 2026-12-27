@@ -17,11 +17,13 @@ export function TranscriptActionsMenu({
   onMove,
   onDelete,
   transcriptId,
+  disabled,
 }: {
   title: string
   onMove: () => void
   onDelete: () => void
   transcriptId?: string
+  disabled?: boolean
 }) {
   const [tagsOpen, setTagsOpen] = useState(false)
   // Set while the menu closes for Tags…, so it doesn't hand focus back to its button.
@@ -34,6 +36,7 @@ export function TranscriptActionsMenu({
   const menu = (
     <RowActionsMenu
       label={title}
+      disabled={disabled}
       onCloseAutoFocus={(event) => {
         if (!openingTags.current) return
         openingTags.current = false

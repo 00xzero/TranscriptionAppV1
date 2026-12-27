@@ -1,51 +1,18 @@
 'use client'
 
-import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
+import { DeleteTranscriptsDialog } from '@/components/DeleteTranscriptsDialog'
 import { MoveTranscriptDialog } from '@/components/Projects/MoveTranscriptDialog'
-import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
-import { deleteTranscriptErrorMessage } from '@/lib/transcripts/deleteErrors'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /**
  * The one Move and one Delete dialog a surface mounts for all of its transcript rows, ticked or not.
- * Reading provider data here keeps the owning surface off the context subscription.
+ * They read provider data themselves, which keeps the owning surface off the context subscription.
  */
-export function TranscriptActionDialogs({
-  actions,
-  onDeleted,
-}: {
-  actions: TranscriptActions
-  onDeleted?: () => void
-}) {
-  const { deleteTranscript } = useTranscriptsData()
-  const { moveRequest, deleteTarget } = actions
-
-  const confirmDelete = async (id: string) => {
-    try {
-      await deleteTranscript(id)
-    } catch (error) {
-      if (isRealtimeScopeAbortError(error)) {
-        actions.closeDelete()
-        return
-      }
-      console.error('Failed to delete transcript:', error)
-      throw new Error(deleteTranscriptErrorMessage(error))
-    }
-    onDeleted?.()
-  }
-
+export function TranscriptActionDialogs({ actions }: { actions: TranscriptActions }) {
   return (
     <>
-      {deleteTarget && (
-        <DeleteTranscriptDialog
-          open
-          title={deleteTarget.title}
-          onOpenChange={(open) => !open && actions.closeDelete()}
-          onConfirm={() => confirmDelete(deleteTarget.id)}
-        />
-      )}
-      <MoveTranscriptDialog request={moveRequest} onClose={actions.closeMove} />
+      <DeleteTranscriptsDialog request={actions.deleteRequest} onClose={actions.closeDelete} />
+      <MoveTranscriptDialog request={actions.moveRequest} onClose={actions.closeMove} />
     </>
   )
 }
