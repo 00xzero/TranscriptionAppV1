@@ -588,7 +588,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
               onMeetingDateChange={meetingDate.change}
               meetingDateBlocked={meetingDate.blocked}
               transcriptDurationSecs={data.transcriptDurationSecs}
-              engineLabel={data.transcriptEngine ? engineLabel(data.transcriptEngine, data.transcriptEngineModel) : null}
+              engineLabel={data.transcriptEngine ? engineLabel(data.transcriptEngine, data.transcriptEngineModel ?? data.transcriptModel) : null}
               speakerSummary={speakerOverview.rows.length > 0 ? (
           <SpeakerSummaryButton
             ref={speakerButtonRef}

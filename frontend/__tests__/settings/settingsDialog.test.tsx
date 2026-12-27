@@ -147,6 +147,21 @@ describe('Settings', () => {
     expect(row('maskProfanity')).toHaveTextContent('Not available with Soniox')
   })
 
+  it('keeps a default model with its engine, in a language it follows', async () => {
+    localStorage.setItem(preferencesKey(me), JSON.stringify({ rememberLastOptions: false, defaultLanguage: 'fr' }))
+    render(<Page />)
+    await openSection('Transcription')
+    const choose = async (option: string) => {
+      await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Default engine' }))
+      await userEvent.click(await screen.findByRole('option', { name: option }))
+    }
+    await choose('Deepgram Nova-3 Pharma')
+    expect(stored()).toMatchObject({ defaultEngine: 'deepgram', defaultModel: 'nova-3-pharma', defaultLanguage: 'en' })
+    expect(row('defaultLanguage')).toHaveTextContent('Nova-3 Pharma works only in English.')
+    await choose('Soniox v6')
+    expect(stored()).toMatchObject({ defaultEngine: 'soniox', defaultModel: null })
+  })
+
   it('keeps a default project, and says Unfiled once it is gone', async () => {
     const { unmount } = render(<Page />)
     await openSection('Transcription')

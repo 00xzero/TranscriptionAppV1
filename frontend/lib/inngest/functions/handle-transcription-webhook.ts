@@ -142,8 +142,7 @@ export const handleTranscriptionWebhook = inngest.createFunction(
             // Validate the payload, and drop the word fields the RPC doesn't store.
             const validatedPayload = SaveTranscriptSegmentsPayloadSchema.parse(payload);
 
-            // The model that really made it, when the engine says (AssemblyAI
-            // falls back to another for some languages). Written before the
+            // The model that really made it, when the engine says. Written before the
             // segments, so a failed write retries this whole step and nothing
             // completes without it; both writes repeat harmlessly.
             if (engineWords.model) {

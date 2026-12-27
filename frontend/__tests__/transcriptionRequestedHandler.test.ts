@@ -171,6 +171,14 @@ describe('handleTranscriptionRequested', () => {
         }))
     })
 
+    test('sends no key terms to a model that would refuse the job over them', async () => {
+        const options = { engine: 'deepgram', model: 'whisper-large', language: 'en', detect_speakers: false, keep_filler_words: false, mask_profanity: false }
+
+        await execute({ transcriptionOptions: options })
+
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({ transcription: options, keyTerms: undefined }))
+    })
+
     test('an event sent before the engine could be chosen goes to Deepgram', async () => {
         const options = { language: 'fr', detect_speakers: true, keep_filler_words: false, mask_profanity: false }
 

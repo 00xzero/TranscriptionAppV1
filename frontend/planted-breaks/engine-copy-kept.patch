@@ -1,6 +1,6 @@
 What a person sees: nothing, but their audio's transcript stays at Soniox for 30 days.
-test: playwright test tests/transcription/callbacks --grep Soniox.v5.transcribes --trace off
-fails: Soniox v5 transcribes, and its own copy is deleted
+test: playwright test tests/transcription/callbacks --grep Soniox.v6.transcribes --trace off
+fails: Soniox v6 transcribes, and its own copy is deleted
 at: deleted: true
 
 diff --git a/lib/inngest/fetching-engine-callback.ts b/lib/inngest/fetching-engine-callback.ts

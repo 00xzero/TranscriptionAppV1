@@ -160,7 +160,7 @@ describe('sonioxResultToWords', () => {
   })
 
   test('keeps the plain transcript for a result with no words', () => {
-    expect(sonioxResultToWords(stored([], ''))).toEqual({ words: [], fallbackText: '' })
+    expect(sonioxResultToWords(stored([], ''))).toEqual({ words: [], fallbackText: '', model: 'stt-async-v5' })
   })
 
   test('refuses a result that is not Soniox-shaped', () => {

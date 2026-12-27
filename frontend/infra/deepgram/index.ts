@@ -17,7 +17,6 @@ export interface DeepgramAsyncOptions {
     userId: string;
     keyTerms?: string[];
     transcription: TranscriptionOptions;
-    model?: string;
 }
 
 // Import and re-export from contracts layer — single source of truth
@@ -30,7 +29,7 @@ import type {
     DeepgramWebhookPayload as DeepgramResponse,
 } from '@/contracts/webhook'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
-import { fillerWordsApply } from '@/core/transcription/engines/capabilities'
+import { storedDetectSpeakers, storedFillerWords, storedProfanityMasking } from '@/core/transcription/engines/capabilities'
 import { engineAddress } from '@/infra/engine-address'
 import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
 export type { DeepgramAsyncResponse, DeepgramWord, DeepgramUtterance, DeepgramParagraph, DeepgramSentence, DeepgramResponse }
@@ -89,13 +88,10 @@ export function getCallbackUrl(): string {
 }
 
 /**
- * Get the Deepgram model to use.
- * Default: nova-3. Deepgram has no "latest" model alias; the separate `version`
- * parameter already defaults to the newest release of the chosen model.
+ * Deepgram's main model. Deepgram has no "latest" model alias; the separate
+ * `version` parameter already defaults to the newest release of a model.
  */
-export function getDeepgramModel(): string {
-    return process.env.DEEPGRAM_MODEL || "nova-3";
-}
+const DEEPGRAM_MAIN_MODEL = "nova-3";
 
 /**
  * Label for Deepgram usage reports, so local and hosted spend can be told apart.
@@ -123,27 +119,27 @@ export async function startAsyncTranscription(
         };
     }
 
-    const { mediaUrl, callbackUrl, transcriptId, jobId, userId, keyTerms, transcription, model } = options;
+    const { mediaUrl, callbackUrl, transcriptId, jobId, userId, keyTerms, transcription } = options;
 
     // Build query parameters
     const params = new URLSearchParams();
-    params.append("model", model || getDeepgramModel());
+    params.append("model", transcription.model ?? DEEPGRAM_MAIN_MODEL);
     params.append("smart_format", "true");
     params.append("paragraphs", "true");
     params.append("language", transcription.language);
     // Speaker detection. `diarize=true` is deprecated and always uses the v1
     // diarizer; `latest` follows Deepgram's newest batch diarizer. Deepgram
     // rejects requests that send both. Left out, nobody is told apart.
-    if (transcription.detect_speakers) {
+    if (storedDetectSpeakers(transcription)) {
         params.append("diarize_model", "latest");
     }
     // Keep "uh" and "um" in the transcript; Deepgram drops them by default.
     // English only, so other languages never ask.
-    if (transcription.keep_filler_words && fillerWordsApply("deepgram", transcription.language)) {
+    if (storedFillerWords(transcription)) {
         params.append("filler_words", "true");
     }
     // Swear words come back as asterisks, in the transcript and its words.
-    if (transcription.mask_profanity) {
+    if (storedProfanityMasking(transcription)) {
         params.append("profanity_filter", "true");
     }
     // Keep the audio out of Deepgram's Model Improvement Program: Deepgram then

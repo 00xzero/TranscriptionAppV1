@@ -1,6 +1,6 @@
 import CaptureDetails from './CaptureDetails'
 import KeyTermsInput from './KeyTermsInput'
-import CaptureAdvancedOptions from './CaptureAdvancedOptions'
+import CaptureAdvancedOptions, { keyTermsHint } from './CaptureAdvancedOptions'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 
 interface CaptureMetadataFieldsProps {
@@ -60,6 +60,7 @@ export default function CaptureMetadataFields({
         onKeyDown={handleKeyTermKeyDown}
         onAddClick={handleAddTermClick}
         onRemoveTerm={removeTerm}
+        unused={keyTermsHint(transcriptionOptions)}
       />
       <CaptureAdvancedOptions
         options={transcriptionOptions}

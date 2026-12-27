@@ -9,13 +9,33 @@ import {
     TRANSCRIPTION_ENGINE_BRANDS,
     TRANSCRIPTION_ENGINE_LABELS,
     TRANSCRIPTION_LANGUAGES,
+    TRANSCRIPTION_MODELS,
+    TRANSCRIPTION_MODEL_ENGINES,
+    TRANSCRIPTION_MODEL_NAMES,
     type TranscriptionEngine,
     type TranscriptionLanguage,
+    type TranscriptionModel,
     type TranscriptionOptions,
 } from "@/contracts/transcription-options";
 
+/** What a person picks: an engine, meaning its main model, or one of the other models. */
+export type EngineChoice = TranscriptionEngine | TranscriptionModel;
+
+type ChosenEngine = Pick<TranscriptionOptions, "engine" | "model">;
+type ChosenLanguage = Pick<TranscriptionOptions, "engine" | "model" | "language">;
+
+/** The choices in the order they are listed: each engine, then its other models. */
+export const ENGINE_CHOICES: readonly EngineChoice[] = [
+    "deepgram", "nova-3-medical", "nova-3-pharma", "whisper-large", "soniox", "assemblyai", "universal-2",
+];
+
 export interface EngineCapabilities {
+    /** Languages offered with it. Always English, which a choice falls back to. */
     languages: readonly TranscriptionLanguage[];
+    /** Whether it tells speakers apart. */
+    speakers: boolean;
+    /** Languages in which it can be given key terms. */
+    keyTermLanguages: readonly TranscriptionLanguage[];
     /** Languages in which keeping "um" and "uh" is the person's choice. */
     fillerWordLanguages: readonly TranscriptionLanguage[];
     /** Languages in which the engine keeps "um" and "uh" whatever it is asked. */
@@ -26,65 +46,155 @@ export interface EngineCapabilities {
     maxDurationSeconds: number | null;
 }
 
-export const ENGINE_CAPABILITIES: Record<TranscriptionEngine, EngineCapabilities> = {
-    deepgram: {
-        languages: TRANSCRIPTION_LANGUAGES,
-        // Nova-3 keeps filler words only in English.
-        fillerWordLanguages: ["en"],
+const allBut = (...left: TranscriptionLanguage[]) => TRANSCRIPTION_LANGUAGES.filter((language) => !left.includes(language));
+
+const NOVA_3: EngineCapabilities = {
+    languages: TRANSCRIPTION_LANGUAGES,
+    speakers: true,
+    keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+    // Nova-3 keeps filler words only in English.
+    fillerWordLanguages: ["en"],
+    fillerWordsAlwaysKeptLanguages: [],
+    profanityLanguages: TRANSCRIPTION_LANGUAGES,
+    maxDurationSeconds: null,
+};
+
+const ASSEMBLYAI: EngineCapabilities = {
+    languages: TRANSCRIPTION_LANGUAGES,
+    speakers: true,
+    keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+    fillerWordLanguages: [],
+    // STT-3.7 drops only most of them when asked to, so it is always asked to
+    // keep them rather than offer a switch that half works.
+    fillerWordsAlwaysKeptLanguages: TRANSCRIPTION_LANGUAGES,
+    // AssemblyAI refuses profanity masking for Russian.
+    profanityLanguages: allBut("ru"),
+    // Ten hours per file.
+    maxDurationSeconds: 10 * 3600,
+};
+
+export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
+    deepgram: NOVA_3,
+    // Deepgram refuses any other language for these two.
+    "nova-3-medical": { ...NOVA_3, languages: ["en", "multi"] },
+    "nova-3-pharma": { ...NOVA_3, languages: ["en"] },
+    "whisper-large": {
+        languages: allBut("multi"),
+        // Deepgram takes the request, then gives everyone the same speaker.
+        speakers: false,
+        // Key terms are refused; masking is accepted and does nothing.
+        keyTermLanguages: [],
+        fillerWordLanguages: [],
         fillerWordsAlwaysKeptLanguages: [],
-        profanityLanguages: TRANSCRIPTION_LANGUAGES,
+        profanityLanguages: [],
         maxDurationSeconds: null,
     },
     soniox: {
         languages: TRANSCRIPTION_LANGUAGES,
-        // stt-async-v5 writes clean verbatim: no "um" or "uh", whatever it is asked.
+        speakers: true,
+        keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+        // Soniox has no setting for either.
         fillerWordLanguages: [],
         fillerWordsAlwaysKeptLanguages: [],
         profanityLanguages: [],
         // Five hours per file, a limit Soniox does not raise.
         maxDurationSeconds: 300 * 60,
     },
-    assemblyai: {
-        languages: TRANSCRIPTION_LANGUAGES,
-        fillerWordLanguages: [],
-        // Universal-3.5 Pro keeps "um" and "uh" whatever it is asked, and
-        // Universal-2 (Russian) is asked to keep them too.
-        fillerWordsAlwaysKeptLanguages: TRANSCRIPTION_LANGUAGES,
-        // AssemblyAI refuses profanity masking for Russian.
-        profanityLanguages: TRANSCRIPTION_LANGUAGES.filter((language) => language !== "ru"),
-        // Ten hours per file.
-        maxDurationSeconds: 10 * 3600,
+    assemblyai: ASSEMBLYAI,
+    "universal-2": {
+        ...ASSEMBLYAI,
+        // It follows at most two languages at once. Japanese asked of it is
+        // quietly made with another model.
+        languages: allBut("multi", "ja"),
+        // AssemblyAI refuses key terms for it in any other language.
+        keyTermLanguages: ["en"],
+        fillerWordLanguages: ["en"],
+        fillerWordsAlwaysKeptLanguages: [],
     },
 };
 
-// The models an engine reports having used, by the name shown after its brand.
-// AssemblyAI falls back from Universal-3.5 Pro to Universal-2 for Russian.
+/** The choice these options stand for. */
+export function engineChoice({ engine, model }: ChosenEngine): EngineChoice {
+    return model ?? engine;
+}
+
+function isModel(choice: EngineChoice): choice is TranscriptionModel {
+    return choice in TRANSCRIPTION_MODEL_ENGINES;
+}
+
+/** The engine and model a choice stands for. */
+export function engineOfChoice(choice: EngineChoice): ChosenEngine {
+    return isModel(choice)
+        ? { engine: TRANSCRIPTION_MODEL_ENGINES[choice], model: choice }
+        : { engine: choice, model: undefined };
+}
+
+/** This language with that choice, or English where it can't follow it. */
+export function languageForChoice(choice: EngineChoice, language: TranscriptionLanguage): TranscriptionLanguage {
+    return ENGINE_CAPABILITIES[choice].languages.includes(language) ? language : "en";
+}
+
+export function choiceLabel(choice: EngineChoice): string {
+    return isModel(choice)
+        ? `${TRANSCRIPTION_ENGINE_BRANDS[TRANSCRIPTION_MODEL_ENGINES[choice]]} ${TRANSCRIPTION_MODEL_NAMES[choice]}`
+        : TRANSCRIPTION_ENGINE_LABELS[choice];
+}
+
+/** What to call it in a sentence: "Not available with Soniox". */
+export function choiceName(choice: EngineChoice): string {
+    return isModel(choice) ? TRANSCRIPTION_MODEL_NAMES[choice] : TRANSCRIPTION_ENGINE_BRANDS[choice];
+}
+
+export function capabilitiesOf(options: ChosenEngine): EngineCapabilities {
+    return ENGINE_CAPABILITIES[engineChoice(options)];
+}
+
+// Main models by the name an engine reports, and the one shown after its brand:
+// today's, and earlier ones that finished transcripts were made with.
 const ENGINE_MODEL_NAMES: Partial<Record<TranscriptionEngine, Record<string, string>>> = {
-    assemblyai: { "universal-3-5-pro": "Universal-3.5 Pro", "universal-2": "Universal-2" },
+    soniox: { "stt-async-v6": "v6", "stt-async-v5": "v5" },
+    assemblyai: { "assemblyai-stt-3-7": "STT-3.7", "universal-3-5-pro": "Universal-3.5 Pro" },
 };
 
 /**
- * How a finished transcript names its engine: the model that really made it
- * when the engine says and we know its name, otherwise the label chosen from.
+ * How a transcript names its engine: the model that really made it, or was
+ * chosen, when we know its name, otherwise the engine's main one.
  */
 export function engineLabel(engine: TranscriptionEngine, model?: string | null): string {
+    const offered = TRANSCRIPTION_MODELS.find((name) => name === model && TRANSCRIPTION_MODEL_ENGINES[name] === engine);
+    if (offered) return choiceLabel(offered);
     const name = model ? ENGINE_MODEL_NAMES[engine]?.[model] : undefined;
     return name ? `${TRANSCRIPTION_ENGINE_BRANDS[engine]} ${name}` : TRANSCRIPTION_ENGINE_LABELS[engine];
 }
 
+/** Whether speakers can be told apart. */
+export function speakersApply(options: ChosenEngine): boolean {
+    return capabilitiesOf(options).speakers;
+}
+
+/** Whether key terms are any use in this language. */
+export function keyTermsApply(options: ChosenLanguage): boolean {
+    return capabilitiesOf(options).keyTermLanguages.includes(options.language);
+}
+
 /** Whether the engine can mask swear words in this language. */
-export function profanityMaskingApplies(engine: TranscriptionEngine, language: TranscriptionLanguage): boolean {
-    return ENGINE_CAPABILITIES[engine].profanityLanguages.includes(language);
+export function profanityMaskingApplies(options: ChosenLanguage): boolean {
+    return capabilitiesOf(options).profanityLanguages.includes(options.language);
 }
 
 /** Whether keeping "um" and "uh" is the person's choice with this engine and language. */
-export function fillerWordsApply(engine: TranscriptionEngine, language: TranscriptionLanguage): boolean {
-    return ENGINE_CAPABILITIES[engine].fillerWordLanguages.includes(language);
+export function fillerWordsApply(options: ChosenLanguage): boolean {
+    return capabilitiesOf(options).fillerWordLanguages.includes(options.language);
 }
 
 /** Whether the engine keeps "um" and "uh" in this language whatever it is asked. */
-export function fillerWordsAlwaysKept(engine: TranscriptionEngine, language: TranscriptionLanguage): boolean {
-    return ENGINE_CAPABILITIES[engine].fillerWordsAlwaysKeptLanguages.includes(language);
+export function fillerWordsAlwaysKept(options: ChosenLanguage): boolean {
+    return capabilitiesOf(options).fillerWordsAlwaysKeptLanguages.includes(options.language);
+}
+
+/** Whether the transcript is recorded as telling speakers apart: only where the engine can. */
+export function storedDetectSpeakers(options: TranscriptionOptions): boolean {
+    return options.detect_speakers && speakersApply(options);
 }
 
 /**
@@ -92,13 +202,12 @@ export function fillerWordsAlwaysKept(engine: TranscriptionEngine, language: Tra
  * will really do, whatever the switch was left at.
  */
 export function storedFillerWords(options: TranscriptionOptions): boolean {
-    if (fillerWordsAlwaysKept(options.engine, options.language)) return true;
-    return options.keep_filler_words && fillerWordsApply(options.engine, options.language);
+    return fillerWordsAlwaysKept(options) || (options.keep_filler_words && fillerWordsApply(options));
 }
 
 /** Whether the transcript is recorded as masking swear words: only where the engine can. */
 export function storedProfanityMasking(options: TranscriptionOptions): boolean {
-    return options.mask_profanity && profanityMaskingApplies(options.engine, options.language);
+    return options.mask_profanity && profanityMaskingApplies(options);
 }
 
 function formatLength(totalMinutes: number): string {
@@ -112,8 +221,8 @@ function formatLength(totalMinutes: number): string {
  * Why this engine can't take audio this long, for the person who chose it; null
  * when it can (or the engine sets no limit).
  */
-export function engineLengthRefusal(engine: TranscriptionEngine, durationSeconds: number): string | null {
-    const limit = ENGINE_CAPABILITIES[engine].maxDurationSeconds;
+export function engineLengthRefusal(options: ChosenEngine, durationSeconds: number): string | null {
+    const limit = capabilitiesOf(options).maxDurationSeconds;
     if (limit === null || durationSeconds <= limit) return null;
     // A transcript's engine is fixed, so another one means uploading again.
     const others = TRANSCRIPTION_ENGINES.filter((other) => {
@@ -122,5 +231,5 @@ export function engineLengthRefusal(engine: TranscriptionEngine, durationSeconds
     }).map((other) => TRANSCRIPTION_ENGINE_LABELS[other]);
     const advice = others.length > 0 ? ` Upload it again and choose ${others.join(" or ")}.` : "";
     // The file's length rounds up, so it never reads as no longer than the limit.
-    return `${TRANSCRIPTION_ENGINE_LABELS[engine]} accepts audio up to ${formatLength(limit / 60)}; this file is ${formatLength(Math.ceil(durationSeconds / 60))}.${advice}`;
+    return `${choiceLabel(engineChoice(options))} accepts audio up to ${formatLength(limit / 60)}; this file is ${formatLength(Math.ceil(durationSeconds / 60))}.${advice}`;
 }
