@@ -41,7 +41,9 @@ export function handOffEvent({ transcriptId, jobId, requestId }: EngineCallback)
 export async function onEngineCallbackFailure(
     engine: TranscriptionEngine,
     callback: EngineCallback,
-    error: Error
+    error: Error,
+    /** False when the engine holds nothing for this callback, so there is no copy to queue. */
+    copyKept = true
 ): Promise<void> {
     const { transcriptId, jobId, requestId } = callback;
     const cause = error.message || String(error);
@@ -50,7 +52,7 @@ export async function onEngineCallbackFailure(
     const outcome = await failAttempt({ supabase, callback, message: TRANSCRIPTION_FAILED_MESSAGE, detail: cause });
     console.error(`[inngest] The ${engine} callback for job ${jobId} gave up (${outcome}):`, cause);
     if (outcome === "recorded") return;
-    if (COPY_NOT_NEEDED.has(outcome)) await queueEngineCopy(supabase, engine, requestId);
+    if (copyKept && COPY_NOT_NEEDED.has(outcome)) await queueEngineCopy(supabase, engine, requestId);
 
     // A record can only point at rows that exist.
     const exists = outcome !== "gone" && outcome !== "stale";

@@ -33,8 +33,10 @@ http.createServer(async (request, response) => {
     response.end(body === null ? undefined : JSON.stringify(body))
   }
   try {
-    const body = !text ? {} : request.headers['content-type']?.includes('urlencoded')
-      ? Object.fromEntries(new URLSearchParams(text))
+    const type = request.headers['content-type'] ?? ''
+    const body = !text ? {}
+      : type.includes('urlencoded') ? Object.fromEntries(new URLSearchParams(text))
+      : type.includes('form-data') ? await new Response(text, { headers: { 'content-type': type } }).formData()
       : JSON.parse(text)
     if (forTests[url.pathname]) return send([200, await forTests[url.pathname](body) ?? {}])
     const answer = await engines.handle(request.method, url, request.headers, body)

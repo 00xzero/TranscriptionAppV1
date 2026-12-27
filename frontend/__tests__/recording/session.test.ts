@@ -338,6 +338,7 @@ describe('recording session singleton', () => {
   test.each([
     ['soniox', 5 * 60 * 60 * 1000],
     ['assemblyai', 10 * 60 * 60 * 1000],
+    ['elevenlabs', 15 * 60 * 60 * 1000],
   ] as const)('warns and stops %s on chunk delivery without a timer tick', async (engine, capMs) => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     mockRunCaptureUpload.mockResolvedValue({

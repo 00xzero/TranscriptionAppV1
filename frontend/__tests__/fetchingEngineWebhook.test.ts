@@ -1,4 +1,5 @@
 /** @vitest-environment node */
+import { createHmac } from 'crypto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const mockSend = vi.fn(async () => ({ ids: ['evt'] }))
@@ -106,6 +107,62 @@ describe.each(['soniox', 'assemblyai'] as const)('%s webhook', (name) => {
     mockSend.mockRejectedValueOnce(new Error('inngest down'))
     vi.mocked(createAdminClient).mockImplementationOnce(() => { throw new Error('no database') })
     expect((await callback()).status).toBe(500)
+  })
+})
+
+describe('elevenlabs webhook', () => {
+  const metadata = { transcript_id: transcriptId, job_id: jobId }
+  const done = { type: 'speech_to_text_transcription', data: { request_id: 'failure-1', webhook_metadata: metadata, transcription: { transcription_id: requestId, text: 'Private words.', words: [] } } }
+  const failed = { type: 'webhook_error', request_id: 'failure-1', error_message: 'Unsupported audio.', webhook_metadata: metadata }
+
+  function signed(body: unknown, secret = 'test-secret') {
+    const raw = typeof body === 'string' ? body : JSON.stringify(body)
+    const t = Math.floor(Date.now() / 1000)
+    const request = new NextRequest('https://app.test/api/webhooks/elevenlabs', {
+      method: 'POST',
+      headers: { 'ElevenLabs-Signature': `t=${t},v0=${createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex')}` },
+      body: raw,
+    })
+    return POST(request, { params: Promise.resolve({ engine: 'elevenlabs' }) })
+  }
+
+  beforeEach(() => { vi.stubEnv('ELEVENLABS_WEBHOOK_SECRET', 'test-secret') })
+
+  test('passes on whose transcript is done, by the id to fetch it by, and none of the transcript', async () => {
+    expect((await signed(done)).status).toBe(200)
+    expect(mockSend.mock.calls).toEqual([[{
+      name: 'elevenlabs/callback',
+      id: `elevenlabs-callback:${requestId}:completed`,
+      data: { transcriptId, jobId, requestId, status: 'completed' },
+    }]])
+  })
+
+  test('passes on a failure with its own id and its reason, which nothing can be asked for later', async () => {
+    expect((await signed(failed)).status).toBe(200)
+    expect(mockSend).toHaveBeenCalledWith({
+      name: 'elevenlabs/callback',
+      id: 'elevenlabs-callback:failure-1:error',
+      data: { transcriptId, jobId, requestId: 'failure-1', status: 'error', reason: 'Unsupported audio.' },
+    })
+  })
+
+  test('refuses another secret\'s signature, and everything while ours is not set', async () => {
+    expect((await signed(done, 'other')).status).toBe(401)
+    expect((await post('elevenlabs', { body: done })).status).toBe(401)
+    vi.stubEnv('ELEVENLABS_WEBHOOK_SECRET', undefined)
+    expect((await signed(done)).status).toBe(500)
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(trouble()).toEqual([])
+  })
+
+  test.each([
+    ['another kind of event', { ...done, type: 'post_call_transcription' }],
+    ['one that is not ours: it names no job', { ...failed, webhook_metadata: null }],
+    ['one whose job is not an id', { ...failed, webhook_metadata: { transcript_id: transcriptId, job_id: 'nope' } }],
+  ])('answers 400 to %s', async (_label, body) => {
+    expect((await signed(body)).status).toBe(400)
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(trouble()).toEqual([expect.objectContaining({ event_name: 'elevenlabs/webhook_failure' })])
   })
 })
 

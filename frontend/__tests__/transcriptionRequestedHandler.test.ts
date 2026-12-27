@@ -124,6 +124,12 @@ describe('handleTranscriptionRequested', () => {
 
     afterEach(() => vi.restoreAllMocks())
 
+    test('keeps both ids of an engine whose failures name another one', async () => {
+        startAsyncTranscriptionMock.mockResolvedValue({ requestId: 'dg-1', failureId: 'failure-1', error: null })
+        await runToTheEnd()
+        expect(job()).toMatchObject({ status: 'processing', engine_request_id: 'dg-1', engine_failure_id: 'failure-1' })
+    })
+
     test("signs the row's current key, which preparation may have replaced", async () => {
         const { result } = await execute()
 

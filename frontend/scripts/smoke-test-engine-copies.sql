@@ -21,7 +21,8 @@ INSERT INTO public.transcripts (id, user_id, project_id, title, engine, keep_fil
   ('f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001',
    'f2000000-0000-4000-8000-000000000001', 'AssemblyAI', 'assemblyai', true),
   ('f3000000-0000-4000-8000-000000000003', 'f1000000-0000-4000-8000-000000000001', NULL, 'Deepgram', 'deepgram', true),
-  ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'Account', 'soniox', false);
+  ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'Account', 'soniox', false),
+  ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'ElevenLabs', 'elevenlabs', true);
 INSERT INTO public.jobs (transcript_id, status, engine_request_id) VALUES
   ('f3000000-0000-4000-8000-000000000001', 'error', 'smoke-s1'),
   ('f3000000-0000-4000-8000-000000000001', 'error', 'reused:f4000000-0000-4000-8000-000000000001'),
@@ -30,6 +31,8 @@ INSERT INTO public.jobs (transcript_id, status, engine_request_id) VALUES
   ('f3000000-0000-4000-8000-000000000002', 'completed', 'smoke-a1'),
   ('f3000000-0000-4000-8000-000000000003', 'completed', 'smoke-d1'),
   ('f3000000-0000-4000-8000-000000000004', 'processing', 'smoke-s3');
+INSERT INTO public.jobs (transcript_id, status, engine_request_id, engine_failure_id) VALUES
+  ('f3000000-0000-4000-8000-000000000005', 'processing', 'smoke-e1', 'smoke-e1-failure');
 
 SELECT pg_temp.assert_true(pg_temp.queued() = '{}', 'nothing is queued while the transcripts exist');
 
@@ -50,7 +53,7 @@ SELECT pg_temp.assert_true(pg_temp.queued() = ARRAY['soniox smoke-s1', 'soniox s
 DELETE FROM public.transcripts WHERE project_id = 'f2000000-0000-4000-8000-000000000001';
 DELETE FROM public.app_users WHERE id = 'f1000000-0000-4000-8000-000000000001';
 SELECT pg_temp.assert_true(
-  pg_temp.queued() = ARRAY['assemblyai smoke-a1', 'soniox smoke-s1', 'soniox smoke-s2', 'soniox smoke-s3'],
+  pg_temp.queued() = ARRAY['assemblyai smoke-a1', 'elevenlabs smoke-e1', 'soniox smoke-s1', 'soniox smoke-s2', 'soniox smoke-s3'],
   'a project''s transcripts and a whole account''s are queued too');
 
 SELECT pg_temp.assert_true(

@@ -6,7 +6,7 @@ import { z } from 'zod'
 // `transcripts`, whose CHECK repeats this language list.
 
 // The engines a transcript can be made with, named by brand in the dialog.
-export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai'] as const
+export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai', 'elevenlabs'] as const
 
 export const TranscriptionEngineSchema = z.enum(TRANSCRIPTION_ENGINES)
 
@@ -15,6 +15,7 @@ export const TRANSCRIPTION_ENGINE_LABELS: Record<TranscriptionEngine, string> = 
   deepgram: 'Deepgram Nova-3',
   soniox: 'Soniox v6',
   assemblyai: 'AssemblyAI STT-3.7',
+  elevenlabs: 'ElevenLabs Scribe v3',
 }
 
 // The brand alone, where the model would read oddly ("Not available with Soniox").
@@ -22,6 +23,7 @@ export const TRANSCRIPTION_ENGINE_BRANDS: Record<TranscriptionEngine, string> = 
   deepgram: 'Deepgram',
   soniox: 'Soniox',
   assemblyai: 'AssemblyAI',
+  elevenlabs: 'ElevenLabs',
 }
 
 // The other models offered, by the name the engine is asked for. `transcripts`

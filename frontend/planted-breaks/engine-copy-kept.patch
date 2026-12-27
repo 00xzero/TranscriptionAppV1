@@ -6,12 +6,12 @@ at: deleted: true
 diff --git a/lib/inngest/fetching-engine-callback.ts b/lib/inngest/fetching-engine-callback.ts
 --- a/lib/inngest/fetching-engine-callback.ts
 +++ b/lib/inngest/fetching-engine-callback.ts
-@@ -121,7 +121,7 @@
-                 return { status: "stale", transcriptId, jobId };
+@@ -120,7 +120,7 @@
              }
- 
--            await step.run(`forget-at-${engine}`, () => forget(requestId));
-+            await step.run(`forget-at-${engine}`, () => requestId);
-             // A result was paid for again, so the earlier ones are of no use either.
-             if (state === "stored") {
-                 await step.run("queue-earlier-copies", () => queueFailedAttemptsCopies(createAdminClient(), engine, transcriptId));
+             await step.run(`forget-at-${engine}`, async () => {
+                 try {
+-                    await forget(requestId);
++                    void requestId;
+                 } catch (error) {
+                     if (!(error instanceof EngineJobMissingError)) throw error;
+                     // It can't say whether the copy is gone, so it is looked for again later.

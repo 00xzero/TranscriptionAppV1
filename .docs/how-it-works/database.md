@@ -54,7 +54,7 @@ The browser picks a new person's id, so `create_person` sent again after a lost 
 
 ## Jobs
 
-`jobs.engine_request_id` is the engine's own id for the job, unique across all engines, because an error from Deepgram names nothing else. Every job is a transcription. `failed_events` rows outlive their transcript, so a daily job deletes them after 30 days. A job that runs on an earlier attempt's result has `reused:<jobId>` as its `engine_request_id`. `engine_copies_to_delete` (server only) lists what is still to be deleted at Soniox and AssemblyAI; a trigger fills it whenever a transcript is deleted, however that happens (see `transcription-pipeline.md`).
+`jobs.engine_request_id` is the engine's own id for the job, unique across all engines, because an error from Deepgram names nothing else. `jobs.engine_failure_id` is a second one, only from ElevenLabs, whose callback about a failure names that instead. Every job is a transcription. `failed_events` rows outlive their transcript, so a daily job deletes them after 30 days. A job that runs on an earlier attempt's result has `reused:<jobId>` as its `engine_request_id`. `engine_copies_to_delete` (server only) lists what is still to be deleted at the engines; a trigger fills it whenever a transcript is deleted, however that happens (see `transcription-pipeline.md`).
 
 ## The Library's order
 

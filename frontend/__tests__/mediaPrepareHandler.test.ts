@@ -442,9 +442,9 @@ describe('handleMediaPrepare', () => {
                 data: {
                     transcriptId,
                     jobId,
-                    error: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.',
+                    error: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7 or ElevenLabs Scribe v3.',
                     errorType: 'transcription_error',
-                    message: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.',
+                    message: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7 or ElevenLabs Scribe v3.',
                 },
             }])
         })

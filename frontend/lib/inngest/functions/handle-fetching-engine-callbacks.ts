@@ -1,7 +1,7 @@
 /**
  * One callback handler for each engine whose results are fetched
  * (lib/inngest/fetching-engine-callback.ts): handle-soniox-callback,
- * handle-assemblyai-callback. Their events come from app/api/webhooks/[engine].
+ * handle-assemblyai-callback, handle-elevenlabs-callback. Their events come from app/api/webhooks/[engine].
  */
 
 import { createFetchingEngineCallback } from "@/lib/inngest/fetching-engine-callback";

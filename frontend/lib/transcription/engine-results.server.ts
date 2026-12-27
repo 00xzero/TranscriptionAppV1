@@ -89,7 +89,7 @@ export async function storeEngineResult({ supabase, callback, fetchBody }: {
     /** The validated result, exactly as the engine sent it; null when it is at the job's key already. */
     fetchBody: (() => Promise<string>) | null
 }): Promise<StoreOutcome> {
-    const { transcriptId, jobId, requestId } = callback
+    const { transcriptId, jobId } = callback
     const before = await readAttempt(supabase, callback)
     if (before.state === 'not_ready') throw notReady(callback)
     if (before.state !== 'active') return before.state
@@ -103,7 +103,7 @@ export async function storeEngineResult({ supabase, callback, fetchBody }: {
         .update({ result_object_key: resultKey })
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('engine_request_id', requestId)
+        .eq('engine_request_id', before.requestId)
         .eq('status', 'processing')
         .select('id')
     if (error) throw new Error(`Failed to link the result of job ${jobId}: ${error.message}`)
@@ -195,7 +195,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
     /** The cause, for us. */
     detail: string
 }): Promise<FailOutcome> {
-    const { transcriptId, jobId, requestId } = callback
+    const { transcriptId, jobId } = callback
     const attempt = await readAttempt(supabase, callback)
     if (attempt.state !== 'active') return attempt.state
     if (attempt.resultObjectKey) return 'linked'
@@ -205,7 +205,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
         .update(failure(message, detail))
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('engine_request_id', requestId)
+        .eq('engine_request_id', attempt.requestId)
         .eq('status', 'processing')
         .is('result_object_key', null)
         .select('id')

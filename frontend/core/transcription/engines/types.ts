@@ -19,9 +19,12 @@ export interface EngineStartInput {
     options: TranscriptionOptions;
 }
 
-/** The engine's id for the job, which its callback names again. */
+/**
+ * The engine's id for the job, which its callback names again. An engine whose
+ * callback about a failure names another id (ElevenLabs) gives that one too.
+ */
 export type EngineStartResult =
-    | { requestId: string; error: null }
+    | { requestId: string; failureId?: string; error: null }
     | { requestId: null; error: string };
 
 /**
@@ -55,7 +58,11 @@ export interface TranscriptionEngine {
      * This and `forget` are left out by an engine that keeps no copy (Deepgram).
      */
     fetchResult?(requestId: string): Promise<string>;
-    /** Delete the job at the engine; one already gone counts as deleted. */
+    /**
+     * Delete the job at the engine; one already gone counts as deleted. An
+     * engine that can't tell one gone from one still running throws
+     * EngineJobMissingError for both.
+     */
     forget?(requestId: string): Promise<void>;
     /** The stored result file, exactly as the engine sent it, as our words. */
     resultToWords(rawJson: string): EngineWords;
@@ -76,9 +83,11 @@ export interface ReceivedCallback {
 export interface CallbackContents {
     transcriptId?: unknown;
     jobId?: unknown;
-    /** The engine's id for the job. */
+    /** The engine's id for the job, or its `failureId` when the callback is about a failure. */
     requestId?: string;
     status?: "completed" | "error";
+    /** Why it failed, when only the callback says so. */
+    reason?: string;
 }
 
 export type FetchingEngineId = Exclude<EngineId, "deepgram">;
@@ -91,8 +100,10 @@ export type FetchingEngineId = Exclude<EngineId, "deepgram">;
  */
 export interface FetchingEngine extends Required<TranscriptionEngine> {
     id: FetchingEngineId;
-    /** Why a failed job failed, and the engine's own record of it. */
-    fetchFailure(requestId: string): Promise<{ reason: string | null; detail: string }>;
+    /** False when the engine has nothing left of a job that failed: nothing to ask about or delete. */
+    keepsFailedJobs: boolean;
+    /** Why a failed job failed, and the engine's own record of it. `told` is the callback's own reason. */
+    fetchFailure(requestId: string, told?: string): Promise<{ reason: string | null; detail: string }>;
     callback: {
         /** The setting that holds the secret its callbacks prove. */
         secretName: string;

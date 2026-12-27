@@ -44,8 +44,12 @@ export const TranscriptionFailedDataSchema = z.object({
 export const FetchingEngineCallbackDataSchema = z.object({
   transcriptId: UuidSchema,
   jobId: UuidSchema,
+  // An engine whose failure callback names another id than the start gave
+  // (ElevenLabs) has that one here when it failed: jobs.engine_failure_id.
   requestId: z.string().min(1),
   status: z.enum(['completed', 'error']),
+  // Why it failed, from an engine that can't be asked afterwards.
+  reason: z.string().optional(),
 })
 
 // A Deepgram result, stored by its route at the job's own key and passed on:

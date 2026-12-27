@@ -1,6 +1,6 @@
 # Browser tests
 
-Playwright drives a production build of the app in Chromium, against real Supabase, Inngest and ffmpeg. Only WorkOS and the three transcription engines are stand-ins, so a run costs nothing and needs no keys, tunnel or account.
+Playwright drives a production build of the app in Chromium, against real Supabase, Inngest and ffmpeg. Only WorkOS and the transcription engines are stand-ins, so a run costs nothing and needs no keys, tunnel or account.
 
 ## The stack
 
@@ -19,7 +19,7 @@ Supabase reads the WorkOS stand-in's signing keys while it starts, from the mach
 
 - `fake-workos.mjs` knows accounts, passwords, emailed codes, resets and sessions, and answers errors in WorkOS's own shapes. A test can put one account's session in an outage or end it. A browser that went through Google or Microsoft is remembered there, so going again is a returning person.
 - `fake-engines.mjs` checks each request carries that engine's own key, fetches the audio from its link, then calls back with a result captured from the real engine (`__tests__/fixtures`), trying again for about 22 seconds as Deepgram does. `account.engine('fail', 'complete')` says what that account's next jobs do.
-- `DEEPGRAM_API_URL` and `SONIOX_API_URL` point the app at them. They accept only this machine's own address and are refused on any deployment (`infra/engine-address.ts`).
+- `DEEPGRAM_API_URL`, `SONIOX_API_URL` and `ELEVENLABS_API_URL` point the app at them. They accept only this machine's own address and are refused on any deployment (`infra/engine-address.ts`).
 
 Whether the real engines still behave this way is not something these tests can show.
 

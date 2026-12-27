@@ -1,4 +1,4 @@
-// Stand-ins for Deepgram, Soniox and AssemblyAI. Each checks what the real one
+// Stand-ins for Deepgram, Soniox, AssemblyAI and ElevenLabs. Each checks what the real one
 // needs (a key, audio it can fetch, somewhere to call back), then calls back
 // with a result captured from the real engine (__tests__/fixtures).
 //
@@ -10,15 +10,16 @@
 //   early     call back before answering the request that started the job
 //   lose      finish the job, but the callback never gets out
 //   refuse    turn the job down when it is asked for
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { ENGINE_KEYS } from './config.mjs'
+import { APP_URL, ELEVENLABS_WEBHOOK_ID, ENGINE_KEYS, WEBHOOK_SECRET } from './config.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../__tests__/fixtures/${name}`, import.meta.url), 'utf8'))
 const RESULTS = {
   deepgram: fixture('deepgram/speakers-with-paragraphs.json'),
   soniox: fixture('soniox/two-speakers.json'),
   assemblyai: fixture('assemblyai/two-speakers.json'),
+  elevenlabs: fixture('elevenlabs/two-speakers.json'),
 }
 /** The captured result said twenty times over. Each time opens with "Part 1", "Part 2" and so on. */
 function long({ metadata, results }) {
@@ -60,12 +61,13 @@ export function fakeEngines() {
   /** Calls back once, and says how the app answered. */
   async function callOnce(job) {
     const url = new URL(job.callback.url)
-    const headers = { 'content-type': 'application/json', ...job.callback.headers }
+    const body = JSON.stringify(job.callback.body())
+    const headers = { 'content-type': 'application/json', ...job.callback.headers, ...job.callback.sign?.(body) }
     if (url.username) {
       headers.authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`
       url.username = url.password = ''
     }
-    const answer = await fetch(url, { method: 'POST', headers, body: JSON.stringify(job.callback.body()) }).catch(() => null)
+    const answer = await fetch(url, { method: 'POST', headers, body }).catch(() => null)
     job.callbacks.push(answer?.status ?? 0)
     return answer?.status ?? 0
   }
@@ -157,7 +159,39 @@ export function fakeEngines() {
     return [200, { ...RESULTS.assemblyai, id, speech_model_used: job.model }]
   }
 
-  const ENGINES = { deepgram, soniox, assemblyai }
+  /**
+   * ElevenLabs signs its callback, which brings the whole transcript, and sends
+   * it to the address in its account. A failure's names only the job's other id.
+   * It says 404 alike of a job still running, failed, deleted or never made.
+   */
+  async function elevenlabs(method, url, headers, body) {
+    if (headers['xi-api-key'] !== ENGINE_KEYS.elevenlabs) return [401, { detail: { message: 'Invalid API key' } }]
+    const id = url.pathname.match(/\/transcripts\/([^/]+)$/)?.[1]
+    if (!id) {
+      const refuse = (message) => [400, { detail: { type: 'validation_error', message } }]
+      if (body.get('webhook_id') !== ELEVENLABS_WEBHOOK_ID) return refuse('Unknown webhook')
+      if (body.getAll('keyterms').map((term) => term.trim().replace(/\s+/g, ' ')).some((term) => [...term].length > 50 || term.split(' ').length > 5 || /[<>{}[\]\\]/.test(term))) return refuse('Some keyword is not allowed')
+      const webhook_metadata = JSON.parse(body.get('webhook_metadata'))
+      const job = await start('elevenlabs', body.get('model_id'), body.get('source_url'), (made) => ({
+        url: `${APP_URL}/api/webhooks/elevenlabs`,
+        headers: {},
+        sign: (raw) => {
+          const t = Math.floor(Date.now() / 1000)
+          return { 'elevenlabs-signature': `t=${t},v0=${createHmac('sha256', WEBHOOK_SECRET).update(`${t}.${raw}`).digest('hex')}` }
+        },
+        body: () => made.status === 'error'
+          ? { type: 'webhook_error', request_id: `failure-${made.id}`, error_message: 'Unsupported audio.', webhook_metadata }
+          : { type: 'speech_to_text_transcription', data: { request_id: `failure-${made.id}`, webhook_metadata, transcription: { ...RESULTS.elevenlabs, transcription_id: made.id } } },
+      }))
+      return job ? [202, { message: 'Accepted', request_id: `failure-${job.id}`, transcription_id: job.id }] : refuse('Invalid audio.')
+    }
+    const job = kept(id)
+    if (job?.status !== 'completed') return [404, { detail: { status: 'transcript_not_found', message: 'Not found' } }]
+    if (method === 'DELETE') { job.deleted = true; return [200, { message: 'Deleted' }] }
+    return [200, { ...RESULTS.elevenlabs, transcription_id: id }]
+  }
+
+  const ENGINES = { deepgram, soniox, assemblyai, elevenlabs }
   return {
     handle: (method, url, headers, body) => ENGINES[url.pathname.split('/')[1]]?.(method, url, headers, body) ?? null,
     plan: (owner, queue) => plans.set(owner, [...queue]),

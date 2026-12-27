@@ -1,5 +1,5 @@
--- Local-only behavioural coverage for transcripts.model: a browser may choose
--- one, but only with its own engine, in a language it follows, and never
+-- Local-only behavioural coverage for transcripts.engine and model: a browser
+-- may choose them, but a model only with its own engine, in a language it follows, and never
 -- recorded as doing what it can't (core/transcription/engines/capabilities.ts).
 -- Run with psql -v ON_ERROR_STOP=1; all fixtures are rolled back.
 BEGIN;
@@ -53,7 +53,14 @@ FROM (VALUES
   ('assemblyai', 'universal-2', 'multi', true, false, false, false),
   ('soniox', 'whisper-large', 'en', false, false, false, false),
   ('deepgram', 'universal-2', 'en', true, true, false, false),
-  ('deepgram', 'nova-9', 'en', true, true, false, false)
+  ('deepgram', 'nova-9', 'en', true, true, false, false),
+  ('elevenlabs', NULL, 'en', true, true, false, true),
+  ('elevenlabs', NULL, 'multi', false, false, false, true),
+  ('elevenlabs', NULL, 'ja', true, true, false, true),
+  ('elevenlabs', NULL, 'ja', true, false, false, false),
+  ('elevenlabs', NULL, 'en', true, true, true, false),
+  ('elevenlabs', 'universal-2', 'en', true, true, false, false),
+  ('revoice', NULL, 'en', true, false, false, false)
 ) AS cases (engine, model, language, speakers, fillers, mask, expected);
 
 ROLLBACK;
