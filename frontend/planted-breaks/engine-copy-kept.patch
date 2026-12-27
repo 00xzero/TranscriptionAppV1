@@ -10,8 +10,8 @@ diff --git a/lib/inngest/fetching-engine-callback.ts b/lib/inngest/fetching-engi
                  return { status: "stale", transcriptId, jobId };
              }
  
--            await step.run(source.forgetStepId, () => forget(requestId));
-+            await step.run(source.forgetStepId, () => requestId);
+-            await step.run(`forget-at-${engine}`, () => forget(requestId));
++            await step.run(`forget-at-${engine}`, () => requestId);
              // A result was paid for again, so the earlier ones are of no use either.
              if (state === "stored") {
                  await step.run("queue-earlier-copies", () => queueFailedAttemptsCopies(createAdminClient(), engine, transcriptId));

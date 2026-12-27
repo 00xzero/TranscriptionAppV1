@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 /**
- * The callback handler Soniox and AssemblyAI share, against an in-memory
+ * The callback handler every fetching engine shares, against an in-memory
  * database: our records are read before anything is fetched, the engine's copy
  * is deleted only once ours is linked and handed off, and running out of
  * retries never deletes it.
@@ -33,8 +33,12 @@ vi.mock('@/infra/assemblyai', () => ({
   deleteAssemblyAITranscript: (...a: unknown[]) => mockAssembly.forget(...a),
 }))
 
-import { handleAssemblyAICallback, onAssemblyAICallbackFailure } from '@/lib/inngest/functions/handle-assemblyai-callback'
-import { handleSonioxCallback, onSonioxCallbackFailure } from '@/lib/inngest/functions/handle-soniox-callback'
+import type { FetchingEngineId } from '@/core/transcription/engines/types'
+import { onFetchingEngineCallbackFailure } from '@/lib/inngest/fetching-engine-callback'
+import { handleFetchingEngineCallbacks } from '@/lib/inngest/functions'
+
+/** The handler that is served for this engine. */
+const handlerOf = (engine: FetchingEngineId) => handleFetchingEngineCallbacks.find(({ opts }) => opts.id === `handle-${engine}-callback`)!
 
 const userId = '22222222-2222-4222-8222-222222222222'
 const transcriptId = '11111111-1111-4111-8111-111111111111'
@@ -52,8 +56,8 @@ const unreadable = (brand: string) =>
 
 const ENGINES = {
   soniox: {
-    fn: handleSonioxCallback,
-    onFailure: onSonioxCallbackFailure,
+    fn: handlerOf('soniox'),
+    onFailure: onFetchingEngineCallbackFailure('soniox'),
     forget: mockSoniox.forget,
     fetches: [mockSoniox.transcription, mockSoniox.transcript],
     stored: JSON.stringify({ transcription: sonioxJob, transcript: sonioxText }),
@@ -65,8 +69,8 @@ const ENGINES = {
     detail: JSON.stringify({ error_type: 'audio_error', error_message: 'Audio could not be decoded' }),
   },
   assemblyai: {
-    fn: handleAssemblyAICallback,
-    onFailure: onAssemblyAICallbackFailure,
+    fn: handlerOf('assemblyai'),
+    onFailure: onFetchingEngineCallbackFailure('assemblyai'),
     forget: mockAssembly.forget,
     fetches: [mockAssembly.transcript],
     stored: JSON.stringify(assemblyText),
@@ -329,9 +333,39 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
   })
 })
 
+// Inngest knows a run by these names. Changing one lets a run caught mid-deploy
+// repeat what it did, or leaves its event with nobody to handle it.
+test('the names of what is deployed stay as they are', async () => {
+  const names: unknown[] = []
+  for (const fn of handleFetchingEngineCallbacks) {
+    const [{ event }] = fn.opts.triggers as [{ event: { name: string } }]
+    const steps = new Set<string>()
+    for (const status of ['completed', 'error']) {
+      setup()
+      await new InngestTestEngine({
+        function: fn,
+        transformCtx: (ctx) => {
+          const { run } = ctx.step
+          ctx.step.run = ((id: string, ...rest: unknown[]) => {
+            steps.add(id)
+            return (run as Mock)(id, ...rest)
+          }) as never
+          return ctx
+        },
+        steps: [{ id: 'hand-off', handler: () => undefined }],
+      }).execute({ events: [{ name: event.name, data: { ...callback, status } }] })
+    }
+    names.push([fn.opts.id, event.name, [...steps]])
+  }
+  expect(names).toEqual([
+    ['handle-soniox-callback', 'soniox/callback', ['check', 'store-result', 'forget-at-soniox', 'queue-earlier-copies', 'record-failure']],
+    ['handle-assemblyai-callback', 'assemblyai/callback', ['check', 'store-result', 'forget-at-assemblyai', 'queue-earlier-copies', 'record-failure']],
+  ])
+})
+
 test('Soniox: a failed job\'s transcript is never asked for, since only completed jobs have one', async () => {
   ENGINES.soniox.failed()
-  await new InngestTestEngine({ function: handleSonioxCallback }).execute({
+  await new InngestTestEngine({ function: handlerOf('soniox') }).execute({
     events: [{ name: 'soniox/callback', data: { ...callback, status: 'error' } }],
   })
   expect(mockSoniox.transcript).not.toHaveBeenCalled()
@@ -340,7 +374,7 @@ test('Soniox: a failed job\'s transcript is never asked for, since only complete
 test('AssemblyAI: a "completed" callback for a transcript that is not completed stores and deletes nothing', async () => {
   const processing = { ...assemblyText, status: 'processing' }
   mockAssembly.transcript.mockResolvedValue({ raw: processing, transcript: processing })
-  const { error } = await new InngestTestEngine({ function: handleAssemblyAICallback }).execute({
+  const { error } = await new InngestTestEngine({ function: handlerOf('assemblyai') }).execute({
     events: [{ name: 'assemblyai/callback', data: { ...callback, status: 'completed' } }],
   })
   expect(error).toBeTruthy()
@@ -351,7 +385,7 @@ test('AssemblyAI: a "completed" callback for a transcript that is not completed 
 test('AssemblyAI: a failure without a reason says it could not transcribe the file', async () => {
   const failed = { id: requestId, status: 'error', error: null }
   mockAssembly.transcript.mockResolvedValue({ raw: failed, transcript: failed })
-  await new InngestTestEngine({ function: handleAssemblyAICallback }).execute({
+  await new InngestTestEngine({ function: handlerOf('assemblyai') }).execute({
     events: [{ name: 'assemblyai/callback', data: { ...callback, status: 'error' } }],
   })
   expect(job().error_message).toBe("AssemblyAI couldn't transcribe this file. Try again, or upload it again and choose another engine.")

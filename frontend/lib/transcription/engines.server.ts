@@ -6,16 +6,25 @@
 
 import 'server-only'
 
+import { timingSafeEqual } from 'crypto'
+import { AssemblyAICallbackSchema } from '@/contracts/assemblyai'
+import { SonioxCallbackSchema } from '@/contracts/soniox'
 import { TranscriptionEngineSchema } from '@/contracts/transcription-options'
 import { assemblyaiResultToWords } from '@/core/transcription/engines/assemblyai-words'
 import { deepgramResultToWords } from '@/core/transcription/engines/deepgram-words'
 import { sonioxResultToWords } from '@/core/transcription/engines/soniox-words'
-import type { EngineJobStatus, FetchingEngine, FetchingEngineId, TranscriptionEngine } from '@/core/transcription/engines/types'
-import { deleteAssemblyAITranscript, fetchAssemblyAITranscript, startAssemblyAITranscription } from '@/infra/assemblyai'
+import type { EngineJobStatus, FetchingEngine, FetchingEngineId, ReceivedCallback, TranscriptionEngine } from '@/core/transcription/engines/types'
+import {
+    ASSEMBLYAI_WEBHOOK_AUTH_HEADER,
+    deleteAssemblyAITranscript,
+    fetchAssemblyAITranscript,
+    startAssemblyAITranscription,
+} from '@/infra/assemblyai'
 import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import { EngineJobMissingError } from '@/infra/engine-errors'
 import { ENGINE_STATUS_TIMEOUT_MS } from '@/infra/engine-timeouts'
 import {
+    SONIOX_WEBHOOK_AUTH_HEADER,
     deleteSonioxTranscription,
     fetchSonioxTranscript,
     fetchSonioxTranscription,
@@ -32,6 +41,19 @@ async function jobStatus(ask: () => Promise<'queued' | 'processing' | 'completed
         throw error
     }
 }
+
+/** Whether this header carries our secret, as the start asked the engine to send it. */
+function carriesBearer({ headers }: ReceivedCallback, header: string, secret: string): boolean {
+    const expected = Buffer.from(`Bearer ${secret}`)
+    const actual = Buffer.from(headers.get(header) ?? '')
+    return actual.length === expected.length && timingSafeEqual(actual as Uint8Array, expected as Uint8Array)
+}
+
+/** The exact job attempt, named in the callback address the start gave the engine. */
+const attemptInAddress = ({ query }: ReceivedCallback) => ({
+    transcriptId: query.get('transcript_id'),
+    jobId: query.get('job_id'),
+})
 
 const deepgram: TranscriptionEngine = {
     id: 'deepgram',
@@ -62,6 +84,22 @@ const soniox: FetchingEngine = {
         return JSON.stringify({ transcription: transcription.raw, transcript: transcript.raw })
     },
     forget: (requestId) => deleteSonioxTranscription(requestId),
+    // From the job alone: the transcript endpoint serves completed jobs only.
+    fetchFailure: async (requestId) => {
+        const { transcription } = await fetchSonioxTranscription(requestId)
+        return {
+            reason: transcription.error_message || transcription.error_type || null,
+            detail: JSON.stringify({ error_type: transcription.error_type, error_message: transcription.error_message }),
+        }
+    },
+    callback: {
+        secretName: 'SONIOX_WEBHOOK_SECRET',
+        isAuthentic: (received, secret) => carriesBearer(received, SONIOX_WEBHOOK_AUTH_HEADER, secret),
+        read: (received) => {
+            const { data } = SonioxCallbackSchema.safeParse(received.body)
+            return { ...attemptInAddress(received), requestId: data?.id, status: data?.status }
+        },
+    },
     resultToWords: sonioxResultToWords,
 }
 
@@ -79,11 +117,28 @@ const assemblyai: FetchingEngine = {
         return JSON.stringify(raw)
     },
     forget: (requestId) => deleteAssemblyAITranscript(requestId),
+    fetchFailure: async (requestId) => {
+        const { transcript } = await fetchAssemblyAITranscript(requestId)
+        return {
+            reason: transcript.error || null,
+            detail: JSON.stringify({ status: transcript.status, error: transcript.error ?? null }),
+        }
+    },
+    callback: {
+        secretName: 'ASSEMBLYAI_WEBHOOK_SECRET',
+        isAuthentic: (received, secret) => carriesBearer(received, ASSEMBLYAI_WEBHOOK_AUTH_HEADER, secret),
+        read: (received) => {
+            const { data } = AssemblyAICallbackSchema.safeParse(received.body)
+            return { ...attemptInAddress(received), requestId: data?.transcript_id, status: data?.status }
+        },
+    },
     resultToWords: assemblyaiResultToWords,
 }
 
 const FETCHING_ENGINES: Record<FetchingEngineId, FetchingEngine> = { soniox, assemblyai }
 const ENGINES: Record<TranscriptionEngine['id'], TranscriptionEngine> = { deepgram, ...FETCHING_ENGINES }
+
+export const fetchingEngines: readonly FetchingEngine[] = Object.values(FETCHING_ENGINES)
 
 export const getFetchingEngine = (id: FetchingEngineId): FetchingEngine => FETCHING_ENGINES[id]
 

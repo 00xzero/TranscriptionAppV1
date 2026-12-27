@@ -38,19 +38,15 @@ export const TranscriptionFailedDataSchema = z.object({
   message: z.string().optional(),
 })
 
-// A Soniox job's callback, passed on by its route: the exact job attempt it
-// belongs to (named in the callback URL) and how Soniox says it ended.
-export const SonioxCallbackDataSchema = z.object({
+// The callback of an engine that only says a job has ended (every one but
+// Deepgram), passed on by its route: the exact job attempt it belongs to, the
+// engine's id for the job and how the engine says it ended.
+export const FetchingEngineCallbackDataSchema = z.object({
   transcriptId: UuidSchema,
   jobId: UuidSchema,
   requestId: z.string().min(1),
   status: z.enum(['completed', 'error']),
 })
-
-// An AssemblyAI transcript's callback, passed on by its route: the exact job
-// attempt it belongs to (named in the callback URL) and how AssemblyAI says it
-// ended. The same shape as Soniox's.
-export const AssemblyAICallbackDataSchema = SonioxCallbackDataSchema
 
 // A Deepgram result, stored by its route at the job's own key and passed on:
 // the exact job attempt (named in the request's extra), the request it
@@ -76,6 +72,5 @@ export type TranscriptionWebhookData = z.infer<typeof TranscriptionWebhookDataSc
 export type TranscriptionCompletedData = z.infer<typeof TranscriptionCompletedDataSchema>
 export type TranscriptionFailedData = z.infer<typeof TranscriptionFailedDataSchema>
 export type WaveformRequestedData = z.infer<typeof WaveformRequestedDataSchema>
-export type SonioxCallbackData = z.infer<typeof SonioxCallbackDataSchema>
-export type AssemblyAICallbackData = z.infer<typeof AssemblyAICallbackDataSchema>
+export type FetchingEngineCallbackData = z.infer<typeof FetchingEngineCallbackDataSchema>
 export type DeepgramCallbackData = z.infer<typeof DeepgramCallbackDataSchema>

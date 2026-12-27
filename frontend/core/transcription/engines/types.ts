@@ -61,6 +61,42 @@ export interface TranscriptionEngine {
     resultToWords(rawJson: string): EngineWords;
 }
 
-/** An engine that keeps each job, so it can be asked, fetched from and told to forget. */
-export type FetchingEngine = TranscriptionEngine & Required<Pick<TranscriptionEngine, "status" | "fetchResult" | "forget">>;
+/** What reached an engine's callback route. */
+export interface ReceivedCallback {
+    headers: Headers;
+    /** The query of the address we gave the engine. */
+    query: URLSearchParams;
+    /** Exactly as it came. */
+    rawBody: string;
+    /** The same read as JSON; undefined when it isn't JSON. */
+    body: unknown;
+}
+
+/** Which job a callback is about and how it ended. What it doesn't say, or says wrongly, is left out. */
+export interface CallbackContents {
+    transcriptId?: unknown;
+    jobId?: unknown;
+    /** The engine's id for the job. */
+    requestId?: string;
+    status?: "completed" | "error";
+}
+
 export type FetchingEngineId = Exclude<EngineId, "deepgram">;
+
+/**
+ * An engine that keeps each job, so it can be asked, fetched from and told to
+ * forget. Its callback only says a job has ended. Its route, event and handler
+ * all come from this description (app/api/webhooks/[engine],
+ * lib/inngest/fetching-engine-callback.ts).
+ */
+export interface FetchingEngine extends Required<TranscriptionEngine> {
+    id: FetchingEngineId;
+    /** Why a failed job failed, and the engine's own record of it. */
+    fetchFailure(requestId: string): Promise<{ reason: string | null; detail: string }>;
+    callback: {
+        /** The setting that holds the secret its callbacks prove. */
+        secretName: string;
+        isAuthentic(received: ReceivedCallback, secret: string): boolean;
+        read(received: ReceivedCallback): CallbackContents;
+    };
+}

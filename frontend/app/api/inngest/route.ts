@@ -18,8 +18,7 @@ import {
     deleteEngineCopies,
     retryWaveforms,
     handleWaveformRequested,
-    handleSonioxCallback,
-    handleAssemblyAICallback,
+    handleFetchingEngineCallbacks,
     handleDeepgramCallback,
 } from "@/lib/inngest/functions";
 
@@ -41,8 +40,7 @@ export const { GET, POST, PUT } = serve({
         deleteEngineCopies,
         retryWaveforms,
         handleWaveformRequested,
-        handleSonioxCallback,
-        handleAssemblyAICallback,
+        ...handleFetchingEngineCallbacks,
         handleDeepgramCallback,
     ],
 });
