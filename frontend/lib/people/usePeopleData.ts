@@ -108,6 +108,9 @@ export function usePeopleDirectory(): ReloadingQuery<PeopleDirectory> {
   return useReloadingQuery(fetchPeopleDirectory, keepDirectory)
 }
 
+const keepAppearances = (previous: PersonAppearance[], next: PersonAppearance[]) =>
+  keepUnchanged(previous, next, (row) => row.transcript_id)
+
 /** The transcripts one person appears in, latest meeting first. */
 export function usePersonAppearances(personId: string): ReloadingQuery<PersonAppearance[]> {
   const load = useCallback(async () => {
@@ -120,5 +123,5 @@ export function usePersonAppearances(personId: string): ReloadingQuery<PersonApp
       throw error
     }
   }, [personId])
-  return useReloadingQuery(load)
+  return useReloadingQuery(load, keepAppearances)
 }

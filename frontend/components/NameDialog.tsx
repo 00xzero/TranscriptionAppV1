@@ -1,10 +1,11 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { CharacterCount } from '@/components/ui/character-count'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { nameLength, nameProblem } from '@/core/names'
 
 type NameDialogProps = {
@@ -28,6 +29,11 @@ type NameDialogProps = {
   pendingLabel: string
   /** Rejects to show an error in the dialog; resolves to close it. */
   onSubmit: (name: string) => Promise<void>
+  /**
+   * What to focus on closing if nothing had the focus: Safari gives a button none
+   * when it is clicked. A constant.
+   */
+  returnFocus?: () => HTMLElement | null
   /** Shown under the field for the name as typed, e.g. existing namesakes. */
   children?: (name: string) => ReactNode
 }
@@ -51,19 +57,26 @@ export function NameDialog({
   submitLabel,
   pendingLabel,
   onSubmit,
+  returnFocus,
   children,
 }: NameDialogProps) {
   const [name, setName] = useState(initialName)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const counterId = useId()
+  const field = useRef<HTMLInputElement>(null)
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(returnFocus)
 
-  // Every opening starts from `initialName`, also where the dialog stays mounted.
-  const close = () => {
-    setName(initialName)
-    setError(null)
-    onOpenChange(false)
+  // Every opening starts from `initialName` as it is by then, also where the dialog stays mounted.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setName(initialName)
+      setError(null)
+    }
   }
+  const close = () => onOpenChange(false)
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) onOpenChange(true)
@@ -96,7 +109,20 @@ export function NameDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="overflow-hidden p-0">
+      <DialogContent
+        className="overflow-hidden p-0"
+        // Not autoFocus on the field: that takes the focus before there is a
+        // chance to note what had it, and to give it back on closing.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          captureFocus()
+          field.current?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          restoreFocus()
+        }}
+      >
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 px-6 pb-5 pt-6">
             <div>
@@ -104,7 +130,7 @@ export function NameDialog({
               <DialogDescription className="mt-1">{description}</DialogDescription>
             </div>
             <Input
-              autoFocus
+              ref={field}
               aria-label={label}
               value={name}
               aria-describedby={counterId}

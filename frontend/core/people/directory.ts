@@ -1,11 +1,11 @@
-import type { DirectoryPerson, MergePreview, MergePreviewVoice, Organisation, PeopleDirectory, Person } from '@/contracts/db'
+import type { DirectoryPerson, MergePreview, MergePreviewVoice, Organisation, PeopleDirectory, Person, PersonAppearance } from '@/contracts/db'
 import { genericSpeakerLabel, UNKNOWN_SPEAKER_LABEL } from '@/core/speakers/labels'
-import { sameName } from '@/core/names'
+import { compareNames, sameName } from '@/core/names'
 import { calendarDay, meetingDay } from '@/core/transcripts/meeting-date'
 
 /**
  * The People directory's list rules (spec §4): search, the organisation
- * filter, hidden people and the two orders. Pure, so the list page and its
+ * filter, hidden people and the orders. Pure, so the list page and its
  * tests share one definition.
  */
 
@@ -59,6 +59,24 @@ export function updateDirectoryPerson(data: PeopleDirectory, person: Person, org
   })) }
 }
 
+/** Shows an organisation's new name on everyone in it. */
+export function updateDirectoryOrganisation(data: PeopleDirectory, organisation: Organisation): PeopleDirectory {
+  return {
+    people: data.people.map((person) => person.organisation_id === organisation.id
+      ? { ...person, organisation_name: organisation.name } : person),
+    organisations: data.organisations.map((entry) => entry.id === organisation.id ? { ...entry, ...organisation } : entry),
+  }
+}
+
+/** Takes a deleted organisation off its people. */
+export function removeDirectoryOrganisation(data: PeopleDirectory, organisationId: string): PeopleDirectory {
+  return {
+    people: data.people.map((person) => person.organisation_id === organisationId
+      ? { ...person, organisation_id: null, organisation_name: null } : person),
+    organisations: data.organisations.filter(({ id }) => id !== organisationId),
+  }
+}
+
 /**
  * Apply a confirmed merge before reloading. The guarded preview supplies its
  * appearance union, and `transcripts`, the list the app holds, their dates: if
@@ -85,15 +103,12 @@ export function mergeDirectoryPeople(
   } : person) }
 }
 
-export type DirectoryOrder = 'recent' | 'name'
-
 type ListedPerson = LastSeen & {
   id: string
   name: string
   organisation_id: string | null
   organisation_name: string | null
   hidden: boolean
-  created_at: string
 }
 
 /** People already called `name`, for the "Create another" wording. None for a blank name. */
@@ -129,19 +144,48 @@ export function filterDirectory<T extends ListedPerson>(
     matchesPersonSearch(person, query))
 }
 
-const compareNames = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
+type Sort<K extends string> = { id: K; desc: boolean }
 
 /**
- * 'recent': latest meeting day first; a person with none is placed by the day
- * they were created, on the same timeline. 'name': A–Z. Ties go by name, then id.
+ * The rows in order. One with nothing under that heading (null) comes last in
+ * either direction, and `tie` settles equal ones, whichever the direction.
  */
-export function sortDirectory<T extends ListedPerson>(people: readonly T[], order: DirectoryOrder): T[] {
-  const byName = (a: T, b: T) => compareNames(a.name, b.name) || a.id.localeCompare(b.id)
-  if (order === 'name') return [...people].sort(byName)
-  return people
-    .map((person) => ({ person, day: lastSeenDay(person) ?? calendarDay(person.created_at) }))
-    .sort((a, b) => (a.day === b.day ? byName(a.person, b.person) : a.day < b.day ? 1 : -1))
-    .map(({ person }) => person)
+function sortRows<T>(
+  rows: readonly T[],
+  desc: boolean,
+  valueOf: (row: T) => string | number | null,
+  tie: (a: T, b: T) => number
+): T[] {
+  const direction = desc ? -1 : 1
+  return rows
+    .map((row) => ({ row, value: valueOf(row) }))
+    .sort((a, b) => {
+      if (a.value === null || b.value === null) return a.value === b.value ? tie(a.row, b.row) : a.value === null ? 1 : -1
+      const order = typeof a.value === 'string' && typeof b.value === 'string'
+        ? compareNames(a.value, b.value) : Number(a.value) - Number(b.value)
+      return direction * order || tie(a.row, b.row)
+    })
+    .map(({ row }) => row)
+}
+
+/** YYYY-MM-DD as a number, in the same order. */
+const dayNumber = (day: string | null) => (day === null ? null : Number(day.replaceAll('-', '')))
+
+/** What the People table can be ordered by. */
+export type PersonSortKey = 'name' | 'organisation' | 'transcripts' | 'lastSeen'
+export type PersonSort = Sort<PersonSortKey>
+export const BY_NAME: PersonSort = { id: 'name', desc: false }
+
+/** Ties go by name, then id. */
+export function sortDirectory<T extends ListedPerson & { transcript_count: number }>(people: readonly T[], sort: PersonSort = BY_NAME): T[] {
+  return sortRows(people, sort.desc, (person) => {
+    switch (sort.id) {
+      case 'name': return person.name
+      case 'organisation': return person.organisation_name
+      case 'transcripts': return person.transcript_count
+      case 'lastSeen': return dayNumber(lastSeenDay(person))
+    }
+  }, (a, b) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
 }
 
 /**
@@ -153,15 +197,33 @@ export function talkShare(talkMs: number, totalMs: number): number | null {
   return Math.round((100 * Math.min(talkMs, totalMs)) / totalMs)
 }
 
-/** Latest meeting day first. Within a day, the last one added first, then by id. */
-export function sortAppearances<T extends DatedTranscript & { transcript_id: string }>(rows: readonly T[]): T[] {
-  return rows
-    .map((row) => ({ row, day: meetingDay(row) }))
-    .sort((a, b) =>
-      (a.day === b.day ? 0 : a.day < b.day ? 1 : -1) ||
-      Date.parse(b.row.created_at) - Date.parse(a.row.created_at) ||
-      (a.row.transcript_id < b.row.transcript_id ? -1 : 1))
-    .map(({ row }) => row)
+/** What the transcripts someone appears in can be ordered by. */
+export const APPEARANCE_SORT_KEYS = ['title', 'project', 'date', 'speaking'] as const
+export type AppearanceSortKey = (typeof APPEARANCE_SORT_KEYS)[number]
+export type AppearanceSort = Sort<AppearanceSortKey>
+export const LATEST_FIRST: AppearanceSort = { id: 'date', desc: true }
+
+/**
+ * Equal ones go by meeting day, then when they were added, newest first, then
+ * by id; by date, the oldest first, a day's own are oldest first too. The
+ * rules of `sortTranscripts`.
+ */
+export function sortAppearances<T extends DatedTranscript & Pick<PersonAppearance, 'transcript_id'> & Partial<PersonAppearance>>(
+  rows: readonly T[],
+  sort: AppearanceSort = LATEST_FIRST,
+  projectName: (projectId: string) => string | undefined = () => undefined
+): T[] {
+  const newest = sort.id === 'date' && !sort.desc ? -1 : 1
+  return sortRows(rows, sort.desc, (row) => {
+    switch (sort.id) {
+      case 'title': return row.title?.trim() || null
+      case 'project': return (row.project_id && projectName(row.project_id)) || null
+      case 'date': return dayNumber(meetingDay(row))
+      case 'speaking': return row.talk_ms ?? null
+    }
+  }, (a, b) =>
+    newest * (dayNumber(meetingDay(b))! - dayNumber(meetingDay(a))! || Date.parse(b.created_at) - Date.parse(a.created_at)) ||
+    (a.transcript_id < b.transcript_id ? -1 : 1))
 }
 
 /** `lastSeen` is a calendar day, YYYY-MM-DD. */

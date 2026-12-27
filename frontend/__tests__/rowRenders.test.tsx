@@ -8,13 +8,14 @@ import ProjectsPage from '@/app/(app)/projects/page'
 import TranscriptsPage from '@/app/(app)/transcripts/page'
 import UnfiledPage from '@/app/(app)/unfiled/page'
 import { PeopleListView } from '@/components/People/PeopleListView'
+import { PersonDialog } from '@/components/People/PersonDialog'
 import { SidebarProjects } from '@/components/SidebarProjects'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PeopleDirectory, Project, TranscriptSummary } from '@/contracts/db'
 import { PeopleDirectoryProvider } from '@/lib/people/PeopleDirectoryContext'
 import { ProjectsProvider, useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import {
-  fetchPeopleDirectory, fetchProjects, fetchTagsSnapshot, fetchTranscriptSummaries,
+  fetchPeopleDirectory, fetchPersonAppearances, fetchProjects, fetchTagsSnapshot, fetchTranscriptSummaries,
 } from '@/lib/supabase/queries'
 import { withLink } from '@/lib/tags/snapshot'
 import { TagsProvider, useTags, type TagsStore } from '@/lib/tags/TagsProvider'
@@ -39,6 +40,7 @@ vi.mock('@/lib/supabase/queries', () => ({
   fetchProjects: vi.fn(),
   fetchTagsSnapshot: vi.fn(),
   fetchPeopleDirectory: vi.fn(),
+  fetchPersonAppearances: vi.fn(),
   fetchProjectSpeakerSummaries: vi.fn(async () => new Map()),
 }))
 
@@ -51,10 +53,11 @@ vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => { mockDrawn(children); return null },
 }))
 
-// A row of the project tree or the projects table draws its folder.
+// A row of the project tree or the projects table draws its folder, and one of a person's transcripts its Remove.
 vi.mock('lucide-react', async () => ({
   ...(await vi.importActual('lucide-react')),
   Folder: () => { mockDrawn('folder'); return null },
+  UserMinus: () => { mockDrawn('remove'); return null },
 }))
 
 const drawn = () => [...new Set(mockDrawn.mock.calls.map(([id]) => id))]
@@ -162,10 +165,54 @@ test('a person row redraws only when that person changed', async () => {
   expect(fetchPeopleDirectory).toHaveBeenCalledTimes(2)
   expect(drawn()).toEqual([])
 
+  // Another order moves the rows, and draws none again.
+  await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+  expect(screen.getAllByTestId(/^person-row-/).map((row) => row.dataset.testid)).toEqual(['person-row-b', 'person-row-a'])
+  expect(drawn()).toEqual([])
+
   names.b = 'Grace Murray'
   await act(async () => { window.dispatchEvent(new Event('focus')) })
   expect(screen.getByText('Grace Murray')).toBeInTheDocument()
   expect(drawn()).toEqual(['GM'])
+})
+
+test("a row of a person's transcripts redraws only when that transcript changed", async () => {
+  const user = userEvent.setup()
+  const titles = { one: 'First', two: 'Second' }
+  vi.mocked(fetchPeopleDirectory).mockResolvedValue({
+    people: [{
+      id: 'a', name: 'Ada Lovelace', user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C',
+      hidden: false, created_at: STAMP, updated_at: STAMP, transcript_count: 2, last_meeting_date: null, last_undated_at: STAMP,
+    }],
+    organisations: [],
+  })
+  vi.mocked(fetchPersonAppearances).mockImplementation(async () => Object.entries(titles).map(([id, title], day) => ({
+    transcript_id: id, title, project_id: null, meeting_date: `2026-12-0${day + 1}`, created_at: STAMP, talk_ms: 1000, transcript_talk_ms: 2000,
+  })))
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><PeopleDirectoryProvider><PersonDialog personId="a" /></PeopleDirectoryProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByRole('link', { name: 'Second' })
+  mockDrawn.mockClear()
+  const shown = () => screen.getAllByTestId(/^appearance-/).map((row) => row.dataset.testid)
+  // The dialog's own heading draws an avatar too.
+  const removes = () => mockDrawn.mock.calls.filter(([what]) => what === 'remove').length
+
+  expect(shown()).toEqual(['appearance-two', 'appearance-one'])
+  // Another order, a box over the dialog, and a reload that finds the same.
+  await user.click(screen.getByRole('button', { name: 'Transcript' }))
+  expect(shown()).toEqual(['appearance-one', 'appearance-two'])
+  await user.click(screen.getByRole('button', { name: 'Rename person' }))
+  await user.keyboard('{Escape}')
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(removes()).toBe(0)
+
+  titles.two = 'Third'
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(await screen.findByRole('link', { name: 'Third' })).toBeInTheDocument()
+  expect(removes()).toBe(1)
 })
 
 test('a row of the project tree redraws only when that project changed', async () => {

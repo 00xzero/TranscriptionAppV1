@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Eye, EyeOff, Merge, Palette, Pencil, Trash2, UserMinus } from 'lucide-react'
-import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
+import { countLabel, formatDuration } from '@/components/Projects/format'
 import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
 import { NameDialog } from '@/components/NameDialog'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,8 @@ import { UNDO_WINDOW_MS } from '@/lib/undo'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import type { Organisation, Person, PersonAppearance, SegmentSpeakerChange } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import { appearanceTotals, mergeDirectoryPeople, sortAppearances, updateDirectoryPerson } from '@/core/people/directory'
+import { appearanceTotals, LATEST_FIRST, mergeDirectoryPeople, updateDirectoryPerson } from '@/core/people/directory'
+import type { ProjectTree } from '@/core/projects/tree'
 import { reverseSpeakerChange } from '@/core/speakers/changes'
 import { clearPersonDialogHandoff, isPersonDialogHandoff } from '@/lib/people/dialogHandoff'
 import { isConflict, isGone, isNotReady } from '@/core/db-errors'
@@ -41,10 +42,12 @@ import {
 } from '@/lib/supabase/queries'
 import { cn } from '@/lib/utils'
 import { BackToTranscript } from './BackToTranscript'
-import { AppearanceList } from './AppearanceList'
+import type { AppearancesProps } from './AppearanceList'
+import { AppearanceTable } from './AppearanceTable'
 import { MergePeopleDialog } from './MergePeopleDialog'
 import { ColourPicker } from '@/components/ColourPicker'
 import { OrganisationPicker } from './OrganisationPicker'
+import { NEW_PERSON_ID, personLinkId } from './PeopleTable'
 import { PersonHeading, PersonHeadingSkeleton } from './PersonHeading'
 import { useDates } from '@/lib/settings/DateFormats'
 
@@ -72,8 +75,12 @@ function useClosePerson() {
   }, [router, from, openedFromListRef])
 }
 
-function PersonDialogFrame({ onClose, children }: { onClose: () => void; children: ReactNode }) {
-  const { captureFocus, restoreFocus } = useDialogFocusRestore()
+function PersonDialogFrame({ personId, onClose, children }: { personId?: string; onClose: () => void; children: ReactNode }) {
+  // Opened by an address, by Search or by New person, what had focus is gone:
+  // it goes to this person in the list, or, if a change here took them out of
+  // it, to the button above.
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(useCallback(
+    () => (personId ? document.getElementById(personLinkId(personId)) : null) ?? document.getElementById(NEW_PERSON_ID), [personId]))
   // Opened from another dialog (a project's people): already open, so the
   // backdrop stays dark across the route change instead of flashing the page.
   const [handedOver] = useState(isPersonDialogHandoff)
@@ -91,7 +98,7 @@ function PersonDialogFrame({ onClose, children }: { onClose: () => void; childre
           event.preventDefault()
           restoreFocus()
         }}
-        className={cn('top-[8vh] flex max-h-[84vh] w-[640px] max-w-[92vw] flex-col overflow-hidden p-0', noEntrance)}
+        className={cn('top-[8vh] flex max-h-[84vh] w-[800px] max-w-[92vw] flex-col overflow-hidden p-0', noEntrance)}
       >
         {children}
       </DialogContent>
@@ -125,7 +132,6 @@ function PersonLoading() {
           <div className="mt-3 h-4 w-64 animate-pulse rounded-sm bg-subtle" />
         </div>
         <div aria-hidden="true" className="px-5 pb-5 pt-4">
-          <div className="mb-2 h-4" />
           <ProjectList><ListRowSkeleton /><ListRowSkeleton /></ProjectList>
         </div>
       </LoadingStatus>
@@ -152,6 +158,27 @@ export function PersonNotFoundDialog() {
       <PersonNotFound onClose={close} />
     </PersonDialogFrame>
   )
+}
+
+/** The transcripts they appear in, each with Remove at its end. */
+function PersonTranscripts({ name, onRemove, ...props }: AppearancesProps & {
+  name: string
+  tree: ProjectTree
+  onRemove: (appearance: PersonAppearance) => void
+}) {
+  const [sort, setSort] = useState(LATEST_FIRST)
+  // The same `action` while the dialog around it changes, or every row would be drawn again.
+  const latest = useRef(onRemove)
+  useEffect(() => { latest.current = onRemove })
+  const action = useCallback((appearance: PersonAppearance, title: string) => (
+    <IconButton
+      label="Remove from this transcript"
+      ariaLabel={`Remove ${name} from “${title}”`}
+      icon={<UserMinus className={ICON} aria-hidden="true" />}
+      onClick={() => latest.current(appearance)}
+    />
+  ), [name])
+  return <AppearanceTable label={`Transcripts with ${name}`} sort={sort} onSort={setSort} action={action} {...props} />
 }
 
 /**
@@ -181,7 +208,7 @@ export function PersonDialog({ personId }: { personId: string }) {
   // puts the list, and its loading status, out of reach behind it.
   if (directory.loading) {
     return (
-      <PersonDialogFrame onClose={close}>
+      <PersonDialogFrame personId={personId} onClose={close}>
         <PersonLoading />
       </PersonDialogFrame>
     )
@@ -189,7 +216,7 @@ export function PersonDialog({ personId }: { personId: string }) {
 
   if (!directory.data) {
     return (
-      <PersonDialogFrame onClose={close}>
+      <PersonDialogFrame personId={personId} onClose={close}>
         <PersonMessage
           title="We couldn't load this person"
           description="The People directory is temporarily unavailable. Try loading it again."
@@ -204,7 +231,7 @@ export function PersonDialog({ personId }: { personId: string }) {
   const person = directory.data.people.find((entry) => entry.id === personId)
   if (!person) {
     return (
-      <PersonDialogFrame onClose={close}>
+      <PersonDialogFrame personId={personId} onClose={close}>
         <PersonNotFound onClose={close} />
       </PersonDialogFrame>
     )
@@ -254,12 +281,12 @@ export function PersonDialog({ personId }: { personId: string }) {
     }
   }
 
-  // The row as the database last had it, in the order a read gives, so the
-  // dialog never shows a different state if the reload after a write fails.
+  // The row as the database last had it, so the dialog never shows a different
+  // state if the reload after a write fails.
   function showAppearance(appearance: PersonAppearance) {
     appearances.update((current) => current.some((row) => row.transcript_id === appearance.transcript_id)
       ? current
-      : sortAppearances([...current, appearance]))
+      : [...current, appearance])
   }
 
   async function removeFrom(appearance: PersonAppearance, name: string) {
@@ -317,7 +344,7 @@ export function PersonDialog({ personId }: { personId: string }) {
   const pickerOpen = (which: Exclude<Picker, null>) => (open: boolean) => setPicker(open ? which : null)
 
   return (
-    <PersonDialogFrame onClose={close}>
+    <PersonDialogFrame personId={personId} onClose={close}>
       <div className="border-b border-border px-5 pb-4 pt-5">
         <BackToTranscript from={from} />
         <PersonHeading
@@ -388,39 +415,31 @@ export function PersonDialog({ personId }: { personId: string }) {
         </p>
       </div>
 
-      <section aria-labelledby="appearances-heading" className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
-        <h2 id="appearances-heading" className="mb-2 font-mono text-xs text-muted">Appearances</h2>
-        <AppearanceList
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+        <PersonTranscripts
+          name={person.name}
           rows={rows}
           error={appearances.error}
           onRetry={appearances.reload}
           empty={<>{person.name} isn&apos;t in any transcript yet. Open a transcript and click a speaker to identify them.</>}
-          projectLabel={(projectId) => transcriptProjectLabel(tree, projectId)}
-          action={(appearance, title) => (
-            <IconButton
-              label="Remove from this transcript"
-              ariaLabel={`Remove ${person.name} from “${title}”`}
-              icon={<UserMinus className={ICON} aria-hidden="true" />}
-              onClick={() => void removeFrom(appearance, person.name)}
-            />
-          )}
+          tree={tree}
+          onRemove={(appearance) => void removeFrom(appearance, person.name)}
         />
-      </section>
+      </div>
 
-      {dialog === 'rename' && (
-        <NameDialog
-          onOpenChange={closeDialog}
-          title="Rename person"
-          description={`Every transcript that shows ${person.name} will show the new name. Past exports stay as they are.`}
-          label="Name"
-          initialName={person.name}
-          maxLength={TEXT_LIMITS.speakerName}
-          errorText={mapPeopleWriteError}
-          submitLabel={() => 'Rename'}
-          pendingLabel="Renaming…"
-          onSubmit={(name) => guarded(() => renamePerson(personId, person.name, name), showPerson)}
-        />
-      )}
+      <NameDialog
+        open={dialog === 'rename'}
+        onOpenChange={closeDialog}
+        title="Rename person"
+        description={`Every transcript that shows ${person.name} will show the new name. Past exports stay as they are.`}
+        label="Name"
+        initialName={person.name}
+        maxLength={TEXT_LIMITS.speakerName}
+        errorText={mapPeopleWriteError}
+        submitLabel={() => 'Rename'}
+        pendingLabel="Renaming…"
+        onSubmit={(name) => guarded(() => renamePerson(personId, person.name, name), showPerson)}
+      />
 
       {dialog === 'merge' && (
         <MergePeopleDialog

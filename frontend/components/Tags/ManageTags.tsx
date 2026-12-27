@@ -1,20 +1,16 @@
 'use client'
 
-import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode,
-} from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { ColourPicker } from '@/components/ColourPicker'
 import { countLabel } from '@/components/Projects/format'
-import { Button } from '@/components/ui/button'
+import { messageOf, RenameField } from '@/components/RenameField'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { IconButton } from '@/components/ui/icon-button'
-import { Input } from '@/components/ui/input'
 import { TryAgainLink } from '@/components/ui/try-again'
-import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import { exactByName, nameProblem } from '@/core/names'
+import { useButtonFocus } from '@/lib/hooks/useButtonFocus'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useTagActions } from '@/lib/tags/actions'
 import { useTags } from '@/lib/tags/TagsProvider'
@@ -52,9 +48,6 @@ export function ManageTagsProvider({ children }: { children: ReactNode }) {
   )
 }
 
-const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : 'Something went wrong. Please try again.'
-
 /** Every tag, with its colour, how many transcripts carry it, Rename and Delete. */
 function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
   open: boolean
@@ -70,21 +63,9 @@ function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
   const [editing, setEditing] = useState<{ id: string; what: 'name' | 'colour' } | null>(null)
   const [confirm, setConfirm] = useState<TagConfirm>(null)
 
-  const content = useRef<HTMLDivElement>(null)
-  /** Focuses the first of these buttons still there, else the dialog. */
-  const focusOn = (names: readonly string[]) => {
-    const buttons = names.map((name) => content.current?.querySelector<HTMLElement>(`[data-button="${name}"]`))
-    ;(buttons.find(Boolean) ?? content.current)?.focus()
-  }
-  /** The button that opened what was being changed, which is back on the page only after the next render. */
-  const editedFrom = useRef<string | null>(null)
-  useEffect(() => {
-    if (editing || !editedFrom.current) return
-    focusOn([editedFrom.current])
-    editedFrom.current = null
-  }, [editing])
+  const { content, focusOn, focusAfterRender } = useButtonFocus()
   const stopEditing = () => {
-    if (editing) editedFrom.current = `${editing.what}-${editing.id}`
+    if (editing) focusAfterRender(`${editing.what}-${editing.id}`)
     setEditing(null)
   }
   /** Where focus goes once the question has gone: where it was asked from, or the tag it became. */
@@ -122,8 +103,9 @@ function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
                 return (
                   <li key={tag.id}>
                     {what === 'name' ? (
-                      <RenameTag
-                        tag={tag}
+                      <RenameField
+                        entry={tag}
+                        maxLength={TEXT_LIMITS.tagName}
                         others={store.tags.filter((other) => other.id !== tag.id)}
                         onRename={actions.rename}
                         onMerge={(into) => {
@@ -196,99 +178,5 @@ function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
         />
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** A tag's name as a field. One that another tag has offers to merge the two. */
-function RenameTag({ tag, others, onRename, onMerge, onDone }: {
-  tag: Tag
-  others: readonly Tag[]
-  /** Rejects with a message to show. */
-  onRename: (tag: Tag, name: string) => Promise<void>
-  onMerge: (into: Tag) => void
-  onDone: () => void
-}) {
-  // As it was when Rename was pressed: the new name shows everywhere before it is confirmed,
-  // and a name given in another tab since must not be written over.
-  const [original] = useState(tag)
-  const [draft, setDraft] = useState(tag.name)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const name = draft.trim()
-  const clash = exactByName(others, name)
-  /** False once another tag is being changed, or the dialog has closed: this one's answer is then not about what shows. */
-  const here = useRef(true)
-  useEffect(() => {
-    here.current = true
-    return () => { here.current = false }
-  }, [])
-
-  // A phone lays its keyboard over the page: the dialog ends above it, with this field in view.
-  const form = useRef<HTMLFormElement>(null)
-  useEffect(() => {
-    const view = window.visualViewport
-    const dialog = form.current?.closest<HTMLElement>('[role="dialog"]')
-    if (!view || !dialog) return
-    const fit = () => {
-      const covered = Math.round(window.innerHeight - view.height * view.scale)
-      // An iPhone floats a bar above its keyboard, and only sometimes counts it as covering the page.
-      dialog.style.setProperty('--keyboard', `${covered > 100 ? covered + 56 : 0}px`)
-      form.current?.scrollIntoView({ block: 'nearest' })
-    }
-    view.addEventListener('resize', fit)
-    return () => {
-      view.removeEventListener('resize', fit)
-      dialog.style.removeProperty('--keyboard')
-    }
-  }, [])
-
-  // What it says under the field is in view too.
-  useEffect(() => { form.current?.scrollIntoView?.({ block: 'nearest' }) }, [error, clash])
-
-  const save = async (event: FormEvent) => {
-    event.preventDefault()
-    if (pending) return
-    const problem = nameProblem(name, TEXT_LIMITS.tagName)
-    if (problem) return setError(problem)
-    if (name === original.name) return onDone()
-    if (clash) return onMerge(clash)
-    setPending(true)
-    setError(null)
-    try {
-      await onRename(original, name)
-      if (here.current) onDone()
-    } catch (caught) {
-      if (here.current) setError(messageOf(caught))
-      else toast({ title: messageOf(caught), variant: 'error' })
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <form ref={form} onSubmit={save} className="px-3 py-2">
-      <div className="flex items-center gap-2">
-        <Input
-          autoFocus
-          aria-label={`New name for ${original.name}`}
-          value={draft}
-          readOnly={pending}
-          aria-invalid={error ? true : undefined}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            setError(null)
-          }}
-          // Safari on a phone zooms the whole page into a field with text under 16px.
-          className="h-8 min-w-0 flex-1 py-0 pointer-coarse:text-base"
-        />
-        <Button size="sm" variant="ghost" className="px-2" disabled={pending} onClick={onDone} type="button">Cancel</Button>
-        <Button size="sm" variant="primary" disabled={pending} type="submit">
-          {pending ? 'Saving…' : clash ? 'Merge…' : 'Save'}
-        </Button>
-      </div>
-      {error ? <p role="alert" className="pt-1.5 text-xs text-ember-red">{error}</p>
-        : clash && <p role="status" className="pt-1.5 text-xs text-muted">“{clash.name}” already exists. Saving offers to merge them.</p>}
-    </form>
   )
 }

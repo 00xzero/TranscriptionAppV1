@@ -1,3 +1,5 @@
+import { APPEARANCE_SORT_KEYS, LATEST_FIRST, type AppearanceSort } from '@/core/people/directory'
+
 /**
  * Where a project's people dialog is, held in the page address so browser
  * Back and Forward step through it, and what each of its steps does to the
@@ -40,9 +42,11 @@ export type PeopleDialogView = {
   voicesOpen: boolean
   listScroll: number
   personScroll: number
+  /** The order of the person's transcripts, which their scroll was made in. */
+  personSort: AppearanceSort
 }
 
-export const FRESH_VIEW: PeopleDialogView = { query: '', voicesOpen: false, listScroll: 0, personScroll: 0 }
+export const FRESH_VIEW: PeopleDialogView = { query: '', voicesOpen: false, listScroll: 0, personScroll: 0, personSort: LATEST_FIRST }
 
 /** A person id that is not one opens the list rather than nothing. */
 export function readScreen(params: URLSearchParams, isPersonId: (value: string) => boolean): PeopleDialogScreen {
@@ -113,8 +117,14 @@ export function closeAction(entry: PeopleDialogEntry | null): { kind: 'go'; delt
 /** A saved view, read back defensively: storage is the user's, not ours. */
 export function readView(value: unknown): PeopleDialogView | null {
   if (typeof value !== 'object' || value === null) return null
-  const { query, voicesOpen, listScroll, personScroll } = value as Record<string, unknown>
+  const { query, voicesOpen, listScroll, personScroll, personSort } = value as Record<string, unknown>
   if (typeof query !== 'string' || typeof voicesOpen !== 'boolean') return null
   const scroll = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0)
-  return { query, voicesOpen, listScroll: scroll(listScroll), personScroll: scroll(personScroll) }
+  return { query, voicesOpen, listScroll: scroll(listScroll), personScroll: scroll(personScroll), personSort: readSort(personSort) }
+}
+
+function readSort(value: unknown): AppearanceSort {
+  const { id, desc } = (value ?? {}) as Record<string, unknown>
+  const key = APPEARANCE_SORT_KEYS.find((known) => known === id)
+  return key && typeof desc === 'boolean' ? { id: key, desc } : LATEST_FIRST
 }

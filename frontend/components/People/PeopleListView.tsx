@@ -1,49 +1,36 @@
 'use client'
 
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Plus, Search } from 'lucide-react'
+import { Building2, Plus } from 'lucide-react'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorFallback } from '@/components/ErrorFallback'
+import { FilterButton, FilterLabels, type FilterKind } from '@/components/FilterMenu'
 import { NameDialog } from '@/components/NameDialog'
-import { DestructiveMenuItem, RowActionsMenu } from '@/components/RowActionsMenu'
-import { ProjectList } from '@/components/Projects/ProjectList'
 import { countLabel } from '@/components/Projects/format'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { Toggle } from '@/components/ui/toggle'
-import { FilterChips } from '@/components/FilterChips'
-import { toast } from '@/components/ui/toaster'
-import type { DirectoryOrganisation, DirectoryPerson } from '@/contracts/db'
+import { SearchField } from '@/components/ui/search-field'
+import { TableSkeleton } from '@/components/ui/table'
+import type { DirectoryPerson } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
-import {
-  filterDirectory,
-  namesakesOf,
-  NO_ORGANISATION,
-  sortDirectory,
-  updateDirectoryPerson,
-} from '@/core/people/directory'
-import { isConflict, isGone } from '@/core/db-errors'
+import { filterDirectory, namesakesOf, NO_ORGANISATION, updateDirectoryPerson } from '@/core/people/directory'
 import { mapPeopleWriteError } from '@/lib/people/errors'
-import { refreshAfterConflict } from '@/lib/people/refreshAfterConflict'
 import { usePeopleDirectoryContext } from '@/lib/people/PeopleDirectoryContext'
 import { fromTranscriptId, personHref, personIdFromPathname } from '@/lib/people/routes'
-import { createPerson, deleteOrganisation, renameOrganisation } from '@/lib/supabase/queries'
+import { createPerson } from '@/lib/supabase/queries'
 import { randomUuid } from '@/lib/ids'
-import { cn } from '@/lib/utils'
 import { BackToTranscript } from './BackToTranscript'
-import { PersonRow, PersonRowSkeleton } from './PersonRow'
+import { ManageOrganisations } from './ManageOrganisations'
+import { NEW_PERSON_ID, PeopleTable } from './PeopleTable'
 
-type Dialog = 'create' | 'rename-organisation' | 'delete-organisation' | null
+const newPersonButton = () => document.getElementById(NEW_PERSON_ID)
+const NOBODY: readonly DirectoryPerson[] = []
 
 /**
- * The People directory (spec §4): search, an organisation filter, recent or
- * A–Z order, and hidden people on request. Organisations are renamed and
- * deleted here, with one selected in the filter. A person opens as a dialog
- * over this list, which stays as it was underneath.
+ * The People directory (spec §4): a search, a filter by organisation, which
+ * also shows hidden people and leads to Manage organisations, and the table. A
+ * person opens as a dialog over this list, which stays as it was underneath.
  */
 export function PeopleListView() {
   const router = useRouter()
@@ -51,19 +38,33 @@ export function PeopleListView() {
   const openPersonId = personIdFromPathname(usePathname())
   const { directory, openedFromListRef } = usePeopleDirectoryContext()
   const [query, setQuery] = useState('')
-  // Selected organisation ids and NO_ORGANISATION; none selected is everyone.
-  const [organisationFilter, setOrganisationFilter] = useState<string[]>([])
-  const [byName, setByName] = useState(false)
+  // Chosen organisation ids and NO_ORGANISATION; none chosen is everyone.
+  const [chosen, setChosen] = useState<readonly string[]>([])
   const [showHidden, setShowHidden] = useState(false)
-  const [dialog, setDialog] = useState<Dialog>(null)
+  const [dialog, setDialog] = useState<'create' | 'organisations' | null>(null)
+  const filterButton = useRef<HTMLButtonElement>(null)
   // The id each name was sent with while the New person dialog is open, so
   // trying a name again after a lost answer can't add the person twice.
   const newPersonIdsRef = useRef(new Map<string, string>())
   const rowOpened = useCallback(() => { openedFromListRef.current = true }, [openedFromListRef])
 
+  const people = directory.data?.people ?? NOBODY
+  const organisations = directory.data?.organisations
+  const hiddenCount = useMemo(() => people.filter((person) => person.hidden).length, [people])
+  // A choice goes with its control: with the last hidden person, and with the last organisation.
+  if (directory.data && showHidden && hiddenCount === 0) setShowHidden(false)
+  if (organisations?.length === 0 && chosen.length > 0) setChosen([])
+  // An organisation deleted since drops out of the choice.
+  const selected = useMemo(() => chosen.filter((value) =>
+    value === NO_ORGANISATION || organisations?.some((organisation) => organisation.id === value)), [chosen, organisations])
+  const matching = useMemo(
+    () => filterDirectory(people, { query, organisations: selected, showHidden: true }), [people, query, selected])
+  const shown = useMemo(
+    () => (showHidden ? matching : matching.filter((person) => !person.hidden)), [matching, showHidden])
+
   if (directory.loading) return <PeopleListSkeleton from={from} />
 
-  if (!directory.data) {
+  if (!organisations) {
     return (
       <ErrorFallback
         title="We couldn't load your people"
@@ -74,278 +75,149 @@ export function PeopleListView() {
     )
   }
 
-  const { people, organisations } = directory.data
-  const hiddenCount = people.filter((person) => person.hidden).length
-  // The toggle goes with the last hidden person, and so does its effect.
-  const includeHidden = showHidden && hiddenCount > 0
-  // An organisation deleted elsewhere drops out of the selection.
-  const selected = organisationFilter.filter((value) =>
-    value === NO_ORGANISATION || organisations.some((organisation) => organisation.id === value))
-  const menuOrganisations = organisations.filter((organisation) => selected.includes(organisation.id))
-  // Rename and delete apply to one organisation, so they are offered while exactly one is selected (spec §4).
-  const menuOrganisation = menuOrganisations.length === 1 ? menuOrganisations[0] : undefined
-  const shown = sortDirectory(filterDirectory(people, { query, organisations: selected, showHidden: includeHidden }), byName ? 'name' : 'recent')
-  const hiddenMatches = includeHidden ? 0
-    : filterDirectory(people, { query, organisations: selected, showHidden: true }).length - shown.length
-  const filtered = query.trim() !== '' || selected.length > 0
-  const closeDialog = (open: boolean) => {
-    if (open) return
-    newPersonIdsRef.current.clear()
-    setDialog(null)
+  const listed = showHidden ? people.length : people.length - hiddenCount
+  const total = countLabel(listed, 'person', 'people')
+  const hiddenMatches = matching.length - shown.length
+  const kinds: FilterKind<'organisation'>[] = organisations.length === 0 ? [] : [{
+    kind: 'organisation',
+    label: 'Organisation',
+    icon: Building2,
+    choices: [
+      ...organisations.map(({ id, name }) => ({ value: id, label: name })),
+      { value: NO_ORGANISATION, label: 'No organisation' },
+    ],
+    counts: () => {
+      const counts = new Map<string, number>()
+      for (const { hidden, organisation_id } of people) {
+        const key = organisation_id ?? NO_ORGANISATION
+        if (showHidden || !hidden) counts.set(key, (counts.get(key) ?? 0) + 1)
+      }
+      return counts
+    },
+    manage: { label: 'Manage organisations…', onSelect: () => setDialog('organisations') },
+  }]
+  const filter = {
+    kinds,
+    selected: { organisation: selected },
+    onChange: (_kind: 'organisation', values: readonly string[]) => setChosen(values),
+    toggle: hiddenCount === 0 ? undefined : {
+      label: 'Show hidden people', onLabel: 'Hidden people shown', count: hiddenCount, on: showHidden, onChange: setShowHidden,
+    },
+  }
+  const clearFilters = () => {
+    setChosen([])
+    setShowHidden(false)
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* The header above shows the same name. */}
+      <h1 className="sr-only">People</h1>
       <BackToTranscript from={from} />
-      <section aria-labelledby="people-heading" className="space-y-4">
-        <PeopleHeading>
-          {people.length > 0 && (
-            <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setDialog('create')}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              New person
-            </Button>
-          )}
-        </PeopleHeading>
-
-        {people.length > 0 && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative min-w-56 flex-1">
-                <Input
-                  aria-label="Search people"
-                  placeholder="Search by name or organisation"
-                  className="pl-8"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-              </div>
-              {/* Option toggles as in Find and Replace: the order switch (spec §4), and Show hidden once anyone is. */}
-              <Toggle variant="outline" pressed={byName} onPressedChange={setByName}>Name A–Z</Toggle>
-              {hiddenCount > 0 && (
-                <Toggle variant="outline" pressed={includeHidden} onPressedChange={setShowHidden}>
-                  Show hidden ({hiddenCount})
-                </Toggle>
-              )}
-            </div>
-            {organisations.length > 0 && (
-              <OrganisationFilter
-                people={includeHidden ? people : people.filter((person) => !person.hidden)}
-                organisations={organisations}
-                selected={selected}
-                onChange={setOrganisationFilter}
-                menuOrganisation={menuOrganisation}
-                onRename={() => setDialog('rename-organisation')}
-                onDelete={() => setDialog('delete-organisation')}
-              />
-            )}
-          </div>
-        )}
-      </section>
-
       {people.length === 0 ? (
         <EmptyState
           figure="rolodex"
           eyebrow="People"
           title="Room for familiar voices"
           description="Name a speaker in any transcript, or add someone here and match their voice later."
-          action={{ label: 'New person', onClick: () => setDialog('create'), creates: true }}
+          action={{ label: 'New person', id: NEW_PERSON_ID, onClick: () => setDialog('create'), creates: true }}
         />
       ) : (
-        <section aria-label="People">
-          <ProjectList>
-            {shown.length === 0 ? (
-              <div className="px-6 py-8 text-center text-sm text-muted">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 md:gap-3">
+            <SearchField label="Search people or organisations" value={query} onChange={setQuery} className="min-w-0 max-w-[340px] flex-1" />
+            {(kinds.length > 0 || filter.toggle) && <FilterButton {...filter} button={filterButton} />}
+            {/* On a phone it has a line of its own, under the buttons. */}
+            <p role="status" className="text-xs tabular-nums text-muted max-md:order-last max-md:w-full md:ml-auto">
+              {shown.length === listed ? total : `${shown.length} of ${total}`}
+            </p>
+            <Button
+              id={NEW_PERSON_ID}
+              aria-label="New person"
+              className="h-[34px] shrink-0 gap-1.5 px-2.5 py-0 text-[13px] max-md:ml-auto md:px-3"
+              onClick={() => setDialog('create')}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span className="max-md:hidden">New person</span>
+            </Button>
+          </div>
+          <FilterLabels {...filter} button={filterButton} onClear={clearFilters} />
+          <PeopleTable
+            people={shown}
+            from={from}
+            openPersonId={openPersonId}
+            onOpen={rowOpened}
+            empty={(
+              <>
                 <p>
                   No people match.
-                  {hiddenMatches > 0 && ` ${countLabel(hiddenMatches, 'hidden person matches', 'hidden people match')}; turn on Show hidden to see them.`}
+                  {hiddenMatches > 0 && ` ${countLabel(hiddenMatches, 'hidden person matches', 'hidden people match')}: turn on Show hidden people in the filter to see them.`}
                 </p>
-                {filtered && (
-                  <Button size="sm" variant="secondary" className="mt-4" onClick={() => {
-                    setQuery('')
-                    setOrganisationFilter([])
-                  }}>
-                    Clear search and filter
-                  </Button>
-                )}
-              </div>
-            ) : (
-              shown.map((person) => (
-                <PersonRow
-                  key={person.id}
-                  person={person}
-                  href={personHref(person.id, from)}
-                  open={person.id === openPersonId}
-                  onOpen={rowOpened}
-                />
-              ))
+                <Button size="sm" className="mt-4" onClick={() => {
+                  setQuery('')
+                  clearFilters()
+                  ;(filterButton.current ?? newPersonButton())?.focus()
+                }}>
+                  Clear search and filters
+                </Button>
+              </>
             )}
-          </ProjectList>
-        </section>
+          />
+        </div>
       )}
 
-      {dialog === 'create' && (
-        <NameDialog
-          onOpenChange={closeDialog}
-          title="New person"
-          description="Add someone to your directory. Their organisation is set on their page."
-          label="Name"
-          maxLength={TEXT_LIMITS.speakerName}
-          errorText={mapPeopleWriteError}
-          submitLabel={(name) => namesakesOf(people, name).length > 0 ? `Create another “${name.trim()}”` : 'Create'}
-          pendingLabel="Creating…"
-          onSubmit={async (name) => {
-            const ids = newPersonIdsRef.current
-            const id = ids.get(name) ?? randomUuid()
-            ids.set(name, id)
-            const person = await createPerson(name, id)
-            directory.update((data) => updateDirectoryPerson(data, person))
-            await directory.reload()
-            openedFromListRef.current = true
-            router.push(personHref(person.id, from))
-          }}
-        >
-          {(name) => <Namesakes people={namesakesOf(people, name)} />}
-        </NameDialog>
-      )}
+      <NameDialog
+        open={dialog === 'create'}
+        onOpenChange={(open) => {
+          if (open) return
+          newPersonIdsRef.current.clear()
+          setDialog(null)
+        }}
+        title="New person"
+        description="Add someone to your directory. Their organisation is set on their page."
+        label="Name"
+        maxLength={TEXT_LIMITS.speakerName}
+        errorText={mapPeopleWriteError}
+        returnFocus={newPersonButton}
+        submitLabel={(name) => namesakesOf(people, name).length > 0 ? `Create another “${name.trim()}”` : 'Create'}
+        pendingLabel="Creating…"
+        onSubmit={async (name) => {
+          const ids = newPersonIdsRef.current
+          const id = ids.get(name) ?? randomUuid()
+          ids.set(name, id)
+          const person = await createPerson(name, id)
+          directory.update((data) => updateDirectoryPerson(data, person))
+          await directory.reload()
+          openedFromListRef.current = true
+          router.push(personHref(person.id, from))
+        }}
+      >
+        {(name) => <Namesakes people={namesakesOf(people, name)} />}
+      </NameDialog>
 
-      {dialog === 'rename-organisation' && menuOrganisation && (
-        <NameDialog
-          onOpenChange={closeDialog}
-          title="Rename organisation"
-          description={`Everyone at ${menuOrganisation.name} shows the new name, in every transcript.`}
-          label="Organisation name"
-          initialName={menuOrganisation.name}
-          maxLength={TEXT_LIMITS.organisationName}
-          errorText={(error) => mapPeopleWriteError(error, 'organisation')}
-          submitLabel={() => 'Rename'}
-          pendingLabel="Renaming…"
-          onSubmit={async (name) => {
-            try {
-              const organisation = await renameOrganisation(menuOrganisation.id, menuOrganisation.name, name)
-              directory.update((data) => ({
-                people: data.people.map((person) => person.organisation_id === organisation.id
-                  ? { ...person, organisation_name: organisation.name } : person),
-                organisations: data.organisations.map((entry) => entry.id === organisation.id ? { ...entry, ...organisation } : entry),
-              }))
-            } catch (error) {
-              if (!isConflict(error) && !isGone(error)) throw error
-              await refreshAfterConflict(directory.reload, isGone(error) ? 'That organisation no longer exists.' : undefined)
-              return
-            }
-            await directory.reload()
-          }}
-        />
-      )}
-
-      {menuOrganisation && (
-        <ConfirmDialog
-          open={dialog === 'delete-organisation'}
-          onOpenChange={closeDialog}
-          heading={`Delete ${menuOrganisation.name}?`}
-          description={`${countLabel(menuOrganisation.person_count, 'person', 'people')} will have no organisation. No person is deleted.`}
-          confirmLabel="Delete organisation"
-          pendingLabel="Deleting…"
-          onConfirm={async () => {
-            try {
-              await deleteOrganisation(menuOrganisation.id)
-            } catch (error) {
-              throw new Error(mapPeopleWriteError(error, 'organisation'))
-            }
-            setOrganisationFilter((values) => values.filter((value) => value !== menuOrganisation.id))
-            toast({ title: `Deleted ${menuOrganisation.name}` })
-            await directory.reload()
-          }}
-        />
-      )}
+      <ManageOrganisations
+        open={dialog === 'organisations'}
+        onClose={() => setDialog(null)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          // The filter goes with the last organisation.
+          ;(filterButton.current ?? newPersonButton())?.focus()
+        }}
+      />
     </div>
   )
 }
 
-/** The page title, with the page's action beside it. */
-function PeopleHeading({ children }: { children?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between border-b border-border pb-2">
-      <h1 id="people-heading" className="font-serif text-2xl text-foreground">People</h1>
-      {children}
-    </div>
-  )
-}
-
-/** Placeholder chip widths, a short-to-long mix like real organisation names. */
-const CHIP_SKELETON_WIDTHS = ['w-16', 'w-24', 'w-28', 'w-20', 'w-32', 'w-24', 'w-36', 'w-20']
-
-/**
- * The list's shape while the directory loads: the heading, the search row, one
- * row of organisation chips and person rows, laid out as the loaded list is,
- * so the list does not jump down when it arrives. A directory with no
- * organisations, or whose chips wrap, still moves a little.
- */
+/** While the directory loads: the search and the table's shape, so little moves when they come. */
 export function PeopleListSkeleton({ from = null }: { from?: string | null }) {
   return (
-    <div data-testid="people-list-skeleton" className="space-y-6">
+    <div data-testid="people-list-skeleton" className="space-y-4">
+      <h1 className="sr-only">People</h1>
       <BackToTranscript from={from} />
-      <section aria-labelledby="people-heading" className="space-y-4">
-        <PeopleHeading />
-        <div aria-hidden="true" className="animate-pulse space-y-3">
-          <div className="flex items-center gap-3">
-            {/* The search box's height: a line of text-sm, py-2 and a border. */}
-            <div className="h-9.5 min-w-0 flex-1 rounded-sm border border-border bg-field/50" />
-            <div className="h-6.5 w-18 rounded-md bg-subtle" />
-          </div>
-          {/* One row, never wrapping, whatever the width. */}
-          <div className="flex h-8 gap-2 overflow-hidden">
-            {CHIP_SKELETON_WIDTHS.map((width, index) => (
-              <div key={index} className={cn('h-8 shrink-0 rounded-full bg-subtle', width)} />
-            ))}
-          </div>
-        </div>
-      </section>
       <LoadingStatus message="Loading people…">
-        <ProjectList>
-          {Array.from({ length: 6 }, (_, index) => <PersonRowSkeleton key={index} />)}
-        </ProjectList>
+        <TableSkeleton search />
       </LoadingStatus>
     </div>
-  )
-}
-
-/**
- * All, each organisation and No organisation (spec §4), as chips that turn on
- * and off, each with the number of people it would list. While one
- * organisation is on, its chip carries rename and delete.
- */
-function OrganisationFilter({ people, organisations, selected, onChange, menuOrganisation, onRename, onDelete }: {
-  people: readonly DirectoryPerson[]
-  organisations: readonly DirectoryOrganisation[]
-  selected: readonly string[]
-  onChange: (selected: string[]) => void
-  menuOrganisation: DirectoryOrganisation | undefined
-  onRename: () => void
-  onDelete: () => void
-}) {
-  const counts = new Map<string, number>()
-  for (const person of people) {
-    const key = person.organisation_id ?? NO_ORGANISATION
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  return (
-    <FilterChips
-      label="Organisation"
-      total={people.length}
-      options={[
-        ...organisations.map((entry) => ({ value: entry.id, label: entry.name, count: counts.get(entry.id) ?? 0 })),
-        { value: NO_ORGANISATION, label: 'No organisation', count: counts.get(NO_ORGANISATION) ?? 0 },
-      ]}
-      selected={selected}
-      onChange={onChange}
-      menu={(value) => menuOrganisation?.id === value && (
-        <RowActionsMenu label={menuOrganisation.name}>
-          <DropdownMenuItem onSelect={onRename}>Rename organisation</DropdownMenuItem>
-          <DestructiveMenuItem onSelect={onDelete}>Delete organisation</DestructiveMenuItem>
-        </RowActionsMenu>
-      )}
-    />
   )
 }
 

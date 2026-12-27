@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 import type { DirectoryPerson, MergePreview, PeopleDirectory } from '@/contracts/db'
 import {
   appearanceTotals,
+  BY_NAME,
   describeMergeVoice,
   filterDirectory,
   lastSeenDay,
@@ -11,9 +12,13 @@ import {
   mergeDirectoryPeople,
   namesakesOf,
   NO_ORGANISATION,
+  removeDirectoryOrganisation,
   sortAppearances,
   sortDirectory,
   talkShare,
+  updateDirectoryOrganisation,
+  type AppearanceSort,
+  type PersonSort,
 } from '@/core/people/directory'
 import { exactByName, matchByName } from '@/core/names'
 
@@ -123,6 +128,26 @@ describe('search (spec §4)', () => {
   })
 })
 
+describe('confirmed organisation changes', () => {
+  const data: PeopleDirectory = { people: everyone, organisations: [
+    { id: 'acme', user_id: 'u1', name: 'ACME', created_at: '', updated_at: '', person_count: 1 },
+    { id: 'globex', user_id: 'u1', name: 'Globex', created_at: '', updated_at: '', person_count: 1 },
+  ] }
+
+  test('a new name shows on everyone in it', () => {
+    const renamed = updateDirectoryOrganisation(data, { id: 'acme', user_id: 'u1', name: 'Acme Ltd', created_at: '', updated_at: '' })
+    expect(renamed.people.map((entry) => entry.organisation_name)).toEqual(['Acme Ltd', null, 'Globex', null])
+    expect(renamed.organisations.map(({ name, person_count }) => [name, person_count])).toEqual([['Acme Ltd', 1], ['Globex', 1]])
+  })
+
+  test('a deleted one comes off its people, who all stay', () => {
+    const left = removeDirectoryOrganisation(data, 'acme')
+    expect(left.people.map((entry) => [entry.organisation_id, entry.organisation_name]))
+      .toEqual([[null, null], [null, null], ['globex', 'Globex'], [null, null]])
+    expect(left.organisations.map(({ id }) => id)).toEqual(['globex'])
+  })
+})
+
 describe('filterDirectory', () => {
   const filter = (options: Partial<Parameters<typeof filterDirectory>[1]>) =>
     filterDirectory(everyone, { query: '', organisations: [], showHidden: false, ...options })
@@ -183,35 +208,53 @@ test('appearances run from the latest meeting, and within a day from the last on
     .toEqual(['undated', 'same day, added later', 'a', 'b', 'old meeting, added last'])
 })
 
+test('appearances go by any heading, what is empty last either way, and ties by the latest meeting', () => {
+  const row = (transcript_id: string, title: string | null, project_id: string | null, meeting_date: string, talk_ms: number) =>
+    ({ transcript_id, title, project_id, meeting_date, created_at: '2026-09-30T12:00:00Z', talk_ms, transcript_talk_ms: 0 })
+  const rows = [
+    row('a', 'Session 10', 'p2', '2026-09-01', 5_000),
+    row('b', null, null, '2026-09-02', 9_000),
+    row('c', 'session 9', 'p1', '2026-09-03', 5_000),
+  ]
+  const by = (sort: AppearanceSort) =>
+    sortAppearances(rows, sort, (id) => ({ p1: 'Alpha', p2: 'Beta' })[id]).map(({ transcript_id }) => transcript_id).join('')
+  expect(by({ id: 'title', desc: false })).toBe('cab')
+  expect(by({ id: 'title', desc: true })).toBe('acb')
+  expect(by({ id: 'project', desc: false })).toBe('cab')
+  expect(by({ id: 'project', desc: true })).toBe('acb')
+  expect(by({ id: 'date', desc: false })).toBe('abc')
+  expect(by({ id: 'speaking', desc: true })).toBe('bca')
+  expect(by({ id: 'speaking', desc: false })).toBe('cab')
+})
+
 describe('sortDirectory', () => {
-  test('recent goes by the meeting, not by when it was added', () => {
+  const order = (sort: PersonSort, people = everyone) => sortDirectory(people, sort).map((entry) => entry.id).join('')
+
+  test('by name to begin with, ignoring case', () => {
+    expect(sortDirectory([drew, casey, blair, alex]).map((entry) => entry.name)).toEqual(['Alex Morgan', 'blair', 'Casey', 'Drew'])
+    expect(order({ id: 'name', desc: true })).toBe('dcba')
+  })
+
+  test('by organisation, with those in none last either way', () => {
+    expect(order({ id: 'organisation', desc: false })).toBe('acbd')
+    expect(order({ id: 'organisation', desc: true })).toBe('cabd')
+  })
+
+  test('by how many transcripts, ties by name', () => {
+    expect(order({ id: 'transcripts', desc: true })).toBe('abcd')
+    expect(order({ id: 'transcripts', desc: false })).toBe('dbca')
+  })
+
+  test('last seen goes by the meeting, not by when it was added, with those never seen last either way', () => {
     const backdated = person({ id: 'e', name: 'Eden', transcript_count: 1, last_meeting_date: '2026-02-01' })
-    expect(sortDirectory([backdated, ...everyone], 'recent').at(-1)?.id).toBe('e')
+    expect(order({ id: 'lastSeen', desc: true }, [backdated, ...everyone])).toBe('bcaed')
+    expect(order({ id: 'lastSeen', desc: false }, [backdated, ...everyone])).toBe('eacbd')
   })
 
-  test('recent: latest meeting first, and someone never seen by when they were created', () => {
-    expect(sortDirectory(everyone, 'recent').map((entry) => entry.id)).toEqual(['d', 'b', 'c', 'a'])
-  })
-
-  test('name: A–Z ignoring case', () => {
-    expect(sortDirectory(everyone, 'name').map((entry) => entry.name)).toEqual(['Alex Morgan', 'blair', 'Casey', 'Drew'])
-  })
-
-  test('ties go by name, then id', () => {
-    const at = '2026-09-01T00:00:00Z'
-    const tied = [
-      person({ id: '2', name: 'Sam', last_undated_at: at }),
-      person({ id: '1', name: 'Sam', last_undated_at: at }),
-      person({ id: '3', name: 'Ada', last_undated_at: at }),
-    ]
-    expect(sortDirectory(tied, 'recent').map((entry) => entry.id)).toEqual(['3', '1', '2'])
-    expect(sortDirectory(tied, 'name').map((entry) => entry.id)).toEqual(['3', '1', '2'])
-  })
-
-  test('does not reorder the input', () => {
-    const input = [...everyone]
-    sortDirectory(input, 'name')
-    expect(input).toEqual(everyone)
+  test('namesakes keep one order, by id', () => {
+    const sams = ['2', '1'].map((id) => person({ id, name: 'Sam' }))
+    expect(order(BY_NAME, sams)).toBe('12')
+    expect(order({ id: 'transcripts', desc: true }, sams)).toBe('12')
   })
 })
 
