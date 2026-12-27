@@ -8,27 +8,21 @@ import { SearchProvider } from '@/components/Search/SearchProvider'
 import AccountChangedScreen, { CurrentAccountOnly } from '@/components/AccountChangedScreen'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toaster'
-import { PROJECT_ARCHIVE_COLLAPSED_KEY, SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
+import { SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
 import { ProjectsProvider } from '@/lib/projects/ProjectsProvider'
 import { DateFormatsProvider } from '@/lib/settings/DateFormats'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 
-// Navigation widths are persisted in localStorage, which React cannot read
-// during SSR. Seed CSS-only shell variables before the sidebar paints so the
-// static shells match their saved widths while the client hydrates.
+// The sidebar's width is persisted in localStorage, which React cannot read
+// during SSR. Seed CSS-only shell variables before the sidebar paints so its
+// placeholder matches the saved width while the client hydrates.
 const sidebarInitScript = `
   try {
     var sidebarCollapsed = localStorage.getItem('${SIDEBAR_COLLAPSED_KEY}') === 'true';
-    var projectArchiveCollapsed = localStorage.getItem('${PROJECT_ARCHIVE_COLLAPSED_KEY}') === 'true';
     document.documentElement.style.setProperty('--sidebar-initial-width', sidebarCollapsed ? '3.5rem' : '16rem');
     document.documentElement.style.setProperty('--sidebar-initial-label-opacity', sidebarCollapsed ? '0' : '1');
     document.documentElement.style.setProperty('--sidebar-initial-inline-padding', sidebarCollapsed ? '0.5rem' : '0.75rem');
     document.documentElement.style.setProperty('--sidebar-initial-account-padding', sidebarCollapsed ? '0.25rem' : '0.5rem');
-    document.documentElement.style.setProperty('--project-archive-initial-width', projectArchiveCollapsed ? '3.125rem' : '18rem');
-    document.documentElement.style.setProperty('--project-archive-initial-margin', projectArchiveCollapsed ? '-0.5rem' : '0rem');
-    document.documentElement.style.setProperty('--project-archive-initial-expanded-display', projectArchiveCollapsed ? 'none' : 'block');
-    document.documentElement.style.setProperty('--project-archive-initial-expanded-flex', projectArchiveCollapsed ? 'none' : 'flex');
-    document.documentElement.style.setProperty('--project-archive-initial-collapsed-flex', projectArchiveCollapsed ? 'flex' : 'none');
   } catch (_) {}
 `
 
@@ -41,7 +35,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <script dangerouslySetInnerHTML={{ __html: sidebarInitScript }} />
-      <div className="h-screen flex overflow-hidden">
+      {/* dvh, not vh: on an iPhone 100vh is the height with Safari's toolbar shrunk, so
+          the toolbar would cover the foot of the sidebar and its account button. */}
+      <div className="flex h-dvh overflow-hidden">
         <TooltipProvider delayDuration={700}>
           <AuthProvider>
             <ModalProvider>

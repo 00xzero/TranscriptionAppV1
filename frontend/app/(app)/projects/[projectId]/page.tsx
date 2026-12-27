@@ -20,8 +20,7 @@ import { countLabel } from '@/components/Projects/format'
 import {
   activeBranchIds,
   ancestorsOf,
-  descendantCount,
-  transcriptCountsByProject,
+  branchTotals,
   transcriptsInProject,
 } from '@/core/projects/tree'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
@@ -165,7 +164,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   }
 
   const children = tree.childrenOf.get(project.id) ?? []
-  const counts = transcriptCountsByProject(transcripts)
+  const totals = branchTotals(tree, transcripts)
   const isEmpty = children.length === 0 && directTranscripts.length === 0
   return (
     <>
@@ -176,7 +175,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
           <ProjectHeaderCard
             project={project}
             directTranscriptCount={directTranscripts.length}
-            nestedProjectCount={descendantCount(tree, project.id)}
+            totals={totals.get(project.id) ?? { transcripts: directTranscripts.length, projects: 0 }}
             speakerSummary={speakers.summaries.get(project.id)}
             speakersLoading={speakers.loading}
             onOpenSpeakers={peopleRoute.open}
@@ -216,8 +215,8 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
                   <ProjectRow
                     key={child.id}
                     project={child}
-                    directTranscriptCount={counts.get(child.id) ?? 0}
-                    nestedProjectCount={descendantCount(tree, child.id)}
+                    transcriptCount={totals.get(child.id)?.transcripts ?? 0}
+                    nestedProjectCount={totals.get(child.id)?.projects ?? 0}
                     actions={(
                       <ProjectActionsMenu
                         project={child}

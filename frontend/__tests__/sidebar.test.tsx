@@ -5,6 +5,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import Sidebar from '../components/Sidebar'
 import { SIDEBAR_COLLAPSED_KEY } from '../lib/constants'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeTranscript, projectProviderData, transcriptProviderData } from './projects/fixtures'
 
 import {
   mockSignOut,
@@ -32,6 +34,12 @@ vi.mock('@/components/ui/toaster', () => ({
 }))
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+
+const transcripts = ['one', 'two'].map((id) => makeTranscript({ id }))
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
+  useProjectsData: () => projectProviderData([]),
+  useTranscriptsData: () => transcriptProviderData(transcripts),
+}))
 
 describe('Sidebar', () => {
   const user = userEventLib.setup()
@@ -90,29 +98,25 @@ describe('Sidebar', () => {
     await renderSidebar()
 
     const list = screen.getByRole('link', { name: 'Library' }).parentElement!
-    // Links, so Next prefetches the pages behind them.
-    expect(within(list).getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Library', '/'],
-      ['All Transcripts', '/transcripts'],
-      ['People', '/people'],
-      ['Projects', '/projects'],
+    // Links, so Next prefetches the pages behind them. Projects brings its tree, with Unfiled on top.
+    expect(within(list).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/', '/transcripts', '/people', '/projects', '/unfiled',
     ])
-    expect(within(list).queryAllByRole('button')).toEqual([])
+    expect(screen.getByRole('link', { name: 'All Transcripts, 2' })).toHaveTextContent('All Transcripts2')
   })
 
   it.each([
     ['/', 'Library', 'page'],
-    ['/transcripts', 'All Transcripts', 'page'],
+    ['/transcripts', 'All Transcripts, 2', 'page'],
     ['/projects', 'Projects', 'page'],
+    // Not in the tree yet, or no longer: the tree has no row to mark.
     ['/projects/project-a', 'Projects', 'true'],
-    ['/unfiled', 'Projects', 'true'],
     ['/people/person-a', 'People', 'true'],
   ])('at %s says the reader is in %s', async (path, label, current) => {
     usePathnameMock.mockReturnValue(path)
     await renderSidebar()
 
     expect(screen.getByRole('link', { name: label })).toHaveAttribute('aria-current', current)
-    expect(screen.getByRole('link', { name: label })).toHaveClass('border')
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(1)
   })
 
@@ -123,14 +127,14 @@ describe('Sidebar', () => {
 
     expect(shell.querySelector('nav')).toHaveAttribute('aria-hidden', 'true')
     expect(shell.querySelectorAll('a, button')).toHaveLength(0)
-    const marked = [...shell.querySelectorAll('nav .border')].map((row) => row.textContent)
+    const marked = [...shell.querySelectorAll('nav .shadow-xs')].map((row) => row.textContent)
     expect(marked).toEqual(['Projects'])
   })
 
   it('does not mark a route that merely starts with "people" active', async () => {
     usePathnameMock.mockReturnValue('/peoplesoft')
     await renderSidebar()
-    expect(screen.getByRole('link', { name: 'People' })).not.toHaveClass('border')
+    expect(screen.getByRole('link', { name: 'People' })).not.toHaveAttribute('aria-current')
   })
 
   it('shows the provider user in the account menu', async () => {

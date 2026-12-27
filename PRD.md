@@ -111,7 +111,7 @@ Planned:
 2. Library (`/`): recent projects and transcripts, with their status.
 3. All Transcripts (`/transcripts`): transcript list, start transcription, view errors, delete transcript.
 4. People (`/people`): the directory of people and organisations.
-5. Projects (`/projects`): the project tree and each project's transcripts and people.
+5. Projects (`/projects`): each project's transcripts and people. The sidebar has the project tree.
 6. Unfiled (`/unfiled`): the transcripts in no project.
 7. Recording (`/recording/new`): the recording in progress.
 8. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.

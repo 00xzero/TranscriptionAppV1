@@ -24,6 +24,11 @@ vi.mock('@/components/ui/toaster', () => ({
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
+vi.mock('@/lib/projects/ProjectsProvider', async () => {
+  const { projectProviderData, transcriptProviderData } = await import('@/__tests__/projects/fixtures')
+  return { useProjectsData: () => projectProviderData([]), useTranscriptsData: () => transcriptProviderData([]) }
+})
+
 // Sign out now lives inside the account dropdown, so we render, confirm the
 // provider user is shown (its email appears in the account trigger), open the
 // menu, and activate the "Sign out" menu item.
