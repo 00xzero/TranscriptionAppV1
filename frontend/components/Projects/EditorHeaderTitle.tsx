@@ -39,7 +39,7 @@ export function EditorHeaderTitle({ pathname }: { pathname: string }) {
   ]
 
   if (transcript?.project_id === null) {
-    items.push({ id: 'unfiled', label: 'Unfiled', href: '/projects#unfiled' })
+    items.push({ id: 'unfiled', label: 'Unfiled', href: '/unfiled' })
   } else if (transcript?.project_id) {
     const project = tree.byId.get(transcript.project_id)
     if (project) {

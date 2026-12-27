@@ -10,7 +10,7 @@ Pages scroll in `.app-scroll-root`, not the window, and start `--page-top` down,
 
 ## Sidebar
 
-`NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Transcripts is beneath Library).
+`NAV_ITEMS` in `components/Sidebar.tsx` is the one list of pages. The prerendered placeholder and the real sidebar draw their rows from it, so they can't drift apart. The placeholder is only a picture: no links, and hidden from screen readers. An item says where the reader is with `at`: on its own page, or on one beneath it (Unfiled is beneath Projects). Unfiled has its own address, `/unfiled`: under `/projects/` it would be read as a project's id.
 
 The header's search box is a button that opens search (`search.md`). On narrow screens it is only its icon. The editor's header has it on narrow screens only, on purpose: elsewhere ⌘K / Ctrl+K opens it there. Find & Replace shrinks to an icon there too, so the buttons fit a phone.
 

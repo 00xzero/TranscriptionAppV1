@@ -30,36 +30,25 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 }))
 
 describe('ProjectsPage', () => {
-  test('renders projects before Unfiled with project and transcript ordering', () => {
+  test('lists the top projects by name, and leaves unfiled transcripts to their own page', () => {
     const alpha = makeProject({ id: 'alpha', name: 'Alpha' })
     const child = makeProject({ id: 'child', name: 'Child', parent_id: 'alpha' })
     const zulu = makeProject({ id: 'zulu', name: 'Zulu' })
-    const older = makeTranscript({
-      id: 'older',
-      title: 'Older',
-      updated_at: '2026-09-01T10:00:00Z',
-    })
-    const newer = makeTranscript({
-      id: 'newer',
-      title: 'Newer',
-      updated_at: '2026-09-01T11:00:00Z',
-    })
+    const loose = makeTranscript({ id: 'loose', title: 'Loose' })
     const filed = makeTranscript({ id: 'filed', title: 'Filed', project_id: 'alpha' })
-    mockData([zulu, child, alpha], [older, filed, newer])
+    mockData([zulu, child, alpha], [loose, filed])
 
     const { container } = render(<ProjectsPage />)
 
     expect(rowTestIds(container)).toEqual([
       'project-row-alpha',
       'project-row-zulu',
-      'transcript-row-newer',
-      'transcript-row-older',
     ])
     expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).not.toHaveClass(
       'sr-only'
     )
     expect(screen.getByText('1 transcript · 1 nested project')).toBeInTheDocument()
-    expect(screen.getByText('2 transcripts')).toBeInTheDocument()
+    expect(screen.queryByText('Loose')).not.toBeInTheDocument()
   })
 
   test('waits for both provider datasets before showing content', async () => {
@@ -75,34 +64,18 @@ describe('ProjectsPage', () => {
     expect(screen.queryByText('Room for a project')).not.toBeInTheDocument()
   })
 
-  test('renders the combined empty state only when projects and Unfiled are empty', () => {
-    mockData([], [])
+  test.each([
+    ['nothing at all', []],
+    ['only unfiled transcripts', [makeTranscript()]],
+  ])('with %s, invites a first project', (_what, transcripts) => {
+    mockData([], transcripts)
 
     render(<ProjectsPage />)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument()
     expect(screen.getByText('Room for a project')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Unfiled' })).not.toBeInTheDocument()
-  })
-
-  test('renders the empty Unfiled state when projects exist without unfiled transcripts', () => {
-    mockData([makeProject()], [makeTranscript({ project_id: 'project-a' })])
-
-    render(<ProjectsPage />)
-
-    expect(screen.getByText('Everything’s filed')).toBeInTheDocument()
-  })
-
-  test('keeps a page heading when only Unfiled transcripts exist', () => {
-    mockData([], [makeTranscript()])
-
-    render(<ProjectsPage />)
-
-    expect(screen.getByRole('heading', { level: 1, name: 'Projects' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Unfiled' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Unfiled' }).closest('section'))
-      .toHaveAttribute('id', 'unfiled')
-    expect(screen.queryByRole('heading', { name: 'Transcript A' })).not.toBeInTheDocument()
+    // The one action is the empty state's own.
+    expect(screen.getAllByRole('button', { name: /new project/i })).toHaveLength(1)
   })
 
   test('creates a root project and owns one shared dialog for all project rows', async () => {
@@ -122,15 +95,5 @@ describe('ProjectsPage', () => {
 
     await waitFor(() => expect(projectData.createProject).toHaveBeenCalledWith({ name: 'Created', parent_id: null }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  })
-
-  test('uses the shared transcript menu for Unfiled rows', async () => {
-    const user = userEvent.setup()
-    mockData([], [makeTranscript({ title: 'Unfiled note' })])
-    render(<ProjectsPage />)
-
-    await user.click(screen.getByRole('button', { name: 'More options for Unfiled note' }))
-    expect(screen.getByRole('menuitem', { name: 'Move to Project…' })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
   })
 })

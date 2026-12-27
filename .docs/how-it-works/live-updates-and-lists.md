@@ -12,7 +12,7 @@ Navigation uses links (`GuardedLink`), not buttons with a router push, so Next h
 
 ## When a list can't be read
 
-A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, Transcripts and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. On the Library, whose cards count transcripts, a failed transcript list is a full-page error, even while the projects are still loading. If only the projects fail, just their section says so and the transcripts stay.
+A first read that fails leaves the list empty with an error, which is not the same as having nothing: the Library, All Transcripts, Unfiled and Projects pages show an error with Try again, never the empty state. A list that has loaded once keeps its rows through later failures. On the Library, whose cards count transcripts, a failed transcript list is a full-page error, even while the projects are still loading. If only the projects fail, just their section says so and the transcripts stay.
 
 A Try again hands its button the read's promise (`useBusyAction`, through `ErrorFallback` or `components/ui/try-again.tsx`): the button spins until that settles, takes no second press meanwhile, and works again if the read failed. People and the project people dialog do the same.
 

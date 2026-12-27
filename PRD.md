@@ -109,11 +109,12 @@ Planned:
 
 1. Sign-in (`/auth`): our own page for email and password sign-in and sign-up, plus Google and Microsoft.
 2. Library (`/`): recent projects and transcripts, with their status.
-3. Transcripts (`/transcripts`): transcript list, start transcription, view errors, delete transcript.
-4. Projects (`/projects`): the project tree and each project's transcripts and people.
-5. People (`/people`): the directory of people and organisations.
-6. Recording (`/recording/new`): the recording in progress.
-7. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.
+3. All Transcripts (`/transcripts`): transcript list, start transcription, view errors, delete transcript.
+4. People (`/people`): the directory of people and organisations.
+5. Projects (`/projects`): the project tree and each project's transcripts and people.
+6. Unfiled (`/unfiled`): the transcripts in no project.
+7. Recording (`/recording/new`): the recording in progress.
+8. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.
 
 ### Keyboard Shortcuts
 

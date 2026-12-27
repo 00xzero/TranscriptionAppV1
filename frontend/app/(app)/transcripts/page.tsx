@@ -94,7 +94,7 @@ function TranscriptsPageContent() {
       <div className="space-y-4 pt-(--page-top) px-6 md:px-10">
       {!loadFailed && (
         <div className="flex items-center justify-between border-b border-border pb-2">
-          <h1 className="font-serif text-2xl text-foreground">Transcripts</h1>
+          <h1 className="font-serif text-2xl text-foreground">All Transcripts</h1>
           {transcripts.length > 0 && (
             <div className="flex items-center gap-2 text-xs text-muted">
               <span className={`w-2 h-2 rounded-full ${statusColor}`}></span>
