@@ -230,7 +230,9 @@ function RenameTag({ tag, others, onRename, onMerge, onDone }: {
     const dialog = form.current?.closest<HTMLElement>('[role="dialog"]')
     if (!view || !dialog) return
     const fit = () => {
-      dialog.style.setProperty('--keyboard', `${Math.max(0, Math.round(window.innerHeight - view.height * view.scale))}px`)
+      const covered = Math.round(window.innerHeight - view.height * view.scale)
+      // An iPhone floats a bar above its keyboard, and only sometimes counts it as covering the page.
+      dialog.style.setProperty('--keyboard', `${covered > 100 ? covered + 56 : 0}px`)
       form.current?.scrollIntoView({ block: 'nearest' })
     }
     view.addEventListener('resize', fit)
