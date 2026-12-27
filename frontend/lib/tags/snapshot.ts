@@ -4,6 +4,8 @@ import type { Tag, TranscriptTag } from '@/contracts/db'
 export type TagsSnapshot = {
   tags: readonly Tag[]
   links: readonly TranscriptTag[]
+  /** Tags merged away on this page, and the tag each became, so that what named one can follow. */
+  mergedInto?: Readonly<Record<string, string>>
 }
 
 /** A change to the snapshot: shown at once as a pending edit, and folded in once confirmed. */
@@ -36,6 +38,7 @@ export function withTag(snapshot: TagsSnapshot, tag: Tag): TagsSnapshot {
 /** Removes a tag and every link to it. */
 export function withoutTag(snapshot: TagsSnapshot, tagId: string): TagsSnapshot {
   return {
+    ...snapshot,
     tags: snapshot.tags.filter((tag) => tag.id !== tagId),
     links: snapshot.links.filter((link) => link.tag_id !== tagId),
   }
@@ -46,7 +49,7 @@ export function withMerge(snapshot: TagsSnapshot, fromId: string, into: Tag): Ta
   const moved = snapshot.links.filter((link) => link.tag_id === fromId).map((link) => link.transcript_id)
   let next = withTag(withoutTag(snapshot, fromId), into)
   for (const transcriptId of moved) next = withLink(next, transcriptId, into.id, true)
-  return next
+  return { ...next, mergedInto: { ...next.mergedInto, [fromId]: into.id } }
 }
 
 /** A tag shown before the database confirms it. Its owner and times are filled in by the answer. */

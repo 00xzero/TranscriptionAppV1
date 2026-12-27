@@ -31,7 +31,7 @@ export function ColumnsMenu({ available, tableWidth }: {
   /** How wide the table is, in pixels. Asked for as the menu opens. */
   tableWidth: () => number
 }) {
-  const { preferences, update } = usePreferences()
+  const { preferences, unsaved, update } = usePreferences()
   const columns = preferences.transcriptColumns
   const [width, setWidth] = useState(0)
   /**
@@ -110,6 +110,11 @@ export function ColumnsMenu({ available, tableWidth }: {
         className="max-h-(--radix-dropdown-menu-content-available-height) w-64 overflow-y-auto"
       >
         <p className="px-3 pb-1.5 pt-2 text-xs text-muted">Tick to show, drag to reorder</p>
+        {unsaved && (
+          <p role="alert" className="mx-1 mb-1 rounded-sm bg-ember-red/10 px-2 py-1.5 text-xs text-foreground">
+            Couldn’t save this in your browser. It lasts in this tab until you reload or close it.
+          </p>
+        )}
         <div className={cn(ITEM, 'flex items-center pr-3 text-muted')}>
           <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="flex-1">{COLUMN_NAMES.title}</span>

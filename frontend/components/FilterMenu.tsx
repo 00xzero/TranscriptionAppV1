@@ -14,6 +14,8 @@ export type FilterChoice = {
   label: string
   /** A dot before the label, such as a tag's colour. */
   color?: string
+  /** Tells it from another with the same label, where its place among the choices can't be seen. */
+  path?: string
   /** How deep it sits under the choices above it. */
   depth?: number
 }
@@ -52,6 +54,7 @@ export function FilterButton<K extends string>({ kinds, selected, onChange, butt
     <FilterMenu kinds={kinds} selected={selected} onChange={onChange} button={button}>
       <Button
         ref={button}
+        data-filter-button=""
         aria-label={on ? `Filter, ${on} on` : 'Filter'}
         className="h-[34px] shrink-0 gap-2 px-2.5 py-0 text-[13px] active:scale-100 data-[state=open]:bg-control-hover md:px-3"
       >
@@ -76,7 +79,7 @@ export function FilterLabels<K extends string>({ onClear, ...props }: FilterProp
     <div role="group" aria-label="Filters on" className="flex flex-wrap items-center gap-2">
       {on.map(({ kind, label, choices }) => {
         const chosen = choices.filter(({ value }) => selected[kind].includes(value))
-        const text = chosen.length === 0 ? 'Any' : chosen.length > 2 ? `${chosen.length} selected` : chosen.map((choice) => choice.label).join(' or ')
+        const text = chosen.length === 0 ? 'Any' : chosen.length > 2 ? `${chosen.length} selected` : chosen.map((choice) => choice.path ?? choice.label).join(' or ')
         return (
           <span key={kind} className="inline-flex h-7 max-w-full items-stretch overflow-hidden rounded-sm border border-border bg-control text-xs pointer-coarse:h-9">
             <FilterMenu {...props} start={kind} onOpenChange={(next) => setOpen(next ? kind : null)}>
@@ -221,7 +224,7 @@ function Choices<K extends string>({ label, choices, counts, single, none, manag
   const toggle = (value: string) => onChange(
     selected.includes(value) ? selected.filter((entry) => entry !== value) : single ? [value] : [...selected, value])
   const Item = single ? DropdownMenuRadioItem : DropdownMenuCheckboxItem
-  const items = choices.map(({ value, label: name, color, depth = 0 }) => (
+  const items = choices.map(({ value, label: name, color, path, depth = 0 }) => (
     <Item
       key={value}
       value={value}
@@ -234,7 +237,7 @@ function Choices<K extends string>({ label, choices, counts, single, none, manag
     >
       <Check aria-hidden="true" className={cn('h-4 w-4 shrink-0', !selected.includes(value) && 'invisible')} />
       {color && <Dot color={color} />}
-      <span title={name} className="min-w-0 flex-1 truncate">{name}</span>
+      <span title={path ?? name} className="min-w-0 flex-1 truncate">{name}{path && <span className="sr-only"> ({path})</span>}</span>
       <span className="shrink-0 text-xs tabular-nums text-muted">{count.get(value) ?? 0}</span>
     </Item>
   ))

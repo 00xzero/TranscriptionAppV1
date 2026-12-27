@@ -62,8 +62,13 @@ export function TranscriptActionsMenu({
         // The box has no trigger of its own: hand focus back to the row's ⋯ button.
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          anchor.current?.querySelector('button')?.focus()
-          if (openingManage.current) manageTags?.()
+          const button = anchor.current?.querySelector('button')
+          button?.focus()
+          if (openingManage.current) {
+            // A tag deleted there can take this row out of a filtered list.
+            const list = anchor.current?.closest('[data-transcript-list]')
+            manageTags?.(() => (button?.isConnected ? button : list?.querySelector<HTMLElement>('[data-filter-button]') ?? null))
+          }
           openingManage.current = false
         }}
       >

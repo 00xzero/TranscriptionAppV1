@@ -1,9 +1,10 @@
 import { startTransition, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { fitColumns, type ColumnFit, type TranscriptColumn } from './fit'
+import { fitColumns, UNDER_TITLE, type ColumnFit, type TranscriptColumn } from './fit'
 
+/** Whether every row looks the same. Of the columns left out, only those written under the title show in it. */
 const sameFit = (a: ColumnFit | null, b: ColumnFit) =>
-  a !== null && a.template === b.template && a.tags === b.tags && a.compact === b.compact &&
-  a.shown.join() === b.shown.join() && a.lost.join() === b.lost.join()
+  a !== null && a.template === b.template && (a.tags === b.tags || !b.shown.includes('tags')) && a.compact === b.compact &&
+  a.shown.join() === b.shown.join() && UNDER_TITLE.every((column) => a.lost.includes(column) === b.lost.includes(column))
 
 /**
  * How the columns fit the element given `ref`, measured before it is first

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { ManageTagsProvider } from '@/components/Tags/ManageTags'
 import { TranscriptList } from '@/components/TranscriptTable/TranscriptList'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 import { readPreferences } from '@/lib/settings/preferences'
 import { deleteTag, fetchTagsSnapshot, mergeTags, renameTag, setTagColor } from '@/lib/supabase/queries'
@@ -158,6 +159,32 @@ describe('Filter', () => {
     await user.click(screen.getByRole('button', { name: 'Remove status filter' }))
     expect(titles()).toHaveLength(4)
     expect(filterButton()).toHaveFocus()
+
+    await openKind(user, 'Status')
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Completed 3' }))
+    await user.keyboard('{Escape}')
+    await openKind(user, 'Tag')
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Interview 2' }))
+    await user.keyboard('{Escape}')
+    expect(titles()).toEqual(['Kickoff', 'Retro'])
+    await user.click(screen.getByRole('button', { name: 'Clear all' }))
+    expect(titles()).toHaveLength(4)
+    expect(screen.queryByRole('group', { name: 'Filters on' })).not.toBeInTheDocument()
+    expect(filterButton()).toHaveFocus()
+  })
+
+  test('two projects with one name are told apart by where they are', async () => {
+    const before = projects.tree
+    onTestFinished(() => { projects.tree = before })
+    projects.tree = projectProviderData([
+      makeProject({ id: 'studio', name: 'Studio' }), makeProject({ id: 'mixes', name: 'Mixes', parent_id: 'studio' }),
+      makeProject({ id: 'old', name: 'Mixes' }),
+    ]).tree
+    const { user } = await show()
+    await openKind(user, 'Project')
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Mixes (Studio / Mixes) 1' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Project: Studio / Mixes. Change' })).toBeInTheDocument()
   })
 })
 
@@ -231,6 +258,67 @@ describe('Manage tags', () => {
     expect(titles()).toEqual(['Kickoff', 'Review', 'Retro'])
   })
 
+  test('a merge that fails leaves the filter as it was', async () => {
+    const { user } = await show()
+    vi.mocked(mergeTags).mockRejectedValue(Object.assign(new Error('no'), { code: '42501' }))
+    await user.click(filterButton())
+    await user.click(await screen.findByRole('menuitem', { name: /^Tag/ }))
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Research 2' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Manage tags…' }))
+    await user.click(await screen.findByRole('button', { name: 'Rename Research' }))
+    await user.clear(screen.getByRole('textbox', { name: 'New name for Research' }))
+    await user.keyboard('Interview{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Merge' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.keyboard('{Escape}')
+    expect(await screen.findByRole('button', { name: 'Tag: Research. Change' })).toBeInTheDocument()
+    expect(titles()).toEqual(['Review', 'Retro'])
+  })
+
+  test('a name given in another tab while this one is typed is not written over', async () => {
+    const { user } = await show()
+    vi.mocked(renameTag).mockResolvedValue({ ...RESEARCH, name: 'Mine' })
+    await manage(user)
+    await user.click(screen.getByRole('button', { name: 'Rename Research' }))
+    vi.mocked(fetchTagsSnapshot).mockResolvedValue({ tags: [INTERVIEW, { ...RESEARCH, name: 'Theirs' }], links: [] })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    await user.clear(screen.getByRole('textbox', { name: 'New name for Research' }))
+    await user.keyboard('Mine{Enter}')
+    expect(renameTag).toHaveBeenCalledWith('g2', 'Research', 'Mine')
+  })
+
+  test('a slow rename leaves alone the tag being changed after it, and still says if it failed', async () => {
+    const { user } = await show()
+    let fail = (_: Error) => {}
+    vi.mocked(renameTag).mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    await manage(user)
+    await user.click(screen.getByRole('button', { name: 'Rename Research' }))
+    await user.keyboard('Slow{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Rename Interview' }))
+    await act(async () => fail(Object.assign(new Error('no'), { code: '42501' })))
+    expect(screen.getByRole('textbox', { name: 'New name for Interview' })).toHaveFocus()
+    expect(toast).toHaveBeenCalledTimes(1)
+  })
+
+  test('from a row that its deleted tag takes out of the list, focus goes to Filter', async () => {
+    const { user } = await show()
+    await user.click(filterButton())
+    await user.click(await screen.findByRole('menuitem', { name: /^Tag/ }))
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Interview 2' }))
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Research 2' }))
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'More options for Kickoff' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Tags…' }))
+    await user.click(await screen.findByRole('button', { name: 'Manage tags…' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete Interview' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete tag' }))
+    await waitFor(() => expect(screen.queryByText('Kickoff')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(filterButton()).toHaveFocus())
+  })
+
   test('says how many lose a tag before deleting it', async () => {
     const { user } = await show()
     await manage(user)
@@ -294,6 +382,15 @@ describe('Columns', () => {
     expect(item('Tags')).toHaveFocus()
     await user.click(screen.getByRole('menuitem', { name: 'Reset columns' }))
     expect(headings()).toEqual(START)
+  })
+
+  test('says so when the browser can’t keep the choice', async () => {
+    const { user } = await show()
+    await open(user)
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    onTestFinished(() => full.mockRestore())
+    await user.click(item('Tags'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t save this in your browser.')
   })
 
   test('dragging the grip moves a column when it is let go, and never ticks it', async () => {

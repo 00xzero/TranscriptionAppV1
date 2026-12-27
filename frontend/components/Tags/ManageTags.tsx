@@ -11,7 +11,7 @@ import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogTitl
 import { IconButton } from '@/components/ui/icon-button'
 import { Input } from '@/components/ui/input'
 import { TryAgainLink } from '@/components/ui/try-again'
-import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
+import { toast } from '@/components/ui/toaster'
 import type { Tag } from '@/contracts/db'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { exactByName, nameProblem } from '@/core/names'
@@ -20,14 +20,10 @@ import { useTagActions } from '@/lib/tags/actions'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { TagConfirmDialog, type TagConfirm } from './TagConfirmDialog'
 
-type ManageTagsOptions = {
-  /** Where focus goes when the dialog closes, if what had it may be gone by then. */
-  returnFocus?: () => HTMLElement | null
-  /** One tag is about to be folded into another. */
-  onMerge?: (from: Tag, into: Tag) => void
-}
+/** Says where focus goes when the dialog closes: what had it may be gone by then. */
+type ReturnFocus = () => HTMLElement | null
 
-const ManageTagsContext = createContext<((options?: ManageTagsOptions) => void) | null>(null)
+const ManageTagsContext = createContext<((returnFocus: ReturnFocus) => void) | null>(null)
 
 /** Opens the Manage tags dialog. The same function for good; null outside the app shell. */
 export const useManageTags = () => useContext(ManageTagsContext)
@@ -35,13 +31,11 @@ export const useManageTags = () => useContext(ManageTagsContext)
 /** The one Manage tags dialog. It outlives the row or the filter it was opened from, which its changes can remove. */
 export function ManageTagsProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const options = useRef<ManageTagsOptions>({})
-  const { captureFocus, restoreFocus } = useDialogFocusRestore()
-  const manage = useCallback((given: ManageTagsOptions = {}) => {
-    captureFocus()
-    options.current = given
+  const returnFocus = useRef<ReturnFocus>(() => null)
+  const manage = useCallback((given: ReturnFocus) => {
+    returnFocus.current = given
     setOpen(true)
-  }, [captureFocus])
+  }, [])
 
   return (
     <ManageTagsContext.Provider value={manage}>
@@ -49,12 +43,9 @@ export function ManageTagsProvider({ children }: { children: ReactNode }) {
       <ManageTagsDialog
         open={open}
         onClose={() => setOpen(false)}
-        onMerge={(from, into) => options.current.onMerge?.(from, into)}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          const next = options.current.returnFocus?.()
-          if (next) next.focus()
-          else restoreFocus()
+          returnFocus.current()?.focus()
         }}
       />
     </ManageTagsContext.Provider>
@@ -65,10 +56,9 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 
 /** Every tag, with its colour, how many transcripts carry it, Rename and Delete. */
-function ManageTagsDialog({ open, onClose, onMerge, onCloseAutoFocus }: {
+function ManageTagsDialog({ open, onClose, onCloseAutoFocus }: {
   open: boolean
   onClose: () => void
-  onMerge: (from: Tag, into: Tag) => void
   onCloseAutoFocus: (event: Event) => void
 }) {
   const store = useTags()
@@ -135,7 +125,7 @@ function ManageTagsDialog({ open, onClose, onMerge, onCloseAutoFocus }: {
                       <RenameTag
                         tag={tag}
                         others={store.tags.filter((other) => other.id !== tag.id)}
-                        onRename={(name) => actions.rename(tag, name)}
+                        onRename={actions.rename}
                         onMerge={(into) => {
                           setEditing(null)
                           askedFrom.current = [`name-${tag.id}`, `name-${into.id}`]
@@ -198,10 +188,7 @@ function ManageTagsDialog({ open, onClose, onMerge, onCloseAutoFocus }: {
           countOf={countOf}
           onClose={() => setConfirm(null)}
           onDelete={actions.delete}
-          onMerge={(from, into) => {
-            onMerge(from, into)
-            return actions.merge(from, into)
-          }}
+          onMerge={actions.merge}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             focusOn(askedFrom.current)
@@ -217,32 +204,40 @@ function RenameTag({ tag, others, onRename, onMerge, onDone }: {
   tag: Tag
   others: readonly Tag[]
   /** Rejects with a message to show. */
-  onRename: (name: string) => Promise<void>
+  onRename: (tag: Tag, name: string) => Promise<void>
   onMerge: (into: Tag) => void
   onDone: () => void
 }) {
-  // As it was when Rename was pressed: the new name shows everywhere before it is confirmed.
-  const [original] = useState(tag.name)
+  // As it was when Rename was pressed: the new name shows everywhere before it is confirmed,
+  // and a name given in another tab since must not be written over.
+  const [original] = useState(tag)
   const [draft, setDraft] = useState(tag.name)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = draft.trim()
   const clash = exactByName(others, name)
+  /** False once another tag is being changed, or the dialog has closed: this one's answer is then not about what shows. */
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (pending) return
     const problem = nameProblem(name, TEXT_LIMITS.tagName)
     if (problem) return setError(problem)
-    if (name === original) return onDone()
+    if (name === original.name) return onDone()
     if (clash) return onMerge(clash)
     setPending(true)
     setError(null)
     try {
-      await onRename(name)
-      onDone()
+      await onRename(original, name)
+      if (here.current) onDone()
     } catch (caught) {
-      setError(messageOf(caught))
+      if (here.current) setError(messageOf(caught))
+      else toast({ title: messageOf(caught), variant: 'error' })
     } finally {
       setPending(false)
     }
@@ -253,7 +248,7 @@ function RenameTag({ tag, others, onRename, onMerge, onDone }: {
       <div className="flex items-center gap-2">
         <Input
           autoFocus
-          aria-label={`New name for ${original}`}
+          aria-label={`New name for ${original.name}`}
           value={draft}
           readOnly={pending}
           aria-invalid={error ? true : undefined}

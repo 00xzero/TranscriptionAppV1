@@ -3,7 +3,7 @@ import { CalendarDays, CircleDashed, Folder, Tag as TagIcon } from 'lucide-react
 import type { FilterChoice, FilterKind } from '@/components/FilterMenu'
 import { useManageTags } from '@/components/Tags/ManageTags'
 import type { TranscriptSummary } from '@/contracts/db'
-import { isProjectAvailable, type ProjectTree } from '@/core/projects/tree'
+import { isProjectAvailable, pathLabel, type ProjectTree } from '@/core/projects/tree'
 import {
   DATE_FILTERS, filterCounts, NO_FILTERS, STATUS_FILTERS, UNFILED, type FilterContext, type TranscriptFilterKind, type TranscriptFilters,
 } from '@/core/transcripts/filter'
@@ -15,10 +15,12 @@ import { useTags } from '@/lib/tags/TagsProvider'
 /** Unfiled, then every project under the one it is in. */
 function projectChoices(tree: ProjectTree): FilterChoice[] {
   const choices: FilterChoice[] = [{ value: UNFILED, label: 'Unfiled' }]
+  const names = new Map<string, number>()
+  for (const { name } of tree.byId.values()) names.set(name, (names.get(name) ?? 0) + 1)
   const visit = (projects: ProjectTree['roots'], depth: number) => {
     for (const { id, name, deleting_at } of projects) {
       if (deleting_at) continue
-      choices.push({ value: id, label: name, depth })
+      choices.push({ value: id, label: name, path: names.get(name)! > 1 ? pathLabel(tree, id) : undefined, depth })
       visit(tree.childrenOf.get(id) ?? [], depth + 1)
     }
   }
@@ -28,7 +30,8 @@ function projectChoices(tree: ProjectTree): FilterChoice[] {
 
 /**
  * What a list of transcripts can be filtered by, and what is chosen. A tag or
- * a project that is deleted drops out of the choice.
+ * a project that is deleted drops out of the choice; a tag that is merged
+ * becomes the one it was merged into.
  */
 export function useTranscriptFilters({ transcripts, byProject, returnFocus }: {
   transcripts: readonly TranscriptSummary[]
@@ -38,7 +41,7 @@ export function useTranscriptFilters({ transcripts, byProject, returnFocus }: {
   returnFocus: () => HTMLElement | null
 }) {
   const store = useTags()
-  const { tags, tag, tagsOf, loaded, error } = store
+  const { tags, survivor, tagsOf, loaded, error } = store
   const { tree } = useProjectsData()
   const manageTags = useManageTags()
   const today = useClockText(() => calendarDay(Date.now()), '')
@@ -46,9 +49,9 @@ export function useTranscriptFilters({ transcripts, byProject, returnFocus }: {
 
   const selected = useMemo<TranscriptFilters>(() => ({
     ...chosen,
-    tag: chosen.tag.filter((id) => tag(id)),
+    tag: [...new Set(chosen.tag.flatMap((id) => survivor(id)?.id ?? []))],
     project: chosen.project.filter((id) => id === UNFILED || isProjectAvailable(tree, id)),
-  }), [chosen, tag, tree])
+  }), [chosen, survivor, tree])
   const context = useMemo<FilterContext>(() => ({ tree, tagsOf, today }), [tree, tagsOf, today])
 
   const kinds = useMemo(() => {
@@ -58,15 +61,7 @@ export function useTranscriptFilters({ transcripts, byProject, returnFocus }: {
         kind: 'tag', label: 'Tag', icon: TagIcon, counts: counted('tag'),
         choices: tags.map(({ id, name, color }) => ({ value: id, label: name, color })),
         none: loaded ? 'No tags yet. Add them from a transcript’s menu.' : error ? 'Couldn’t load your tags.' : 'Loading tags…',
-        manage: manageTags ? {
-          label: 'Manage tags…',
-          onSelect: () => manageTags({
-            returnFocus,
-            // The list goes on showing the same transcripts, under the tag they have now.
-            onMerge: (from, into) => setChosen((current) => (
-              current.tag.includes(from.id) && !current.tag.includes(into.id) ? { ...current, tag: [...current.tag, into.id] } : current)),
-          }),
-        } : undefined,
+        manage: manageTags ? { label: 'Manage tags…', onSelect: () => manageTags(returnFocus) } : undefined,
       },
       { kind: 'project', label: 'Project', icon: Folder, counts: counted('project'), choices: projectChoices(tree) },
       { kind: 'status', label: 'Status', icon: CircleDashed, counts: counted('status'), choices: STATUS_FILTERS },

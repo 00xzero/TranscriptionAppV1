@@ -50,7 +50,7 @@ export function TranscriptList({ transcripts, columns: available, actions }: {
   const filterProps = { kinds, selected, onChange: change, button: filterButton }
 
   return (
-    <div ref={box} className="space-y-3">
+    <div ref={box} data-transcript-list="" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 md:gap-3">
         <SearchField label="Search transcripts" value={query} onChange={setQuery} className="min-w-0 max-w-[340px] flex-1" />
         <FilterButton {...filterProps} />
