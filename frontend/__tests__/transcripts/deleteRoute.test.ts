@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const getCurrentUserMock = vi.fn()
 const rpcMock = vi.fn()
 const storageFromMock = vi.fn()
+/** Whether the transcript is still there, as the route asks before it refuses. */
+const rowMock = vi.fn()
 const trustedStorageFromMock = vi.fn()
 
 vi.mock('@/lib/auth/current-user.server', () => ({
@@ -15,6 +17,7 @@ vi.mock('@/infra/supabase/server', () => ({
     [Symbol.asyncDispose]: async () => {},
     rpc: rpcMock,
     storage: { from: storageFromMock },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: rowMock }) }) }),
   }),
 }))
 
@@ -52,6 +55,7 @@ describe('transcript delete route', () => {
     inventoryResults = []
     deleteResults = []
     getCurrentUserMock.mockResolvedValue({ id: 'user-1', email: '' })
+    rowMock.mockResolvedValue({ data: { id: TRANSCRIPT_ID }, error: null })
     rpcMock.mockImplementation(async (name: string) => {
       callOrder.push(name)
       if (name === 'transcript_delete_inventory') {
@@ -138,6 +142,20 @@ describe('transcript delete route', () => {
 
     expect(response.status).toBe(502)
     expect(rpcMock).not.toHaveBeenCalledWith('delete_transcript', expect.anything())
+  })
+
+  test.each([
+    ['gone, when an earlier request had deleted it', { data: null, error: null }, 404, { error: 'Transcript not found', gone: true }],
+    ['not confirmed, when that can’t be read either', { data: null, error: { code: '' } }, 502, { error: expect.stringContaining('couldn’t confirm'), unconfirmed: true }],
+  ])('one whose folder can’t be read is said to be %s', async (_what, row, status, answer) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    inventoryResults = [{ data: null, error: { message: 'inventory unavailable' } }]
+    rowMock.mockResolvedValue(row)
+
+    const response = await request()
+
+    expect(response.status).toBe(status)
+    expect(await response.json()).toEqual(answer)
   })
 
   test('sweeps again when a file appeared before the delete (TR002)', async () => {

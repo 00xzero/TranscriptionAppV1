@@ -47,12 +47,22 @@ export async function POST(
   }
   const transcriptId = parsedId.data
 
+  /**
+   * Refuses, once it is certain that the transcript is there to be tried
+   * again: an earlier request, whose answer was lost, may have deleted it.
+   */
+  const refuse = async (error: string, status: number) => {
+    const { data, error: unread } = await supabase.from('transcripts').select('id').eq('id', transcriptId).maybeSingle()
+    if (unread) return errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
+    return data ? errorResponse({ error }, status) : errorResponse({ error: 'Transcript not found', gone: true }, 404)
+  }
+
   let trusted: DbClient
   try {
     trusted = createAdminClient()
   } catch (error) {
     console.error('[transcripts] Trusted storage verification is unavailable:', error)
-    return errorResponse({ error: FILES_REMAIN_MESSAGE }, 502)
+    return refuse(FILES_REMAIN_MESSAGE, 502)
   }
 
   const outcome = await deleteTranscriptsWithFiles({
@@ -69,7 +79,7 @@ export async function POST(
     case 'gone':
       return errorResponse({ error: 'Transcript not found', gone: true }, 404)
     case 'files-remain':
-      return errorResponse({ error: FILES_REMAIN_MESSAGE }, 502)
+      return refuse(FILES_REMAIN_MESSAGE, 502)
     case 'files-landed':
       return errorResponse({ error: CHANGED_MESSAGE }, 409)
     case 'failed':
@@ -79,6 +89,6 @@ export async function POST(
       console.error(`[transcripts] Delete failed for ${transcriptId}:`, outcome.error)
       return isUncertainOutcome(outcome.error)
         ? errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
-        : errorResponse({ error: GENERIC_MESSAGE }, 500)
+        : refuse(GENERIC_MESSAGE, 500)
   }
 }

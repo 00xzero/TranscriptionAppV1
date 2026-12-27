@@ -16,10 +16,10 @@ export function Notice({ label, error = false, children }: { label: string; erro
       aria-label={label}
       data-notice=""
       // No sliding in on a touch screen: an iPhone drops a tap made while something appears.
-      className={cn(TOAST_BOX, 'order-last pointer-fine:animate-[slideUp_180ms_ease-out]', error && TOAST_ERROR)}
+      className={cn(TOAST_BOX, 'pointer-fine:animate-[slideUp_180ms_ease-out]', error && TOAST_ERROR)}
     >
       {children}
     </li>,
-    document.querySelector('[data-toast-viewport]') ?? document.body
+    document.querySelector('[data-notices]') ?? document.body
   )
 }

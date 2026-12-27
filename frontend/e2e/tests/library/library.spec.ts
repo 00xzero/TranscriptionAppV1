@@ -100,8 +100,12 @@ test('signing out in another tab stops deleting, and keeps those not started', a
   await second.getByRole('button', { name: 'Account menu' }).click()
   await second.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(second).toHaveURL('/auth')
-  answer()
+  // Seen while the first is still unanswered, so that its account isn't what stops the second.
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Deleting' })).toBeHidden()
+  const answered = page.waitForResponse('**/api/transcripts/*/delete')
+  answer()
+  await answered
   await expect(page.getByText(/^Deleted/)).toHaveCount(0)
   expect(asked).toBe(1)
   expect(await storedTitles(account)).toHaveLength(1)

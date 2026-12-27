@@ -48,7 +48,7 @@ All Transcripts, Unfiled and a project's Transcripts are a `TranscriptList`: a s
 - **No answer is not a failure.** The same delete is asked for again after 1 and 3 seconds, which is safe, then the queue pauses as "not confirmed" with Try again and Stop. It never goes on without knowing, so at most one is in doubt. An answer is waited for longer (90 s) than a delete may wait for a save (55 s).
 - **Stop lets go of those not started.** The one under way may still be deleted, so its answer is waited for.
 - **Closing the tab asks first, and signing out in this tab is held.** Signing out in another tab isn't: the queue closes with the account's part of the page, and what wasn't started is kept.
-- `DeleteNotices` draws it on every page, in the toasts' place but not as toasts (`components/ui/notice.tsx`): time and Escape leave them alone, and they never take an Escape meant for a dialog.
+- `DeleteNotices` draws it on every page, in the toasts' place but not as toasts (`components/ui/notice.tsx`): time and Escape leave them alone, they never take an Escape meant for a dialog, and they are out of the way while one is open.
 
 A popover or menu over the rows is modal: otherwise a tap that closes it on a phone also opens the row under the finger.
 
