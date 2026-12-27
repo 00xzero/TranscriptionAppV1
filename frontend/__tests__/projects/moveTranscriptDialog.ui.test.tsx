@@ -184,7 +184,7 @@ describe('MoveTranscriptDialog', () => {
     test('Undo sends each back to where the database says it came from, not to where the page had it', async () => {
       moveTranscripts.mockResolvedValueOnce({
         // Another tab had moved Alpha to Unfiled first.
-        moved: [{ id: 't1', from_project_id: null }, { id: 't3', from_project_id: 'current', status: 'completed' as const }],
+        moved: [{ id: 't1', from_project_id: null }, { id: 't3', from_project_id: 'current' }],
         already_there: ['t2'],
         missing: [],
       })
@@ -204,7 +204,7 @@ describe('MoveTranscriptDialog', () => {
 
     test('an Undo says what stayed behind, and why', async () => {
       moveTranscripts.mockResolvedValueOnce({
-        moved: [{ id: 't1', from_project_id: 'deleted-since' }, { id: 't2', from_project_id: null }, { id: 't3', from_project_id: null, status: 'completed' as const }],
+        moved: [{ id: 't1', from_project_id: 'deleted-since' }, { id: 't2', from_project_id: null }, { id: 't3', from_project_id: null }],
         already_there: [], missing: [],
       })
       returnTranscripts
@@ -221,7 +221,7 @@ describe('MoveTranscriptDialog', () => {
 
     test('an Undo whose answer is lost is tried again only for what wasn’t confirmed', async () => {
       moveTranscripts.mockResolvedValueOnce({
-        moved: [{ id: 't1', from_project_id: 'current' }, { id: 't3', from_project_id: 'current' }, { id: 't2', from_project_id: null, status: 'completed' as const }],
+        moved: [{ id: 't1', from_project_id: 'current' }, { id: 't3', from_project_id: 'current' }, { id: 't2', from_project_id: null }],
         already_there: [], missing: [],
       })
       returnTranscripts
@@ -259,7 +259,7 @@ describe('MoveTranscriptDialog', () => {
     })
 
     test('says how many were gone when the rest moved, and names one that moved alone', async () => {
-      moveTranscripts.mockResolvedValueOnce({ moved: [{ id: 't3', from_project_id: null, status: 'completed' as const }], already_there: [], missing: ['t1', 't2'] })
+      moveTranscripts.mockResolvedValueOnce({ moved: [{ id: 't3', from_project_id: null }], already_there: [], missing: ['t1', 't2'] })
       await moveThem()
       expect(await screen.findByText('Moved “Gamma” to Destination')).toBeInTheDocument()
       expect(screen.getByText('2 no longer exist.')).toBeInTheDocument()

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import JSZip from 'jszip'
 import ExportModal from '@/components/ExportModal'
@@ -46,6 +46,7 @@ function show(request: ExportRequest) {
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   answers = {}
@@ -171,6 +172,8 @@ describe('many', () => {
     const { onClose } = show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
     await press('Export')
     expect(await screen.findByRole('alert')).toHaveTextContent('2 transcripts exported. 2 couldn’t be exported.')
+    // Of the next download, not of the first.
+    expect(screen.getByRole('dialog', { name: '2 of 4 exported' })).toHaveTextContent('One ZIP with 2 separate files.')
     expect(within(screen.getByRole('list', { name: 'Not exported' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Review', 'Notes'])
     expect(Object.keys(await unzip(downloads()[0]))).toEqual(['kickoff.docx', 'Weekly.docx'])
     expect(onExported).toHaveBeenLastCalledWith(new Set(['review', 'notes']))
@@ -185,6 +188,7 @@ describe('many', () => {
     expect(asked()).toEqual(['review', 'notes'])
     expect(downloads()[1].name).toBe('Weekly (2).docx')
     expect(onExported).toHaveBeenLastCalledWith(new Set(['notes']))
+    expect(screen.getByRole('dialog', { name: '3 of 4 exported' })).toHaveTextContent('“Notes”')
 
     answers = {}
     await press('Try again')
@@ -236,6 +240,36 @@ describe('many', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(downloads()).toEqual([])
     expect(onExported).not.toHaveBeenCalled()
+  })
+
+  test('closed as the last answer comes, one that would have been skipped, it unticks nothing', async () => {
+    let answer: () => void = () => {}
+    // Answers whatever the request was told, as one already on its way does.
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(refused(409)) }))
+    const onExported = vi.fn()
+    show({ ...ONE, onExported })
+    await press('Export')
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await userEvent.keyboard('{Escape}')
+    await act(async () => answer())
+    expect(onExported).not.toHaveBeenCalled()
+  })
+
+  test('a press while it fades out starts nothing', async () => {
+    // jsdom runs no animations, so the dialog is told that one is running.
+    const styles = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = styles(element, pseudo)
+      if (element.getAttribute('role') === 'dialog') Object.defineProperty(style, 'animationName', { configurable: true, get: () => element.getAttribute('data-state') })
+      return style
+    })
+    show(ONE)
+    const button = screen.getByRole('button', { name: 'Export' })
+    await userEvent.keyboard('{Escape}')
+    expect(button).toBeInTheDocument()
+    fireEvent.click(button)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   test('signed out, it stops and says so', async () => {

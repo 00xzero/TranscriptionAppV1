@@ -41,10 +41,10 @@ export default function ExportModal({ request, onClose }: {
   if (request && request !== opened.request) setOpened({ request, count: opened.count + 1 })
   const { captureFocus, restoreFocus } = useDialogFocusRestore(listTickBox)
   /** Stops the export under way. Here, not in the form, which stays a moment longer than the dialog is open. */
-  const running = useRef<AbortController | null>(null)
-  useEffect(() => () => running.current?.abort(), [])
+  const runningRef = useRef<AbortController | null>(null)
+  useEffect(() => () => runningRef.current?.abort(), [])
   const close = useCallback(() => {
-    running.current?.abort()
+    runningRef.current?.abort()
     onClose()
   }, [onClose])
 
@@ -58,7 +58,7 @@ export default function ExportModal({ request, onClose }: {
           restoreFocus({ preventScroll: true })
         }}
       >
-        {opened.request && <ExportForm key={opened.count} request={opened.request} running={running} onClose={close} />}
+        {opened.request && <ExportForm key={opened.count} request={opened.request} open={request !== null} runningRef={runningRef} onClose={close} />}
       </DialogContent>
     </Dialog>
   )
@@ -66,9 +66,11 @@ export default function ExportModal({ request, onClose }: {
 
 type Phase = 'choosing' | 'running' | 'finished'
 
-function ExportForm({ request, running, onClose }: {
+function ExportForm({ request, open, runningRef, onClose }: {
   request: ExportRequest
-  running: RefObject<AbortController | null>
+  /** False while the dialog fades out, when a press must start nothing. */
+  open: boolean
+  runningRef: RefObject<AbortController | null>
   onClose: () => void
 }) {
   const { transcripts, saveEdits, onExported } = request
@@ -89,12 +91,16 @@ function ExportForm({ request, running, onClose }: {
   // Names already downloaded: what Try again brings may land in the same folder.
   const [taken] = useState(() => new Set<string>())
 
-  const [ready] = useState(left.length)
+  const [ready] = useState(left)
   const many = transcripts.length > 1
   const busy = phase === 'running'
   const failed = phase === 'finished' ? left : []
   // Everything that could be exported was, and nothing new has to be said.
-  const complete = phase === 'finished' && exported === ready
+  const complete = phase === 'finished' && exported === ready.length
+  /** Something was tried and not all of it arrived. */
+  const tried = partial || (phase === 'finished' && !complete)
+  /** What the next download holds, or the one that has just started. */
+  const next = complete && !partial ? ready : left
   useEffect(() => {
     if (!complete) return
     const timer = window.setTimeout(onClose, CLOSE_AFTER_MS)
@@ -102,26 +108,27 @@ function ExportForm({ request, running, onClose }: {
   }, [complete, onClose])
 
   const run = async () => {
-    if (busy || left.length === 0) return
+    if (!open || busy || left.length === 0) return
     const stop = new AbortController()
-    running.current = stop
+    runningRef.current = stop
     const { signal } = stop
     setPhase('running')
     setProgress(0)
     setError(null)
     try {
       if (saveEdits && !editsUnsaved && !(await saveEdits())) {
-        if (signal.aborted) return
+        signal.throwIfAborted()
         setEditsUnsaved(true)
         setError('Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.')
         setPhase('choosing')
         return
       }
       const results = await fetchExports({ transcripts: left, format, signal, onProgress: setProgress })
+      signal.throwIfAborted()
       if (results.files.length > 0) {
         const file = await packExports(results.files, format, taken)
         // Closed while it was being put together.
-        if (signal.aborted) return
+        signal.throwIfAborted()
         downloadFile(file)
       }
       if (results.files.length > 0 && results.files.length < left.length) setPartial(true)
@@ -131,6 +138,7 @@ function ExportForm({ request, running, onClose }: {
       setPhase('finished')
       onExported?.(new Set(results.failed.map(({ id }) => id)))
     } catch (caught) {
+      // Closed: nothing arrives, and nothing is unticked.
       if (signal.aborted) return
       console.error('Export failed:', caught)
       setError(caught instanceof SignedOutError
@@ -145,12 +153,15 @@ function ExportForm({ request, running, onClose }: {
       <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-5 pt-6">
         <div>
           <DialogTitle>
-            {!many ? 'Export Transcript' : ready < transcripts.length
-              ? `${ready} of ${transcripts.length} ready to export` : `Export ${transcripts.length} transcripts`}
+            {!many ? 'Export Transcript'
+              : tried ? `${exported} of ${transcripts.length} exported`
+              : ready.length < transcripts.length ? `${ready.length} of ${transcripts.length} ready to export`
+              : `Export ${transcripts.length} transcripts`}
           </DialogTitle>
           <DialogDescription className="mt-1 [overflow-wrap:anywhere]">
-            {ready > 1 ? `One ZIP with ${ready} separate files.`
-              : ready === 1 ? `“${transcripts.find(({ status }) => status === 'completed')?.title}”`
+            {next.length > 1 ? `One ZIP with ${next.length} separate files.`
+              : next.length === 1 ? `“${next[0].title}”`
+              : tried ? 'Nothing is left to export.'
               : many ? 'None of these are ready to export yet.' : 'This isn’t ready to export yet.'}
           </DialogDescription>
         </div>
@@ -158,7 +169,7 @@ function ExportForm({ request, running, onClose }: {
         {many && left.length > 0 && (failed.length > 0 || partial) && <TitleList label="Not exported" items={left} />}
         {skipped.length > 0 && <TitleList label="Skipped" items={skipped} />}
 
-        {ready > 0 && !partial && (
+        {ready.length > 0 && !partial && (
           <RadioGroup
             aria-label="File format"
             value={format}
@@ -216,7 +227,7 @@ function ExportForm({ request, running, onClose }: {
         </div>
         <div className="flex justify-end gap-3">
           <Button type="button" variant="ghost" onClick={onClose}>
-            {phase === 'finished' || ready === 0 ? 'Close' : 'Cancel'}
+            {phase === 'finished' || ready.length === 0 ? 'Close' : 'Cancel'}
           </Button>
           {(left.length > 0 || complete) && (
             <Button

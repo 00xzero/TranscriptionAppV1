@@ -5,7 +5,7 @@ fails: one failing doesn’t lose the others, and Try again asks only for it
 diff --git a/lib/exports/files.ts b/lib/exports/files.ts
 --- a/lib/exports/files.ts
 +++ b/lib/exports/files.ts
-@@ -87,7 +87,7 @@
+@@ -87,6 +87,6 @@
      stopped.throwIfAborted()
      if (error instanceof SignedOutError || error instanceof AccountChangedError) throw error
      console.error('Failed to export a transcript:', error)
@@ -13,4 +13,3 @@ diff --git a/lib/exports/files.ts b/lib/exports/files.ts
 +    throw error
    }
  }
- 
