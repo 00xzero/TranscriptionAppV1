@@ -11,6 +11,8 @@ import { ACCOUNT_CHANGED_MESSAGE, EXPECTED_USER_HEADER } from '@/lib/auth/accoun
 import { getAccessToken } from '@/infra/workos/access-token'
 import { fetchJobErrors, fetchTagsSnapshot } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
+import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
+import { makeProject, projectProviderData } from './projects/fixtures'
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 vi.mock('@/infra/workos/access-token', () => ({
@@ -29,6 +31,9 @@ const mockRefetch = vi.fn()
 const mockReplace = vi.fn()
 const mockOpenCaptureModal = vi.fn()
 const mockUseProjectsData = vi.fn()
+const mockProjects = projectProviderData([
+  makeProject({ id: 'p1', name: 'Studio' }), makeProject({ id: 'p2', name: 'Mixes', parent_id: 'p1' }),
+])
 const originalFetchDescriptor = Object.getOwnPropertyDescriptor(global, 'fetch')
 
 const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
@@ -88,6 +93,8 @@ vi.mock('@/lib/ModalContext', () => ({
 
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useTranscriptsData: () => mockUseProjectsData(),
+  useProjectsData: () => mockProjects,
+  useTranscriptStarts: () => useStartTranscript(mockRefetch),
 }))
 
 describe('TranscriptsPage', () => {
@@ -135,7 +142,7 @@ describe('TranscriptsPage', () => {
     mockRefetch.mockResolvedValue(undefined)
     const user = userEventLib.setup()
     const view = renderTranscriptsPage()
-    await user.click(screen.getByRole('button', { name: 'Transcribe' }))
+    await user.click(screen.getByRole('button', { name: 'Start transcribing Transcript Alpha' }))
     expect(getAccessToken).toHaveBeenCalledWith('account-a')
     expect(fetchMock).not.toHaveBeenCalled()
     setTestAuth({ userId: 'account-b', ready: true })
@@ -157,12 +164,12 @@ describe('TranscriptsPage', () => {
     })
     const user = userEventLib.setup()
     renderTranscriptsPage()
-    await user.click(screen.getByRole('button', { name: 'Transcribe' }))
-    expect(await screen.findByText(ACCOUNT_CHANGED_MESSAGE, { exact: true })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start transcribing Transcript Alpha' }))
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ description: ACCOUNT_CHANGED_MESSAGE })))
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  test('announces transcript loading without showing the empty state', () => {
+  test('announces transcript loading without showing the empty state', async () => {
     mockUseProjectsData.mockReturnValue({
       transcripts: [],
       transcriptsLoading: true,
@@ -173,31 +180,8 @@ describe('TranscriptsPage', () => {
 
     renderTranscriptsPage()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading transcripts…')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Loading transcripts…'))
     expect(screen.queryByText('A page waiting for a voice')).not.toBeInTheDocument()
-  })
-
-  test('uses shared semantic styling for transcript actions without changing behavior', () => {
-    mockUseProjectsData.mockReturnValue({
-      transcripts: [
-        makeTranscript({ id: 'complete-id', status: 'completed' }),
-        makeTranscript({ id: 'ready-id', title: 'Ready', status: 'created' }),
-      ],
-      transcriptsLoading: false,
-      transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
-      refetchTranscripts: mockRefetch,
-    })
-
-    renderTranscriptsPage()
-
-    const completed = screen.getByRole('button', { name: 'Transcribed' })
-    expect(completed).toBeDisabled()
-    expect(completed).toHaveClass('bg-control', 'px-3', 'py-1.5', 'text-sm')
-
-    const ready = screen.getByRole('button', { name: 'Transcribe' })
-    expect(ready).toBeEnabled()
-    expect(ready).toHaveClass('bg-transcribe', 'px-3', 'py-1.5', 'text-sm')
   })
 
   test('deletes a transcript after alert dialog confirmation', async () => {
@@ -269,60 +253,137 @@ describe('TranscriptsPage', () => {
     expect(screen.getByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
   })
 
-  test('preserves a transcription-start error when another transcript is deleted', async () => {
-    const user = userEventLib.setup()
-    Object.defineProperty(global, 'fetch', {
-      configurable: true,
-      writable: true,
-      value: vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        text: async () => JSON.stringify({ error: 'Start failed' }),
-      } as Response),
-    })
-    mockUseProjectsData.mockReturnValue({
-      transcripts: [
-        makeTranscript({ id: 'start-id', title: 'Start failure', status: 'created' }),
-        makeTranscript({ id: 'delete-id', title: 'Delete me' }),
-      ],
-      transcriptsLoading: false,
-      transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
-      refetchTranscripts: mockRefetch,
-    })
+  const listing = (...transcripts: Transcript[]) => mockUseProjectsData.mockReturnValue({
+    transcripts,
+    transcriptsLoading: false,
+    transcriptConnectionStatus: 'connected',
+    deleteTranscript: mockDeleteTranscript,
+    refetchTranscripts: mockRefetch,
+  })
+  const titles = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent)
+
+  test('a finished transcript opens; any other says where it stands', () => {
+    listing(
+      makeTranscript({ id: 'done', title: 'Done' }),
+      makeTranscript({ id: 'queued', title: 'Waiting', status: 'queued' }),
+      makeTranscript({ id: 'processing', title: 'Running', status: 'processing' }),
+    )
     renderTranscriptsPage()
-
-    await user.click(screen.getByRole('button', { name: 'Transcribe' }))
-    const startError = await screen.findByText(/Failed to start transcript: Start failed/)
-
-    await user.click(screen.getByRole('button', { name: /More options for Delete me/i }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    await user.click(await screen.findByRole('button', { name: 'Delete' }))
-
-    await waitFor(() => expect(mockDeleteTranscript).toHaveBeenCalledWith('delete-id'))
-    expect(startError).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Done' })).toHaveAttribute('href', '/editor/done')
+    expect(within(screen.getByRole('row', { name: /Waiting/ })).getByText('Queued')).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Running/ })).getByText('Transcribing')).toBeInTheDocument()
+    expect(screen.getAllByRole('link')).toHaveLength(1)
   })
 
-  test('a failed transcript whose reason could not be read offers Retry', async () => {
-    const user = userEventLib.setup()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const failed = makeTranscript({ status: 'error' })
-    mockUseProjectsData.mockReturnValue({
-      transcripts: [failed],
-      transcriptsLoading: false,
-      transcriptConnectionStatus: 'connected',
-      deleteTranscript: mockDeleteTranscript,
-      refetchTranscripts: mockRefetch,
-    })
-    vi.mocked(fetchJobErrors)
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(new Map([[failed.id, { error: 'The file has no sound.', error_type: 'transcription_error' }]]))
+  test('each row shows its meeting day, project and length', () => {
+    listing(
+      makeTranscript({ id: 'filed', title: 'Filed', project_id: 'p2', meeting_date: '2025-03-08', duration_seconds: 5640 }),
+      makeTranscript({ id: 'loose', title: 'Loose', duration_seconds: null }),
+    )
     renderTranscriptsPage()
+    const filed = within(screen.getByRole('row', { name: /^Filed/ }))
+    expect(filed.getByText('Mar 8, 2025')).toBeInTheDocument()
+    expect(filed.getByText('1 hr 34 mins')).toBeInTheDocument()
+    expect(filed.getByRole('link', { name: 'Mixes' })).toHaveAttribute('href', '/projects/p2')
+    expect(filed.getByRole('link', { name: 'Mixes' })).toHaveAttribute('title', 'Studio / Mixes')
+    expect(within(screen.getByRole('row', { name: /^Loose/ })).getByText('Unfiled')).toBeInTheDocument()
+  })
 
-    expect(await screen.findByText('Failed to load error details. Please retry.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Retry loading error details' }))
-    expect(await screen.findByText('The file has no sound.')).toBeInTheDocument()
-    expect(screen.queryByText(/Failed to load error details/)).not.toBeInTheDocument()
+  test('starts newest first, and a heading sorts, then turns round', async () => {
+    const user = userEventLib.setup()
+    listing(
+      makeTranscript({ id: 'b', title: 'Budget', meeting_date: '2026-03-01', duration_seconds: 60 }),
+      makeTranscript({ id: 'c', title: 'Chorus', meeting_date: '2026-03-03', duration_seconds: 120 }),
+      makeTranscript({ id: 'a', title: 'Archive', meeting_date: '2026-03-02', duration_seconds: 180 }),
+    )
+    renderTranscriptsPage()
+    const heading = (name: string) => screen.getByRole('columnheader', { name })
+    const press = (name: string) => user.click(within(heading(name)).getByRole('button'))
+    expect(titles()).toEqual(['Chorus', 'Archive', 'Budget'])
+    expect(heading('Date')).toHaveAttribute('aria-sort', 'descending')
+
+    await press('Transcript')
+    expect(titles()).toEqual(['Archive', 'Budget', 'Chorus'])
+    expect(heading('Transcript')).toHaveAttribute('aria-sort', 'ascending')
+    expect(heading('Date')).not.toHaveAttribute('aria-sort')
+    await press('Transcript')
+    expect(titles()).toEqual(['Chorus', 'Budget', 'Archive'])
+
+    // The longest and the newest are what people look for first.
+    await press('Duration')
+    expect(titles()).toEqual(['Archive', 'Chorus', 'Budget'])
+    await press('Date')
+    expect(titles()).toEqual(['Chorus', 'Archive', 'Budget'])
+  })
+
+  test('searching by title narrows the list, and clearing brings it back', async () => {
+    const user = userEventLib.setup()
+    listing(makeTranscript({ id: 'a', title: 'Budget for spring' }), makeTranscript({ id: 'b', title: 'Boat engine' }))
+    renderTranscriptsPage()
+    const search = screen.getByRole('textbox', { name: 'Search transcripts' })
+    await user.type(search, 'BUDGET')
+    expect(titles()).toEqual(['Budget for spring'])
+    expect(screen.getByText('1 of 2 transcripts')).toBeInTheDocument()
+
+    await user.type(search, ' cuts')
+    expect(screen.getByText('No transcripts match.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear search and filters' }))
+    expect(titles()).toHaveLength(2)
+    expect(search).toHaveValue('')
+  })
+
+  describe('Failed', () => {
+    const failed = makeTranscript({ status: 'error' })
+    const open = (user: ReturnType<typeof userEventLib.setup>) =>
+      user.click(screen.getByRole('button', { name: 'Failed: Transcript Alpha. Why?' }))
+    beforeEach(() => { listing(failed) })
+
+    test('opens a box that reads why, and helps with key terms', async () => {
+      const user = userEventLib.setup()
+      vi.mocked(fetchJobErrors).mockResolvedValueOnce(new Map([[failed.id, { error: 'Too many key terms.', error_type: 'keyterm_error' }]]))
+      renderTranscriptsPage()
+      expect(fetchJobErrors).not.toHaveBeenCalled()
+      await open(user)
+      const box = within(screen.getByRole('dialog', { name: 'Why it failed' }))
+      expect(await box.findByText('Too many key terms.')).toBeInTheDocument()
+      expect(box.getByText('Try adjusting key terms and re-uploading.')).toBeInTheDocument()
+    })
+
+    test('says something went wrong when no reason was kept', async () => {
+      const user = userEventLib.setup()
+      vi.mocked(fetchJobErrors).mockResolvedValueOnce(new Map())
+      renderTranscriptsPage()
+      await open(user)
+      expect(await screen.findByText('Something went wrong while transcribing. Please try again.')).toBeInTheDocument()
+    })
+
+    test('a reason that can’t be read can be asked for again, apart from Retry', async () => {
+      const user = userEventLib.setup()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(fetchJobErrors)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce(new Map([[failed.id, { error: 'The file has no sound.', error_type: 'transcription_error' }]]))
+      renderTranscriptsPage()
+      await open(user)
+      expect(await screen.findByText(/We couldn’t load the reason/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
+      await user.click(screen.getByRole('button', { name: 'Load it again' }))
+      expect(await screen.findByText('The file has no sound.')).toBeInTheDocument()
+    })
+
+    test('Retry starts it, closes the box, and leaves the keyboard on the row', async () => {
+      const user = userEventLib.setup()
+      vi.mocked(fetchJobErrors).mockResolvedValueOnce(new Map())
+      const fetchMock = vi.fn(() => new Promise(() => {}))
+      Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
+      renderTranscriptsPage()
+      await open(user)
+      await user.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(await screen.findByText('Starting…')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'More options for Transcript Alpha' })).toHaveFocus())
+      expect(fetchMock).toHaveBeenCalledWith(`/api/transcripts/${failed.id}/start`, expect.objectContaining({ method: 'POST' }))
+    })
   })
 
   test('shows each transcript’s tags and filters the list by them', async () => {

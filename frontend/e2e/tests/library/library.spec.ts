@@ -1,5 +1,5 @@
 import { db, expect, test } from '../../fixtures'
-import { moveTranscript, newProject, storedFiles, transcriptId, upload } from '../../steps'
+import { moveTranscript, newProject, storedFiles, transcriptId, transcriptRow, upload } from '../../steps'
 import type { Page } from '@playwright/test'
 
 async function deleteFromList(page: Page, title: string) {
@@ -7,7 +7,7 @@ async function deleteFromList(page: Page, title: string) {
   await page.getByRole('button', { name: `More options for ${title}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('alertdialog', { name: `Delete "${title}"?` }).getByRole('button', { name: 'Delete' }).click()
-  await expect(page.getByRole('listitem').filter({ hasText: title })).toHaveCount(0)
+  await expect(transcriptRow(page, title)).toHaveCount(0)
 }
 
 test('deleting a transcript removes it and its files', async ({ page, account }) => {
@@ -18,7 +18,7 @@ test('deleting a transcript removes it and its files', async ({ page, account })
   await expect.poll(() => storedFiles(account)).toHaveLength(6)
 
   await deleteFromList(page, 'Old notes')
-  await expect(page.getByRole('listitem').filter({ hasText: 'Kept notes' })).toBeVisible()
+  await expect(transcriptRow(page, 'Kept notes')).toBeVisible()
   const files = await storedFiles(account)
   expect(files).toHaveLength(3)
   expect(files.filter((file) => file.includes(id))).toEqual([])
@@ -74,8 +74,8 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
   await expect(seen).toContainText('Research')
   await second.goto('/transcripts')
   await second.getByRole('group', { name: 'Tags' }).getByRole('button', { name: /^follow-up/ }).click()
-  await expect(second.getByRole('listitem').filter({ hasText: 'Interview one' })).toBeVisible()
-  await expect(second.getByRole('listitem').filter({ hasText: 'Interview two' })).toHaveCount(0)
+  await expect(transcriptRow(second, 'Interview one')).toBeVisible()
+  await expect(transcriptRow(second, 'Interview two')).toHaveCount(0)
 })
 
 test('changing something another tab has deleted says what is gone', { tag: '@full' }, async ({ page, account, context }) => {
@@ -115,7 +115,7 @@ test('a list left open follows what another tab adds, renames and deletes', { ta
   const second = await context.newPage()
   await second.goto('/transcripts')
   await upload(page, 'Draft name')
-  await expect(second.getByRole('listitem').filter({ hasText: 'Draft name' })).toBeVisible()
+  await expect(transcriptRow(second, 'Draft name')).toBeVisible()
   const id = await transcriptId(account, 'Draft name')
 
   await page.goto(`/editor/${id}`)
@@ -123,7 +123,7 @@ test('a list left open follows what another tab adds, renames and deletes', { ta
   const title = page.getByRole('textbox', { name: /title/i })
   await title.fill('Final name')
   await title.press('Enter')
-  await expect(second.getByRole('listitem').filter({ hasText: 'Final name' })).toBeVisible()
+  await expect(transcriptRow(second, 'Final name')).toBeVisible()
   await expect(second.getByText('Draft name')).toHaveCount(0)
 
   await deleteFromList(page, 'Final name')
@@ -167,18 +167,18 @@ test('a long name never covers the buttons beside it', { tag: '@full' }, async (
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto('/transcripts')
-    const row = page.getByRole('listitem').filter({ hasText: title })
-    await expect(row.getByRole('link', { name: 'Open' })).toBeVisible()
-    // Where the letters are, not the box they were given.
+    const row = transcriptRow(page, title)
+    await expect(row.getByRole('link', { name: title })).toBeVisible()
+    // Where the letters can be seen, not the box they were given.
     const covered = await row.evaluate((item, name) => {
-      const texts = document.createTreeWalker(item, NodeFilter.SHOW_TEXT)
+      const link = [...item.querySelectorAll('a')].find((each) => each.textContent === name)!
       const letters = document.createRange()
-      while (texts.nextNode()) if (texts.currentNode.textContent === name) letters.selectNode(texts.currentNode)
-      const lines = [...letters.getClientRects()]
-      if (!lines.length) return ['the name is not shown']
+      letters.selectNodeContents(link)
+      const cut = getComputedStyle(link).overflowX !== 'visible'
+      const seen = cut ? link.getBoundingClientRect() : letters.getBoundingClientRect()
       return [...item.querySelectorAll('a, button')].filter((control) => {
         const box = control.getBoundingClientRect()
-        return lines.some((line) => line.right > box.left && line.left < box.right && line.bottom > box.top && line.top < box.bottom)
+        return control !== link && seen.right > box.left && seen.left < box.right && seen.bottom > box.top && seen.top < box.bottom
       }).map((control) => control.textContent || control.getAttribute('aria-label'))
     }, title)
     expect(covered, `covered at ${width} pixels wide`).toEqual([])

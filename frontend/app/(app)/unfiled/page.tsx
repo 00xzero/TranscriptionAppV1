@@ -2,22 +2,22 @@
 
 import { useMemo } from 'react'
 import { ErrorFallback } from '@/components/ErrorFallback'
-import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
-import { ProjectListSkeleton } from '@/components/Projects/ProjectList'
 import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import { TranscriptSection } from '@/components/Projects/TranscriptSection'
+import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
+import { TranscriptList, TranscriptListSkeleton } from '@/components/TranscriptTable/TranscriptList'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { transcriptsInProject } from '@/core/projects/tree'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useRetry } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+
+const COLUMNS = ['date', 'duration', 'tags'] as const
 
 /** The transcripts in no project. */
 export default function UnfiledPage() {
   const { transcripts, transcriptsLoading, transcriptError, refetchTranscripts } = useTranscriptsData()
   const retry = useRetry(refetchTranscripts)
   const actions = useTranscriptActions()
-  const unfiled = useMemo(() => transcriptsInProject(transcripts, null), [transcripts])
+  const unfiled = useMemo(() => transcripts.filter((transcript) => transcript.project_id === null), [transcripts])
 
   // A list that never loaded isn't an empty one; one that has keeps its rows.
   if (!transcriptsLoading && transcriptError && transcripts.length === 0) {
@@ -32,20 +32,17 @@ export default function UnfiledPage() {
   }
 
   return (
-    <div className="px-6 pb-10 pt-(--page-top) md:px-10">
+    <div className="px-3.5 pb-10 pt-(--page-top) md:px-6 xl:px-10">
+      {/* The header above shows the same name. */}
+      <h1 className="sr-only">Unfiled</h1>
       {transcriptsLoading ? (
         <LoadingStatus message="Loading transcripts…">
-          <ProjectListSkeleton />
+          <TranscriptListSkeleton />
         </LoadingStatus>
+      ) : unfiled.length === 0 ? (
+        <ProjectsEmptyState variant="empty-unfiled" />
       ) : (
-        <TranscriptSection
-          id="unfiled"
-          title="Unfiled"
-          titleAs="h1"
-          transcripts={unfiled}
-          actions={actions}
-          empty={<ProjectsEmptyState variant="empty-unfiled" />}
-        />
+        <TranscriptList transcripts={unfiled} columns={COLUMNS} actions={actions} />
       )}
       <TranscriptActionDialogs actions={actions} />
     </div>

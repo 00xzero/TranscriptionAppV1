@@ -3,15 +3,21 @@ test: playwright test tests/library --grep long.name --trace off
 fails: a long name never covers the buttons beside it
 at: covered at 1280 pixels wide
 
-diff --git a/app/(app)/transcripts/TranscriptListItem.tsx b/app/(app)/transcripts/TranscriptListItem.tsx
---- a/app/(app)/transcripts/TranscriptListItem.tsx
-+++ b/app/(app)/transcripts/TranscriptListItem.tsx
-@@ -50,7 +50,7 @@
-       {/* Where there is no room beside the name, the actions go under it. */}
-       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-         <div className="min-w-0 flex-1 basis-56">
--          <div className="font-medium wrap-anywhere">{transcript.title || transcript.id}</div>
-+          <div className="font-medium">{transcript.title || transcript.id}</div>
-           <div className="text-xs text-muted">{transcript.status} • {dates.moment(transcript.created_at)}</div>
-           <TagChipList tags={tags} className="mt-1.5" />
-         </div>
+diff --git a/components/TranscriptTable/TranscriptTableRow.tsx b/components/TranscriptTable/TranscriptTableRow.tsx
+--- a/components/TranscriptTable/TranscriptTableRow.tsx
++++ b/components/TranscriptTable/TranscriptTableRow.tsx
+@@ -74,12 +74,12 @@
+                 href={`/editor/${transcript.id}`}
+                 prefetch={false}
+                 title={title}
+-                className={cn('truncate text-sm font-medium leading-[22px] text-foreground after:absolute after:inset-0 md:text-[15px]', LINK)}
++                className={cn('whitespace-nowrap text-sm font-medium leading-[22px] text-foreground after:absolute after:inset-0 md:text-[15px]', LINK)}
+               >
+                 {title}
+               </Link>
+             ) : (
+-              <span title={title} className="truncate text-sm font-medium leading-[22px] text-foreground md:text-[15px]">{title}</span>
++              <span title={title} className="whitespace-nowrap text-sm font-medium leading-[22px] text-foreground md:text-[15px]">{title}</span>
+             )}
+             {!fit.compact && status}
+           </div>

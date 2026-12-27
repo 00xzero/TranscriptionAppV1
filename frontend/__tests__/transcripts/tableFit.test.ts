@@ -1,0 +1,37 @@
+import { describe, expect, test } from 'vitest'
+import { fitColumns } from '@/components/TranscriptTable/fit'
+
+const ALL = ['date', 'project', 'duration', 'tags'] as const
+
+describe('fitColumns gives titles the room first', () => {
+  test.each([
+    [1200, 'date project duration tags', 2, false],
+    [900, 'date project duration tags', 1, false],
+    [718, 'date project duration', 1, false],
+    [600, 'date project', 1, false],
+    [462, 'date', 1, false],
+    [296, '', 1, true],
+  ])('%i pixels', (width, shown, tags, compact) => {
+    const fit = fitColumns(width, ALL)
+    expect(fit.shown.join(' ')).toBe(shown)
+    expect(fit.tags).toBe(tags)
+    expect(fit.compact).toBe(compact)
+    // Every column is either a cell or written under the title.
+    expect([...fit.shown, ...fit.lost].sort()).toEqual([...ALL].sort())
+    // The title's own, one for each column, and the menu's.
+    expect(fit.template.replace('minmax(0, 1fr)', '1fr').split(' ')).toHaveLength(fit.shown.length + 2)
+  })
+
+  test('a column that goes never comes back as the table narrows', () => {
+    let before = ALL.length as number
+    for (let width = 1600; width >= 200; width -= 2) {
+      const { shown } = fitColumns(width, ALL)
+      expect(shown.length, `${width} pixels`).toBeLessThanOrEqual(before)
+      before = shown.length
+    }
+  })
+
+  test('without a Project column the others have its room', () => {
+    expect(fitColumns(740, ['date', 'duration', 'tags']).shown).toEqual(['date', 'duration', 'tags'])
+  })
+})

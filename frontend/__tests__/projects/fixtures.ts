@@ -73,6 +73,9 @@ export function transcriptProviderData(transcripts: TranscriptSummary[]) {
   }
 }
 
+/** Nothing being started; one object, as the provider's is between starts. */
+export const NOTHING_STARTING = { starting: new Set<string>(), startTranscript: vi.fn() }
+
 /** Project and transcript row test ids in document order. */
 export function rowTestIds(container: HTMLElement) {
   return [

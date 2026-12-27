@@ -17,12 +17,15 @@ import {
   useListSignals,
   type ConnectionStatus,
 } from '@/lib/supabase/realtime'
+import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 
 type ProjectsData = ReturnType<typeof useProjectsDataValue>
 type TranscriptsData = ReturnType<typeof useTranscriptsDataValue>
 
 const ProjectsDataContext = createContext<ProjectsData | null>(null)
 const TranscriptsDataContext = createContext<TranscriptsData | null>(null)
+// Apart from the list, so that a start redraws only what shows one.
+const TranscriptStartsContext = createContext<ReturnType<typeof useStartTranscript> | null>(null)
 
 /**
  * Deletes a project with everything in it, which changes both lists. The rows
@@ -102,6 +105,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     projects: projectData.reloads,
     transcripts: transcriptData.reloads,
   })
+  const { starting, startTranscript } = useStartTranscript(transcriptData.refetch)
+  const startsValue = useMemo(() => ({ starting, startTranscript }), [starting, startTranscript])
   const authPending = !ready && !userId
   const projectsValue = useProjectsDataValue(projectData, deleteProject, authPending)
   const transcriptsValue = useTranscriptsDataValue(transcriptData, connectionStatus, authPending)
@@ -109,7 +114,9 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
   return (
     <ProjectsDataContext.Provider value={projectsValue}>
       <TranscriptsDataContext.Provider value={transcriptsValue}>
-        {children}
+        <TranscriptStartsContext.Provider value={startsValue}>
+          {children}
+        </TranscriptStartsContext.Provider>
       </TranscriptsDataContext.Provider>
     </ProjectsDataContext.Provider>
   )
@@ -124,5 +131,12 @@ export function useProjectsData(): ProjectsData {
 export function useTranscriptsData(): TranscriptsData {
   const value = useContext(TranscriptsDataContext)
   if (!value) throw new Error('useTranscriptsData must be used within ProjectsProvider')
+  return value
+}
+
+/** Which transcripts are being started, and how to start one, on any page. */
+export function useTranscriptStarts() {
+  const value = useContext(TranscriptStartsContext)
+  if (!value) throw new Error('useTranscriptStarts must be used within ProjectsProvider')
   return value
 }

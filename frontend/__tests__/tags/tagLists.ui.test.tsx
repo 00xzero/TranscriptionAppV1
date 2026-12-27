@@ -13,7 +13,7 @@ import {
   renameTag,
 } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
-import { makeProject, makeTranscript, projectProviderData, transcriptProviderData } from '../projects/fixtures'
+import { makeProject, makeTranscript, NOTHING_STARTING, projectProviderData, transcriptProviderData } from '../projects/fixtures'
 
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
 vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
@@ -23,6 +23,7 @@ const mockUseTranscriptsData = vi.fn()
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
+  useTranscriptStarts: () => NOTHING_STARTING,
 }))
 vi.mock('next/navigation', async () => ({
   useParams: () => ({ projectId: 'current' }),

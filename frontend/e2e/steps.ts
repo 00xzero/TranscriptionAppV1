@@ -68,6 +68,15 @@ export async function newProject(page: Page, name: string) {
   await expect(dialog).toBeHidden()
 }
 
+/** A transcript in All Transcripts or Unfiled. */
+export const transcriptRow = (page: Page, title: string) => page.getByRole('row').filter({ hasText: title })
+
+/** Opens the box behind a row's Failed, which says why. */
+export async function openFailure(page: Page, title: string) {
+  await page.getByRole('button', { name: `Failed: ${title}. Why?` }).click()
+  return page.getByRole('dialog', { name: 'Why it failed' })
+}
+
 /** From a list the transcript is in. */
 export async function moveTranscript(page: Page, title: string, project: string) {
   await page.getByRole('button', { name: `More options for ${title}` }).click()
