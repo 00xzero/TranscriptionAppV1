@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { db, expect, signIn, test } from '../../fixtures'
-import { openCapture, openTranscript, startRecording, storedSound, transcriptId } from '../../steps'
+import { openCapture, openTranscript, startRecording, storedSound, transcriptId, upload } from '../../steps'
 
 /** More than a fragment: the shortest recording these tests make is a few seconds. */
 const SECONDS_OF_AUDIO = 5_000
@@ -27,6 +27,22 @@ test('a recording becomes a transcript to read', async ({ page, account }) => {
   await openTranscript(page, id)
   // Drawn from the sound itself, so it could be read.
   await expect(page.getByRole('slider', { name: 'Audio waveform' })).toBeVisible()
+})
+
+test('after an upload with Speechmatics a recording uses another engine and says so, and the upload choice stays', async ({ page, account }) => {
+  await upload(page, 'Uploaded', undefined, 'Speechmatics Enhanced')
+  await transcriptId(account, 'Uploaded')
+
+  const dialog = await openCapture(page, 'Record Audio')
+  await expect(dialog.getByText(/uploads only\. This recording will use Deepgram Nova-3\./)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await startRecording(page, 'Recorded')
+  await expect.poll(() => seconds(page)).toBeGreaterThanOrEqual(2)
+  await page.getByRole('button', { name: 'Stop & transcribe' }).click()
+  await transcriptId(account, 'Recorded')
+  expect((await account.engineJobs()).map(({ engine }) => engine)).toEqual(['speechmatics', 'deepgram'])
+
+  await expect((await openCapture(page)).getByRole('button', { name: /^Advanced/ })).toContainText('Speechmatics Enhanced')
 })
 
 async function crash(page: Page) {

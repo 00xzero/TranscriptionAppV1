@@ -112,6 +112,13 @@ describe('Settings', () => {
     expect(stored()).toMatchObject({ dateFormat: 'day-first', timeFormat: '24-hour' })
   })
 
+  it('says that recordings start with another engine when the default takes only uploads', async () => {
+    localStorage.setItem(preferencesKey(me), JSON.stringify({ rememberLastOptions: false, defaultEngine: 'speechmatics' }))
+    render(<Page />)
+    await openSection('Transcription')
+    expect(screen.getByText('Speechmatics is for uploads only. Recordings start with Deepgram Nova-3 instead.')).toBeInTheDocument()
+  })
+
   it('greys out the default options while the last ones are remembered', async () => {
     render(<Page />)
     await openSection('Transcription')

@@ -41,6 +41,13 @@ describe('why a transcription has not come back', () => {
     expect(answer).toContain('the timeout job fetches it')
   })
 
+  test('Speechmatics names only the tries that failed, so its callback is not called lost', () => {
+    const answer = diagnose({ ...running, engine: 'speechmatics' }, known({ code: 404 }))
+    expect(answer).toContain('At least one try at its callback failed')
+    expect(answer).not.toContain('never got through')
+    expect(answer).toContain('the timeout job fetches it')
+  })
+
   test('an engine that does not say whether it called back is not accused of either', () => {
     expect(diagnose({ ...running, engine: 'soniox' }, known({}))).toContain('does not say whether it called us back')
     const answer = diagnose({ ...running, engine: 'assemblyai' }, known({}))

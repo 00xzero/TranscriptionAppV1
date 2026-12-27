@@ -1,0 +1,44 @@
+{
+  "format": "2.9",
+  "job": {
+    "created_at": "2026-12-27T15:59:51.481Z",
+    "data_name": "",
+    "duration": 3,
+    "id": "job-1"
+  },
+  "metadata": {
+    "created_at": "2026-12-27T15:59:51.771817Z",
+    "language_pack_info": {
+      "language_description": "Omnilingual",
+      "per_language_word_delimiters": {
+        "ja": ""
+      },
+      "per_language_writing_direction": {
+        "ja": "left-to-right"
+      },
+      "word_delimiter": " "
+    },
+    "orchestrator_version": "2026.12.11+6db3b978cc+1.20.0",
+    "transcription_config": {
+      "diarization": "speaker",
+      "language": "multi",
+      "model": "melia-1",
+      "operating_point": "melia-1"
+    },
+    "type": "transcription"
+  },
+  "results": [
+    {"alternatives": [{"confidence": 1, "content": "おはよう", "language": "ja", "speaker": "S1"}], "end_time": 0.45, "start_time": 0.01, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "ござい", "language": "ja", "speaker": "S1"}], "end_time": 0.87, "start_time": 0.45, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "ます", "language": "ja", "speaker": "S1"}], "end_time": 1.24, "start_time": 0.87, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "。", "language": "ja", "speaker": "S1"}], "attaches_to": "previous", "end_time": 1.24, "is_eos": true, "start_time": 1.24, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "今日", "language": "ja", "speaker": "S1"}], "end_time": 1.76, "start_time": 1.48, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "は", "language": "ja", "speaker": "S1"}], "end_time": 2.22, "start_time": 1.76, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "天気", "language": "ja", "speaker": "S1"}], "end_time": 2.66, "start_time": 2.24, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "が", "language": "ja", "speaker": "S1"}], "end_time": 2.8, "start_time": 2.66, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "いい", "language": "ja", "speaker": "S1"}], "end_time": 3, "start_time": 2.8, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "です", "language": "ja", "speaker": "S1"}], "end_time": 3.29, "start_time": 3.01, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "ね", "language": "ja", "speaker": "S1"}], "end_time": 3.63, "start_time": 3.31, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "。", "language": "ja", "speaker": "S1"}], "attaches_to": "previous", "end_time": 3.63, "is_eos": true, "start_time": 3.63, "type": "punctuation"}
+  ]
+}

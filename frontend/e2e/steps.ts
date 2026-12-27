@@ -11,7 +11,8 @@ export const FIRST_LINE = 'Good morning, everyone. Thanks for joining so early.'
 export async function openCapture(page: Page, tab: 'Upload Audio' | 'Record Audio' = 'Upload Audio') {
   await page.getByRole('button', { name: 'Open capture modal' }).click()
   const dialog = page.getByRole('dialog', { name: 'Capture' })
-  if (tab === 'Record Audio') await dialog.getByRole('tab', { name: tab }).click()
+  // It opens on the tab last used.
+  await dialog.getByRole('tab', { name: tab }).click()
   return dialog
 }
 

@@ -30,6 +30,8 @@ describe('classifyStartError', () => {
     expect(classify('AssemblyAI API error: 400 - {"error":"keyterms_prompt is not valid"}', 'assemblyai')).toEqual({
       type: 'keyterm_error', message: 'There was an issue with your key terms. Please review and try again.',
     })
+    expect(classify('Speechmatics API error: 400 - Job rejected: transcription_config.additional_vocab: each word can be at most 32 characters', 'speechmatics').type)
+      .toBe('keyterm_error')
   })
 
   test.each([
@@ -55,6 +57,7 @@ describe('engineFailureMessage', () => {
     ['Bad Request: failed to process audio: corrupt or unsupported data'],
     ['Transcoding failed. File type application/octet-stream (data) may be unsupported.'],
     ['Audio could not be decoded'],
+    ['error getting audio duration'],
   ])('a file the engine could not read: %s', (reason) => {
     expect(engineFailureMessage('deepgram', reason)).toBe(
       "Deepgram couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again."

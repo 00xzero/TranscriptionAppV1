@@ -16,6 +16,10 @@ const ENGINES = [
     name: 'ElevenLabs',
     text: 'Its servers are in the United States. We ask it to delete its copy after we save the result; its backups can hold it for up to 30 days more, and its logs may keep some of it.',
   },
+  {
+    name: 'Speechmatics',
+    text: 'We use its EU servers, and ask it to delete its copy after we save the result.',
+  },
 ]
 
 export function PrivacySection() {
@@ -36,7 +40,7 @@ export function PrivacySection() {
               <div className="py-3">
                 <dt className="text-sm text-foreground">Retries and deletion</dt>
                 <dd className="mt-0.5 text-[13px] leading-snug text-muted">
-                  Soniox and AssemblyAI normally keep a copy for 30 days unless it is deleted sooner. ElevenLabs gives no time limit. We may leave one there for a retry. Deleting a transcript removes its audio and results from Olivetti. Deleting can take a while. A record of a failure can stay for 30 days.
+                  Soniox and AssemblyAI normally keep a copy for 30 days unless it is deleted sooner. Speechmatics keeps one for 7 days. ElevenLabs gives no time limit. We may leave one there for a retry. Deleting a transcript removes its audio and results from Olivetti. Deleting can take a while. A record of a failure can stay for 30 days.
                 </dd>
               </div>
             </dl>

@@ -119,6 +119,10 @@ export function diagnose(job: JobFacts, report: EngineReport): string {
         return `${outcome} Its callback has not got through${tries} (${explainCode(code)}). It may still be trying.${lostStart}${stored}`;
     }
     const next = known.status === "error" || job.stored ? "" : ` ${afterLostCallback(job.engine)}`;
+    if (job.engine === "speechmatics") {
+        // It lists the tries that failed, never one that got through.
+        return `${outcome} At least one try at its callback failed (${explainCode(code)}); a later one may have got through.${next}${lostStart}${stored}`;
+    }
     return `${outcome} Its callback never got through${tries}: ${explainCode(code)}.${next}${lostStart}${stored}`;
 }
 

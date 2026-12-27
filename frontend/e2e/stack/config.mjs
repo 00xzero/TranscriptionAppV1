@@ -23,7 +23,7 @@ export const LOGS = path.join(STATE, 'logs')
 
 export const WEBHOOK_SECRET = 'e2e0'.repeat(10)
 /** One each, so a request carrying another engine's key is refused. */
-export const ENGINE_KEYS = { deepgram: 'e2e-deepgram', soniox: 'e2e-soniox', assemblyai: 'e2e-assemblyai', elevenlabs: 'e2e-elevenlabs' }
+export const ENGINE_KEYS = { deepgram: 'e2e-deepgram', soniox: 'e2e-soniox', assemblyai: 'e2e-assemblyai', elevenlabs: 'e2e-elevenlabs', speechmatics: 'e2e-speechmatics' }
 /** ElevenLabs calls back to an address kept in its account, named by this. */
 export const ELEVENLABS_WEBHOOK_ID = 'e2e-webhook'
 
@@ -58,6 +58,9 @@ export function appEnv({ anonKey, serviceKey }) {
     ELEVENLABS_API_KEY: ENGINE_KEYS.elevenlabs,
     ELEVENLABS_WEBHOOK_ID,
     ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    SPEECHMATICS_API_URL: `${FAKES_URL}/speechmatics/v2`,
+    SPEECHMATICS_API_KEY: ENGINE_KEYS.speechmatics,
+    SPEECHMATICS_WEBHOOK_SECRET: WEBHOOK_SECRET,
     NEXT_TELEMETRY_DISABLED: '1',
   }
 }

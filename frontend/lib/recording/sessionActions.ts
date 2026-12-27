@@ -70,7 +70,7 @@ import { meetsEmptyFloor, shouldAutoStop } from './sizeBudget'
 import { randomId } from '@/lib/ids'
 import { calendarDay } from '@/core/transcripts/meeting-date'
 import { resolveTranscriptionOptions } from '@/contracts/transcription-options'
-import { ENGINE_CAPABILITIES } from '@/core/transcription/engines/capabilities'
+import { ENGINE_CAPABILITIES, engineChoice, recordingRefusal } from '@/core/transcription/engines/capabilities'
 
 export class RecordingAlreadyActiveError extends Error {
   readonly code = 'recording_already_active' as const
@@ -122,6 +122,12 @@ export async function attachAndStart(params: AttachAndStartParams): Promise<void
 }
 
 async function startRecording(params: AttachAndStartParams): Promise<void> {
+  // The capture dialog never offers one of these. Refused before anything is
+  // recorded, since the database wouldn't take the recording afterwards.
+  const transcriptionOptions = resolveTranscriptionOptions(params.transcriptionOptions)
+  const refusal = recordingRefusal(transcriptionOptions)
+  if (refusal) throw new Error(refusal)
+
   const { userId } = getIdentity()
   const cleanup = waitForTerminalCleanup()
   if (cleanup && !(await cleanup)) {
@@ -167,7 +173,6 @@ async function startRecording(params: AttachAndStartParams): Promise<void> {
   // Distinct from sessionId: the user-scoped upload idempotency key. Generated at
   // start so a session that crashes before stop still carries its dedup key.
   const uploadIntentId = randomId('sess-')
-  const transcriptionOptions = resolveTranscriptionOptions(params.transcriptionOptions)
   const durationLimit = ENGINE_CAPABILITIES[transcriptionOptions.engine].maxDurationSeconds
 
   // Phase 4: take the global per-browser owner lock first. If another same-browser

@@ -325,6 +325,17 @@ describe('POST /api/transcripts', () => {
     expect(transcripts.insertMock).not.toHaveBeenCalled()
   })
 
+  test.each([['en', undefined], ['multi', 'melia-1']])('refuses a recording with Speechmatics (%s) and says why', async (language, model) => {
+    const transcripts = makeTranscriptTable({ insertResults: [] })
+    const res = await postTranscript(transcripts, {
+      filename: 'recording.webm', capture_source: 'recording',
+      transcription_options: { engine: 'speechmatics', model, language, detect_speakers: true, keep_filler_words: false, mask_profanity: false },
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/is for uploads only\. Choose another engine to record\.$/)
+    expect(transcripts.insertMock).not.toHaveBeenCalled()
+  })
+
   test.each(['es', 'multi'])('records filler words off for %s, where Deepgram is never asked for them', async (language) => {
     const transcripts = makeTranscriptTable({
       insertResults: [{ data: makeRow(), error: null }],

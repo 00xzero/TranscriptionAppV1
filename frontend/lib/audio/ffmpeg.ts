@@ -15,6 +15,7 @@ import { lookup } from 'node:dns/promises'
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg'
 import ffprobeInstaller from '@ffprobe-installer/ffprobe'
 import { pickAudioTracks, TARGET_KBPS, type SourceProbe } from '@/core/media/prepare-policy'
+import { withoutAddresses } from '@/core/transcription/diagnosis'
 import { readPositiveIntEnv } from '@/lib/env'
 
 export const FFMPEG_PATH = ffmpegInstaller.path
@@ -147,6 +148,9 @@ function runToCompletion(
     })
 }
 
+/** What the program said, for an error. It quotes the address it was given, which can be a signed link. */
+const reported = (stderr: string) => withoutAddresses(stderr).slice(0, 500)
+
 type FfprobeJson = {
     streams?: Array<Record<string, unknown>>
     format?: Record<string, unknown>
@@ -162,7 +166,7 @@ async function runFfprobeJson(resolved: string, args: string[], timeoutMs: numbe
         timeoutMs
     )
     if (code !== 0) {
-        throw new Error(`ffprobe exited with code ${code}: ${stderr.slice(0, 500)}`)
+        throw new Error(`ffprobe exited with code ${code}: ${reported(stderr)}`)
     }
     try {
         return JSON.parse(stdout)
@@ -221,7 +225,7 @@ async function probeDurationFromPackets(
     )
     if (buffered) ingestLine(buffered)
     if (code !== 0) {
-        throw new Error(`ffprobe packets exited with code ${code}: ${stderr.slice(0, 500)}`)
+        throw new Error(`ffprobe packets exited with code ${code}: ${reported(stderr)}`)
     }
     if (!Number.isFinite(lastDurationEnd) || lastDurationEnd <= 0) {
         throw new Error('ffprobe packets returned no usable duration')
@@ -379,7 +383,9 @@ export async function probeSourceMedia(input: string): Promise<SourceProbe> {
     if (pictureCount > 0 && first && !hasVideo && audioBitRate === null) {
         attachedPictureBytes = await probePictureBytes(resolved, pictureCount, timeoutMs).catch(() => null)
     }
+    const formatName = parsed.format?.format_name
     return {
+        formatName: typeof formatName === 'string' ? formatName : null,
         audioStreamCount: audio.length,
         tracks,
         trackRule,
@@ -464,6 +470,6 @@ export async function prepareAudioFile(
     ]
     const { code, stderr } = await runToCompletion('ffmpeg-prepare', FFMPEG_PATH, args, opts.timeoutMs)
     if (code !== 0) {
-        throw new Error(`ffmpeg exited with code ${code}: ${stderr.slice(0, 500)}`)
+        throw new Error(`ffmpeg exited with code ${code}: ${reported(stderr)}`)
     }
 }

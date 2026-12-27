@@ -5,6 +5,7 @@
  */
 
 import {
+    DEFAULT_TRANSCRIPTION_OPTIONS,
     TRANSCRIPTION_ENGINES,
     TRANSCRIPTION_ENGINE_BRANDS,
     TRANSCRIPTION_ENGINE_LABELS,
@@ -17,6 +18,7 @@ import {
     type TranscriptionModel,
     type TranscriptionOptions,
 } from "@/contracts/transcription-options";
+import { formatLabel, isFormat } from "@/core/media/formats";
 
 /** What a person picks: an engine, meaning its main model, or one of the other models. */
 export type EngineChoice = TranscriptionEngine | TranscriptionModel;
@@ -27,18 +29,21 @@ type ChosenLanguage = Pick<TranscriptionOptions, "engine" | "model" | "language"
 /** The choices in the order they are listed: each engine, then its other models. */
 export const ENGINE_CHOICES: readonly EngineChoice[] = [
     "deepgram", "nova-3-medical", "nova-3-pharma", "whisper-large", "soniox", "assemblyai", "universal-2", "elevenlabs",
+    "speechmatics", "melia-1",
 ];
 
 /** What an engine asks of a single key term: one that breaks a rule makes it refuse the whole request. */
 export interface KeyTermRules {
-    maxWords: number;
-    maxCharacters: number;
+    maxWords?: number;
+    maxCharacters?: number;
+    /** The longest any one word in it may be. */
+    maxWordCharacters?: number;
     /** Characters it refuses. */
-    forbidden: string;
+    forbidden?: string;
 }
 
 export interface EngineCapabilities {
-    /** Languages offered with it. Always English, which a choice falls back to. */
+    /** Languages offered with it. A choice falls back to English, or to the first where it lacks that. */
     languages: readonly TranscriptionLanguage[];
     /** Whether it tells speakers apart. */
     speakers: boolean;
@@ -56,6 +61,10 @@ export interface EngineCapabilities {
     profanityLanguages: readonly TranscriptionLanguage[];
     /** The longest audio the engine accepts, or null for no limit of its own. */
     maxDurationSeconds: number | null;
+    /** Not offered for recordings made in the browser, whatever format the browser records in. */
+    uploadsOnly?: true;
+    /** The kinds of file it reads, by ffprobe's names; left out when it reads all we take. */
+    acceptedFormats?: readonly string[];
 }
 
 const allBut = (...left: TranscriptionLanguage[]) => TRANSCRIPTION_LANGUAGES.filter((language) => !left.includes(language));
@@ -85,6 +94,24 @@ const ASSEMBLYAI: EngineCapabilities = {
     profanityLanguages: allBut("ru"),
     // Ten hours per file.
     maxDurationSeconds: 10 * 3600,
+};
+
+const SPEECHMATICS: EngineCapabilities = {
+    // Only Melia follows several languages.
+    languages: allBut("multi"),
+    speakers: true,
+    keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+    maxKeyTermWords: null,
+    fillerWordLanguages: allBut("multi", "ja"),
+    // In Japanese it left them in when asked to drop them.
+    fillerWordsAlwaysKeptLanguages: ["ja"],
+    // It only marks swear words, and in three languages.
+    profanityLanguages: [],
+    maxDurationSeconds: null,
+    uploadsOnly: true,
+    // Its own list, which says nothing else is supported. It refuses a WebM as
+    // browsers record it, with no length inside.
+    acceptedFormats: ["wav", "mp3", "aac", "ogg", "mpeg", "amr", "mp4", "flac"],
 };
 
 export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
@@ -143,6 +170,16 @@ export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
         // Fifteen hours per file.
         maxDurationSeconds: 15 * 3600,
     },
+    speechmatics: SPEECHMATICS,
+    "melia-1": {
+        ...SPEECHMATICS,
+        languages: ["multi"],
+        // Over this it refuses the whole request.
+        keyTermRules: { maxWordCharacters: 32 },
+        // It never writes them, whatever it is asked.
+        fillerWordLanguages: [],
+        fillerWordsAlwaysKeptLanguages: [],
+    },
 };
 
 /** The choice these options stand for. */
@@ -161,9 +198,15 @@ export function engineOfChoice(choice: EngineChoice): ChosenEngine {
         : { engine: choice, model: undefined };
 }
 
-/** This language with that choice, or English where it can't follow it. */
+/** This language with that choice, or where it can't follow it, English or else what it can. */
 export function languageForChoice(choice: EngineChoice, language: TranscriptionLanguage): TranscriptionLanguage {
-    return ENGINE_CAPABILITIES[choice].languages.includes(language) ? language : "en";
+    const { languages } = ENGINE_CAPABILITIES[choice];
+    return [language, "en" as const].find((wanted) => languages.includes(wanted)) ?? languages[0];
+}
+
+/** The options with this engine or model instead, in a language it can follow. */
+export function withChoice(options: TranscriptionOptions, choice: EngineChoice): TranscriptionOptions {
+    return { ...options, ...engineOfChoice(choice), language: languageForChoice(choice, options.language) };
 }
 
 export function choiceLabel(choice: EngineChoice): string {
@@ -186,6 +229,7 @@ export function capabilitiesOf(options: ChosenEngine): EngineCapabilities {
 const ENGINE_MODEL_NAMES: Partial<Record<TranscriptionEngine, Record<string, string>>> = {
     soniox: { "stt-async-v6": "v6", "stt-async-v5": "v5" },
     assemblyai: { "assemblyai-stt-3-7": "STT-3.7", "universal-3-5-pro": "Universal-3.5 Pro" },
+    speechmatics: { enhanced: "Enhanced" },
 };
 
 /**
@@ -199,6 +243,26 @@ export function engineLabel(engine: TranscriptionEngine, model?: string | null):
     return name ? `${TRANSCRIPTION_ENGINE_BRANDS[engine]} ${name}` : TRANSCRIPTION_ENGINE_LABELS[engine];
 }
 
+/** Whether a recording made in the browser can be transcribed with it. */
+export function canRecordWith(options: ChosenEngine): boolean {
+    return !capabilitiesOf(options).uploadsOnly;
+}
+
+/** Why a recording made in the browser can't be transcribed with this; null when it can. */
+export function recordingRefusal(options: ChosenEngine): string | null {
+    return canRecordWith(options) ? null : `${choiceLabel(engineChoice(options))} is for uploads only. Choose another engine to record.`;
+}
+
+/**
+ * The options a recording starts with: these, unless their engine takes only
+ * uploads. Then the ones last recorded with, or these with the default engine.
+ */
+export function optionsForRecording(options: TranscriptionOptions, lastRecorded: TranscriptionOptions | null): TranscriptionOptions {
+    if (canRecordWith(options)) return options;
+    if (lastRecorded && canRecordWith(lastRecorded)) return lastRecorded;
+    return withChoice(options, DEFAULT_TRANSCRIPTION_OPTIONS.engine);
+}
+
 /** Whether speakers can be told apart. */
 export function speakersApply(options: ChosenEngine): boolean {
     return capabilitiesOf(options).speakers;
@@ -210,22 +274,23 @@ export function keyTermsApply(options: ChosenLanguage): boolean {
 }
 
 const wordsIn = (term: string) => term.trim().split(/\s+/).length;
+// Counted as ElevenLabs and Speechmatics do: an emoji is one character.
+const charactersIn = (text: string) => [...text].length;
 
-function keepsTo(rules: KeyTermRules | undefined, term: string): boolean {
-    // Counted as ElevenLabs does: an emoji is one character, and so is any run of spaces.
-    const characters = [...term.trim().replace(/\s+/g, " ")].length;
-    return !rules || (
-        wordsIn(term) <= rules.maxWords
-        && characters <= rules.maxCharacters
-        && ![...rules.forbidden].some((character) => term.includes(character))
-    );
+function keepsTo({ maxWords, maxCharacters, maxWordCharacters, forbidden }: KeyTermRules, term: string): boolean {
+    const words = term.trim().split(/\s+/);
+    return words.length <= (maxWords ?? Infinity)
+        // Any run of spaces is one character.
+        && charactersIn(words.join(" ")) <= (maxCharacters ?? Infinity)
+        && words.every((word) => charactersIn(word) <= (maxWordCharacters ?? Infinity))
+        && ![...(forbidden ?? "")].some((character) => term.includes(character));
 }
 
 /** The key terms the engine is given: every one it takes, or the first ones that fit. */
 export function keyTermsUsed(options: ChosenLanguage, keyTerms: readonly string[]): string[] {
     if (!keyTermsApply(options)) return [];
     const { maxKeyTermWords, keyTermRules } = capabilitiesOf(options);
-    const taken = keyTerms.filter((term) => keepsTo(keyTermRules, term));
+    const taken = keyTerms.filter((term) => !keyTermRules || keepsTo(keyTermRules, term));
     const limit = maxKeyTermWords ?? Infinity;
     let words = 0;
     const firstOver = taken.findIndex((term) => (words += wordsIn(term)) > limit);
@@ -274,19 +339,53 @@ function formatLength(totalMinutes: number): string {
     return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
 
+/** What media preparation found out about a file; null for what it couldn't tell. */
+interface FileFacts {
+    durationSeconds: number | null;
+    /** ffprobe's name for its kind. */
+    formatName: string | null;
+}
+
+const takesLength = ({ maxDurationSeconds: limit }: EngineCapabilities, { durationSeconds }: FileFacts) =>
+    limit === null || durationSeconds === null || durationSeconds <= limit;
+
+const takesFormat = ({ acceptedFormats }: EngineCapabilities, { formatName }: FileFacts) =>
+    !acceptedFormats || formatName === null || isFormat(formatName, acceptedFormats);
+
+/**
+ * What would take this file in this language, for one whose own engine can't:
+ * of each engine, its first such model. A transcript's engine is fixed, so
+ * another one means uploading again.
+ */
+function adviceForAnother({ language }: ChosenLanguage, file: FileFacts): string {
+    const others = TRANSCRIPTION_ENGINES
+        .map((engine) => ENGINE_CHOICES.find((choice) => {
+            const capabilities = ENGINE_CAPABILITIES[choice];
+            return engineOfChoice(choice).engine === engine && capabilities.languages.includes(language)
+                && takesLength(capabilities, file) && takesFormat(capabilities, file);
+        }))
+        .filter((choice) => choice !== undefined)
+        .map(choiceLabel);
+    return others.length > 0 ? ` Upload it again and choose ${orList.format(others)}.` : "";
+}
+
+/**
+ * Why this engine can't read this kind of file, for the person who chose it;
+ * null when it can, or when the kind isn't known.
+ */
+export function engineFormatRefusal(options: ChosenLanguage, file: FileFacts): string | null {
+    if (file.formatName === null || takesFormat(capabilitiesOf(options), file)) return null;
+    return `${TRANSCRIPTION_ENGINE_BRANDS[options.engine]} can't read ${formatLabel(file.formatName)}.${adviceForAnother(options, file)}`;
+}
+
 /**
  * Why this engine can't take audio this long, for the person who chose it; null
  * when it can (or the engine sets no limit).
  */
-export function engineLengthRefusal(options: ChosenEngine, durationSeconds: number): string | null {
+export function engineLengthRefusal(options: ChosenLanguage, file: FileFacts): string | null {
+    const { durationSeconds } = file;
     const limit = capabilitiesOf(options).maxDurationSeconds;
-    if (limit === null || durationSeconds <= limit) return null;
-    // A transcript's engine is fixed, so another one means uploading again.
-    const others = TRANSCRIPTION_ENGINES.filter((other) => {
-        const otherLimit = ENGINE_CAPABILITIES[other].maxDurationSeconds;
-        return otherLimit === null || durationSeconds <= otherLimit;
-    }).map((other) => TRANSCRIPTION_ENGINE_LABELS[other]);
-    const advice = others.length > 0 ? ` Upload it again and choose ${orList.format(others)}.` : "";
+    if (limit === null || durationSeconds === null || durationSeconds <= limit) return null;
     // The file's length rounds up, so it never reads as no longer than the limit.
-    return `${choiceLabel(engineChoice(options))} accepts audio up to ${formatLength(limit / 60)}; this file is ${formatLength(Math.ceil(durationSeconds / 60))}.${advice}`;
+    return `${choiceLabel(engineChoice(options))} accepts audio up to ${formatLength(limit / 60)}; this file is ${formatLength(Math.ceil(durationSeconds / 60))}.${adviceForAnother(options, file)}`;
 }

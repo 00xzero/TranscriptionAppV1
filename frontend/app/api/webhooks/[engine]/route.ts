@@ -1,6 +1,6 @@
 /**
  * The callback route of every engine whose result is fetched (Soniox,
- * AssemblyAI, ElevenLabs). Deepgram's callback brings the whole result, so it has a route
+ * AssemblyAI, ElevenLabs, Speechmatics). Deepgram's callback brings the whole result, so it has a route
  * of its own beside this one.
  *
  * What differs between engines, how a callback proves it is genuine and where
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { data: jobId } = UuidSchema.safeParse(contents.jobId);
   if (!transcriptId || !jobId || !requestId || !status) {
     console.warn(`${log} Malformed callback`, { transcriptId: !!transcriptId, jobId: !!jobId, requestId: !!requestId, status: !!status });
-    await recordCallbackTrouble(engine, { transcriptId, jobId, requestId }, received.body === undefined
+    await recordCallbackTrouble(engine, { transcriptId, jobId, requestId }, received.rawBody !== "" && received.body === undefined
       ? "The callback's body is not JSON"
       : "The callback's address or body is not one we know");
     return NextResponse.json({ error: "Invalid payload structure" }, { status: 400 });

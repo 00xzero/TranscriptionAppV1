@@ -60,8 +60,33 @@ FROM (VALUES
   ('elevenlabs', NULL, 'ja', true, false, false, false),
   ('elevenlabs', NULL, 'en', true, true, true, false),
   ('elevenlabs', 'universal-2', 'en', true, true, false, false),
+  ('speechmatics', NULL, 'en', true, true, false, true),
+  ('speechmatics', NULL, 'hi', false, false, false, true),
+  ('speechmatics', NULL, 'ja', true, true, false, true),
+  ('speechmatics', NULL, 'ja', true, false, false, false),
+  ('speechmatics', NULL, 'multi', true, false, false, false),
+  ('speechmatics', NULL, 'en', true, true, true, false),
+  ('speechmatics', 'melia-1', 'multi', true, false, false, true),
+  ('speechmatics', 'melia-1', 'multi', true, true, false, false),
+  ('speechmatics', 'melia-1', 'en', true, false, false, false),
+  ('deepgram', 'melia-1', 'multi', true, false, false, false),
+  ('soniox', NULL, 'multi', true, false, false, true),
   ('revoice', NULL, 'en', true, false, false, false)
 ) AS cases (engine, model, language, speakers, fillers, mask, expected);
+
+-- Speechmatics takes uploads only; the others take recordings too.
+CREATE FUNCTION pg_temp.captured(p_engine text, p_source text) RETURNS boolean LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.transcripts (user_id, title, engine, capture_source)
+  VALUES ('f1000000-0000-4000-8000-000000000001', 'Captured', p_engine, p_source);
+  RETURN true;
+EXCEPTION WHEN check_violation THEN RETURN false;
+END;
+$$;
+SELECT pg_temp.assert_true(
+  pg_temp.captured('speechmatics', 'file') AND pg_temp.captured('speechmatics', NULL) AND pg_temp.captured('elevenlabs', 'recording'),
+  'an upload with Speechmatics and a recording with another engine are accepted');
+SELECT pg_temp.assert_true(NOT pg_temp.captured('speechmatics', 'recording'), 'a recording with Speechmatics is refused');
 
 ROLLBACK;
 SELECT 'transcription models smoke test passed' AS result;

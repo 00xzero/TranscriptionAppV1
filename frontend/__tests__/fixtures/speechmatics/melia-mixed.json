@@ -1,0 +1,69 @@
+{
+  "format": "2.9",
+  "job": {
+    "created_at": "2026-12-27T15:59:51.699Z",
+    "data_name": "",
+    "duration": 12,
+    "id": "job-1"
+  },
+  "metadata": {
+    "created_at": "2026-12-27T15:59:52.075555Z",
+    "language_pack_info": {
+      "language_description": "Omnilingual",
+      "per_language_word_delimiters": {
+        "en": " ",
+        "es": " "
+      },
+      "per_language_writing_direction": {
+        "en": "left-to-right",
+        "es": "left-to-right"
+      },
+      "word_delimiter": " "
+    },
+    "orchestrator_version": "2026.12.11+6db3b978cc+1.20.0",
+    "transcription_config": {
+      "diarization": "speaker",
+      "language": "multi",
+      "model": "melia-1",
+      "operating_point": "melia-1"
+    },
+    "type": "transcription"
+  },
+  "results": [
+    {"alternatives": [{"confidence": 1, "content": "Good", "language": "en", "speaker": "S1"}], "end_time": 0.16, "start_time": 0.02, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "morning", "language": "en", "speaker": "S1"}], "end_time": 0.61, "start_time": 0.16, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "en", "speaker": "S1"}], "attaches_to": "previous", "end_time": 0.61, "is_eos": true, "start_time": 0.61, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "I", "language": "en", "speaker": "S1"}], "end_time": 1.46, "start_time": 1.35, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "wanted", "language": "en", "speaker": "S1"}], "end_time": 1.86, "start_time": 1.48, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "to", "language": "en", "speaker": "S1"}], "end_time": 2.02, "start_time": 1.86, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "ask", "language": "en", "speaker": "S1"}], "end_time": 2.31, "start_time": 2.03, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "about", "language": "en", "speaker": "S1"}], "end_time": 2.57, "start_time": 2.31, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "the", "language": "en", "speaker": "S1"}], "end_time": 2.69, "start_time": 2.59, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "damn", "language": "en", "speaker": "S1"}], "end_time": 2.95, "start_time": 2.7, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "metformin", "language": "en", "speaker": "S1"}], "end_time": 3.56, "start_time": 2.96, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "dosage", "language": "en", "speaker": "S1"}], "end_time": 4.01, "start_time": 3.57, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "for", "language": "en", "speaker": "S1"}], "end_time": 4.18, "start_time": 4.01, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "Mr", "language": "en", "speaker": "S1"}], "end_time": 4.48, "start_time": 4.2, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "en", "speaker": "S1"}], "attaches_to": "previous", "end_time": 4.48, "is_eos": true, "start_time": 4.48, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "Quintessa", "language": "en", "speaker": "S1"}], "end_time": 5.19, "start_time": 4.52, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "en", "speaker": "S1"}], "attaches_to": "previous", "end_time": 5.19, "is_eos": true, "start_time": 5.19, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "Buenos", "language": "es", "speaker": "S1"}], "end_time": 5.82, "start_time": 5.41, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "días", "language": "es", "speaker": "S1"}], "end_time": 6.3, "start_time": 5.84, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "es", "speaker": "S1"}], "attaches_to": "previous", "end_time": 6.3, "is_eos": true, "start_time": 6.3, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "El", "language": "es", "speaker": "S1"}], "end_time": 6.73, "start_time": 6.48, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "paciente", "language": "es", "speaker": "S1"}], "end_time": 7.39, "start_time": 6.73, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "toma", "language": "es", "speaker": "S1"}], "end_time": 7.69, "start_time": 7.4, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "la", "language": "es", "speaker": "S1"}], "end_time": 7.91, "start_time": 7.69, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "medicina", "language": "es", "speaker": "S1"}], "end_time": 8.42, "start_time": 7.91, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "cada", "language": "es", "speaker": "S1"}], "end_time": 8.72, "start_time": 8.44, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "mañana", "language": "es", "speaker": "S1"}], "end_time": 9.36, "start_time": 8.72, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "es", "speaker": "S1"}], "attaches_to": "previous", "end_time": 9.36, "is_eos": true, "start_time": 9.36, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "Dobroe", "language": "es", "speaker": "S1"}], "end_time": 10.05, "start_time": 9.61, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "utro", "language": "es", "speaker": "S1"}], "end_time": 10.4, "start_time": 10.05, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ",", "language": "es", "speaker": "S1"}], "attaches_to": "previous", "end_time": 10.4, "is_eos": false, "start_time": 10.4, "type": "punctuation"},
+    {"alternatives": [{"confidence": 1, "content": "сегодня", "language": "es", "speaker": "S1"}], "end_time": 11.15, "start_time": 10.63, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "хорошая", "language": "es", "speaker": "S1"}], "end_time": 11.63, "start_time": 11.15, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": "pogoda", "language": "es", "speaker": "S1"}], "end_time": 12.13, "start_time": 11.63, "type": "word"},
+    {"alternatives": [{"confidence": 1, "content": ".", "language": "es", "speaker": "S1"}], "attaches_to": "previous", "end_time": 12.13, "is_eos": true, "start_time": 12.13, "type": "punctuation"}
+  ]
+}
