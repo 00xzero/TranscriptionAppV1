@@ -1,4 +1,6 @@
 import type { Project, TranscriptSummary } from '@/contracts/db'
+import { compareNames } from '@/core/names'
+import { meetingDay } from '@/core/transcripts/meeting-date'
 
 export type ProjectTree = {
   byId: Map<string, Project>
@@ -12,10 +14,9 @@ export type CollapsedBreadcrumbs<T> = {
   trailing: T[]
 }
 
-const compareProjectNames = (a: Project, b: Project) => {
-  const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-  return byName || a.id.localeCompare(b.id)
-}
+/** The order projects are listed in, wherever nothing else was chosen. */
+export const compareProjects = (a: Project, b: Project) =>
+  compareNames(a.name, b.name) || a.id.localeCompare(b.id)
 
 export function buildProjectTree(projects: Project[]): ProjectTree {
   const byId = new Map(projects.map((project) => [project.id, project]))
@@ -33,8 +34,8 @@ export function buildProjectTree(projects: Project[]): ProjectTree {
     childrenOf.set(project.parent_id, siblings)
   }
 
-  roots.sort(compareProjectNames)
-  for (const children of childrenOf.values()) children.sort(compareProjectNames)
+  roots.sort(compareProjects)
+  for (const children of childrenOf.values()) children.sort(compareProjects)
 
   return { byId, childrenOf, roots }
 }
@@ -151,7 +152,12 @@ export type BranchTotals = {
   transcripts: number
   /** Projects inside it, at any depth. */
   projects: number
+  /** The newest meeting day among those transcripts; null when there are none. */
+  latestDay: string | null
 }
+
+/** Days are YYYY-MM-DD, which sort as text. */
+const laterDay = (a: string | null, b: string) => (a !== null && a > b ? a : b)
 
 /**
  * What each project holds with everything inside it: the numbers every page
@@ -159,17 +165,27 @@ export type BranchTotals = {
  */
 export function branchTotals(
   tree: ProjectTree,
-  transcripts: Pick<TranscriptSummary, 'project_id'>[]
+  transcripts: Pick<TranscriptSummary, 'project_id' | 'meeting_date' | 'created_at'>[]
 ): Map<string, BranchTotals> {
   const direct = transcriptCountsByProject(transcripts)
+  const latest = new Map<string, string>()
+  for (const transcript of transcripts) {
+    if (!transcript.project_id) continue
+    latest.set(transcript.project_id, laterDay(latest.get(transcript.project_id) ?? null, meetingDay(transcript)))
+  }
   const totals = new Map<string, BranchTotals>()
   const count = (project: Project): BranchTotals => {
-    const total = { transcripts: direct.get(project.id) ?? 0, projects: 0 }
+    const total: BranchTotals = {
+      transcripts: direct.get(project.id) ?? 0,
+      projects: 0,
+      latestDay: latest.get(project.id) ?? null,
+    }
     for (const child of tree.childrenOf.get(project.id) ?? []) {
       const inside = count(child)
       if (child.deleting_at) continue
       total.transcripts += inside.transcripts
       total.projects += inside.projects + 1
+      if (inside.latestDay) total.latestDay = laterDay(total.latestDay, inside.latestDay)
     }
     totals.set(project.id, total)
     return total

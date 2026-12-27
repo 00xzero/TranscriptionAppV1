@@ -1,11 +1,11 @@
 'use client'
 
-import { Fragment, memo, type ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { formatDuration } from '@/components/Projects/format'
 import { TagChip } from '@/components/Tags/TagChip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { TableCell, TableRow } from '@/components/ui/table'
+import { CompactLine, NothingHere, ROW_LINK, ROW_NAME, TableCell, TableRow } from '@/components/ui/table'
 import type { Tag, TranscriptSummary } from '@/contracts/db'
 import { meetingDay } from '@/core/transcripts/meeting-date'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
@@ -14,8 +14,6 @@ import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/trans
 import { cn } from '@/lib/utils'
 import type { ColumnFit, TranscriptColumn } from './fit'
 import { hasStatus, TranscriptStatus } from './TranscriptStatus'
-
-const LINK = 'rounded-xs hover:text-trust-blue hover:underline hover:underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60'
 
 export type TranscriptTableRowProps = {
   transcript: TranscriptSummary
@@ -51,7 +49,7 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
       prefetch={false}
       title={projectPath}
       // Above the title's link, which fills the cell of a compact row.
-      className={cn('relative z-1 block truncate text-foreground/85', LINK)}
+      className={cn('relative z-1 block truncate text-foreground/85', ROW_LINK)}
     >
       {projectName}
     </Link>
@@ -74,12 +72,12 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
                 href={`/editor/${transcript.id}`}
                 prefetch={false}
                 title={title}
-                className={cn('truncate text-sm font-medium leading-[22px] text-foreground after:absolute after:inset-0 md:text-[15px]', LINK)}
+                className={cn(ROW_NAME, ROW_LINK, 'after:absolute after:inset-0')}
               >
                 {title}
               </Link>
             ) : (
-              <span title={title} className="truncate text-sm font-medium leading-[22px] text-foreground md:text-[15px]">{title}</span>
+              <span title={title} className={ROW_NAME}>{title}</span>
             )}
             {!fit.compact && status}
           </div>
@@ -93,7 +91,7 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
       </TableCell>
       {fit.shown.map((column) => (
         <TableCell key={column} className={cn('truncate', column !== 'project' && 'tabular-nums')}>
-          {cells[column]() || <><span aria-hidden="true">–</span><span className="sr-only">None</span></>}
+          {cells[column]() || <NothingHere />}
         </TableCell>
       ))}
       <TableCell className="flex justify-end pl-0 pr-2 md:pl-0">
@@ -107,20 +105,6 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
     </TableRow>
   )
 })
-
-/** What there is to say, with a dot between each. */
-function CompactLine({ children }: { children: readonly ReactNode[] }) {
-  return (
-    <div className="flex min-h-[18px] min-w-0 items-center gap-1.5 text-xs leading-[18px] tabular-nums">
-      {children.filter(Boolean).map((part, index) => (
-        <Fragment key={index}>
-          {index > 0 && <span aria-hidden="true">·</span>}
-          {typeof part === 'string' ? <span className="shrink-0">{part}</span> : part}
-        </Fragment>
-      ))}
-    </div>
-  )
-}
 
 /** The first tags, then how many more, which a press names. */
 function TagsCell({ tags, max, title }: { tags: readonly Tag[]; max: number; title: string }) {

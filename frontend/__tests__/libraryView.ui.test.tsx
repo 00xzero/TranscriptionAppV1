@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import LibraryView from '../components/LibraryView'
 import type { Project, Transcript } from '../contracts/db'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { ModalProvider } from '../lib/ModalContext'
-import { makeProject, projectProviderData, transcriptProviderData } from './projects/fixtures'
+import { makeProject, NOTHING_STARTING, projectProviderData, rowTestIds, transcriptProviderData } from './projects/fixtures'
 import { setTestAuth, testUser } from '@/__tests__/helpers/auth'
 
 const mockDeleteTranscript = vi.fn()
@@ -78,6 +78,7 @@ vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helper
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
+  useTranscriptStarts: () => NOTHING_STARTING,
 }))
 
 vi.mock('next/link', () => {
@@ -153,17 +154,13 @@ describe('LibraryView', () => {
     const loadingStates = screen.getAllByRole('status')
     expect(loadingStates).toHaveLength(2)
     const loadingState = loadingStates.find((state) =>
-      state.querySelectorAll('.animate-pulse.p-4').length === 3
+      state.querySelector('[data-testid="skeleton-row"]')
     )
     expect(loadingState).toBeDefined()
     if (!loadingState) throw new Error('Missing recent transcripts loading state')
-    const rows = loadingState.querySelectorAll('.animate-pulse.p-4')
     await waitFor(() => expect(loadingState).toHaveTextContent('Loading recent transcripts…'))
-    expect(rows).toHaveLength(3)
-    rows.forEach((row) => {
-      expect(row).toHaveClass('min-h-18')
-      expect(row).toHaveAttribute('aria-hidden', 'true')
-    })
+    // As many as there will be.
+    expect(within(loadingState).getAllByTestId('skeleton-row')).toHaveLength(5)
     const projectCarousel = screen.getByRole('region', { name: 'Recent projects' })
     expect(projectCarousel.querySelectorAll('.animate-pulse')).toHaveLength(3)
     expect((await screen.findByText('Loading recent projects…')).closest('[role="status"]')).toBeInTheDocument()
@@ -326,7 +323,7 @@ describe('LibraryView', () => {
 
     const { container } = renderLibraryView()
 
-    const projectLinks = Array.from(container.querySelectorAll('a[href^="/projects/"]'))
+    const projectLinks = Array.from(container.querySelectorAll('[data-testid^="recent-project-card-"] a'))
     expect(projectLinks.map((link) => link.getAttribute('title'))).toEqual([
       'Open Transcript activity',
       'Open Second',
@@ -490,11 +487,9 @@ describe('LibraryView', () => {
   })
 
   test.each([
-    ['a ground-level project', 'root', 'Client Work'],
-    ['one level of nesting', 'child', 'Client Work / Interviews'],
-    ['deeper nesting, with the middle elided', 'grandchild', 'Client Work / … / Round Two'],
-    ['no project at all', null, 'Unfiled'],
-  ])('labels a recent transcript sitting in %s', (_label, projectId, expected) => {
+    ['a ground-level project', 'root', 'Client Work', 'Client Work'],
+    ['a nested one', 'grandchild', 'Round Two', 'Client Work / Interviews / Round Two'],
+  ])('links a recent transcript to its project when that is %s', (_label, projectId, name, path) => {
     const projects = [
       makeProject({ id: 'root', name: 'Client Work' }),
       makeProject({ id: 'child', name: 'Interviews', parent_id: 'root' }),
@@ -506,7 +501,32 @@ describe('LibraryView', () => {
 
     renderLibraryView()
 
-    expect(screen.getByTestId('transcript-row-t1')).toHaveTextContent(expected)
+    const link = within(screen.getByTestId('transcript-row-t1')).getByRole('link', { name })
+    expect(link).toHaveAttribute('href', `/projects/${projectId}`)
+    expect(link).toHaveAttribute('title', path)
+  })
+
+  test('lists the five added last, in that order, under headings that sort nothing', () => {
+    // As the provider holds them. Their meetings were the other way round.
+    const added = [6, 5, 4, 3, 2, 1].map((day) => makeTranscript({
+      id: `t${day}`, created_at: `2026-09-0${day}T00:00:00Z`, meeting_date: `2026-08-0${7 - day}`,
+    }))
+    mockProjectsData([], added)
+
+    const { container } = renderLibraryView()
+
+    expect(rowTestIds(container)).toEqual([6, 5, 4, 3, 2].map((day) => `transcript-row-t${day}`))
+    const headings = screen.getAllByRole('columnheader').map((heading) => heading.textContent)
+    expect(headings).toEqual(['Transcript', 'Date', 'Project', 'Duration', 'Tags', 'Actions'])
+    expect(within(screen.getByRole('table', { name: 'Transcripts' })).queryByRole('button', { name: 'Date' })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-sort]')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Search transcripts' })).not.toBeInTheDocument()
+  })
+
+  test('says Unfiled for a transcript in no project', () => {
+    mockProjectsData([], [makeTranscript({ id: 't1' })])
+    renderLibraryView()
+    expect(screen.getByTestId('transcript-row-t1')).toHaveTextContent('Unfiled')
   })
 
   test('does not misclassify a missing project as Unfiled', () => {
@@ -517,7 +537,6 @@ describe('LibraryView', () => {
     const row = screen.getByTestId('transcript-row-t1')
     expect(row).toHaveTextContent('4 mins')
     expect(row).not.toHaveTextContent('Unfiled')
-    expect(row).not.toHaveTextContent('•')
   })
 
   test('keeps the card menu outside the card link', () => {

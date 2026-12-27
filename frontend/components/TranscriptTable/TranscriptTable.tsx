@@ -1,11 +1,10 @@
 'use client'
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import {
   columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable, type Column, type ColumnDef,
 } from '@tanstack/react-table'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableHeaderRow } from '@/components/ui/table'
+import { ariaSort, SortButton, Table, TableBody, TableCell, TableHead, TableHeader, TableHeaderRow } from '@/components/ui/table'
 import type { TranscriptSummary } from '@/contracts/db'
 import { pathLabel } from '@/core/projects/tree'
 import { NEWEST_FIRST, sortTranscripts, type TranscriptNames, type TranscriptSort, type TranscriptSortKey } from '@/core/transcripts/sort'
@@ -34,14 +33,16 @@ const COLUMNS: (ColumnDef<typeof features, TranscriptSummary> & { id: Transcript
  * row is drawn, in one list. The parent says which columns belong here; how
  * many there is room for is worked out from the width (fitColumns).
  */
-export function TranscriptTable({ transcripts, columns, actions, empty }: {
+export function TranscriptTable({ transcripts, columns, actions, sortable = true, empty }: {
   /** The same array until the list changes. */
   transcripts: readonly TranscriptSummary[]
   /** After the title, in order. A constant: a new array measures again. */
   columns: readonly TranscriptColumn[]
   actions: TranscriptActions
+  /** Off, the rows keep the order they are given in and the headings are only names. */
+  sortable?: boolean
   /** Shown under the headings while there are no rows. */
-  empty: ReactNode
+  empty?: ReactNode
 }) {
   const { tree } = useProjectsData()
   const { starting, startTranscript } = useTranscriptStarts()
@@ -57,11 +58,14 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
     project: (id) => projects.get(id)?.name,
     tags: tagsOf,
   }), [projects, tagsOf])
-  const sorted = useMemo(() => sortTranscripts(transcripts, sort, nameOf), [transcripts, sort, nameOf])
+  const sorted = useMemo(
+    () => (sortable ? sortTranscripts(transcripts, sort, nameOf) : transcripts),
+    [transcripts, sortable, sort, nameOf]
+  )
   const state = useMemo(() => ({
-    sorting: [sort],
+    sorting: sortable ? [sort] : [],
     columnVisibility: Object.fromEntries(COLUMNS.map(({ id }) => [id, id === 'title' || !!fit?.shown.includes(id)])),
-  }), [sort, fit])
+  }), [sortable, sort, fit])
 
   const table = useTable({
     features,
@@ -69,6 +73,7 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
     data: sorted,
     getRowId: (transcript) => transcript.id,
     manualSorting: true,
+    enableSorting: sortable,
     enableSortingRemoval: false,
     enableMultiSort: false,
     state,
@@ -76,7 +81,7 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
     onSortingChange: (change) =>
       setChosen((typeof change === 'function' ? change([sort]) : change)[0] as TranscriptSort),
   })
-  const dateInTitle = fit?.lost.includes('date') && table.getColumn('date')
+  const dateInTitle = sortable && fit?.lost.includes('date') && table.getColumn('date')
 
   return (
     <Table
@@ -91,12 +96,12 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
               {table.getVisibleLeafColumns().map((column) => (
                 <TableHead
                   key={column.id}
-                  aria-sort={SORT_NAME[String(column.getIsSorted())]}
+                  aria-sort={ariaSort(column.getIsSorted())}
                   className={cn('flex gap-3.5', column.id === 'title' && 'pl-3 md:pl-[18px]')}
                 >
-                  <SortButton column={column} />
+                  {sortable ? <SortHeading column={column} /> : headerOf(column)}
                   {/* On a phone the date is under the title, and so is its heading beside it. */}
-                  {column.id === 'title' && dateInTitle && <SortButton column={dateInTitle} describe />}
+                  {column.id === 'title' && dateInTitle && <SortHeading column={dateInTitle} describe />}
                 </TableHead>
               ))}
               <TableHead className="px-0 md:px-0"><span className="sr-only">Actions</span></TableHead>
@@ -104,7 +109,8 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.map(({ id, original }) => {
-              const project = original.project_id === null ? undefined : projects.get(original.project_id)
+              // Only where it is shown: a project renamed elsewhere then draws no row again.
+              const project = original.project_id !== null && columns.includes('project') ? projects.get(original.project_id) : undefined
               return (
                 <TranscriptTableRow
                   key={id}
@@ -132,36 +138,16 @@ export function TranscriptTable({ transcripts, columns, actions, empty }: {
   )
 }
 
-const SORT_NAME: Record<string, 'ascending' | 'descending' | undefined> = { asc: 'ascending', desc: 'descending' }
+type HeadingColumn = Column<typeof features, TranscriptSummary>
+const headerOf = (column: HeadingColumn) => column.columnDef.header as string
 
-/** A heading: a press sorts by it, and another turns it round. */
-function SortButton({ column, describe = false }: {
-  column: Column<typeof features, TranscriptSummary>
-  /** Says its direction itself, where the heading cell's `aria-sort` is another column's. */
-  describe?: boolean
-}) {
-  const sorted = column.getIsSorted()
-  const label = column.columnDef.header as string
-  const Icon = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ChevronsUpDown
+function SortHeading({ column, describe }: { column: HeadingColumn; describe?: boolean }) {
   return (
-    <button
-      type="button"
-      aria-label={describe && sorted ? `${label}, sorted ${SORT_NAME[sorted]}` : undefined}
-      onClick={column.getToggleSortingHandler()}
-      className={cn(
-        'group/sort -ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-sm px-1.5 transition-colors hover:bg-subtle hover:text-foreground',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60',
-        sorted && 'text-foreground'
-      )}
-    >
-      <span className="truncate">{label}</span>
-      <Icon
-        aria-hidden="true"
-        className={cn(
-          'h-3.5 w-3.5 shrink-0',
-          !sorted && 'opacity-0 transition-opacity group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60'
-        )}
-      />
-    </button>
+    <SortButton
+      label={headerOf(column)}
+      sorted={column.getIsSorted()}
+      onSort={column.getToggleSortingHandler()}
+      describe={describe}
+    />
   )
 }

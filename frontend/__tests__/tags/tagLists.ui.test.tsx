@@ -126,7 +126,7 @@ test('a filter that matches nothing says so and can be cleared', async () => {
   await user.keyboard('{Escape}')
 
   expect(await screen.findByText('No transcripts match.')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Clear filter' }))
+  await user.click(screen.getByRole('button', { name: 'Clear search and filters' }))
   expect(row('t3')).toBeInTheDocument()
 })
 

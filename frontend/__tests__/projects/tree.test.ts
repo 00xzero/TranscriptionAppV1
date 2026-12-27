@@ -299,17 +299,27 @@ describe('what a project holds', () => {
   const filed = ['root', 'child', 'leaf', 'leaf', 'going', 'inside-going', 'inside-going', null]
   const totals = branchTotals(
     buildProjectTree(projects),
-    filed.map((id, n) => transcript(`t${n}`, id, '2026-09-01T00:00:00Z'))
+    // The later in the list, the later its meeting: the 1st to the 8th.
+    filed.map((id, n) => ({ ...transcript(`t${n}`, id, '2026-09-01T00:00:00Z'), meeting_date: `2026-08-0${n + 1}` }))
   )
 
   test('counts everything inside it, at any depth', () => {
-    expect(totals.get('leaf')).toEqual({ transcripts: 2, projects: 0 })
-    expect(totals.get('child')).toEqual({ transcripts: 3, projects: 1 })
+    expect(totals.get('leaf')).toEqual({ transcripts: 2, projects: 0, latestDay: '2026-08-04' })
+    expect(totals.get('child')).toEqual({ transcripts: 3, projects: 1, latestDay: '2026-08-04' })
   })
 
   test('leaves out a project being deleted, with what is inside that', () => {
-    expect(totals.get('root')).toEqual({ transcripts: 4, projects: 2 })
+    expect(totals.get('root')).toEqual({ transcripts: 4, projects: 2, latestDay: '2026-08-04' })
     // Its own row still says what is left of it.
-    expect(totals.get('going')).toEqual({ transcripts: 3, projects: 1 })
+    expect(totals.get('going')).toEqual({ transcripts: 3, projects: 1, latestDay: '2026-08-07' })
+  })
+
+  test('dates a transcript with no meeting date by the day it was added, and an empty project not at all', () => {
+    const days = branchTotals(buildProjectTree(projects), [
+      { project_id: 'leaf', meeting_date: null, created_at: '2026-09-05T12:00:00Z' },
+      { project_id: 'leaf', meeting_date: '2026-09-04', created_at: '2026-09-09T12:00:00Z' },
+    ])
+    expect(days.get('root')?.latestDay).toBe('2026-09-05')
+    expect(days.get('going')?.latestDay).toBeNull()
   })
 })

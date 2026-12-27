@@ -43,6 +43,8 @@ export const PreferencesSchema = z.object({
   defaultProjectId: UuidSchema.nullable().catch(null),
   /** Filled in whenever something is captured. */
   keyTerms: z.array(KeyTermSchema).max(MAX_KEY_TERMS).catch([]),
+  /** The projects whose Sub-projects table was closed. It starts open everywhere else. */
+  closedSubprojects: z.array(UuidSchema).catch([]),
 })
 
 export type Preferences = z.infer<typeof PreferencesSchema>

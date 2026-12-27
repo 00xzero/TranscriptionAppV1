@@ -59,7 +59,7 @@ test('a moved and tagged transcript is found by its tag, and another tab follows
 
   const second = await context.newPage()
   await second.goto('/')
-  const seen = second.getByRole('link', { name: /Interview one/ })
+  const seen = transcriptRow(second, 'Interview one')
   await expect(seen).toContainText('Unfiled')
 
   await page.goto('/transcripts')

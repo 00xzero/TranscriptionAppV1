@@ -18,18 +18,20 @@ A Try again hands its button the read's promise (`useBusyAction`, through `Error
 
 ## Long lists
 
-Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptTableRow`, `TranscriptRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
+Lists are drawn whole, not virtualised, and stay quick at thousands of rows because an unchanged row is never drawn again. A reload keeps every unchanged row's object, and the whole array when nothing changed (`core/keep-unchanged.ts`, flat rows only; used for transcripts, projects, tags and the people directory). `TranscriptTableRow`, `ProjectTableRow` and `PersonRow` are memoised, so a list must hand them stable props: no inline callbacks or fresh arrays (`__tests__/rowRenders.test.tsx` counts the draws). Off-screen rows skip layout with the `skip-offscreen` utility, only at widths where rows don't wrap, and a taller row sets `--row-content`; one whose height can't be known (several tags, an error message) opts out with `--row-visibility`.
 
 Text that depends on the time or the reader's time zone (row ages, the Library greeting, the editor's date) goes through `useClockText` (`lib/clock.ts`): one timer for the page, and a stand-in until the prerendered page has hydrated. Never read the clock while rendering.
 
 ## Tables
 
-All Transcripts and Unfiled are a `TranscriptList`: a search by title, the tag filter, and `TranscriptTable`. shadcn's Data Table pattern with two differences:
+All Transcripts, Unfiled and a project's Transcripts are a `TranscriptList`: a search by title, the tag filter, and `TranscriptTable`. Given a `heading`, as on the project page, the list shows its count there and not beside the search. The Library's five most recently added are a `TranscriptTable` with `sortable` off. shadcn's Data Table pattern with two differences:
 
 - **Rows are grids of `div`s with table roles** (`components/ui/table.tsx`), because `skip-offscreen` does nothing on a real table row. The heading row sticks under the page's header, so no box around a table may scroll or clip it.
 - **TanStack Table holds the headings, not the rows' cells.** It keeps the order chosen and which columns show. `TranscriptTableRow` takes the transcript itself, since TanStack's row objects are new whenever any row changes, and would draw every row again.
 
 `sortTranscripts` (`core/transcripts/sort.ts`) does the sorting: what is empty comes last either way round, and equal rows go by meeting day, then when they were added. `fitColumns` gives titles the room first: Tags shrinks to one tag, then goes, then Duration, Project and Date. In a compact row (a phone) the status and the date are written under the title; a finished one has its project and duration there too. Tags are not shown. While the column sorted by has no room, the list goes by date. `useColumnFit` measures the table before it is first painted and answers with a new object only when a column changes, so dragging a window doesn't draw the rows at every pixel.
+
+`ProjectTable` is the same pattern for projects, on `/projects` and for a project's sub-projects. Its counts and latest meeting day come from `branchTotals`, so they include every sub-project but one being deleted. `/projects` lists the top level, and a search looks at every project and says where each one is. Both tables share their headings and row parts (`components/ui/table.tsx`) and how they are measured (`lib/hooks/useFit.ts`).
 
 Starting a transcript lives in `ProjectsProvider` (`useTranscriptStarts`), so a start under way, and the key of one whose answer was lost, survive going to another page. It counts as under way until the list has been read again. A failed start is a toast. The Failed box reads its reason each time it opens. The Move and Delete dialogs belong to the page, not the list, which goes with its last transcript while the request may still fail.
 

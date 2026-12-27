@@ -1,4 +1,5 @@
 import type { TranscriptSummary } from '@/contracts/db'
+import { compareNames } from '@/core/names'
 import { meetingDay } from './meeting-date'
 
 /** What a list of transcripts can be ordered by. */
@@ -14,11 +15,8 @@ export type TranscriptNames = {
   tags: (transcriptId: string) => readonly { name: string }[]
 }
 
-// One for every comparison: making one is what makes sorting names slow.
-const names = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
 const compare = (a: string | number, b: string | number) =>
-  typeof a === 'string' && typeof b === 'string' ? names.compare(a, b) : Number(a) - Number(b)
+  typeof a === 'string' && typeof b === 'string' ? compareNames(a, b) : Number(a) - Number(b)
 
 /**
  * The transcripts in order. One with nothing under that heading (no title,
