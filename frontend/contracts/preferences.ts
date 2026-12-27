@@ -3,11 +3,9 @@ import { KeyTermSchema, MAX_KEY_TERMS } from '@/contracts/api'
 import { UuidSchema } from '@/contracts/primitives'
 import {
   DEFAULT_TRANSCRIPTION_OPTIONS,
-  TRANSCRIPTION_MODEL_ENGINES,
   TranscriptionEngineSchema,
   TranscriptionLanguageSchema,
   TranscriptionModelSchema,
-  type TranscriptionOptions,
 } from '@/contracts/transcription-options'
 
 /** The speeds the player offers, and the ones a transcript can start at. */
@@ -54,15 +52,3 @@ export type DateFormat = Preferences['dateFormat']
 export type TimeFormat = Preferences['timeFormat']
 
 export const DEFAULT_PREFERENCES: Preferences = PreferencesSchema.parse({})
-
-/** The options set as defaults in Settings, as a transcript takes them. */
-export const defaultTranscriptionOptions = (preferences: Preferences): TranscriptionOptions => ({
-  engine: preferences.defaultEngine,
-  ...(preferences.defaultModel && TRANSCRIPTION_MODEL_ENGINES[preferences.defaultModel] === preferences.defaultEngine
-    ? { model: preferences.defaultModel }
-    : {}),
-  language: preferences.defaultLanguage,
-  detect_speakers: preferences.defaultDetectSpeakers,
-  keep_filler_words: preferences.defaultKeepFillerWords,
-  mask_profanity: preferences.defaultMaskProfanity,
-})

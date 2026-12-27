@@ -4,7 +4,7 @@ import { ENGINES_OFFERED, engineSwitches, languageHint, languagesOffered, withEn
 import CaptureProjectField from '@/components/CaptureModal/CaptureProjectField'
 import KeyTermsInput from '@/components/CaptureModal/KeyTermsInput'
 import { Switch } from '@/components/ui/switch'
-import { defaultTranscriptionOptions } from '@/contracts/preferences'
+import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
 import { engineChoice } from '@/core/transcription/engines/capabilities'
 import { isProjectAvailable } from '@/core/projects/tree'
 import type { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
