@@ -154,6 +154,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
                   deleting={deleting.has(id)}
                   onStart={startTranscript}
                   onMove={actions.openMove}
+                  onExport={actions.openExport}
                   onDelete={actions.openDelete}
                   onTick={ticks?.tickRow}
                   ticked={selection?.ticked.has(id)}

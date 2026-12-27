@@ -9,18 +9,23 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
 /**
  * A transcript row's ⋯ menu. Given the transcript's id it also offers
- * Tags…, which opens the tag box beside the button. The editor leaves it out:
- * its tag row sits right under the title.
+ * Tags…, which opens the tag box beside the button. The editor leaves out Tags…
+ * and Export…: its tag row sits right under the title, and Export in the header.
  */
 export function TranscriptActionsMenu({
   title,
   onMove,
+  onExport,
+  exportReady,
   onDelete,
   transcriptId,
   disabled,
 }: {
   title: string
   onMove: () => void
+  onExport?: () => void
+  /** Whether it is finished, and so can be exported. */
+  exportReady?: boolean
   onDelete: () => void
   transcriptId?: string
   disabled?: boolean
@@ -48,6 +53,12 @@ export function TranscriptActionsMenu({
         <DropdownMenuItem onSelect={() => { openingTags.current = true }}>Tags…</DropdownMenuItem>
       )}
       <DropdownMenuItem onSelect={onMove}>Move to Project…</DropdownMenuItem>
+      {onExport && (
+        <DropdownMenuItem disabled={!exportReady} onSelect={onExport} className="justify-between gap-4">
+          Export…
+          {!exportReady && <span className="text-xs">Not ready</span>}
+        </DropdownMenuItem>
+      )}
       <DestructiveMenuItem onSelect={onDelete}>Delete</DestructiveMenuItem>
     </RowActionsMenu>
   )

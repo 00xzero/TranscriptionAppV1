@@ -5,6 +5,7 @@ import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { TranscriptList } from '@/components/TranscriptTable/TranscriptList'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TranscriptSummary } from '@/contracts/db'
+import { downloadFile } from '@/lib/downloadFile'
 import { fetchTagsSnapshot } from '@/lib/supabase/queries'
 import { TagsProvider } from '@/lib/tags/TagsProvider'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
@@ -14,6 +15,7 @@ import { makeProject, makeTranscript, NOTHING_STARTING, projectProviderData, tra
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
+vi.mock('@/lib/downloadFile', () => ({ downloadFile: vi.fn() }))
 
 const projects = projectProviderData([makeProject({ id: 'studio', name: 'Studio' }), makeProject({ id: 'mixes', name: 'Mixes' })])
 let data: ReturnType<typeof transcriptProviderData>
@@ -240,6 +242,66 @@ describe('Move from the bar', () => {
     expect(within(dialog).getByRole('treeitem', { name: 'Mixes' })).toHaveAttribute('aria-selected', 'true')
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(tickedTitles()).toEqual(['Kickoff', 'Notes']))
+  })
+})
+
+describe('Export', () => {
+  /** Answers every file but these, which fail. */
+  const failing = (...ids: string[]) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    ids.some((id) => url.includes(`/${id}/`)) ? new Response('{}', { status: 500 }) : new Response('text')))
+
+  test('from the bar takes all that are ticked, settled as it opens, and unticks them', async () => {
+    failing()
+    const { user, listIs } = await show()
+    await user.click(box('Kickoff'))
+    await user.click(box('Notes'))
+    await search(user, 'notes')
+    await user.click(within(bar()!).getByRole('button', { name: 'Export' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Export 2 transcripts' })
+    listIs(ROWS.map((row) => (row.id === 'notes' ? { ...row, status: 'processing' } : row)))
+    expect(dialog).toHaveTextContent('One ZIP with 2 separate files.')
+    await user.click(within(dialog).getByRole('button', { name: 'Export' }))
+    await waitFor(() => expect(downloadFile).toHaveBeenCalledTimes(1))
+    expect(bar()).not.toBeInTheDocument()
+    await waitFor(() => expect(dialog).not.toBeInTheDocument(), { timeout: 2500 })
+    // The Export button went with the bar.
+    await waitFor(() => expect(all()).toHaveFocus())
+  })
+
+  test('leaves only what failed ticked, not what was skipped', async () => {
+    failing('notes')
+    data = transcriptProviderData(ROWS.map((row) => (row.id === 'retro' ? { ...row, status: 'queued' } : row)))
+    const { user } = await show()
+    for (const title of ['Kickoff', 'Retro', 'Notes']) await user.click(box(title))
+    await user.click(within(bar()!).getByRole('button', { name: 'Export' }))
+    const dialog = await screen.findByRole('dialog', { name: '2 of 3 ready to export' })
+    await user.click(within(dialog).getByRole('button', { name: 'Export' }))
+    await within(dialog).findByRole('alert')
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(tickedTitles()).toEqual(['Notes']))
+  })
+
+  test('closed before it is done, it leaves the ticks', async () => {
+    const { user } = await show()
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    await user.click(box('Kickoff'))
+    await user.click(box('Notes'))
+    await user.click(within(bar()!).getByRole('button', { name: 'Export' }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Export' }))
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(tickedTitles()).toEqual(['Kickoff', 'Notes']))
+  })
+
+  test('from a row’s menu is for a finished one', async () => {
+    data = transcriptProviderData(ROWS.map((row) => (row.id === 'retro' ? { ...row, status: 'processing' } : row)))
+    const { user } = await show()
+    await user.click(screen.getByRole('button', { name: 'More options for Retro' }))
+    expect(screen.getByRole('menuitem', { name: /^Export…/ })).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'More options for Notes' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Export…' }))
+    expect(await screen.findByRole('dialog', { name: 'Export Transcript' })).toHaveTextContent('“Notes”')
   })
 })
 

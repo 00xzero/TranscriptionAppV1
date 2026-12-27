@@ -28,6 +28,7 @@ export type TranscriptTableRowProps = {
   deleting: boolean
   onStart: (transcript: TranscriptSummary) => void
   onMove: (target: TranscriptActionTarget) => void
+  onExport: (target: TranscriptActionTarget) => void
   onDelete: (target: TranscriptActionTarget) => void
   /** Left out, the row has no tick box. */
   onTick?: (id: string, ticked: boolean, range: boolean) => void
@@ -65,7 +66,7 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({ onTick, tic
 
 /** All but the tick box, on their own so that ticking thousands at once draws only the boxes again. */
 const Cells = memo(function Cells({
-  transcript, tags, projectName, projectPath, fit, starting, deleting, onStart, onMove, onDelete, first,
+  transcript, tags, projectName, projectPath, fit, starting, deleting, onStart, onMove, onExport, onDelete, first,
 }: Omit<TranscriptTableRowProps, 'onTick' | 'ticked'> & { /** Nothing stands before the title. */ first: boolean }) {
   const dates = useDates()
   const target = transcriptActionTarget(transcript)
@@ -132,6 +133,8 @@ const Cells = memo(function Cells({
           transcriptId={transcript.id}
           disabled={deleting}
           onMove={() => onMove(target)}
+          onExport={() => onExport(target)}
+          exportReady={transcript.status === 'completed'}
           onDelete={() => onDelete(target)}
         />
       </TableCell>

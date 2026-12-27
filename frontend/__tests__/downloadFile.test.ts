@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { downloadRecording } from '@/lib/recording/downloadRecording'
+import { downloadFile } from '@/lib/downloadFile'
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
 
@@ -11,7 +11,7 @@ test('a downloaded recording is saved under its own name, not opened', () => {
   const clicked: HTMLAnchorElement[] = []
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this) })
 
-  downloadRecording(recording)
+  downloadFile(recording)
 
   expect(clicked).toHaveLength(1)
   // Without a name here the browser opens the recording in place of the app.

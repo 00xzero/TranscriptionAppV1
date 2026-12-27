@@ -39,7 +39,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 }))
 
 const COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
-const selection = { ticked: new Set<string>(), tick: vi.fn(), clear: vi.fn(), only: null, showOnly: vi.fn(), showAll: vi.fn() }
+const selection = { ticked: new Set<string>(), tick: vi.fn(), keep: vi.fn(), clear: vi.fn(), only: null, showOnly: vi.fn(), showAll: vi.fn() }
 const actions = { openMove: vi.fn(), openDelete: vi.fn() } as unknown as TranscriptActions
 let person = 0
 let me = ''

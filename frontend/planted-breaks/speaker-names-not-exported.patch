@@ -6,8 +6,8 @@ at: toMatch(/^Robin Example$/m)
 diff --git a/lib/supabase/export-data.ts b/lib/supabase/export-data.ts
 --- a/lib/supabase/export-data.ts
 +++ b/lib/supabase/export-data.ts
-@@ -111,7 +111,7 @@
-     }
+@@ -141,7 +141,7 @@
+     if (!still) return NOT_FOUND
  
      const speakers: ExportSpeakerRow[] = data ?? []
 -    const people: LabelledPerson[] = speakers.flatMap(({ person }) => person

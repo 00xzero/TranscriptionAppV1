@@ -1,202 +1,322 @@
-import { afterEach, beforeEach, describe, expect, type Mock, type MockInstance, test, vi } from 'vitest'
-import React from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import userEventLib from '@testing-library/user-event'
-import ExportModal from '../components/ExportModal'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import JSZip from 'jszip'
+import ExportModal from '@/components/ExportModal'
+import { downloadFile } from '@/lib/downloadFile'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
+import type { ExportRequest } from '@/lib/transcripts/useTranscriptActions'
 
-const makeExportResponse = (status = 200) => ({
-  ok: status >= 200 && status < 300,
-  status,
-  headers: {
-    get: (name: string) => name.toLowerCase() === 'content-disposition'
-      ? 'attachment; filename="custom-export.vtt"'
-      : null,
-  },
-  blob: async () => new Blob(['export-content'], { type: 'text/plain' }),
+vi.mock('@/lib/downloadFile', () => ({ downloadFile: vi.fn() }))
+// A delete that is never answered.
+vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: () => new Promise(() => {}) }))
+
+type Target = ExportRequest['transcripts'][number]
+const target = (title: string, status: Target['status'] = 'completed'): Target =>
+  ({ id: title.toLowerCase(), title, project_id: null, status })
+const ONE: ExportRequest = { transcripts: [target('Kickoff')] }
+
+/** The server's answer for a file, with the format's ending. */
+const file = (name: string, text = `text of ${name}`) =>
+  new Response(text, { headers: { 'Content-Type': 'text/plain', 'Content-Disposition': `attachment; filename="${name}"` } })
+const refused = (status: number) => new Response('{}', { status })
+
+/** Answers by transcript id, held back until let go when `held`. */
+let answers: Record<string, () => Response | Promise<Response>>
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  init?.signal?.throwIfAborted()
+  const [, id, format] = url.match(/^\/api\/transcripts\/([^/]+)\/export\/(\w+)\?time_zone=/)!
+  return (answers[id] ?? (() => file(`${id}.${format}`)))()
 })
+const asked = () => fetchMock.mock.calls.map(([url]) => url.match(/transcripts\/([^/]+)/)![1])
+const downloads = () => vi.mocked(downloadFile).mock.calls.map(([each]) => each)
+const read = (each: File) => new Promise<ArrayBuffer>((resolve) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(reader.result as ArrayBuffer)
+  reader.readAsArrayBuffer(each)
+})
+async function unzip(each: File) {
+  const zip = await JSZip.loadAsync(await read(each))
+  return Object.fromEntries(await Promise.all(Object.values(zip.files).map(async (entry) => [entry.name, await entry.async('string')])))
+}
 
-const saved = async () => true
+function show(request: ExportRequest) {
+  const user = userEvent.setup()
+  const onClose = vi.fn(() => view.rerender(<ExportModal request={null} onClose={onClose} />))
+  const view = render(<ExportModal request={request} onClose={onClose} />)
+  return { user, onClose, reopen: (next: ExportRequest) => view.rerender(<ExportModal request={next} onClose={onClose} />) }
+}
+const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
-describe('ExportModal - Phase 7 UI regressions', () => {
-  const originalCreateObjectURL = window.URL.createObjectURL
-  const originalRevokeObjectURL = window.URL.revokeObjectURL
-  let clickSpy: MockInstance<HTMLAnchorElement['click']>
+beforeEach(() => {
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  answers = {}
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => deleteQueue.close())
 
-  beforeEach(() => {
-    vi.clearAllMocks()
-    ;(window.URL.createObjectURL as unknown as Mock) = vi.fn(() => 'blob:mock-download')
-    ;(window.URL.revokeObjectURL as unknown as Mock) = vi.fn()
-    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { })
-  })
-
-  afterEach(() => {
-    document.body.style.overflow = ''
-    window.URL.createObjectURL = originalCreateObjectURL
-    window.URL.revokeObjectURL = originalRevokeObjectURL
-    clickSpy.mockRestore()
-    vi.useRealTimers()
-  })
-
-  test('exports using selected format endpoint and closes after success', async () => {
-    vi.useFakeTimers()
-    const user = userEventLib.setup({ advanceTimers: vi.advanceTimersByTime })
-    const onClose = vi.fn()
-    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
-    ;(global as any).fetch = fetchMock
-
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
-
-    await user.click(screen.getByRole('radio', { name: /^VTT$/i }))
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/transcripts\/p1\/export\/vtt\?time_zone=/))
-    })
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('Download started successfully.')
-    })
-    expect(screen.getAllByRole('status')).toHaveLength(1)
-
-    act(() => {
-      vi.advanceTimersByTime(1500)
-    })
-    await waitFor(() => {
-      expect(onClose).toHaveBeenCalledTimes(1)
-    })
-  })
-
-  test('announces progress and success through one persistent live region', async () => {
-    const user = userEventLib.setup()
-    let resolveExport: (response: ReturnType<typeof makeExportResponse>) => void = () => {}
-    ;(global as any).fetch = vi.fn().mockReturnValue(
-      new Promise((resolve) => { resolveExport = resolve })
-    )
-
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
-
-    // The region exists before the export starts, so later text changes are announced.
+describe('one transcript', () => {
+  test('is a plain file in the format chosen, and the dialog closes once it has said so', async () => {
+    const { user, onClose } = show(ONE)
+    expect(screen.getByRole('dialog', { name: 'Export Transcript' })).toHaveTextContent('“Kickoff”')
+    await user.click(screen.getByRole('radio', { name: 'VTT' }))
     const status = screen.getByRole('status')
     expect(status).toBeEmptyDOMElement()
+    await press('Export')
 
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-    expect(screen.getAllByRole('status')).toHaveLength(1)
-    expect(screen.getByRole('status')).toBe(status)
-    expect(status).toHaveTextContent('Preparing your export...')
-
-    await act(async () => {
-      resolveExport(makeExportResponse())
-    })
-    await waitFor(() => {
-      expect(status).toHaveTextContent('Download started successfully.')
-    })
-    expect(screen.getByRole('status')).toBe(status)
+    await waitFor(() => expect(status).toHaveTextContent('Download started.'))
+    expect(downloads().map(({ name }) => name)).toEqual(['kickoff.vtt'])
+    expect(new TextDecoder().decode(await read(downloads()[0]))).toBe('text of kickoff.vtt')
+    expect(onClose).not.toHaveBeenCalled()
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1), { timeout: 2500 })
   })
 
-  test('uses one alert and leaves the status region empty when export fails', async () => {
-    const user = userEventLib.setup()
-    ;(global as any).fetch = vi.fn().mockResolvedValue(makeExportResponse(500))
+  test('says when it failed, and can be tried again in another format', async () => {
+    answers.kickoff = () => refused(500)
+    const { user } = show(ONE)
+    await press('Export')
+    expect(await screen.findByRole('alert')).toHaveTextContent('This transcript couldn’t be exported.')
+    expect(downloads()).toEqual([])
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Export failed: 500')
-    expect(screen.getAllByRole('alert')).toHaveLength(1)
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    answers = {}
+    await user.click(screen.getByRole('radio', { name: 'TXT' }))
+    await press('Try again')
+    await waitFor(() => expect(downloads().map(({ name }) => name)).toEqual(['kickoff.txt']))
   })
 
-  test('reads the transcript only once the editor has saved its edits', async () => {
-    const user = userEventLib.setup()
-    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
-    globalThis.fetch = fetchMock
+  test('that isn’t finished can’t be exported', () => {
+    show({ transcripts: [target('Kickoff', 'processing')] })
+    expect(screen.getByRole('listitem')).toHaveTextContent('KickoffTranscribing')
+    expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument()
+  })
+
+  test('opens afresh: the default format, and no old error', async () => {
+    answers.kickoff = () => refused(500)
+    const { user, reopen } = show(ONE)
+    await user.click(screen.getByRole('radio', { name: 'TXT' }))
+    await press('Export')
+    await screen.findByRole('alert')
+    await press('Close')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    reopen({ ...ONE })
+    expect(screen.getByRole('radio', { name: 'Word (.docx)' })).toBeChecked()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('from the editor', () => {
+  test('reads the transcript only once the edits are saved', async () => {
     let finishSaving: (saved: boolean) => void = () => {}
-    const saveEdits = () => new Promise<boolean>((resolve) => { finishSaving = resolve })
-
-    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={saveEdits} onClose={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-    expect(screen.getByRole('status')).toHaveTextContent('Preparing your export...')
+    show({ ...ONE, saveEdits: () => new Promise((resolve) => { finishSaving = resolve }) })
+    await press('Export')
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing your export…')
     expect(fetchMock).not.toHaveBeenCalled()
-
     await act(async () => finishSaving(true))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(downloads()).toHaveLength(1))
   })
 
   test('says when edits could not be saved, and exports without them only when asked', async () => {
-    const user = userEventLib.setup()
-    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
-    globalThis.fetch = fetchMock
-
-    render(<ExportModal transcriptId="p1" transcriptTitle="T" saveEdits={async () => false} onClose={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent("Some of your edits may not be saved yet")
+    show({ ...ONE, saveEdits: async () => false })
+    await press('Export')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Some of your edits may not be saved yet')
     expect(fetchMock).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole('button', { name: 'Export anyway' }))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    await press('Export anyway')
+    await waitFor(() => expect(downloads()).toHaveLength(1))
   })
 
-  test('exports TXT via the txt endpoint', async () => {
-    const user = userEventLib.setup()
-    const onClose = vi.fn()
-    const fetchMock = vi.fn().mockResolvedValue(makeExportResponse())
-    ;(global as any).fetch = fetchMock
+  test('closed while it saves, nothing is exported', async () => {
+    let finishSaving: (saved: boolean) => void = () => {}
+    const { user } = show({ ...ONE, saveEdits: () => new Promise((resolve) => { finishSaving = resolve }) })
+    await press('Export')
+    await user.keyboard('{Escape}')
+    await act(async () => finishSaving(true))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
 
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />)
-
-    await user.click(screen.getByRole('radio', { name: /^TXT$/i }))
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/transcripts\/p1\/export\/txt\?time_zone=/))
+describe('many', () => {
+  test('are one ZIP with a file each, and the same name twice is told apart', async () => {
+    answers = {
+      kickoff: () => file('Weekly_TXT_2026-07-01.txt', 'first'),
+      review: () => file('weekly_TXT_2026-07-01.txt', 'second'),
+      retro: () => file('Weekly_TXT_2026-07-01.txt', 'third'),
+    }
+    const onExported = vi.fn()
+    const { user } = show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    expect(screen.getByRole('dialog', { name: 'Export 4 transcripts' })).toHaveTextContent('One ZIP with 4 separate files.')
+    await user.click(screen.getByRole('radio', { name: 'TXT' }))
+    await press('Export')
+    await waitFor(() => expect(downloads()).toHaveLength(1))
+    expect(downloads()[0].name).toMatch(/^Transcripts_TXT_\d{4}-\d\d-\d\d\.zip$/)
+    expect(await unzip(downloads()[0])).toEqual({
+      'Weekly_TXT_2026-07-01.txt': 'first',
+      'weekly_TXT_2026-07-01 (2).txt': 'second',
+      'Weekly_TXT_2026-07-01 (3).txt': 'third',
+      'notes.txt': 'text of notes.txt',
     })
+    expect(onExported).toHaveBeenCalledExactlyOnceWith(new Set())
+  })
+
+  test('those that aren’t finished are named and never asked for; one left is a plain file', async () => {
+    const { user } = show({ transcripts: [target('Kickoff'), target('Review', 'queued'), target('Retro', 'error'), target('Notes', 'created')] })
+    const dialog = screen.getByRole('dialog', { name: '1 of 4 ready to export' })
+    expect(dialog).toHaveTextContent('“Kickoff”')
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['ReviewQueued', 'RetroFailed', 'NotesNot started'])
+    await user.click(screen.getByRole('radio', { name: 'Markdown (.md)' }))
+    await press('Export')
+    await waitFor(() => expect(downloads().map(({ name }) => name)).toEqual(['kickoff.md']))
+    expect(asked()).toEqual(['kickoff'])
+  })
+
+  test('one failing doesn’t lose the others, and Try again asks only for it', async () => {
+    answers = { review: () => refused(500), retro: () => file('Weekly.docx'), notes: () => Promise.reject(new TypeError('offline')) }
+    const onExported = vi.fn()
+    const { onClose } = show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    await press('Export')
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 transcripts exported. 2 couldn’t be exported.')
+    // Of the next download, not of the first.
+    expect(screen.getByRole('dialog', { name: '2 of 4 exported' })).toHaveTextContent('One ZIP with 2 separate files.')
+    expect(within(screen.getByRole('list', { name: 'Not exported' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Review', 'Notes'])
+    expect(Object.keys(await unzip(downloads()[0]))).toEqual(['kickoff.docx', 'Weekly.docx'])
+    expect(onExported).toHaveBeenLastCalledWith(new Set(['review', 'notes']))
+    // What comes next belongs with what was downloaded.
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+
+    fetchMock.mockClear()
+    // The same name as one in the first ZIP.
+    answers = { review: () => file('Weekly.docx'), notes: () => refused(500) }
+    await press('Try again')
+    await waitFor(() => expect(downloads()).toHaveLength(2))
+    expect(asked()).toEqual(['review', 'notes'])
+    expect(downloads()[1].name).toBe('Weekly (2).docx')
+    expect(onExported).toHaveBeenLastCalledWith(new Set(['notes']))
+    expect(screen.getByRole('dialog', { name: '3 of 4 exported' })).toHaveTextContent('“Notes”')
+
+    answers = {}
+    await press('Try again')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Download started.'))
+    await waitFor(() => expect(onClose).toHaveBeenCalled(), { timeout: 2500 })
+  })
+
+  test('one the server says is gone or unfinished is skipped and named, and not tried again', async () => {
+    answers = { review: () => refused(404), retro: () => refused(409) }
+    const onExported = vi.fn()
+    show({ transcripts: ['Kickoff', 'Review', 'Retro'].map((title) => target(title)), onExported })
+    await press('Export')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('1 transcript exported. The rest were skipped'))
+    expect(within(screen.getByRole('list', { name: 'Skipped' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['ReviewNo longer exists', 'RetroNot finished'])
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    expect(onExported).toHaveBeenCalledExactlyOnceWith(new Set())
+  })
+
+  test('one being deleted by the time its turn comes is skipped and named, on Try again too', async () => {
+    const startDeleting = (id: string) => deleteQueue.add([{ id, title: id }], 'user-a')
+    answers = { review: () => refused(500), retro: () => { startDeleting('notes'); return refused(500) } }
+    const onExported = vi.fn()
+    show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    await press('Export')
+    await screen.findByRole('alert')
+    const skipped = () => within(screen.getByRole('list', { name: 'Skipped' })).getAllByRole('listitem').map((item) => item.textContent)
+    expect(skipped()).toEqual(['NotesBeing deleted'])
+    expect(asked()).toEqual(['kickoff', 'review', 'retro'])
+
+    startDeleting('review')
+    answers = {}
+    fetchMock.mockClear()
+    await press('Try again')
+    await waitFor(() => expect(skipped()).toEqual(['NotesBeing deleted', 'ReviewBeing deleted']))
+    expect(asked()).toEqual(['retro'])
+    expect(onExported).toHaveBeenLastCalledWith(new Set())
+  })
+
+  test('asks for three at a time', async () => {
+    const waiting: (() => void)[] = []
+    const titles = ['a', 'b', 'c', 'd', 'e']
+    answers = Object.fromEntries(titles.map((id) => [id, () => new Promise<Response>((resolve) => { waiting.push(() => resolve(file(`${id}.docx`))) })]))
+    show({ transcripts: titles.map((title) => target(title)) })
+    await press('Export')
+    await waitFor(() => expect(asked()).toEqual(['a', 'b', 'c']))
+    await act(async () => waiting[1]())
+    await waitFor(() => expect(asked()).toEqual(['a', 'b', 'c', 'd']))
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 5')
   })
 
   test.each([
-    ["attachment; filename=fallback.docx; filename*=UTF-8''%E4%BC%9A%E8%AD%B0_DOCX_2026-10-11.docx", '会議_DOCX_2026-10-11.docx'],
-    ["attachment; filename*=UTF-8''bad%ZZ; filename=fallback.docx", 'fallback.docx'],
-    [null, 'Phase7 Transcript.docx'],
-  ])('assigns the expected filename to the actual download for %s', async (header, expected) => {
-    const user = userEventLib.setup()
-    ;(global as any).fetch = vi.fn().mockResolvedValue({
-      ...makeExportResponse(), headers: { get: () => header },
-    })
-    let downloadedName: string | undefined
-    clickSpy.mockImplementation(function (this: HTMLAnchorElement) {
-      downloadedName = this.download
-    })
-    render(<ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={vi.fn()} />)
-    await user.click(screen.getByRole('button', { name: /^Export$/i }))
-    await waitFor(() => expect(downloadedName).toBe(expected))
-    expect(window.URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-download')
-  })
-
-  test('traps focus and closes on Escape', async () => {
-    const user = userEventLib.setup()
-    const onClose = vi.fn()
-    ;(global as any).fetch = vi.fn().mockResolvedValue(makeExportResponse())
-
-    const { unmount } = render(
-      <ExportModal transcriptId="p1" transcriptTitle="Phase7 Transcript" saveEdits={saved} onClose={onClose} />
-    )
-
-    const docxRadio = screen.getByRole('radio', { name: /Word \(\.docx\)/i })
-    const cancelButton = screen.getByRole('button', { name: /Cancel/i })
-    const exportButton = screen.getByRole('button', { name: /^Export$/i })
-    screen.getByRole('dialog', { name: /Export Transcript/i })
-
-    await waitFor(() => {
-      expect(docxRadio).toHaveFocus()
-    })
-    expect(docxRadio).toHaveFocus()
-    await user.tab()
-    expect(cancelButton).toHaveFocus()
-    await user.tab()
-    expect(exportButton).toHaveFocus()
-    await user.tab()
-    expect(docxRadio).toHaveFocus()
-
-    fireEvent.keyDown(document, { key: 'Escape' })
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['Cancel', () => press('Cancel')],
+  ])('%s closes it during an export, and nothing arrives afterwards', async (_, stop) => {
+    let answer: () => void = () => {}
+    answers.kickoff = () => new Promise((resolve) => { answer = () => resolve(file('kickoff.docx')) })
+    const onExported = vi.fn()
+    const { onClose } = show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    await press('Export')
+    expect(screen.getByRole('status')).toHaveTextContent('Closing this cancels it.')
+    await waitFor(() => expect(asked()).toHaveLength(4))
+    const signal = fetchMock.mock.calls[0][1]!.signal!
+    expect(signal.aborted).toBe(false)
+    await stop()
     expect(onClose).toHaveBeenCalledTimes(1)
-
-    unmount()
+    expect(signal.aborted).toBe(true)
+    await act(async () => answer())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(downloads()).toEqual([])
+    expect(onExported).not.toHaveBeenCalled()
   })
+
+  test('closed as the last answer comes, one that would have been skipped, it unticks nothing', async () => {
+    let answer: () => void = () => {}
+    // Answers whatever the request was told, as one already on its way does.
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(refused(409)) }))
+    const onExported = vi.fn()
+    show({ ...ONE, onExported })
+    await press('Export')
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await userEvent.keyboard('{Escape}')
+    await act(async () => answer())
+    expect(onExported).not.toHaveBeenCalled()
+  })
+
+  test('a press while it fades out starts nothing', async () => {
+    // jsdom runs no animations, so the dialog is told that one is running.
+    const styles = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = styles(element, pseudo)
+      if (element.getAttribute('role') === 'dialog') Object.defineProperty(style, 'animationName', { configurable: true, get: () => element.getAttribute('data-state') })
+      return style
+    })
+    show(ONE)
+    const button = screen.getByRole('button', { name: 'Export' })
+    await userEvent.keyboard('{Escape}')
+    expect(button).toBeInTheDocument()
+    fireEvent.click(button)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('signed out, it stops and says so', async () => {
+    answers = Object.fromEntries(['kickoff', 'review', 'retro'].map((id) => [id, () => refused(401)]))
+    const onExported = vi.fn()
+    show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    await press('Export')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in to export.')
+    expect(asked()).not.toContain('notes')
+    expect(onExported).not.toHaveBeenCalled()
+  })
+})
+
+test('the keyboard stays on the button through a failed export, and Tab stays in the dialog', async () => {
+  answers.kickoff = () => refused(500)
+  const { user } = show(ONE)
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Word (.docx)' })).toHaveFocus())
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  await user.tab()
+  await user.keyboard('{Enter}')
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('radio', { name: 'Word (.docx)' })).toHaveFocus()
 })

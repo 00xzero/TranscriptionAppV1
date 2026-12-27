@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FolderInput, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, FolderInput, Trash2 } from 'lucide-react'
 import { FilterButton, FilterLabels } from '@/components/FilterMenu'
 import { countLabel } from '@/components/Projects/format'
 import { ListCount, ListSectionHeading } from '@/components/Projects/ProjectList'
@@ -56,7 +56,7 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
   const filters = useDeferredValue(active ? selected : null)
   const columns = useTranscriptColumns(available)
 
-  const { ticked, tick, clear: clearTicks, only, showOnly, showAll } = selection
+  const { ticked, tick, keep, clear: clearTicks, only, showOnly, showAll } = selection
   const matching = useMemo(() => {
     if (!searched.trim() && !filters) return transcripts
     const passes = filters ? transcriptFilter(filters, context) : () => true
@@ -146,7 +146,11 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
         <SelectionBar count={ticked.size} notShown={hidden.size} onShowSelected={showOnly} onClear={clearSelection}>
           <BarAction icon={<FolderInput className="h-4 w-4" aria-hidden="true" />} label="Move" onClick={() => actions.openMoveAll({ ...everyTicked(), onMoved: clearTicks })} />
           <BarAction
-            compact
+            icon={<Download className="h-4 w-4" aria-hidden="true" />}
+            label="Export"
+            onClick={() => actions.openExportWith({ transcripts: everyTicked().transcripts, onExported: keep })}
+          />
+          <BarAction
             icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
             label="Delete"
             className="text-ember-red dark:text-red-300"
