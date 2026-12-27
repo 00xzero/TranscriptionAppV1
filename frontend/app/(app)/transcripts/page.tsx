@@ -12,7 +12,7 @@ import { LoadingStatus } from '@/components/ui/loading-status'
 import { useModal } from '@/lib/ModalContext'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
-const COLUMNS = ['date', 'project', 'duration', 'tags'] as const
+const COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
 
 const loading = (
   <LoadingStatus message="Loading transcripts…">

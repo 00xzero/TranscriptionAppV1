@@ -36,6 +36,8 @@ export type TagsStore = {
   /** Every tag, A–Z. */
   tags: readonly Tag[]
   tag(id: string): Tag | undefined
+  /** The tag, or the one it has been merged into since. */
+  survivor(id: string): Tag | undefined
   /** The tags on one transcript, A–Z. */
   tagsOf(transcriptId: string): readonly Tag[]
   /** How many of these transcripts carry a tag; links to transcripts no longer listed don't count. */
@@ -66,6 +68,7 @@ const DETACHED: TagsStore = {
   error: null,
   tags: NO_TAGS,
   tag: () => undefined,
+  survivor: () => undefined,
   tagsOf: () => NO_TAGS,
   countFor: () => 0,
   reload: async () => true,
@@ -114,6 +117,7 @@ export function TagsProvider({ children }: { children: ReactNode }) {
           setSnapshot((current) => {
             if (!current) return { tags, links }
             const kept = {
+              ...current,
               tags: keepUnchanged(current.tags, tags, (tag) => tag.id),
               links: keepUnchanged(current.links, links, (link) => `${link.transcript_id}:${link.tag_id}`),
             }
@@ -236,6 +240,11 @@ export function TagsProvider({ children }: { children: ReactNode }) {
       error: snapshot === null ? error : null,
       tags,
       tag: (tagId) => byId.get(tagId),
+      survivor: (tagId) => {
+        let id: string | undefined = tagId
+        while (id && !byId.has(id)) id = view?.mergedInto?.[id]
+        return id ? byId.get(id) : undefined
+      },
       tagsOf: (transcriptId) => onTranscript.get(transcriptId) ?? NO_TAGS,
       countFor: (tagId, transcriptIds) => {
         let count = 0

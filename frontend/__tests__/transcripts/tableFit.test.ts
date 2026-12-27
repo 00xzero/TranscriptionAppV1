@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { fitColumns } from '@/components/TranscriptTable/fit'
+import { renderHook } from '@testing-library/react'
+import { fitColumns, type TranscriptColumn } from '@/components/TranscriptTable/fit'
+import { useColumnFit } from '@/components/TranscriptTable/useColumnFit'
 
 const ALL = ['date', 'project', 'duration', 'tags'] as const
 
@@ -31,7 +33,36 @@ describe('fitColumns gives titles the room first', () => {
     }
   })
 
+  test('Date added gives way after Tags and before the rest', () => {
+    const wanted = ['added', 'date', 'project', 'duration', 'tags'] as const
+    expect(fitColumns(1300, wanted).shown).toEqual(wanted)
+    expect(fitColumns(900, wanted).shown).toEqual(['added', 'date', 'project', 'duration'])
+    expect(fitColumns(700, wanted).shown).toEqual(['date', 'project', 'duration'])
+  })
+
+  test('keeps the order it is given', () => {
+    expect(fitColumns(1200, ['tags', 'duration', 'date']).shown).toEqual(['tags', 'duration', 'date'])
+  })
+
   test('without a Project column the others have its room', () => {
     expect(fitColumns(740, ['date', 'duration', 'tags']).shown).toEqual(['date', 'duration', 'tags'])
   })
+})
+
+test('the fit stays the same object while nothing a row shows changes, so no row is drawn again', () => {
+  const { result, rerender } = renderHook(({ columns }: { columns: TranscriptColumn[] }) => useColumnFit(columns), {
+    initialProps: { columns: ['date', 'tags', 'added'] },
+  })
+  const table = document.createElement('div')
+  Object.defineProperty(table, 'clientWidth', { value: 400 })
+  result.current.ref.current = table
+  rerender({ columns: ['date', 'project', 'tags', 'added'] })
+  const before = result.current.fit
+  expect(before).toMatchObject({ shown: ['date'], lost: ['project', 'tags', 'added'] })
+  // Neither has room, or is written under the title.
+  rerender({ columns: ['date', 'project', 'added', 'tags'] })
+  rerender({ columns: ['date', 'project', 'added'] })
+  expect(result.current.fit).toBe(before)
+  rerender({ columns: ['date', 'added'] })
+  expect(result.current.fit).not.toBe(before)
 })

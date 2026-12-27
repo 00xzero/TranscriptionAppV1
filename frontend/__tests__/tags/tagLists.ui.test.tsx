@@ -160,18 +160,17 @@ test('closing the tag box gives focus back to the row’s ⋯ button', async () 
   expect(more).toHaveFocus()
 })
 
-test('clicking elsewhere closes the tag box and leaves focus where the click put it', async () => {
-  const user = userEvent.setup()
+test('clicking elsewhere only closes the tag box, and gives focus back to the row’s ⋯ button', async () => {
+  // The page under the box takes no clicks, which user-event would refuse to make.
+  const user = userEvent.setup({ pointerEventsCheck: 0 })
   renderPage()
   const more = await within(row('t3')).findByRole('button', { name: 'More options for Retro' })
   await user.click(more)
   await user.click(await screen.findByRole('menuitem', { name: 'Tags…' }))
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Search or create a tag' })).toHaveFocus())
-  const all = within(filter()).getByRole('button', { name: /^All/ })
-  await user.click(all)
+  await user.click(document.body)
   await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Search or create a tag' })).not.toBeInTheDocument())
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(all).toHaveFocus()
+  await waitFor(() => expect(more).toHaveFocus())
 })
 
 test('after a failed first load, Retry brings the tag box back and a new tag shows at once', async () => {
@@ -252,20 +251,12 @@ test('Unfiled filters by its own transcripts\' tags', async () => {
   ]))
   render(<TooltipProvider><TagsProvider><UnfiledPage /></TagsProvider></TooltipProvider>)
 
-  await waitFor(() => expect(filter()).toBeInTheDocument())
-  expect(within(filter()).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All 2', 'Elsewhere1'])
-  await user.click(within(filter()).getByRole('button', { name: /^Elsewhere/ }))
+  await screen.findByText('Elsewhere')
+  await user.click(screen.getByRole('button', { name: 'Filter' }))
+  // Every transcript here is in no project.
+  expect(screen.queryByRole('menuitem', { name: 'Project' })).not.toBeInTheDocument()
+  await user.click(await screen.findByRole('menuitem', { name: 'Tag' }))
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Elsewhere/ }))
   expect(row('t4')).toBeInTheDocument()
   expect(screen.queryByTestId('transcript-row-t5')).not.toBeInTheDocument()
-})
-
-test('Unfiled shows no filter while none of its transcripts has a tag', async () => {
-  mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
-    makeTranscript({ id: 't1', project_id: 'current', title: 'Kickoff' }),
-    makeTranscript({ id: 't5', project_id: null, title: 'Unfiled two' }),
-  ]))
-  render(<TooltipProvider><TagsProvider><UnfiledPage /></TagsProvider></TooltipProvider>)
-  await waitFor(() => expect(fetchTagsSnapshot).toHaveBeenCalled())
-  await screen.findByTestId('transcript-row-t5')
-  expect(screen.queryByRole('group', { name: 'Tags' })).not.toBeInTheDocument()
 })
