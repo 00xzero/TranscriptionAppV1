@@ -42,7 +42,8 @@ export function classifyStartError(
             message: "Too many key terms for Soniox. Please use fewer or shorter terms.",
         };
     }
-    if (!/key[ _-]?(?:terms?|words?)/.test(answer)) return general;
+    // Speechmatics calls them its additional vocabulary.
+    if (!/key[ _-]?(?:terms?|words?)|additional_vocab/.test(answer)) return general;
     return {
         type: ERROR_TYPE_KEYTERM,
         message: tooMany
@@ -61,7 +62,7 @@ export function engineFailureMessage(engine: TranscriptionEngine, reason: string
     if (/no spoken audio|no speech|too short/.test(text)) {
         return `${brand} found no speech in this file, or it is too short.`;
     }
-    if (/corrupt|unsupported|decod|transcod|not contain audio|no audio/.test(text)) {
+    if (/corrupt|unsupported|decod|transcod|not contain audio|no audio|audio duration/.test(text)) {
         return `${brand} couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.`;
     }
     return `${brand} couldn't transcribe this file. Try again, or upload it again and choose another engine.`;

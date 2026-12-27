@@ -9,7 +9,8 @@ import { isProjectAvailable } from '@/core/projects/tree'
 import { captureTitleInputId } from './shared'
 import { formatFileSize } from '@/lib/utils'
 import { TRANSCRIPT_TITLE_TOO_LONG, transcriptTitleTooLong } from '@/core/transcripts/title'
-import { readTranscriptionPreferences, saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'
+import { readRecordingPreferences, readTranscriptionPreferences, saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'
+import { canRecordWith, optionsForRecording } from '@/core/transcription/engines/capabilities'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 
 interface UseCaptureFormParams {
@@ -50,11 +51,22 @@ export function useCaptureForm({
   // dialog opens: another tab may have begun one since, and a change made here
   // but never used is dropped.
   const [transcriptionOptions, setTranscriptionOptions] = useState<TranscriptionOptions>(readTranscriptionPreferences)
+  // A recording uses the same ones, unless their engine takes only uploads.
+  // Then it has its own: those chosen for it here, or the last ones recorded
+  // with. Once it has its own, changing the upload's leaves them alone.
+  const [lastRecorded, setLastRecorded] = useState(readRecordingPreferences)
+  const [ownRecordingOptions, setOwnRecordingOptions] = useState<TranscriptionOptions | null>(null)
+  const [chosenForRecording, setChosenForRecording] = useState(false)
   const [optionsReadForOpen, setOptionsReadForOpen] = useState(isCaptureModalOpen)
   if (optionsReadForOpen !== isCaptureModalOpen) {
     // Set while rendering the opening, so its first frame already shows them.
     setOptionsReadForOpen(isCaptureModalOpen)
-    if (isCaptureModalOpen) setTranscriptionOptions(readTranscriptionPreferences())
+    if (isCaptureModalOpen) {
+      setTranscriptionOptions(readTranscriptionPreferences())
+      setLastRecorded(readRecordingPreferences())
+      setOwnRecordingOptions(null)
+      setChosenForRecording(false)
+    }
   }
   // After the last options are read, as defaults set in Settings replace them.
   if (isCaptureModalOpen && !keyTermsReady && savedKeyTerms) {
@@ -62,6 +74,18 @@ export function useCaptureForm({
     setKeyTerms(savedKeyTerms)
     setStartingProjectId(defaultProjectId ?? null)
     if (defaultOptions) setTranscriptionOptions(defaultOptions)
+  }
+  const sharesOptions = ownRecordingOptions === null && canRecordWith(transcriptionOptions)
+  // Defaults set in Settings come before what was last used.
+  const recordingOptions = ownRecordingOptions ?? optionsForRecording(transcriptionOptions, defaultOptions ? null : lastRecorded)
+  const setUploadOptions = (options: TranscriptionOptions) => {
+    if (sharesOptions && chosenForRecording && !canRecordWith(options)) setOwnRecordingOptions(transcriptionOptions)
+    setTranscriptionOptions(options)
+  }
+  const setRecordingOptions = (options: TranscriptionOptions) => {
+    setChosenForRecording(true)
+    if (sharesOptions) setTranscriptionOptions(options)
+    else setOwnRecordingOptions(options)
   }
   const [fileError, setFileError] = useState<string | null>(null)
   const [titleSubmitBlocked, setTitleSubmitBlocked] = useState(false)
@@ -204,7 +228,9 @@ export function useCaptureForm({
     handleAddTermClick,
     removeTerm,
     transcriptionOptions,
-    setTranscriptionOptions,
+    setTranscriptionOptions: setUploadOptions,
+    recordingOptions,
+    setRecordingOptions,
     isUploading,
     fieldsLocked, hasSubmission, hasRetry, online, phaseMessage, canCancel, cancel,
     uploadBytes,

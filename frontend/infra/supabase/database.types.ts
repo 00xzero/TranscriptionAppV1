@@ -143,6 +143,7 @@ export type Database = {
       jobs: {
         Row: {
           created_at: string
+          engine_failure_id: string | null
           engine_request_id: string | null
           error_detail: string | null
           error_message: string | null
@@ -158,6 +159,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          engine_failure_id?: string | null
           engine_request_id?: string | null
           error_detail?: string | null
           error_message?: string | null
@@ -173,6 +175,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          engine_failure_id?: string | null
           engine_request_id?: string | null
           error_detail?: string | null
           error_message?: string | null

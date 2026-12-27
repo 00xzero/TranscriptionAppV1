@@ -23,7 +23,9 @@ export const LOGS = path.join(STATE, 'logs')
 
 export const WEBHOOK_SECRET = 'e2e0'.repeat(10)
 /** One each, so a request carrying another engine's key is refused. */
-export const ENGINE_KEYS = { deepgram: 'e2e-deepgram', soniox: 'e2e-soniox', assemblyai: 'e2e-assemblyai' }
+export const ENGINE_KEYS = { deepgram: 'e2e-deepgram', soniox: 'e2e-soniox', assemblyai: 'e2e-assemblyai', elevenlabs: 'e2e-elevenlabs', speechmatics: 'e2e-speechmatics' }
+/** ElevenLabs calls back to an address kept in its account, named by this. */
+export const ELEVENLABS_WEBHOOK_ID = 'e2e-webhook'
 
 /** What the app runs with. Supabase's keys are its public local-development ones. */
 export function appEnv({ anonKey, serviceKey }) {
@@ -52,6 +54,13 @@ export function appEnv({ anonKey, serviceKey }) {
     ASSEMBLYAI_API_URL: `${FAKES_URL}/assemblyai`,
     ASSEMBLYAI_API_KEY: ENGINE_KEYS.assemblyai,
     ASSEMBLYAI_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    ELEVENLABS_API_URL: `${FAKES_URL}/elevenlabs/v1`,
+    ELEVENLABS_API_KEY: ENGINE_KEYS.elevenlabs,
+    ELEVENLABS_WEBHOOK_ID,
+    ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    SPEECHMATICS_API_URL: `${FAKES_URL}/speechmatics/v2`,
+    SPEECHMATICS_API_KEY: ENGINE_KEYS.speechmatics,
+    SPEECHMATICS_WEBHOOK_SECRET: WEBHOOK_SECRET,
     NEXT_TELEMETRY_DISABLED: '1',
   }
 }

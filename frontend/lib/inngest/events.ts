@@ -13,8 +13,7 @@ import type {
     TranscriptionCompletedData,
     TranscriptionFailedData,
     WaveformRequestedData,
-    SonioxCallbackData,
-    AssemblyAICallbackData,
+    FetchingEngineCallbackData,
     DeepgramCallbackData,
 } from '@/contracts/events'
 import {
@@ -24,10 +23,10 @@ import {
     TranscriptionCompletedDataSchema,
     TranscriptionFailedDataSchema,
     WaveformRequestedDataSchema,
-    SonioxCallbackDataSchema,
-    AssemblyAICallbackDataSchema,
+    FetchingEngineCallbackDataSchema,
     DeepgramCallbackDataSchema,
 } from '@/contracts/events'
+import type { FetchingEngineId } from '@/core/transcription/engines/types'
 
 export const transcriptionRequestedTrigger = eventType("transcription/requested", {
     schema: TranscriptionRequestedDataSchema,
@@ -53,12 +52,9 @@ export const waveformRequestedTrigger = eventType("waveform/requested", {
     schema: WaveformRequestedDataSchema,
 })
 
-export const sonioxCallbackTrigger = eventType("soniox/callback", {
-    schema: SonioxCallbackDataSchema,
-})
-
-export const assemblyaiCallbackTrigger = eventType("assemblyai/callback", {
-    schema: AssemblyAICallbackDataSchema,
+/** Each fetching engine's callback is its own event: `soniox/callback`. */
+export const fetchingEngineCallbackTrigger = (engine: FetchingEngineId) => eventType(`${engine}/callback`, {
+    schema: FetchingEngineCallbackDataSchema,
 })
 
 export const deepgramCallbackTrigger = eventType("deepgram/callback", {
@@ -84,13 +80,11 @@ export type TranscriptionEvents = {
     "waveform/requested": {
         data: WaveformRequestedData;
     };
-    "soniox/callback": {
-        data: SonioxCallbackData;
-    };
-    "assemblyai/callback": {
-        data: AssemblyAICallbackData;
-    };
     "deepgram/callback": {
         data: DeepgramCallbackData;
+    };
+} & {
+    [Name in `${FetchingEngineId}/callback`]: {
+        data: FetchingEngineCallbackData;
     };
 };

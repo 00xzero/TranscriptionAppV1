@@ -12,6 +12,7 @@ import { NonRetriableError } from "inngest";
 import { inngest, sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/lib/transcription/transition";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { classifyStartError } from "@/core/transcription/errors";
 import { getMediaUrlForEngine } from "@/infra/supabase/storage";
 import { transcriptionRequestedTrigger } from "@/lib/inngest/events";
@@ -44,7 +45,7 @@ const CHECK_WAITS = ["15s", "30s", "1m", "2m"] as const;
 
 type StartResult =
     | { skipped: true }
-    | { skipped: false; requestId: string }
+    | { skipped: false; requestId: string; failureId?: string }
     /** A check failed. `starts` is how many starts may have reached the engine so far. */
     | { notReady: string; starts: number };
 
@@ -66,7 +67,8 @@ export const handleTranscriptionRequested = inngest.createFunction(
             // When retries are exhausted, emit failure event
             const originalEvent = event.data.event;
             const { transcriptId, jobId } = originalEvent.data;
-            const errorMessage = error.message || String(error);
+            // Before it is logged, sent or saved: it can repeat the signed link to the audio.
+            const errorMessage = withoutAddresses(error.message || String(error));
 
             console.error(`[inngest] Transcription request failed for transcript ${transcriptId}:`, errorMessage);
 
@@ -177,7 +179,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
                     keyTerms,
                     options: transcription,
                 });
-                if (response.requestId !== null) return { skipped: false, requestId: response.requestId };
+                if (response.requestId !== null) return { skipped: false, requestId: response.requestId, failureId: response.failureId };
                 failure = response.error;
             } catch (error) {
                 failure = error instanceof Error ? error.message : String(error);
@@ -212,6 +214,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
                 to: "processing",
                 extraJobFields: {
                     engine_request_id: result.requestId,
+                    ...(result.failureId ? { engine_failure_id: result.failureId } : {}),
                     started_at: new Date().toISOString(),
                 },
                 context: "handleTranscriptionRequested",

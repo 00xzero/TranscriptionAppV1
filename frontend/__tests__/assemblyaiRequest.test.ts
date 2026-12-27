@@ -123,10 +123,12 @@ describe('startAssemblyAITranscription', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.assemblyai.com/v2/transcript')
   })
 
-  test('returns an API refusal as an error', async () => {
-    fetchMock.mockResolvedValue(new Response('{"error": "The following models are not available in this language: filter_profanity"}', { status: 400 }))
+  test('returns an API refusal as an error, without the signed link it may repeat', async () => {
+    fetchMock.mockResolvedValue(new Response('{"error": "Could not read https://storage.test/media.m4a?token=signed"}', { status: 400 }))
 
-    await expect(start()).resolves.toEqual({ requestId: null, error: expect.stringContaining('AssemblyAI API error: 400') })
+    const { error } = await start()
+    expect(error).toContain('AssemblyAI API error: 400')
+    expect(error).not.toContain('signed')
   })
 
   test('refuses to start without its settings', async () => {
