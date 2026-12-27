@@ -9,6 +9,7 @@
  */
 
 import { isReusedRequest } from "@/core/transcription/attempt";
+import type { FetchingEngineId } from "@/core/transcription/engines/types";
 import { getEngine } from "@/lib/transcription/engines.server";
 import { TRANSCRIPTION_GIVE_UP_MS, TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 
@@ -30,7 +31,7 @@ export type StaleJobAction =
     /** Our copy of the result is stored and linked: process it again. */
     | { action: "process-stored"; requestId: string; period: number }
     /** The engine finished, and its callback never reached us. */
-    | { action: "make-up-callback"; engine: "soniox" | "assemblyai"; requestId: string; status: "completed" | "error"; period: number };
+    | { action: "make-up-callback"; engine: FetchingEngineId; requestId: string; status: "completed" | "error"; period: number };
 
 /** `mayAsk` false: there is no time left to ask an engine, so only a job that needs asking about waits. */
 export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true): Promise<StaleJobAction> {

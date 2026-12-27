@@ -1,6 +1,6 @@
 /**
- * The callback handler of an engine whose callback carries only its job's id
- * and status (Soniox, AssemblyAI): the result is fetched here, stored and
+ * The callback handler of every engine whose callback only says a job has ended
+ * (each FetchingEngine in lib/transcription/engines.server.ts): the result is fetched here, stored and
  * linked, handed off to transcription/webhook, and only then deleted at the
  * engine, which otherwise keeps it for 30 days. Our own records are read
  * first, so a replayed or late callback fetches nothing. A failed attempt's
@@ -16,26 +16,10 @@ import { readAttempt } from "@/lib/transcription/attempt.server";
 import { queueFailedAttemptsCopies } from "@/lib/transcription/engine-copies.server";
 import { failAttempt, notReady, storeEngineResult, type FailOutcome, type StoreOutcome } from "@/lib/transcription/engine-results.server";
 import { TRANSCRIPTION_ENGINE_BRANDS } from "@/contracts/transcription-options";
-import type { FetchingEngineId } from "@/core/transcription/engines/types";
-import { getFetchingEngine } from "@/lib/transcription/engines.server";
-import type { SonioxCallbackData } from "@/contracts/events";
-import { assemblyaiCallbackTrigger, sonioxCallbackTrigger } from "@/lib/inngest/events";
+import type { FetchingEngine, FetchingEngineId } from "@/core/transcription/engines/types";
+import type { FetchingEngineCallbackData } from "@/contracts/events";
+import { fetchingEngineCallbackTrigger } from "@/lib/inngest/events";
 import { handOffEvent, onEngineCallbackFailure, RESULT_RETRIES } from "@/lib/inngest/engine-callback";
-
-/** What a fetching engine's callback carries; the same for every such engine. */
-export type FetchingEngineCallbackData = SonioxCallbackData;
-
-/** What the shared handler needs beside the engine's own contract. */
-export interface FetchingEngineCallback {
-    engine: FetchingEngineId;
-    /** The Inngest function's id; fixed once deployed, like its step ids. */
-    functionId: string;
-    trigger: typeof sonioxCallbackTrigger | typeof assemblyaiCallbackTrigger;
-    /** The cleanup step's id, named for the engine. */
-    forgetStepId: string;
-    /** Why the engine says the job failed, and its own record of the failure. */
-    fetchFailure(requestId: string): Promise<{ reason: string | null; detail: string }>;
-}
 
 /**
  * When the engine's copy can go: ours is linked and handed off, the job is
@@ -65,15 +49,18 @@ export function onFetchingEngineCallbackFailure(engine: FetchingEngineId) {
     };
 }
 
-export function createFetchingEngineCallback(source: FetchingEngineCallback) {
-    const { engine } = source;
-    const { fetchResult, forget } = getFetchingEngine(engine);
+/**
+ * An engine's own handler. Its function, event and step ids come from the
+ * engine's name and are fixed: changing one lets a run caught mid-deploy
+ * repeat it.
+ */
+export function createFetchingEngineCallback({ id: engine, fetchResult, fetchFailure, forget }: FetchingEngine) {
     const brand = TRANSCRIPTION_ENGINE_BRANDS[engine];
 
     return inngest.createFunction(
         {
-            id: source.functionId,
-            triggers: [{ event: source.trigger }],
+            id: `handle-${engine}-callback`,
+            triggers: [{ event: fetchingEngineCallbackTrigger(engine) }],
             retries: RESULT_RETRIES,
             // One callback per transcript at a time, like the result handler.
             concurrency: { limit: 1, key: "event.data.transcriptId" },
@@ -104,7 +91,7 @@ export function createFetchingEngineCallback(source: FetchingEngineCallback) {
                 if (state === "stored") await step.sendEvent("hand-off", handOffEvent(callback));
             } else if (state === "active") {
                 ({ state } = await step.run("record-failure", async () => {
-                    const { reason, detail } = await source.fetchFailure(requestId);
+                    const { reason, detail } = await fetchFailure(requestId);
                     const outcome = await failAttempt({
                         supabase: createAdminClient(),
                         callback,
@@ -121,7 +108,7 @@ export function createFetchingEngineCallback(source: FetchingEngineCallback) {
                 return { status: "stale", transcriptId, jobId };
             }
 
-            await step.run(source.forgetStepId, () => forget(requestId));
+            await step.run(`forget-at-${engine}`, () => forget(requestId));
             // A result was paid for again, so the earlier ones are of no use either.
             if (state === "stored") {
                 await step.run("queue-earlier-copies", () => queueFailedAttemptsCopies(createAdminClient(), engine, transcriptId));
