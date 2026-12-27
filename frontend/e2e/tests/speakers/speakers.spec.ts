@@ -37,7 +37,7 @@ test('a speaker given a name has it everywhere, exports and other transcripts in
   await openTranscript(page, id)
   await expect(page.getByRole('button', { name: 'Change speaker (Robin Sample)' }).first()).toBeVisible()
   await page.goto('/people')
-  await expect(page.getByRole('region', { name: 'People' }).getByRole('link', { name: /Robin/ })).toHaveCount(1)
+  await expect(page.getByRole('table', { name: 'People' }).getByRole('link', { name: /Robin/ })).toHaveCount(1)
 })
 
 // WebKit on Linux has its own sound system, not Safari's, and it often takes the

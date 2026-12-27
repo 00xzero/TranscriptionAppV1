@@ -96,7 +96,6 @@ async function renderPage({ people = directory, rows = appearances }: { people?:
   const user = userEvent.setup()
   render(tree())
   await screen.findByRole('dialog')
-  await screen.findByRole('heading', { name: 'Appearances' })
   await waitFor(() => expect(screen.queryByRole('button', { name: /^Delete person$/ })).toBeInTheDocument())
   return user
 }
@@ -128,13 +127,34 @@ test('opens as a dialog over the list, with the person and their appearances, ne
   expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toBeInTheDocument()
   expect(within(dialog).getByText(/^2 transcripts · 1 min speaking · last seen /)).toBeInTheDocument()
 
+  const table = within(dialog).getByRole('table', { name: 'Transcripts with Alex Morgan' })
+  expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent))
+    .toEqual(['Transcript', 'Project', 'Date', 'Speaking', 'Actions'])
   const [newest, older] = screen.getAllByTestId(/^appearance-/)
-  expect(within(newest).getByRole('link', { name: /Q3 steering/ })).toHaveAttribute('href', `/editor/${TRANSCRIPT_B}`)
-  expect(newest).toHaveTextContent('Client work')
-  expect(newest).toHaveTextContent('1 min · 15% of the talking')
-  expect(within(older).getByRole('link', { name: /Untitled/ })).toBeInTheDocument()
+  expect(within(newest).getByRole('link', { name: 'Q3 steering' })).toHaveAttribute('href', `/editor/${TRANSCRIPT_B}`)
+  expect(within(newest).getByRole('link', { name: 'Client work' })).toHaveAttribute('href', '/projects/project-a')
+  expect(within(newest).getByText('1 min · 15%')).toHaveAttribute('title', '1 min · 15% of the talking')
+  expect(within(older).getByRole('link', { name: 'Untitled' })).toBeInTheDocument()
   expect(older).toHaveTextContent('Unfiled')
-  expect(older).toHaveTextContent('1 sec · <1% of the talking')
+  expect(older).toHaveTextContent('1 sec · <1%')
+})
+
+test('every heading of the transcripts sorts them', async () => {
+  const user = await renderPage()
+  const order = () => screen.getAllByTestId(/^appearance-/).map((row) => row.dataset.testid!.at(-1)).join('')
+  const press = (name: string) => user.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
+  expect(order()).toBe('ba')
+  await press('Date')
+  expect(order()).toBe('ab')
+  await press('Speaking')
+  expect(order()).toBe('ba')
+  await press('Speaking')
+  expect(order()).toBe('ab')
+  // No title and no project come last, whichever way round.
+  for (const heading of ['Transcript', 'Transcript', 'Project', 'Project']) {
+    await press(heading)
+    expect(order()).toBe('ba')
+  }
 })
 
 test('dates and orders appearances by the meeting, however long after it they were added', async () => {
@@ -150,8 +170,7 @@ test('dates and orders appearances by the meeting, however long after it they we
 test('without a speaking total for the transcript, only the time is shown', async () => {
   await renderPage({ rows: [{ ...appearances[0], talk_ms: 45_000, transcript_talk_ms: 0 }] })
   const row = screen.getByTestId(`appearance-${TRANSCRIPT_B}`)
-  expect(row).toHaveTextContent('45 sec')
-  expect(row).not.toHaveTextContent('of the talking')
+  expect(within(row).getByText('45 sec')).toBeInTheDocument()
 })
 
 test('every action is an icon with its name in a tooltip', async () => {
@@ -232,8 +251,8 @@ describe('closing', () => {
     mockPathname = '/people'
     const user = userEvent.setup()
     const { rerender } = render(tree('list'))
-    await user.type(await screen.findByRole('textbox', { name: 'Search people' }), 'alex')
-    await user.click(screen.getByTestId(`person-row-${PERSON_ID}`))
+    await user.type(await screen.findByRole('textbox', { name: 'Search people or organisations' }), 'alex')
+    await user.click(screen.getByRole('link', { name: 'Alex Morgan' }))
 
     // The router moves to the person; the layout, and the list in it, stay.
     mockPathname = `/people/${PERSON_ID}`
@@ -244,9 +263,52 @@ describe('closing', () => {
     expect(mockReplace).not.toHaveBeenCalled()
     mockPathname = '/people'
     rerender(tree('list'))
-    expect(screen.getByRole('textbox', { name: 'Search people' })).toHaveValue('alex')
+    expect(screen.getByRole('textbox', { name: 'Search people or organisations' })).toHaveValue('alex')
     // The dialog has no trigger, so focus goes back to the row that opened it.
-    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Alex Morgan' })).toHaveFocus())
+  })
+
+  test.each([
+    ['others are listed', [blair, casey]], ['nobody is left', []],
+  ])('someone no longer in the list leaves focus on New person, when %s', async (_when, others) => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [{ ...alex, transcript_count: 0 }, ...others] })
+    vi.mocked(fetchPersonAppearances).mockResolvedValue([])
+    const { rerender } = render(tree())
+    await screen.findByRole('dialog', { name: 'Alex Morgan' })
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: others })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New person' })).toHaveFocus())
+  })
+
+  test('someone hidden from the list leaves focus on New person', async () => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+    vi.mocked(setPersonHidden).mockResolvedValue({ ...alex, hidden: true })
+    mockPathname = '/people'
+    const user = userEvent.setup()
+    const { rerender } = render(tree('list'))
+    await user.click(await screen.findByRole('link', { name: 'Alex Morgan' }))
+    mockPathname = `/people/${PERSON_ID}`
+    rerender(tree('person'))
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [{ ...alex, hidden: true }, blair, casey] })
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    await screen.findByRole('button', { name: 'Unhide' })
+    await user.keyboard('{Escape}')
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New person' })).toHaveFocus())
+  })
+
+  test('opened by its address, gives focus to that person in the list', async () => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+    const { rerender } = render(tree())
+    await screen.findByRole('dialog', { name: 'Alex Morgan' })
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Alex Morgan' })).toHaveFocus())
   })
 })
 
@@ -461,8 +523,9 @@ describe('editing the person', () => {
 
     await waitFor(() => expect(renamePerson).toHaveBeenCalledWith(PERSON_ID, 'Alex Morgan', 'Alex'))
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument())
-    // Back to the person, still open.
+    // Back to the person, still open, with focus where it was.
     expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename person' })).toHaveFocus())
   })
 
   test('a rename refused by another tab closes, reloads and says so', async () => {
@@ -643,7 +706,7 @@ describe('merge', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toHaveAccessibleDescription('ACME Denim'))
     expect(screen.queryByTestId(`person-row-${BLAIR_ID}`)).not.toBeInTheDocument()
-    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('3 transcriptsLast seen Sep 20, 2026')
+    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('ACME3Sep 20, 2026')
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Merge saved — couldn't refresh", action: expect.objectContaining({ label: 'Retry' }),
     })))
@@ -676,10 +739,10 @@ describe('merge', () => {
     await waitFor(() => expect(confirm).toBeEnabled())
     await user.click(confirm)
 
-    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2 transcriptsLast seen unavailable'))
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2Unavailable'))
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ label: 'Retry' }) })))
     await act(() => clickToastAction('Retry'))
-    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('Last seen Sep '))
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2Sep '))
   })
 
   test('a changed preview is reloaded and must be confirmed again with its server organisation outcome', async () => {

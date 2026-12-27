@@ -6,7 +6,10 @@ async function deleteFromList(page: Page, title: string) {
   await page.goto('/transcripts')
   await page.getByRole('button', { name: `More options for ${title}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await page.getByRole('alertdialog', { name: `Delete "${title}"?` }).getByRole('button', { name: 'Delete' }).click()
+  const question = page.getByRole('alertdialog', { name: `Delete "${title}"?` })
+  await question.getByRole('button', { name: 'Delete' }).click()
+  // It covers the list until the delete is done, and a covered row can't be found by role.
+  await expect(question).toBeHidden()
   await expect(transcriptRow(page, title)).toHaveCount(0)
 }
 

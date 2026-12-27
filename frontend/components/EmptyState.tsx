@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 
 export interface EmptyStateAction {
   label: string
+  /** For something that gives the button the focus. */
+  id?: string
   onClick: () => void
   /** Shows a plus before the label, for actions that create something. */
   creates?: boolean
@@ -124,6 +126,7 @@ export function EmptyState({
       </p>
       {action && (
         <Button
+          id={action.id}
           variant={compact ? 'secondary' : 'primary'}
           size={compact ? 'sm' : 'default'}
           className="gap-1.5"

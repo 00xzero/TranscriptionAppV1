@@ -25,10 +25,7 @@ type RowPerson = {
   | { talk_ms: number }
 )
 
-const ROW_LAYOUT = 'grid min-h-18 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 p-4 sm:flex'
-const ROW = cn(ROW_LAYOUT, 'sm:skip-offscreen group transition-colors hover:bg-subtle')
-/** A grey bar on a line of text, so the line keeps the text's height. */
-const BAR = 'inline-block max-w-full rounded-sm bg-subtle align-middle'
+const ROW = 'grid min-h-18 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 p-4 sm:flex sm:skip-offscreen group transition-colors hover:bg-subtle'
 
 function secondFigure(person: RowPerson, dates: DateWriter): string {
   if ('talk_ms' in person) return `${formatDuration(person.talk_ms / 1000)} speaking`
@@ -38,15 +35,14 @@ function secondFigure(person: RowPerson, dates: DateWriter): string {
 }
 
 /**
- * A person in a list: their face, name and organisation, with their figures on
- * the right. Redraws only when one of its props is a new value. A link where the row navigates (the People list), a
- * button where it opens something in place (a project's people dialog), which
- * also shows a chevron while hovered or focused.
+ * A person in a short list: their face, name and organisation, with their
+ * figures on the right. Redraws only when one of its props is a new value. A
+ * link where the row navigates (Search), a button where it opens something in
+ * place (a project's people dialog), which also shows a chevron while hovered
+ * or focused. The People page has a table instead.
  */
-export const PersonRow = memo(function PersonRow({ person, open = false, href, onOpen }: {
+export const PersonRow = memo(function PersonRow({ person, href, onOpen }: {
   person: RowPerson
-  /** This person is open beside or over the list. */
-  open?: boolean
   /** Where the row goes; without it the row is a button. */
   href?: string
   onOpen: (personId: string) => void
@@ -88,7 +84,7 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
         onFocus={expectClick}
         onClick={onClick}
         data-testid={`person-row-${person.id}`}
-        className={cn(ROW, open && 'bg-subtle')}
+        className={ROW}
       >
         {content}
       </Link>
@@ -99,7 +95,7 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
       type="button"
       onClick={onClick}
       data-testid={`person-row-${person.id}`}
-      className={cn(ROW, 'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60', open && 'bg-subtle')}
+      className={cn(ROW, 'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60')}
     >
       {content}
       <ChevronRight
@@ -109,23 +105,3 @@ export const PersonRow = memo(function PersonRow({ person, open = false, href, o
     </button>
   )
 })
-
-/**
- * A person row while the list loads: the same layout and line heights as a
- * row with an organisation and two stat lines, so rows arrive without moving.
- */
-export function PersonRowSkeleton() {
-  return (
-    <div aria-hidden="true" className={cn(ROW_LAYOUT, 'animate-pulse')}>
-      <span className="row-span-2 h-10 w-10 shrink-0 self-start rounded-full bg-subtle sm:self-center" />
-      <span className="block min-w-0 flex-1">
-        <span className="block text-sm"><span className={cn(BAR, 'h-3 w-36')} /></span>
-        <span className="block text-xs"><span className={cn(BAR, 'h-2 w-24')} /></span>
-      </span>
-      <span className="col-start-2 block min-w-0 font-mono text-[11px] sm:shrink-0 sm:text-right">
-        <span className="block"><span className={cn(BAR, 'h-2 w-20')} /></span>
-        <span className="block"><span className={cn(BAR, 'h-2 w-32')} /></span>
-      </span>
-    </div>
-  )
-}

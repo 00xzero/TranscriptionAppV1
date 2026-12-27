@@ -20,6 +20,9 @@ import {
 } from '@/core/projects/people-dialog-history'
 import { isPersonId } from '@/lib/people/routes'
 
+/** How a person's transcripts are first shown. */
+const PERSON_AT_TOP = { personScroll: FRESH_VIEW.personScroll, personSort: FRESH_VIEW.personSort }
+
 /** Saved views live for the tab, keyed by history entry; the newest few are kept. */
 const VIEWS_KEY = 'project-people-views'
 const VIEWS_KEPT = 20
@@ -83,7 +86,7 @@ export type PeopleDialogRoute = {
   /**
    * Hears the view to show whenever the dialog moves to another entry while
    * open (Back, Forward, choosing a person), and whether it arrives on a
-   * person, whose scroll is theirs alone to change.
+   * person, whose scroll and order are theirs alone to change.
    */
   subscribeRestore: (listener: RestoreListener) => () => void
 }
@@ -175,7 +178,7 @@ export function usePeopleDialogRoute(): PeopleDialogRoute {
     entryRef.current = current
     if (!current) return
     const toPerson = readScreen(new URLSearchParams(window.location.search), isPersonId).kind === 'person'
-    showView(storedView(current.entry) ?? { ...viewRef.current, personScroll: 0 }, toPerson)
+    showView(storedView(current.entry) ?? { ...viewRef.current, ...PERSON_AT_TOP }, toPerson)
   }, [flush, showView, traversed])
 
   useEffect(() => {
@@ -232,7 +235,7 @@ export function usePeopleDialogRoute(): PeopleDialogRoute {
     // The list behind her comes with her: filter, section and scroll. She
     // starts at the top, on screen as in what is saved, even when her screen
     // is still drawn from a moment ago.
-    showView({ ...viewRef.current, personScroll: 0 }, true)
+    showView({ ...viewRef.current, ...PERSON_AT_TOP }, true)
     storeView(entry.entry, viewRef.current)
     entryRef.current = entry
     window.history.pushState(entryState(entry), '', addressFor({ kind: 'person', personId }))
