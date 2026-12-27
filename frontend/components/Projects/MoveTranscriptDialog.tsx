@@ -36,6 +36,8 @@ export function MoveTranscriptDialog({ request, onClose }: {
     <Dialog open={request !== null} onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent
         className="top-[8dvh] flex max-h-[min(84dvh,calc(92dvh-var(--keyboard,0px)-8px))] flex-col overflow-hidden p-0"
+        // On a phone the search would bring up the keyboard, over the projects to choose from.
+        focusSelfOnOpen={request !== null && window.matchMedia?.('(pointer: coarse)').matches}
         onOpenAutoFocus={captureFocus}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
@@ -100,13 +102,14 @@ function MoveForm({ request, pending, onPending, onClose }: {
 
   return (
     <>
-      <div className="shrink-0 px-6 pb-4 pt-6">
-        <DialogTitle className="[overflow-wrap:anywhere]">
-          {many ? `Move ${moving.length} transcripts` : `Move “${moving[0].title}”`}
-        </DialogTitle>
-        <DialogDescription className="mt-1">Choose a new project or move {many ? 'them' : 'it'} to Unfiled.</DialogDescription>
-      </div>
-      <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-5">
+      {/* The title scrolls too: above a phone's keyboard there is only room for the projects found. */}
+      <div className="min-h-0 space-y-4 overflow-y-auto px-6 pb-5 pt-6">
+        <div>
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {many ? `Move ${moving.length} transcripts` : `Move “${moving[0].title}”`}
+          </DialogTitle>
+          <DialogDescription className="mt-1">Choose a new project or move {many ? 'them' : 'it'} to Unfiled.</DialogDescription>
+        </div>
         <div ref={picker}>
           {projectsLoading ? (
             <LoadingStatus message="Loading projects…" className="text-sm text-muted">

@@ -37,9 +37,10 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
     <div className="pointer-events-none absolute inset-x-2 bottom-3 z-30 flex justify-center md:bottom-5">
       <div
         role="region"
+        // No sliding in on a touch screen: an iPhone drops a tap made while something appears, such as the next tick.
         aria-label="Selected transcripts"
         data-selection-bar=""
-        className="pointer-events-auto flex min-h-[46px] max-w-full animate-[slideUp_150ms_ease-out] items-center gap-0.5 rounded-lg border border-border bg-surface py-1 pl-3 pr-1.5 text-[13px] shadow-float dark:bg-field md:pl-4"
+        className="pointer-events-auto flex min-h-[46px] max-w-full pointer-fine:animate-[slideUp_150ms_ease-out] items-center gap-0.5 rounded-lg border border-border bg-surface py-1 pl-3 pr-1.5 text-[13px] shadow-float dark:bg-field md:pl-4"
       >
         <p className="mr-1 flex font-medium tabular-nums max-md:flex-col md:mr-2">
           <span>{count} selected</span>

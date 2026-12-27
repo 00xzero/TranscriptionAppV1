@@ -155,7 +155,8 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
       <ListSectionHeading
         id={heading.id}
         title={heading.title}
-        meta={<span role="status"><ListCount shown={shown.length} total={transcripts.length} noun="transcript" /></span>}
+        // Those ticked may not all be from here, and the line above them says how many there are.
+        meta={!only && <span role="status"><ListCount shown={shown.length} total={transcripts.length} noun="transcript" /></span>}
       />
       {list}
     </section>

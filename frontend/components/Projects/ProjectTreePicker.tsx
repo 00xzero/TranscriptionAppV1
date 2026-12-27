@@ -81,6 +81,8 @@ export function ProjectTreePicker({
         placeholder="Search projects…"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        // An iPhone zooms the page in on a field with smaller text.
+        className="pointer-coarse:text-base"
       />
       <div role="tree" aria-label="Project destinations" className="max-h-72 overflow-y-auto rounded-sm border border-border bg-field/30 p-1">
         <button
