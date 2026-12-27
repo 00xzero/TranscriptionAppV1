@@ -84,6 +84,18 @@ describe('startElevenLabsTranscription', () => {
   })
 })
 
+test('neither a refusal nor an unreadable answer passes on the signed link or what was said', async () => {
+  answer(400, { detail: { message: 'Could not read https://storage.test/media.m4a?token=signed' } })
+  const { error } = await start()
+  expect(error).toContain('Could not read storage.test/…')
+  expect(JSON.stringify([error, vi.mocked(console.error).mock.calls])).not.toContain('signed')
+
+  for (const body of ['Our secret plan', '{"text":["Our secret plan"]}']) {
+    fetchMock.mockImplementation(async () => new Response(body))
+    await expect(fetchElevenLabsTranscript('transcription-1')).rejects.toThrow(/^ElevenLabs' transcript transcription-1 could not be read$/)
+  }
+})
+
 describe('a transcript that is not there: running, failed, deleted or never made', () => {
   beforeEach(() => answer(404, { detail: { status: 'transcript_not_found' } }))
 
@@ -103,6 +115,14 @@ test('one that is there is completed, and is stored as it came', async () => {
   await expect(getFetchingEngine('elevenlabs').fetchResult('transcription-1')).resolves.toBe(JSON.stringify(transcript))
   expect(fetchMock.mock.calls[0][0]).toBe('https://api.elevenlabs.io/v1/speech-to-text/transcripts/transcription-1')
   await expect(deleteElevenLabsTranscript('transcription-1')).resolves.toBeUndefined()
+})
+
+test('a long one is found finished without waiting for its words', async () => {
+  const cancel = vi.fn()
+  // Its body never ends.
+  fetchMock.mockImplementation(async () => new Response(new ReadableStream({ cancel })))
+  await expect(getFetchingEngine('elevenlabs').status('transcription-1')).resolves.toBe('completed')
+  expect(cancel).toHaveBeenCalled()
 })
 
 test.each([401, 500])('an answer of %i says nothing about the transcript, so it is an error', async (status) => {

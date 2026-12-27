@@ -16,11 +16,12 @@ import {
     type ElevenLabsTranscript,
 } from "@/contracts/elevenlabs";
 import type { TranscriptionOptions } from "@/contracts/transcription-options";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import type { EngineStartResult } from "@/core/transcription/engines/types";
 import { storedFillerWords } from "@/core/transcription/engines/capabilities";
 import { engineAddress } from "@/infra/engine-address";
 import { EngineJobMissingError } from "@/infra/engine-errors";
-import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
+import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS, ENGINE_STATUS_TIMEOUT_MS } from "@/infra/engine-timeouts";
 
 const ELEVENLABS_API_URL = "https://api.elevenlabs.io/v1";
 const ELEVENLABS_MODEL = "scribe_v3";
@@ -63,9 +64,10 @@ async function elevenLabsFetch(path: string, init: RequestInit = {}, timeoutMs =
     });
 }
 
+/** What it said, without any address: it can repeat the signed link to the audio. */
 async function describeFailure(response: Response): Promise<string> {
     const text = await response.text().catch(() => "");
-    return `ElevenLabs API error: ${response.status} - ${text.slice(0, 500)}`;
+    return `ElevenLabs API error: ${response.status} - ${withoutAddresses(text).slice(0, 500)}`;
 }
 
 /** Start a transcript. Refused unless its callback can reach only our webhook, and be checked there. */
@@ -99,20 +101,36 @@ export async function startElevenLabsTranscription(input: {
     }
 }
 
+/** ElevenLabs answers 404 alike for a transcript still being made, one that failed, one deleted and one it never had. */
+const transcriptPath = (id: string) => `/speech-to-text/transcripts/${encodeURIComponent(id)}`;
+
 /**
- * The transcript, also as ElevenLabs sent it, for storing. ElevenLabs answers
- * 404 alike for one still being made, one that failed, one deleted and one it
- * never had, so EngineJobMissingError here says only that there is none now.
+ * Whether the transcript is there now. Its words are not waited for: a long
+ * recording's take longer to arrive than asking may, and it would never be
+ * found finished.
  */
-export async function fetchElevenLabsTranscript(
-    id: string,
-    timeoutMs = ENGINE_RESULT_TIMEOUT_MS
-): Promise<{ raw: unknown; transcript: ElevenLabsTranscript }> {
-    const response = await elevenLabsFetch(`/speech-to-text/transcripts/${encodeURIComponent(id)}`, {}, timeoutMs);
+export async function hasElevenLabsTranscript(id: string): Promise<boolean> {
+    const response = await elevenLabsFetch(transcriptPath(id), {}, ENGINE_STATUS_TIMEOUT_MS);
+    if (!response.ok && response.status !== 404) throw new Error(await describeFailure(response));
+    await response.body?.cancel();
+    return response.ok;
+}
+
+/** The transcript, also as ElevenLabs sent it, for storing. EngineJobMissingError here says only that there is none now. */
+export async function fetchElevenLabsTranscript(id: string): Promise<{ raw: unknown; transcript: ElevenLabsTranscript }> {
+    const response = await elevenLabsFetch(transcriptPath(id), {}, ENGINE_RESULT_TIMEOUT_MS);
     if (response.status === 404) throw new EngineJobMissingError(await describeFailure(response));
     if (!response.ok) throw new Error(await describeFailure(response));
-    const raw: unknown = await response.json();
-    return { raw, transcript: ElevenLabsTranscriptSchema.parse(raw) };
+    const text = await response.text();
+    let raw: unknown = null;
+    try {
+        raw = JSON.parse(text);
+    } catch {
+        // Said below in our own words: a parser's error quotes the transcript.
+    }
+    const { data: transcript } = ElevenLabsTranscriptSchema.safeParse(raw);
+    if (!transcript) throw new Error(`ElevenLabs' transcript ${id} could not be read`);
+    return { raw, transcript };
 }
 
 /**
@@ -121,7 +139,7 @@ export async function fetchElevenLabsTranscript(
  * EngineJobMissingError and never taken for deleted.
  */
 export async function deleteElevenLabsTranscript(id: string): Promise<void> {
-    const response = await elevenLabsFetch(`/speech-to-text/transcripts/${encodeURIComponent(id)}`, { method: "DELETE" });
+    const response = await elevenLabsFetch(transcriptPath(id), { method: "DELETE" });
     if (response.ok) return;
     const failure = await describeFailure(response);
     throw response.status === 404 ? new EngineJobMissingError(failure) : new Error(failure);

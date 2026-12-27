@@ -146,6 +146,11 @@ describe('elevenlabs webhook', () => {
     })
   })
 
+  test('passes on a reason without the signed link it may repeat', async () => {
+    await signed({ ...failed, error_message: 'Could not read https://storage.test/media.m4a?token=signed' })
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ reason: 'Could not read storage.test/…' }) }))
+  })
+
   test('refuses another secret\'s signature, and everything while ours is not set', async () => {
     expect((await signed(done, 'other')).status).toBe(401)
     expect((await post('elevenlabs', { body: done })).status).toBe(401)

@@ -136,3 +136,6 @@ export function withoutAddresses(text: string): string {
         }
     });
 }
+
+/** A cause as a job keeps it (jobs.error_detail). What an engine said can repeat the signed link to the audio. */
+export const causeToKeep = (cause: string): string => withoutAddresses(cause).slice(0, 500);

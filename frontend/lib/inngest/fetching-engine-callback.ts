@@ -47,7 +47,8 @@ export function onFetchingEngineCallbackFailure({ id: engine, keepsFailedJobs }:
         error: Error;
     }): Promise<void> => {
         const { transcriptId, jobId, requestId, status } = event.data.event.data;
-        await onEngineCallbackFailure(engine, { transcriptId, jobId, requestId }, error, status === "completed" || keepsFailedJobs);
+        const held = status === "completed" ? "result" : keepsFailedJobs ? "failed job" : "nothing";
+        await onEngineCallbackFailure(engine, { transcriptId, jobId, requestId }, error, held);
     };
 }
 

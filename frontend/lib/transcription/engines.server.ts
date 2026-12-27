@@ -12,6 +12,7 @@ import { ElevenLabsCallbackSchema } from '@/contracts/elevenlabs'
 import { SonioxCallbackSchema } from '@/contracts/soniox'
 import { SpeechmaticsCallbackSchema } from '@/contracts/speechmatics'
 import { TranscriptionEngineSchema } from '@/contracts/transcription-options'
+import { withoutAddresses } from '@/core/transcription/diagnosis'
 import { assemblyaiResultToWords } from '@/core/transcription/engines/assemblyai-words'
 import { deepgramResultToWords } from '@/core/transcription/engines/deepgram-words'
 import { elevenlabsResultToWords } from '@/core/transcription/engines/elevenlabs-words'
@@ -28,6 +29,7 @@ import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import {
     deleteElevenLabsTranscript,
     fetchElevenLabsTranscript,
+    hasElevenLabsTranscript,
     isElevenLabsSignature,
     startElevenLabsTranscription,
 } from '@/infra/elevenlabs'
@@ -159,15 +161,7 @@ const elevenlabs: FetchingEngine = {
     start: startElevenLabsTranscription,
     // It can't be told from one that failed or was deleted, so one that isn't
     // there is taken to be running and waited for until our own time limit.
-    status: async (requestId) => {
-        try {
-            await fetchElevenLabsTranscript(requestId, ENGINE_STATUS_TIMEOUT_MS)
-            return 'completed'
-        } catch (error) {
-            if (error instanceof EngineJobMissingError) return 'running'
-            throw error
-        }
-    },
+    status: async (requestId) => await hasElevenLabsTranscript(requestId) ? 'completed' : 'running',
     fetchResult: async (requestId) => JSON.stringify((await fetchElevenLabsTranscript(requestId)).raw),
     forget: deleteElevenLabsTranscript,
     keepsFailedJobs: false,
@@ -186,7 +180,7 @@ const elevenlabs: FetchingEngine = {
                 transcriptId: ours?.transcript_id,
                 jobId: ours?.job_id,
                 ...(failed
-                    ? { requestId: callback.request_id, status: 'error', reason: callback.error_message ?? undefined }
+                    ? { requestId: callback.request_id, status: 'error', reason: withoutAddresses(callback.error_message ?? '') || undefined }
                     : { requestId: callback.data.transcription.transcription_id, status: 'completed' }),
             }
         },

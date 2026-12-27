@@ -38,6 +38,7 @@ vi.mock('@/infra/assemblyai', () => ({
 vi.mock('@/infra/elevenlabs', () => ({
   startElevenLabsTranscription: vi.fn(),
   fetchElevenLabsTranscript: (...a: unknown[]) => mockEleven.transcript(...a),
+  hasElevenLabsTranscript: vi.fn(),
   deleteElevenLabsTranscript: (...a: unknown[]) => mockEleven.forget(...a),
 }))
 
@@ -308,8 +309,8 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
   })
 
   describe('out of retries', () => {
-    const giveUp = () => engine.onFailure({
-      event: { data: { event: { data: { ...callback, status: 'completed' } } } },
+    const giveUp = (status: 'completed' | 'error' = 'completed') => engine.onFailure({
+      event: { data: { event: { data: { ...callback, status } } } },
       error: new Error('engine down'),
     })
 
@@ -344,6 +345,30 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
       })])
       expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual(copies)
       expect(engine.forget).not.toHaveBeenCalled()
+    })
+
+    // It has no result, so nothing will ever ask for it again.
+    test.each([
+      ['its failure recorded and only the delete refused', { status: 'error' }],
+      ['its failure never recorded', {}],
+    ])('a job that failed at the engine, %s, is queued for deletion', async (_label, state) => {
+      setup(state)
+      await giveUp('error')
+      expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual(queued)
+    })
+
+    test('a finished one whose job failed here is kept, for the next start', async () => {
+      setup({ status: 'error' })
+      await giveUp()
+      expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([])
+    })
+
+    test('a cause is kept without the signed link an engine may repeat', async () => {
+      await engine.onFailure({
+        event: { data: { event: { data: { ...callback, status: 'completed' } } } },
+        error: new Error('could not read https://storage.test/media.m4a?token=signed'),
+      })
+      expect(job().error_detail).toBe('could not read storage.test/…')
     })
 
     test('a copy that cannot be queued makes it throw, so it is retried', async () => {

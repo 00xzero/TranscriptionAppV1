@@ -16,6 +16,7 @@ import {
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
 import type { Attempt, EngineCallback } from '@/core/transcription/attempt'
+import { causeToKeep } from '@/core/transcription/diagnosis'
 import { readAttempt } from '@/lib/transcription/attempt.server'
 
 /**
@@ -135,7 +136,7 @@ function failure(message: string, detail: string) {
         updated_at: now,
         error_message: message,
         error_type: 'transcription_error',
-        error_detail: detail.slice(0, 500),
+        error_detail: causeToKeep(detail),
     }
 }
 
@@ -146,7 +147,7 @@ function failure(message: string, detail: string) {
 async function recordFailure(supabase: DbClient, jobId: string, from: string, context: string, detail: string): Promise<void> {
     const { error } = await supabase
         .from('job_events')
-        .insert({ job_id: jobId, from_status: from, to_status: 'error', metadata: { context, detail: detail.slice(0, 500) } })
+        .insert({ job_id: jobId, from_status: from, to_status: 'error', metadata: { context, detail: causeToKeep(detail) } })
     if (error) console.error(`[engine-results] Failed to record that job ${jobId} failed:`, error)
 }
 
