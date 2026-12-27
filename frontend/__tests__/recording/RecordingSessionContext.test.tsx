@@ -282,9 +282,9 @@ describe('RecordingSessionContext', () => {
   })
 
   test.each([
-    ['saved_needs_retry', true, 'Select Transcribe in Library'],
+    ['saved_needs_retry', true, 'Find it in All Transcripts'],
     ['saved_status_unknown', true, 'Check Library to see if transcription started'],
-    ['saved_needs_retry', false, 'Select Transcribe in Library'],
+    ['saved_needs_retry', false, 'Find it in All Transcripts'],
     ['saved_status_unknown', false, 'Check Library to see if transcription started'],
   ] as const)('shows the %s notice outside the recording page (recovered: %s)', (outcome, recovered, message) => {
     mockPathname = '/projects'

@@ -140,7 +140,7 @@ function TagsCell({ tags, max, title }: { tags: readonly Tag[]; max: number; tit
               +{more.length}
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" aria-label={`More tags on ${title}`} className="flex w-auto max-w-72 flex-wrap gap-1.5 p-2">
+          <PopoverContent align="start" aria-label={`More tags on ${title}`} className="flex max-h-(--radix-popover-content-available-height) w-auto max-w-72 flex-wrap gap-1.5 overflow-y-auto p-2">
             {more.map((tag) => <TagChip key={tag.id} tag={tag} size="sm" />)}
           </PopoverContent>
         </Popover>
