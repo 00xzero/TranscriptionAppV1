@@ -40,6 +40,14 @@ describe('fitColumns gives titles the room first', () => {
     expect(fitColumns(700, wanted).shown).toEqual(['date', 'project', 'duration'])
   })
 
+  test('a column of tick boxes takes its room from the title, and is narrower on a phone', () => {
+    expect(fitColumns(1200, ALL, true).template).toBe(`44px ${fitColumns(1200, ALL).template}`)
+    expect(fitColumns(300, ALL, true).template).toBe('38px minmax(0, 1fr) 48px')
+    // 216 pixels for the title beside the date alone: enough without the boxes, not with them.
+    expect(fitColumns(400 + 40, ['date'], false).shown).toEqual(['date'])
+    expect(fitColumns(376 + 40, ['date'], true).shown).toEqual(['date'])
+  })
+
   test('keeps the order it is given', () => {
     expect(fitColumns(1200, ['tags', 'duration', 'date']).shown).toEqual(['tags', 'duration', 'date'])
   })

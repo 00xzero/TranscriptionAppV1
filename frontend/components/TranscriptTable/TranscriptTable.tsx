@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   columnOrderingFeature, columnVisibilityFeature, rowSortingFeature, tableFeatures, useTable, type Column, type ColumnDef,
 } from '@tanstack/react-table'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ariaSort, SortButton, Table, TableBody, TableCell, TableHead, TableHeader, TableHeaderRow } from '@/components/ui/table'
 import type { TranscriptSummary } from '@/contracts/db'
 import { pathLabel } from '@/core/projects/tree'
@@ -11,6 +12,7 @@ import { NEWEST_FIRST, sortTranscripts, type TranscriptNames, type TranscriptSor
 import { useProjectsData, useTranscriptStarts } from '@/lib/projects/ProjectsProvider'
 import { useTags } from '@/lib/tags/TagsProvider'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import type { TranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 import { cn } from '@/lib/utils'
 import type { TranscriptColumn } from './fit'
 import { TranscriptTableRow } from './TranscriptTableRow'
@@ -38,7 +40,7 @@ const COLUMNS: (ColumnDef<typeof features, TranscriptSummary> & { id: Transcript
  * row is drawn, in one list. The parent says which columns belong here; how
  * many there is room for is worked out from the width (fitColumns).
  */
-export function TranscriptTable({ transcripts, columns, actions, sortable = true, empty }: {
+export function TranscriptTable({ transcripts, columns, actions, sortable = true, selection, empty }: {
   /** The same array until the list changes. */
   transcripts: readonly TranscriptSummary[]
   /** After the title, in order. The same array until the choice changes: a new one measures again. */
@@ -46,13 +48,15 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
   actions: TranscriptActions
   /** Off, the rows keep the order they are given in and the headings are only names. */
   sortable?: boolean
+  /** Given it, every row has a tick box, and the headings one for them all. */
+  selection?: Pick<TranscriptSelection, 'ticked' | 'tick'>
   /** Shown under the headings while there are no rows. */
   empty?: ReactNode
 }) {
   const { tree } = useProjectsData()
   const { starting, startTranscript } = useTranscriptStarts()
   const { tagsOf } = useTags()
-  const { ref, fit } = useColumnFit(columns)
+  const { ref, fit } = useColumnFit(columns, !!selection)
   const [chosen, setChosen] = useState(NEWEST_FIRST)
   // Hiding the column sorted by goes back to the newest first, also once it is shown again.
   if (chosen !== NEWEST_FIRST && chosen.id !== 'title' && !columns.includes(chosen.id)) setChosen(NEWEST_FIRST)
@@ -69,6 +73,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
     () => (sortable ? sortTranscripts(transcripts, sort, nameOf) : transcripts),
     [transcripts, sortable, sort, nameOf]
   )
+  const ticks = useTicks(sorted, selection)
   const state = useMemo(() => ({
     sorting: sortable ? [sort] : [],
     columnOrder: ['title', ...(fit?.shown ?? [])],
@@ -103,11 +108,22 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
         <>
           <TableHeader>
             <TableHeaderRow>
+              {ticks && (
+                <TableHead className="relative self-stretch">
+                  <Checkbox
+                    data-tick-all=""
+                    aria-label={`Select all ${sorted.length} shown`}
+                    checked={ticks.all}
+                    disabled={sorted.length === 0}
+                    onChange={ticks.tickAll}
+                  />
+                </TableHead>
+              )}
               {table.getVisibleLeafColumns().map((column) => (
                 <TableHead
                   key={column.id}
                   aria-sort={ariaSort(column.getIsSorted())}
-                  className={cn('flex gap-3.5', column.id === 'title' && 'pl-3 md:pl-[18px]')}
+                  className={cn('flex gap-3.5', column.id === 'title' && !ticks && 'pl-3 md:pl-[18px]')}
                 >
                   {sortable ? <SortHeading column={column} /> : headerOf(column)}
                   {/* On a phone the date is under the title, and so is its heading beside it. */}
@@ -133,6 +149,8 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
                   onStart={startTranscript}
                   onMove={actions.openMove}
                   onDelete={actions.openDelete}
+                  onTick={ticks?.tickRow}
+                  ticked={selection?.ticked.has(id)}
                 />
               )
             })}
@@ -146,6 +164,31 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
       )}
     </Table>
   )
+}
+
+/** What the tick boxes do, in the order the rows are drawn. `tickRow` stays the same function, as the rows need. */
+function useTicks(rows: readonly TranscriptSummary[], selection: Pick<TranscriptSelection, 'ticked' | 'tick'> | undefined) {
+  const tick = selection?.tick
+  const latest = useRef({ rows, ticked: selection?.ticked })
+  useLayoutEffect(() => { latest.current = { rows, ticked: selection?.ticked } })
+  const last = useRef<string | null>(null)
+
+  const tickRow = useCallback((id: string, on: boolean, range: boolean) => {
+    const { rows, ticked } = latest.current
+    const from = last.current
+    last.current = id
+    // A range runs from the last one pressed, if it is still in view and still as this one is to be.
+    if (range && from !== null && ticked?.has(from) === on) {
+      const ends = [from, id].map((end) => rows.findIndex((row) => row.id === end)).sort((a, b) => a - b)
+      if (ends[0] !== -1) return tick?.(rows.slice(ends[0], ends[1] + 1).map((row) => row.id), on)
+    }
+    tick?.([id], on)
+  }, [tick])
+
+  if (!selection) return null
+  const count = rows.reduce((sum, { id }) => sum + (selection.ticked.has(id) ? 1 : 0), 0)
+  const all: boolean | 'mixed' = count > 0 && (count === rows.length || 'mixed')
+  return { tickRow, all, tickAll: () => selection.tick(rows.map(({ id }) => id), all !== true) }
 }
 
 type HeadingColumn = Column<typeof features, TranscriptSummary>

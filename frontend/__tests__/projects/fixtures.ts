@@ -67,8 +67,8 @@ export function transcriptProviderData(transcripts: TranscriptSummary[]) {
     transcriptConnectionStatus: 'connected' as const,
     refetchTranscripts: vi.fn().mockResolvedValue(undefined),
     deleteTranscript: vi.fn().mockResolvedValue(undefined),
-    moveTranscript: vi.fn(),
-    addTranscripts: vi.fn(),
+    moveTranscripts: vi.fn(),
+    returnTranscripts: vi.fn(),
     mutateTranscripts: vi.fn(),
   }
 }

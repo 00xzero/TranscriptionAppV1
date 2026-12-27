@@ -14,6 +14,8 @@ const ToastViewport = React.forwardRef<
     ref={ref}
     className={cn(
       'fixed bottom-0 right-0 z-[110] m-0 flex w-[390px] max-w-[100vw] list-none flex-col gap-2 p-4 outline-none',
+      // Above the bar of ticked transcripts, which is in the same place on a narrow page.
+      'in-[body:has([data-selection-bar])]:bottom-14',
       className
     )}
     {...props}
@@ -46,7 +48,7 @@ const ToastTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitive.Title
     ref={ref}
-    className={cn('font-serif text-base italic text-foreground', className)}
+    className={cn('font-serif text-base italic text-foreground [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ))

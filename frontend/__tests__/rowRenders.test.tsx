@@ -123,6 +123,27 @@ describe.each([['/transcripts', TranscriptsPage], ['/unfiled', UnfiledPage]])('t
   })
 })
 
+test('ticking draws only the rows ticked, and a reload that finds nothing changed draws none', async () => {
+  const user = userEvent.setup()
+  render(
+    <TooltipProvider>
+      <ProjectsProvider><TagsProvider><Probe /><TranscriptsPage /></TagsProvider></ProjectsProvider>
+    </TooltipProvider>
+  )
+  await screen.findByText('three')
+  await screen.findByText('Interview')
+  mockDrawn.mockClear()
+
+  await user.click(screen.getByRole('checkbox', { name: 'Select two' }))
+  expect(await screen.findByRole('region', { name: 'Selected transcripts' })).toHaveTextContent('1 selected')
+  expect(mockDrawn.mock.calls).toEqual([['two']])
+  await reloadAll()
+  expect(mockDrawn).toHaveBeenCalledTimes(1)
+
+  await user.click(screen.getByRole('checkbox', { name: 'Select all 3 shown' }))
+  expect(mockDrawn.mock.calls.map(([id]) => id).sort()).toEqual(['one', 'three', 'two'])
+})
+
 test('starting a transcript redraws only its own row', async () => {
   const user = userEvent.setup()
   Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: vi.fn(() => new Promise(() => {})) })

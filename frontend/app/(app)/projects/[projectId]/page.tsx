@@ -30,6 +30,7 @@ import {
 } from '@/lib/projects/useProjectSpeakerSummaries'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 
 // The project is the page's own, so it has no column.
 const TRANSCRIPT_COLUMNS = ['date', 'duration', 'tags', 'added'] as const
@@ -88,6 +89,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   const [addOpen, setAddOpen] = useState(false)
   const projectActions = useProjectActions()
   const transcriptActions = useTranscriptActions()
+  const selection = useTranscriptSelection()
   const directTranscripts = useMemo(
     () => transcripts.filter((transcript) => transcript.project_id === projectId),
     [transcripts, projectId]
@@ -216,6 +218,8 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
               transcripts={directTranscripts}
               columns={TRANSCRIPT_COLUMNS}
               actions={transcriptActions}
+              selection={selection}
+              name={project.name}
               heading={TRANSCRIPTS_HEADING}
             />
           )}

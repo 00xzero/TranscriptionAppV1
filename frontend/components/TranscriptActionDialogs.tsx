@@ -8,7 +8,7 @@ import { deleteTranscriptErrorMessage } from '@/lib/transcripts/deleteErrors'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /**
- * The one Move and one Delete dialog a surface mounts for all of its transcript rows.
+ * The one Move and one Delete dialog a surface mounts for all of its transcript rows, ticked or not.
  * Reading provider data here keeps the owning surface off the context subscription.
  */
 export function TranscriptActionDialogs({
@@ -19,7 +19,7 @@ export function TranscriptActionDialogs({
   onDeleted?: () => void
 }) {
   const { deleteTranscript } = useTranscriptsData()
-  const { moveTarget, deleteTarget } = actions
+  const { moveRequest, deleteTarget } = actions
 
   const confirmDelete = async (id: string) => {
     try {
@@ -45,7 +45,7 @@ export function TranscriptActionDialogs({
           onConfirm={() => confirmDelete(deleteTarget.id)}
         />
       )}
-      {moveTarget && <MoveTranscriptDialog transcript={moveTarget} onClose={actions.closeMove} />}
+      <MoveTranscriptDialog request={moveRequest} onClose={actions.closeMove} />
     </>
   )
 }

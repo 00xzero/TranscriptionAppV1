@@ -61,7 +61,8 @@ type RpcCall = PromiseLike<{ data: unknown; error: unknown }> & { abortSignal(si
  * it came; an answer the schema can't read throws its ZodError, which callers
  * take as "the outcome is unknown". Without a schema the answer is ignored.
  * A read may end with a signal that aborts it; never a write, whose outcome
- * would then be unknown.
+ * would then be unknown. The moves (`moveTranscripts`) are the exception: they
+ * can be sent again, and their callers handle a lost answer.
  */
 export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>]): Promise<T>
 export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>, AbortSignal | undefined]): Promise<T>

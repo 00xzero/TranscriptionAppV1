@@ -72,8 +72,8 @@ const projectActions = {
 
 const transcriptActions = {
   deleteTranscript: vi.fn(),
-  moveTranscript: vi.fn(),
-  addTranscripts: vi.fn(),
+  moveTranscripts: vi.fn(),
+  returnTranscripts: vi.fn(),
   mutate: vi.fn(),
   refetch: vi.fn(),
   reloads: { requestReload: vi.fn(), poll: vi.fn() },

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
+import { beforeEach, describe, expect, type Mock, onTestFinished, test, vi } from 'vitest'
 const mockFrom = vi.fn()
 const mockGetCurrentUserId = vi.fn()
 const mockRpc = vi.fn()
@@ -20,12 +20,12 @@ const {
   fetchProjects,
   fetchTranscriptSummaries,
   moveTranscripts,
-  moveTranscriptToProject,
   returnTranscriptsToProject,
   renameProject,
 } = await vi.importActual<typeof import('@/lib/supabase/queries')>('@/lib/supabase/queries')
 
 import { TranscriptSummarySchema } from '@/contracts/db'
+import { isUncertainOutcome } from '@/core/db-errors'
 import { makeTranscript } from './fixtures'
 
 const summaryId = (index: number) =>
@@ -153,25 +153,14 @@ describe('project list queries', () => {
     expect(renameBuilder.eq).toHaveBeenCalledWith('id', 'project-new')
   })
 
-  test('moves one transcript, and many in one request whose ids are not in its address', async () => {
-    const moveBuilder: Record<string, Mock> = {}
-    moveBuilder.update = vi.fn(() => moveBuilder)
-    moveBuilder.eq = vi.fn(() => moveBuilder)
-    moveBuilder.select = vi.fn(() => moveBuilder)
-    moveBuilder.single = vi.fn().mockResolvedValue({
-      data: { id: 'transcript-a' },
-      error: null,
-    })
-    mockFrom.mockReturnValueOnce(moveBuilder)
+  /** A database call that settles, and takes the signal that gives up on it. */
+  const answers = (answer: { data: unknown; error: unknown }) =>
+    ({ abortSignal: vi.fn(() => Promise.resolve(answer)) })
 
-    await expect(moveTranscriptToProject('transcript-a', null)).resolves.toBe('transcript-a')
-    expect(moveBuilder.update).toHaveBeenCalledWith({ project_id: null })
-    expect(moveBuilder.eq).toHaveBeenCalledWith('id', 'transcript-a')
-    expect(moveBuilder.select).toHaveBeenCalledWith('id')
-
+  test('moves many in one request whose ids are not in its address', async () => {
     const ids = Array.from({ length: 500 }, (_, index) => summaryId(index))
     const answer = { moved: ids.map((id) => ({ id, from_project_id: null })), already_there: [], missing: [] }
-    mockRpc.mockResolvedValueOnce({ data: answer, error: null })
+    mockRpc.mockReturnValueOnce(answers({ data: answer, error: null }))
 
     await expect(moveTranscripts([...ids, ids[0]], 'project-a')).resolves.toEqual(answer)
     expect(mockRpc.mock.calls).toEqual([
@@ -179,27 +168,33 @@ describe('project list queries', () => {
     ])
   })
 
-  test('rejects a missing move, and throws what refuses a move of many', async () => {
-    const moveBuilder: Record<string, Mock> = {}
-    moveBuilder.update = vi.fn(() => moveBuilder)
-    moveBuilder.eq = vi.fn(() => moveBuilder)
-    moveBuilder.select = vi.fn(() => moveBuilder)
-    moveBuilder.single = vi.fn().mockResolvedValue({ data: null, error: null })
-    mockFrom.mockReturnValueOnce(moveBuilder)
-
-    await expect(
-      moveTranscriptToProject('missing-transcript', 'project-a')
-    ).rejects.toThrow('no longer available')
-
+  test('throws what refuses a move', async () => {
     const refusal = { code: 'PJ002', message: 'project is being deleted' }
-    mockRpc.mockResolvedValueOnce({ data: null, error: refusal })
+    mockRpc.mockReturnValueOnce(answers({ data: null, error: refusal }))
     await expect(moveTranscripts([summaryId(1)], 'project-a')).rejects.toBe(refusal)
+  })
+
+  test.each([
+    ['move', () => moveTranscripts([summaryId(1)], 'project-a')],
+    ['undo', () => returnTranscriptsToProject([summaryId(1)], 'project-a', null)],
+  ])('gives up on a %s that hears nothing for 20 seconds, as one whose outcome is not known', async (_name, send) => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    let signal: AbortSignal | undefined
+    mockRpc.mockReturnValueOnce({ abortSignal: (given: AbortSignal) => { signal = given; return new Promise(() => {}) } })
+    const failed = send().catch((error: unknown) => error)
+
+    await vi.advanceTimersByTimeAsync(19_000)
+    expect(signal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(isUncertainOutcome(await failed)).toBe(true)
+    expect(signal?.aborted).toBe(true)
   })
 
   test('undoes a move by naming where it moved to and where each came from', async () => {
     const [back, moved, gone] = [summaryId(1), summaryId(2), summaryId(3)]
     const answer = { returned: [back], elsewhere: [moved], missing: [gone] }
-    mockRpc.mockResolvedValueOnce({ data: answer, error: null })
+    mockRpc.mockReturnValueOnce(answers({ data: answer, error: null }))
     await expect(returnTranscriptsToProject([back, moved, gone, back], 'project-a', null)).resolves.toEqual(answer)
     expect(mockRpc).toHaveBeenLastCalledWith('return_transcripts_to_project', {
       p_ids: [back, moved, gone], p_from: 'project-a', p_to: null,

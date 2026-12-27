@@ -4,6 +4,7 @@ import { memo, type ReactNode } from 'react'
 import { formatDuration } from '@/components/Projects/format'
 import { TagChip } from '@/components/Tags/TagChip'
 import { TranscriptActionsMenu } from '@/components/TranscriptActionsMenu'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { CompactLine, NothingHere, ROW_LINK, ROW_NAME, TableCell, TableRow } from '@/components/ui/table'
 import type { Tag, TranscriptSummary } from '@/contracts/db'
@@ -26,6 +27,9 @@ export type TranscriptTableRowProps = {
   onStart: (transcript: TranscriptSummary) => void
   onMove: (target: TranscriptActionTarget) => void
   onDelete: (target: TranscriptActionTarget) => void
+  /** Left out, the row has no tick box. */
+  onTick?: (id: string, ticked: boolean, range: boolean) => void
+  ticked?: boolean
 }
 
 /**
@@ -34,7 +38,7 @@ export type TranscriptTableRowProps = {
  * are made anew whenever any row of the list changes.
  */
 export const TranscriptTableRow = memo(function TranscriptTableRow({
-  transcript, tags, projectName, projectPath, fit, starting, onStart, onMove, onDelete,
+  transcript, tags, projectName, projectPath, fit, starting, onStart, onMove, onDelete, onTick, ticked = false,
 }: TranscriptTableRowProps) {
   const dates = useDates()
   const target = transcriptActionTarget(transcript)
@@ -63,8 +67,16 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
   }
 
   return (
-    <TableRow data-testid={`transcript-row-${transcript.id}`}>
-      <TableCell className="relative self-stretch pl-3 md:pl-[18px]">
+    <TableRow
+      data-testid={`transcript-row-${transcript.id}`}
+      className={cn(ticked && 'bg-accent-soft hover:bg-accent-soft')}
+    >
+      {onTick && (
+        <TableCell className="relative self-stretch">
+          <Checkbox aria-label={`Select ${title}`} checked={ticked} onChange={(on, range) => onTick(transcript.id, on, range)} />
+        </TableCell>
+      )}
+      <TableCell className={cn('relative self-stretch', !onTick && 'pl-3 md:pl-[18px]')}>
         <div className="flex h-full flex-col justify-center gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {transcript.status === 'completed' ? (

@@ -62,8 +62,8 @@ vi.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
   createProject: vi.fn(),
   renameProject: vi.fn(),
-  moveTranscriptToProject: vi.fn(),
   moveTranscripts: vi.fn(),
+  returnTranscriptsToProject: vi.fn(),
   deleteTranscript: vi.fn(),
 }))
 

@@ -1,0 +1,56 @@
+import { useCallback, useMemo, useState } from 'react'
+import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * Which transcripts are ticked on a page. It belongs to the page and not to
+ * its list, which goes while a move empties it and may have to come back; going
+ * elsewhere clears it.
+ *
+ * Searching, filtering and changes made elsewhere leave it alone: one that has
+ * left the page's list is still ticked, and counted as not shown. Only one that
+ * no longer exists drops out, and that is worked out rather than unticked, so a
+ * delete that fails brings its tick back with its row.
+ */
+export function useTranscriptSelection() {
+  const { transcripts } = useTranscriptsData()
+  const [marked, setMarked] = useState(NONE)
+  /** Those ticked when only they were asked for. Unticking one there leaves it in view. */
+  const [kept, setKept] = useState<ReadonlySet<string> | null>(null)
+
+  const ticked = useMemo(() => {
+    if (marked.size === 0) return marked
+    return new Set(transcripts.flatMap(({ id }) => (marked.has(id) ? [id] : [])))
+  }, [marked, transcripts])
+  const only = useMemo(() => {
+    const rows = kept ? transcripts.filter(({ id }) => kept.has(id)) : []
+    return rows.length > 0 ? rows : null
+  }, [kept, transcripts])
+
+  /** Ticks or unticks these. */
+  const tick = useCallback((ids: readonly string[], on: boolean) => setMarked((current) => {
+    const next = new Set(current)
+    for (const id of ids) {
+      if (on) next.add(id)
+      else next.delete(id)
+    }
+    return next
+  }), [])
+  const clear = useCallback(() => {
+    setMarked(NONE)
+    setKept(null)
+  }, [])
+
+  return {
+    ticked,
+    tick,
+    clear,
+    /** The rows to show in place of the list, while only the ticked ones were asked for. */
+    only,
+    showOnly: () => setKept(ticked),
+    showAll: () => setKept(null),
+  }
+}
+
+export type TranscriptSelection = ReturnType<typeof useTranscriptSelection>

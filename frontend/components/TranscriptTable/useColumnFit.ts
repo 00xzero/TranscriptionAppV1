@@ -8,5 +8,5 @@ const sameFit = (a: ColumnFit, b: ColumnFit) =>
   a.shown.join() === b.shown.join() && UNDER_TITLE.every((column) => a.lost.includes(column) === b.lost.includes(column))
 
 /** How the columns fit the table given `ref`. */
-export const useColumnFit = (wanted: readonly TranscriptColumn[]) =>
-  useFit(useCallback((width: number) => fitColumns(width, wanted), [wanted]), sameFit)
+export const useColumnFit = (wanted: readonly TranscriptColumn[], ticks = false) =>
+  useFit(useCallback((width: number) => fitColumns(width, wanted, ticks), [wanted, ticks]), sameFit)

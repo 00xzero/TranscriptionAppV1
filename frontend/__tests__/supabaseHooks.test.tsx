@@ -9,16 +9,16 @@ import type { Project, TranscriptSummary } from '@/contracts/db'
 
 const mockFetchTranscripts = vi.fn()
 const mockDeleteTranscript = vi.fn()
-const mockMoveTranscript = vi.fn()
-const mockAddTranscripts = vi.fn()
+const mockMoveTranscripts = vi.fn()
+const mockReturnTranscripts = vi.fn()
 const mockFetchProjects = vi.fn()
 const mockCreateProject = vi.fn()
 const mockRenameProject = vi.fn()
 
 vi.mock('@/lib/supabase/queries', () => ({
   fetchTranscriptSummaries: () => mockFetchTranscripts(),
-  moveTranscriptToProject: (...args: unknown[]) => mockMoveTranscript(...args),
-  moveTranscripts: (...args: unknown[]) => mockAddTranscripts(...args),
+  moveTranscripts: (...args: unknown[]) => mockMoveTranscripts(...args),
+  returnTranscriptsToProject: (...args: unknown[]) => mockReturnTranscripts(...args),
   fetchProjects: () => mockFetchProjects(),
   createProject: (...args: unknown[]) => mockCreateProject(...args),
   renameProject: (...args: unknown[]) => mockRenameProject(...args),
@@ -53,8 +53,7 @@ describe('useTranscriptsRealtime', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockFetchTranscripts.mockResolvedValue([])
-    mockMoveTranscript.mockResolvedValue(undefined)
-    mockAddTranscripts.mockImplementation(async (ids: string[]) => ({
+    mockMoveTranscripts.mockImplementation(async (ids: string[]) => ({
       moved: ids.map((id) => ({ id, from_project_id: null })), already_there: [], missing: [],
     }))
   })
@@ -65,13 +64,11 @@ describe('useTranscriptsRealtime', () => {
     )
 
     await expect(result.current.deleteTranscript('transcript-1')).rejects.toThrow('signed in')
-    await expect(result.current.moveTranscript('transcript-1', null)).rejects.toThrow('signed in')
-    await expect(result.current.addTranscripts(['transcript-1'], 'project-1')).rejects.toThrow(
-      'signed in'
-    )
+    await expect(result.current.moveTranscripts(['transcript-1'], null)).rejects.toThrow('signed in')
+    await expect(result.current.returnTranscripts(['transcript-1'], 'project-1', null)).rejects.toThrow('signed in')
     expect(mockDeleteTranscript).not.toHaveBeenCalled()
-    expect(mockMoveTranscript).not.toHaveBeenCalled()
-    expect(mockAddTranscripts).not.toHaveBeenCalled()
+    expect(mockMoveTranscripts).not.toHaveBeenCalled()
+    expect(mockReturnTranscripts).not.toHaveBeenCalled()
   })
 
   test('keeps the optimistic removal once the delete succeeds', async () => {
@@ -179,7 +176,7 @@ describe('useTranscriptsRealtime', () => {
     const transcript = { id: 'transcript-1', project_id: 'project-a' }
     mockFetchTranscripts.mockResolvedValue([transcript])
     const error = new Error('move denied')
-    mockMoveTranscript.mockRejectedValueOnce(error)
+    mockMoveTranscripts.mockRejectedValueOnce(error)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
@@ -188,10 +185,10 @@ describe('useTranscriptsRealtime', () => {
     const fetchCallsBeforeMove = mockFetchTranscripts.mock.calls.length
 
     await act(async () => {
-      await expect(hook.current.moveTranscript('transcript-1', 'project-b')).rejects.toBe(error)
+      await expect(hook.current.moveTranscripts(['transcript-1'], 'project-b')).rejects.toBe(error)
     })
 
-    expect(mockMoveTranscript).toHaveBeenCalledWith('transcript-1', 'project-b')
+    expect(mockMoveTranscripts).toHaveBeenCalledWith(['transcript-1'], 'project-b')
     expect(hook.current.transcripts).toEqual([transcript])
     expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove + 1)
   })
@@ -200,9 +197,9 @@ describe('useTranscriptsRealtime', () => {
     vi.useFakeTimers()
     const transcript = { id: 'transcript-1', project_id: 'project-a' }
     const moved = { ...transcript, project_id: 'project-b' }
-    const request = deferred<void>()
+    const request = deferred<unknown>()
     mockFetchTranscripts.mockResolvedValue([transcript])
-    mockMoveTranscript.mockReturnValueOnce(request.promise)
+    mockMoveTranscripts.mockReturnValueOnce(request.promise)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
@@ -213,9 +210,9 @@ describe('useTranscriptsRealtime', () => {
     expect(hook.current.transcripts).toEqual([transcript])
     const fetchCallsBeforeMove = mockFetchTranscripts.mock.calls.length
 
-    let move!: Promise<void>
+    let move!: Promise<unknown>
     act(() => {
-      move = hook.current.moveTranscript('transcript-1', 'project-b')
+      move = hook.current.moveTranscripts(['transcript-1'], 'project-b')
     })
     expect(hook.current.transcripts).toEqual([moved])
 
@@ -228,7 +225,7 @@ describe('useTranscriptsRealtime', () => {
 
     mockFetchTranscripts.mockResolvedValue([moved])
     await act(async () => {
-      request.resolve()
+      request.resolve({ moved: [{ id: 'transcript-1', from_project_id: 'project-a' }], already_there: [], missing: [] })
       await move
     })
     await waitFor(() => {
@@ -238,7 +235,7 @@ describe('useTranscriptsRealtime', () => {
     vi.useRealTimers()
   })
 
-  test('adds transcripts in one optimistic batch and keeps the update on success', async () => {
+  test('moves several transcripts in one optimistic batch and keeps the update on success', async () => {
     const first = { id: 'transcript-1', project_id: null }
     const second = { id: 'transcript-2', project_id: 'project-a' }
     mockFetchTranscripts.mockResolvedValue([first, second])
@@ -253,10 +250,10 @@ describe('useTranscriptsRealtime', () => {
     ])
 
     await act(async () => {
-      await hook.current.addTranscripts(['transcript-1', 'transcript-2'], 'project-b')
+      await hook.current.moveTranscripts(['transcript-1', 'transcript-2'], 'project-b')
     })
 
-    expect(mockAddTranscripts).toHaveBeenCalledWith(
+    expect(mockMoveTranscripts).toHaveBeenCalledWith(
       ['transcript-1', 'transcript-2'],
       'project-b'
     )
@@ -266,30 +263,30 @@ describe('useTranscriptsRealtime', () => {
     ])
   })
 
-  test('rolls every targeted transcript back when a batched add fails', async () => {
+  test('rolls every targeted transcript back when a move of several fails', async () => {
     const first = { id: 'transcript-1', project_id: null }
     const second = { id: 'transcript-2', project_id: 'project-a' }
     const error = new Error('batch denied')
     mockFetchTranscripts.mockResolvedValue([first, second])
-    mockAddTranscripts.mockRejectedValueOnce(error)
+    mockMoveTranscripts.mockRejectedValueOnce(error)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
 
     await waitFor(() => expect(hook.current.transcripts).toEqual([first, second]))
-    const fetchCallsBeforeAdd = mockFetchTranscripts.mock.calls.length
+    const fetchCallsBeforeMove = mockFetchTranscripts.mock.calls.length
 
     await act(async () => {
       await expect(
-        hook.current.addTranscripts(['transcript-1', 'transcript-2'], 'project-b')
+        hook.current.moveTranscripts(['transcript-1', 'transcript-2'], 'project-b')
       ).rejects.toBe(error)
     })
 
     expect(hook.current.transcripts).toEqual([first, second])
-    expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeAdd + 1)
+    expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove + 1)
   })
 
-  test('keeps added transcripts, drops ones the batched add could not find, and reconciles', async () => {
+  test('keeps moved transcripts, drops ones the move could not find, and reconciles', async () => {
     const first = { id: 'transcript-1', project_id: null }
     const gone = { id: 'transcript-2', project_id: null }
     // Another tab had already put this one there.
@@ -298,7 +295,7 @@ describe('useTranscriptsRealtime', () => {
       moved: [{ id: 'transcript-1', from_project_id: null }], already_there: ['transcript-3'], missing: ['transcript-2'],
     }
     mockFetchTranscripts.mockResolvedValue([first, gone, there])
-    mockAddTranscripts.mockResolvedValueOnce(result)
+    mockMoveTranscripts.mockResolvedValueOnce(result)
     const { result: hook } = renderHook(() =>
       useTranscriptsRealtime({ userId: 'user-from-session' })
     )
@@ -306,11 +303,11 @@ describe('useTranscriptsRealtime', () => {
     await waitFor(() => expect(hook.current.transcripts).toEqual([first, gone, there]))
     // The reconciling refetch never settles, so only the local update can drop the row.
     mockFetchTranscripts.mockReturnValue(new Promise(() => undefined))
-    const fetchCallsBeforeAdd = mockFetchTranscripts.mock.calls.length
+    const fetchCallsBeforeMove = mockFetchTranscripts.mock.calls.length
 
     await act(async () => {
       await expect(
-        hook.current.addTranscripts(['transcript-1', 'transcript-2', 'transcript-3'], 'project-b')
+        hook.current.moveTranscripts(['transcript-1', 'transcript-2', 'transcript-3'], 'project-b')
       ).resolves.toEqual(result)
     })
 
@@ -318,7 +315,61 @@ describe('useTranscriptsRealtime', () => {
       { ...first, project_id: 'project-b' },
       { ...there, project_id: 'project-b' },
     ])
-    expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeAdd + 1)
+    expect(mockFetchTranscripts).toHaveBeenCalledTimes(fetchCallsBeforeMove + 1)
+  })
+})
+
+describe('taking a move back', () => {
+  const at = (id: string, project_id: string | null) => summary({ id, project_id })
+  const show = async (rows: TranscriptSummary[]) => {
+    mockFetchTranscripts.mockResolvedValue(rows)
+    const { result } = renderHook(() => useTranscriptsRealtime({ userId: 'user-from-session' }))
+    await waitFor(() => expect(result.current.transcripts).toEqual(rows))
+    return result
+  }
+  const projects = (hook: { current: ReturnType<typeof useTranscriptsRealtime> }) =>
+    Object.fromEntries(hook.current.transcripts.map(({ id, project_id }) => [id, project_id]))
+
+  beforeEach(() => { vi.clearAllMocks() })
+
+  test('shows at once, only for those still where the move put them', async () => {
+    const hook = await show([at('a', 'moved-to'), at('b', 'moved-to'), at('c', 'third')])
+    // Kept from an earlier render, as a toast keeps it.
+    const undo = hook.current.returnTranscripts
+    const request = deferred<unknown>()
+    mockReturnTranscripts.mockReturnValueOnce(request.promise)
+    let returned!: Promise<unknown>
+    act(() => { returned = undo(['a', 'b', 'c'], 'moved-to', null) })
+    expect(projects(hook)).toEqual({ a: null, b: null, c: 'third' })
+
+    // The list can't be read again, so this is what the answer alone does.
+    mockFetchTranscripts.mockReturnValue(new Promise(() => undefined))
+    await act(async () => {
+      request.resolve({ returned: ['a'], elsewhere: ['c'], missing: ['b'] })
+      await returned
+    })
+    expect(mockReturnTranscripts).toHaveBeenCalledWith(['a', 'b', 'c'], 'moved-to', null)
+    expect(projects(hook)).toEqual({ a: null, c: 'third' })
+  })
+
+  test('a move made since the first render is what a failure goes back to', async () => {
+    const hook = await show([at('a', 'one')])
+    const undo = hook.current.returnTranscripts
+    mockMoveTranscripts.mockResolvedValueOnce({ moved: [{ id: 'a', from_project_id: 'one' }], already_there: [], missing: [] })
+    mockFetchTranscripts.mockReturnValue(new Promise(() => undefined))
+    await act(async () => { await hook.current.moveTranscripts(['a'], 'two') })
+    mockReturnTranscripts.mockRejectedValueOnce(new Error('no'))
+    await act(async () => { await expect(undo(['a'], 'two', 'one')).rejects.toThrow('no') })
+    expect(projects(hook)).toEqual({ a: 'two' })
+  })
+
+  test('after a lost answer the list stays due until it can be read', async () => {
+    const hook = await show([at('a', 'one')])
+    mockMoveTranscripts.mockRejectedValueOnce({ message: 'Failed to fetch', code: '' })
+    mockFetchTranscripts.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([at('a', 'two')])
+    await act(async () => { await hook.current.moveTranscripts(['a'], 'two').catch(() => {}) })
+    // It went through after all, which only a second read can say.
+    await waitFor(() => expect(projects(hook)).toEqual({ a: 'two' }), { timeout: 3000 })
   })
 })
 
