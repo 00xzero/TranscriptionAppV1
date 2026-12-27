@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import UnfiledPage from '@/app/(app)/unfiled/page'
-import { makeProject, makeTranscript, projectProviderData, rowTestIds, transcriptProviderData } from './fixtures'
+import { makeProject, makeTranscript, NOTHING_STARTING, projectProviderData, rowTestIds, transcriptProviderData } from './fixtures'
 
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
 const mockUseTranscriptsData = vi.fn()
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => projectProviderData([makeProject()]),
   useTranscriptsData: () => mockUseTranscriptsData(),
+  useTranscriptStarts: () => NOTHING_STARTING,
 }))
 
 const show = (transcripts: ReturnType<typeof makeTranscript>[], state = {}) => {
@@ -21,16 +22,18 @@ const show = (transcripts: ReturnType<typeof makeTranscript>[], state = {}) => {
 describe('UnfiledPage', () => {
   beforeEach(() => { mockUseTranscriptsData.mockReset() })
 
-  test('lists only the transcripts in no project, the last changed first', () => {
+  test('lists only the transcripts in no project, the newest first', () => {
     const { container } = show([
-      makeTranscript({ id: 'older', updated_at: '2026-09-01T10:00:00Z' }),
+      makeTranscript({ id: 'older', created_at: '2026-09-01T10:00:00Z', updated_at: '2026-09-02T10:00:00Z' }),
       makeTranscript({ id: 'filed', project_id: 'project-a' }),
-      makeTranscript({ id: 'newer', updated_at: '2026-09-01T11:00:00Z' }),
+      makeTranscript({ id: 'newer', created_at: '2026-09-01T11:00:00Z' }),
     ])
 
     expect(screen.getByRole('heading', { level: 1, name: 'Unfiled' })).toBeInTheDocument()
     expect(rowTestIds(container)).toEqual(['transcript-row-newer', 'transcript-row-older'])
     expect(screen.getByText('2 transcripts')).toBeInTheDocument()
+    // They would all say Unfiled.
+    expect(screen.queryByRole('columnheader', { name: 'Project' })).not.toBeInTheDocument()
   })
 
   test('says everything is filed when nothing is waiting', () => {
@@ -55,6 +58,21 @@ describe('UnfiledPage', () => {
   test('keeps its rows when a later read fails', () => {
     show([makeTranscript({ title: 'Loose note' })], { transcriptError: new Error('offline') })
     expect(screen.getByText('Loose note')).toBeInTheDocument()
+  })
+
+  test('a delete of the only one that fails says so, though its row went at once', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { data, rerender } = show([makeTranscript({ title: 'Loose note' })])
+    let fail!: (error: Error) => void
+    data.deleteTranscript.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+    await userEvent.click(screen.getByRole('button', { name: 'More options for Loose note' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [] })
+    rerender(<UnfiledPage />)
+    await act(async () => fail(new Error('offline')))
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to delete transcript')
+    vi.mocked(console.error).mockRestore()
   })
 
   test.each([

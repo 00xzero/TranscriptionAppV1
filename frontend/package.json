@@ -49,6 +49,7 @@
     "@radix-ui/react-toggle": "1.2.1",
     "@radix-ui/react-tooltip": "1.4.1",
     "@supabase/supabase-js": "2.118.0",
+    "@tanstack/react-table": "9.3.8",
     "@workos-inc/authkit-nextjs": "4.6.2",
     "@workos-inc/node": "12.1.0",
     "@workos/radar-signals": "0.0.1",

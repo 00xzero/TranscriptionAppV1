@@ -1,6 +1,6 @@
 export function captureOutcomeNextStep(outcome: string | null): string | null {
   if (outcome === 'saved_needs_retry') {
-    return 'Select Transcribe in Library to start transcription.'
+    return 'Find it in All Transcripts to start transcription.'
   }
   if (outcome === 'saved_status_unknown') {
     return 'Check Library to see if transcription started.'

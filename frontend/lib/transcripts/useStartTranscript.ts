@@ -1,31 +1,50 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from '@/components/ui/toaster'
 import type { TranscriptSummary } from '@/contracts/db'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 
+type Startable = Pick<TranscriptSummary, 'id' | 'status' | 'title'>
+
+/** What the start route answered, in its own words where it has some. */
+class StartRefused extends Error {}
+
+const NOTHING_STARTING: ReadonlySet<string> = new Set()
+/** Longer than most notices: it is the only word that nothing started. */
+const FAILURE_SHOWN_MS = 10_000
+
+function failureReason(error: unknown): string {
+  if (error instanceof StartRefused || error instanceof AccountChangedError) return error.message
+  return 'Check your connection and try again.'
+}
+
 /**
- * Starting, or starting again, the transcripts of a list, each at most once at
- * a time. `startTranscript` stays the same function, so rows given it don't
- * redraw when another one starts.
+ * Starting, or starting again, transcripts, each at most once at a time. Held
+ * above the pages (ProjectsProvider), so a start under way, and the key of one
+ * whose answer was lost, are still known on the next page. `startTranscript`
+ * stays the same function, so rows given it don't redraw when another starts.
  */
 export function useStartTranscript(refetch: () => Promise<void>) {
   const { userId } = useAuth()
-  const [starting, setStarting] = useState<Record<string, boolean>>({})
-  const [startError, setStartError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(NOTHING_STARTING)
   const underWay = useRef(new Set<string>())
   // The key of each first start not yet confirmed: sent again, it is the same
   // start, not a second one. A failed transcript always starts anew.
   const idempotencyKeys = useRef(new Map<string, string>())
+  // Once the account's pages have gone, its failures are nobody's to read.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
-  const startTranscript = useCallback(async ({ id, status }: Pick<TranscriptSummary, 'id' | 'status'>) => {
+  const startTranscript = useCallback(async ({ id, status, title }: Startable) => {
     const expectedUserId = userId
     if (underWay.current.has(id)) return
     underWay.current.add(id)
-    // Here, not on success, which could wipe another transcript's failure unread.
-    setStartError(null)
-    setStarting((prev) => ({ ...prev, [id]: true }))
+    setStarting(new Set(underWay.current))
 
     const keys = idempotencyKeys.current
     const idempotencyKey = (status === 'created' && keys.get(id)) || `${id}-${Date.now()}-${crypto.randomUUID()}`
@@ -33,48 +52,40 @@ export function useStartTranscript(refetch: () => Promise<void>) {
 
     try {
       if (!expectedUserId) throw new AccountChangedError()
-      // Use existing Next.js API route for starting transcription
       const res = await accountBoundFetch(`/api/transcripts/${id}/start`, {
         method: 'POST',
-        headers: {
-          'x-idempotency-key': idempotencyKey,
-        },
+        headers: { 'x-idempotency-key': idempotencyKey },
       }, expectedUserId)
       if (!res.ok) {
-        const text = await res.text()
-        let parsed: { error?: string; status?: string } | null = null
-        try {
-          parsed = JSON.parse(text)
-        } catch {
-          parsed = null
-        }
-
-        if (res.status === 409 && parsed?.status === 'error') keys.delete(id)
-
-        throw new Error(`Failed to start transcript: ${parsed?.error || text}`)
+        const answer = await res.json().catch(() => null) as { error?: string; status?: string } | null
+        // The start this key belonged to has failed since: the next one is new.
+        const spent = res.status === 409 && answer?.status === 'error'
+        if (spent) keys.delete(id)
+        throw new StartRefused((!spent && answer?.error) || 'Something went wrong. Please try again.')
       }
-      // Refetch transcripts to get updated status
-      void refetch().catch((error: unknown) => {
+      // Only a confirmed start gives up its key.
+      keys.delete(id)
+      // Under way until the list says so too, or it would read as failed again for a moment.
+      await refetch().catch((error: unknown) => {
         if (!isRealtimeScopeAbortError(error)) {
           console.error('[transcripts] Failed to refresh after starting transcription:', error)
         }
       })
-      // Clear cached idempotency key only after confirmed success
-      keys.delete(id)
-    } catch (e) {
-      console.error(e)
-      setStartError(e instanceof Error ? e.message : String(e))
+    } catch (error) {
+      console.error('[transcripts] Failed to start transcription:', error)
+      if (mounted.current) {
+        toast({
+          variant: 'error',
+          title: `Couldn’t start “${title || 'Untitled'}”`,
+          description: failureReason(error),
+          durationMs: FAILURE_SHOWN_MS,
+        })
+      }
     } finally {
       underWay.current.delete(id)
-      setStarting((prev) => {
-        const next = { ...prev }
-        delete next[id]
-        return next
-      })
+      setStarting(new Set(underWay.current))
     }
   }, [refetch, userId])
 
-  const dismissStartError = useCallback(() => setStartError(null), [])
-
-  return { starting, startTranscript, startError, dismissStartError }
+  return { starting, startTranscript }
 }

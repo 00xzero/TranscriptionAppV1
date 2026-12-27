@@ -124,7 +124,7 @@ describe('RecoveryModal', () => {
   })
 
   test.each([
-    ['saved_needs_retry', /Select Transcribe in Library/],
+    ['saved_needs_retry', /Find it in All Transcripts/],
     ['saved_status_unknown', /Check Library to see if transcription started/],
   ] as const)('shows %s and the project warning in the next recovery dialog', (outcome, message) => {
     render(
