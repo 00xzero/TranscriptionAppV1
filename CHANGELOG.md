@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-27] - ElevenLabs and Speechmatics
+
+- Two more companies in the engine list: ElevenLabs Scribe v3, and Speechmatics as Enhanced (one language at a time) or Melia 1 (mixed languages).
+- ElevenLabs takes uploads and recordings, and its servers are in the United States. Speechmatics is for uploads only, on EU servers. When it was the last engine used, a recording starts with another one and says so.
+- Key terms an engine can't take are left out and named in Capture. Speechmatics can't mask swear words, and Melia never writes "um" or "uh".
+- Speechmatics can't read WebM or AVI. Most videos are converted first; a file that can't be fails with a message naming the engines that can read it.
+- Known limits: Melia can write some Russian in Latin letters when languages are mixed, and a very long ElevenLabs result can arrive up to an hour late.
+- Before deploying, push the `elevenlabs` and `speechmatics` migrations and set the `ELEVENLABS_` and `SPEECHMATICS_` variables in `.env.example`. ElevenLabs also needs a webhook made in its dashboard.
+
 ## [2026-12-27] - Newer engines, and more to choose from
 
 - Soniox now uses v6 and AssemblyAI uses STT-3.7, in place of models that are being retired early in 2027. AssemblyAI now follows Russian in mixed-language audio. Finished transcripts still name the model that made them.

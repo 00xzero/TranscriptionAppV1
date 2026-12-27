@@ -16,9 +16,11 @@ import { TranscriptionEngineSchema, type TranscriptionEngine } from '@/contracts
 import { isReusedRequest } from '@/core/transcription/attempt'
 import { diagnose, withoutAddresses, type EngineReport } from '@/core/transcription/diagnosis'
 import { fetchAssemblyAITranscript } from '@/infra/assemblyai'
+import { hasElevenLabsTranscript } from '@/infra/elevenlabs'
 import { findLoggedRequest, listLoggedRequests, type LoggedRequest } from '@/infra/deepgram/request-log'
 import { EngineJobMissingError } from '@/infra/engine-errors'
 import { fetchSonioxTranscription } from '@/infra/soniox'
+import { fetchSpeechmaticsJob } from '@/infra/speechmatics'
 import { getTranscriptionResultPath, isMissingStorageObjectError, RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 
 const DEFAULT_DAYS = 7
@@ -27,7 +29,7 @@ const MAX_ROWS = 50
 const DAY_MS = 24 * 60 * 60 * 1000
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
-const JOB_COLUMNS = 'id, transcript_id, status, created_at, started_at, finished_at, engine_request_id, result_object_key, error_message, error_detail, transcripts!inner(user_id, engine, status)'
+const JOB_COLUMNS = 'id, transcript_id, status, created_at, started_at, finished_at, engine_request_id, engine_failure_id, result_object_key, error_message, error_detail, transcripts!inner(user_id, engine, status)'
 
 const args = process.argv.slice(2)
 const daysArg = args.find((arg) => arg.startsWith('--days='))
@@ -47,8 +49,8 @@ async function readJobs() {
     const { data, error } = await (id === undefined
         ? query.neq('status', 'completed').gte('created_at', daysAgo(days).toISOString())
         : UUID.test(id)
-            ? query.or(`id.eq.${id},transcript_id.eq.${id},engine_request_id.eq.${id}`)
-            : query.eq('engine_request_id', id))
+            ? query.or(`id.eq.${id},transcript_id.eq.${id},engine_request_id.eq.${id},engine_failure_id.eq.${id}`)
+            : query.or(`engine_request_id.eq.${id},engine_failure_id.eq.${id}`))
     if (error) throw new Error(`Could not read the jobs: ${error.message}`)
     return data
 }
@@ -75,6 +77,23 @@ async function askEngine(engine: TranscriptionEngine, job: JobRow): Promise<Engi
             return logged?.report ?? { kind: 'unknown' }
         }
         if (!requestId) return { kind: 'unasked', why: 'we have no request id' }
+        if (engine === 'elevenlabs') {
+            if (!(await hasElevenLabsTranscript(requestId))) {
+                return { kind: 'unasked', why: 'ElevenLabs answers the same for one still running, failed or deleted' }
+            }
+            return { kind: 'known', status: 'completed', error: null, callback: { attempts: null, code: null, delivered: null } }
+        }
+        if (engine === 'speechmatics') {
+            const { status, errors, callbackErrors } = await fetchSpeechmaticsJob(requestId)
+            if (status === 'deleted' || status === 'expired') return { kind: 'unknown' }
+            return {
+                kind: 'known',
+                status: status === 'done' ? 'completed' : status === 'rejected' ? 'error' : 'running',
+                error: errors.join('; ') || null,
+                // It lists the tries that went wrong, with our answer among the words.
+                callback: { attempts: null, code: Number(callbackErrors.at(-1)?.match(/status: (\d{3})/)?.[1]) || null, delivered: null },
+            }
+        }
         const { status, error, code } = engine === 'soniox'
             ? await fetchSonioxTranscription(requestId).then(({ transcription: t }) => ({ status: t.status, error: t.error_message, code: t.webhook_status_code }))
             : await fetchAssemblyAITranscript(requestId).then(({ transcript: t }) => ({ status: t.status, error: t.error, code: t.webhook_status_code }))
@@ -102,10 +121,10 @@ function describe(report: EngineReport): string {
     return `${report.status}${report.error ? ` (${report.error})` : ''}; callback: ${callback}`
 }
 
-async function showSavedTrouble(ids: { transcriptId: string | null; jobId: string | null; requestId: string | null }) {
+async function showSavedTrouble(ids: { transcriptId: string | null; jobId: string | null; requestId: string | null; failureId?: string | null }) {
     const filters = [
         ids.jobId && `job_id.eq.${ids.jobId},event_data->>jobId.eq.${ids.jobId}`,
-        ids.requestId && /^[\w-]+$/.test(ids.requestId) && `event_data->>requestId.eq.${ids.requestId}`,
+        ...[ids.requestId, ids.failureId].map((given) => given && /^[\w-]+$/.test(given) && `event_data->>requestId.eq.${given}`),
         // Trouble that names the transcript alone may be any of its jobs'.
         ids.transcriptId && `and(event_data->>transcriptId.eq.${ids.transcriptId},event_data->>jobId.is.null)`,
     ].filter(Boolean).join(',')
@@ -140,14 +159,14 @@ async function showJob(job: JobRow) {
 
     console.log(`\n${job.created_at}  ${engine}  job ${job.status}, transcript ${job.transcripts.status}`)
     console.log(`  transcript ${job.transcript_id}  job ${job.id}`)
-    console.log(`  request ${job.engine_request_id ?? '(none saved)'}`)
+    console.log(`  request ${job.engine_request_id ?? '(none saved)'}${job.engine_failure_id ? `  (named ${job.engine_failure_id} if it fails)` : ''}`)
     console.log(`  started ${job.started_at ?? '-'}  finished ${job.finished_at ?? '-'}`)
     console.log(`  result: ${job.result_object_key ? 'linked' : 'not linked'}, file ${stored === null ? 'could not be checked' : stored ? 'stored' : 'not stored'}`)
     for (const step of history.data ?? []) console.log(`  history: ${step.created_at}  ${step.from_status ?? '-'} to ${step.to_status}`)
     if (history.error) console.log(`  history: could not be read (${history.error.message})`)
     if (job.error_message) console.log(`  told:  ${job.error_message}`)
     if (job.error_detail) console.log(`  cause: ${withoutAddresses(job.error_detail)}`)
-    await showSavedTrouble({ transcriptId: job.transcript_id, jobId: job.id, requestId: job.engine_request_id })
+    await showSavedTrouble({ transcriptId: job.transcript_id, jobId: job.id, requestId: job.engine_request_id, failureId: job.engine_failure_id })
     console.log(`  ${engine}: ${withoutAddresses(describe(report))}`)
     console.log(`  => ${withoutAddresses(conclusion)}`)
 }
@@ -191,7 +210,7 @@ async function main() {
     if (id === undefined) {
         console.log(`\nLast ${days} days: ${jobs.length} jobs not completed, and ${rest.length} more Deepgram callbacks that never got through.`)
     } else if (rest.length === 0) {
-        console.log(`\nNothing here or in Deepgram's log (${LOG_DAYS} days) has the id ${id}. A deleted Soniox or AssemblyAI transcript leaves no trace to look up.`)
+        console.log(`\nNothing here or in Deepgram's log (${LOG_DAYS} days) has the id ${id}. A deleted transcript of another engine leaves no trace to look up.`)
     }
     for (const request of rest) await showLogged(request)
 }

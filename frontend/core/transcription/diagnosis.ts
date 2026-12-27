@@ -79,7 +79,7 @@ export function diagnose(job: JobFacts, report: EngineReport): string {
     // An engine's log can name the job although we never saved its request.
     if (!job.requestId && !known) {
         return job.status === "error"
-            ? `It failed before an engine took it: ${sentence(job.cause ?? "no cause saved")}${stored}`
+            ? `It failed, and we never saved an engine's id for it: ${sentence(job.cause ?? "no cause saved")}${stored}`
             : `No engine has been asked yet: look at media/prepare-requested and transcription/requested in Inngest.${stored}`;
     }
 
@@ -119,6 +119,10 @@ export function diagnose(job: JobFacts, report: EngineReport): string {
         return `${outcome} Its callback has not got through${tries} (${explainCode(code)}). It may still be trying.${lostStart}${stored}`;
     }
     const next = known.status === "error" || job.stored ? "" : ` ${afterLostCallback(job.engine)}`;
+    if (job.engine === "speechmatics") {
+        // It lists the tries that failed, never one that got through.
+        return `${outcome} At least one try at its callback failed (${explainCode(code)}); a later one may have got through.${next}${lostStart}${stored}`;
+    }
     return `${outcome} Its callback never got through${tries}: ${explainCode(code)}.${next}${lostStart}${stored}`;
 }
 
@@ -132,3 +136,6 @@ export function withoutAddresses(text: string): string {
         }
     });
 }
+
+/** A cause as a job keeps it (jobs.error_detail). What an engine said can repeat the signed link to the audio. */
+export const causeToKeep = (cause: string): string => withoutAddresses(cause).slice(0, 500);

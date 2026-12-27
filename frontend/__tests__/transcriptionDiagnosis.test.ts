@@ -41,6 +41,13 @@ describe('why a transcription has not come back', () => {
     expect(answer).toContain('the timeout job fetches it')
   })
 
+  test('Speechmatics names only the tries that failed, so its callback is not called lost', () => {
+    const answer = diagnose({ ...running, engine: 'speechmatics' }, known({ code: 404 }))
+    expect(answer).toContain('At least one try at its callback failed')
+    expect(answer).not.toContain('never got through')
+    expect(answer).toContain('the timeout job fetches it')
+  })
+
   test('an engine that does not say whether it called back is not accused of either', () => {
     expect(diagnose({ ...running, engine: 'soniox' }, known({}))).toContain('does not say whether it called us back')
     const answer = diagnose({ ...running, engine: 'assemblyai' }, known({}))
@@ -68,7 +75,7 @@ describe('why a transcription has not come back', () => {
   test('a job no engine was asked for says where it stopped', () => {
     const none: EngineReport = { kind: 'unknown' }
     expect(diagnose({ ...running, status: 'queued', requestId: null }, none)).toContain('No engine has been asked yet')
-    expect(diagnose({ ...running, status: 'error', requestId: null, cause: 'refused key' }, none)).toContain('before an engine took it: refused key')
+    expect(diagnose({ ...running, status: 'error', requestId: null, cause: 'refused key' }, none)).toContain('we never saved an engine\'s id for it: refused key')
   })
 
   test('a start whose answer was lost is found through the engine\'s own log', () => {

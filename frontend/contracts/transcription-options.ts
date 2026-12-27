@@ -6,7 +6,7 @@ import { z } from 'zod'
 // `transcripts`, whose CHECK repeats this language list.
 
 // The engines a transcript can be made with, named by brand in the dialog.
-export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai'] as const
+export const TRANSCRIPTION_ENGINES = ['deepgram', 'soniox', 'assemblyai', 'elevenlabs', 'speechmatics'] as const
 
 export const TranscriptionEngineSchema = z.enum(TRANSCRIPTION_ENGINES)
 
@@ -15,6 +15,8 @@ export const TRANSCRIPTION_ENGINE_LABELS: Record<TranscriptionEngine, string> = 
   deepgram: 'Deepgram Nova-3',
   soniox: 'Soniox v6',
   assemblyai: 'AssemblyAI STT-3.7',
+  elevenlabs: 'ElevenLabs Scribe v3',
+  speechmatics: 'Speechmatics Enhanced',
 }
 
 // The brand alone, where the model would read oddly ("Not available with Soniox").
@@ -22,11 +24,13 @@ export const TRANSCRIPTION_ENGINE_BRANDS: Record<TranscriptionEngine, string> = 
   deepgram: 'Deepgram',
   soniox: 'Soniox',
   assemblyai: 'AssemblyAI',
+  elevenlabs: 'ElevenLabs',
+  speechmatics: 'Speechmatics',
 }
 
 // The other models offered, by the name the engine is asked for. `transcripts`
 // repeats this list and each one's limits in its CHECKs.
-export const TRANSCRIPTION_MODELS = ['nova-3-medical', 'nova-3-pharma', 'whisper-large', 'universal-2'] as const
+export const TRANSCRIPTION_MODELS = ['nova-3-medical', 'nova-3-pharma', 'whisper-large', 'universal-2', 'melia-1'] as const
 
 export const TranscriptionModelSchema = z.enum(TRANSCRIPTION_MODELS)
 
@@ -35,6 +39,7 @@ export const TRANSCRIPTION_MODEL_ENGINES: Record<TranscriptionModel, Transcripti
   'nova-3-pharma': 'deepgram',
   'whisper-large': 'deepgram',
   'universal-2': 'assemblyai',
+  'melia-1': 'speechmatics',
 }
 
 export const TRANSCRIPTION_MODEL_NAMES: Record<TranscriptionModel, string> = {
@@ -42,6 +47,7 @@ export const TRANSCRIPTION_MODEL_NAMES: Record<TranscriptionModel, string> = {
   'nova-3-pharma': 'Nova-3 Pharma',
   'whisper-large': 'Whisper Large',
   'universal-2': 'Universal-2',
+  'melia-1': 'Melia 1',
 }
 
 // Nova-3 languages offered. `multi` follows audio that switches between ten of

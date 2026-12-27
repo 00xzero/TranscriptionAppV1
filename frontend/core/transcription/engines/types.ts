@@ -19,9 +19,12 @@ export interface EngineStartInput {
     options: TranscriptionOptions;
 }
 
-/** The engine's id for the job, which its callback names again. */
+/**
+ * The engine's id for the job, which its callback names again. An engine whose
+ * callback about a failure names another id (ElevenLabs) gives that one too.
+ */
 export type EngineStartResult =
-    | { requestId: string; error: null }
+    | { requestId: string; failureId?: string; error: null }
     | { requestId: null; error: string };
 
 /**
@@ -55,12 +58,56 @@ export interface TranscriptionEngine {
      * This and `forget` are left out by an engine that keeps no copy (Deepgram).
      */
     fetchResult?(requestId: string): Promise<string>;
-    /** Delete the job at the engine; one already gone counts as deleted. */
+    /**
+     * Delete the job at the engine; one already gone counts as deleted. An
+     * engine that can't tell one gone from one still running throws
+     * EngineJobMissingError for both.
+     */
     forget?(requestId: string): Promise<void>;
     /** The stored result file, exactly as the engine sent it, as our words. */
     resultToWords(rawJson: string): EngineWords;
 }
 
-/** An engine that keeps each job, so it can be asked, fetched from and told to forget. */
-export type FetchingEngine = TranscriptionEngine & Required<Pick<TranscriptionEngine, "status" | "fetchResult" | "forget">>;
+/** What reached an engine's callback route. */
+export interface ReceivedCallback {
+    headers: Headers;
+    /** The query of the address we gave the engine. */
+    query: URLSearchParams;
+    /** Exactly as it came. */
+    rawBody: string;
+    /** The same read as JSON; undefined when it isn't JSON. */
+    body: unknown;
+}
+
+/** Which job a callback is about and how it ended. What it doesn't say, or says wrongly, is left out. */
+export interface CallbackContents {
+    transcriptId?: unknown;
+    jobId?: unknown;
+    /** The engine's id for the job, or its `failureId` when the callback is about a failure. */
+    requestId?: string;
+    status?: "completed" | "error";
+    /** Why it failed, when only the callback says so. */
+    reason?: string;
+}
+
 export type FetchingEngineId = Exclude<EngineId, "deepgram">;
+
+/**
+ * An engine that keeps each job, so it can be asked, fetched from and told to
+ * forget. Its callback only says a job has ended. Its route, event and handler
+ * all come from this description (app/api/webhooks/[engine],
+ * lib/inngest/fetching-engine-callback.ts).
+ */
+export interface FetchingEngine extends Required<TranscriptionEngine> {
+    id: FetchingEngineId;
+    /** False when the engine has nothing left of a job that failed: nothing to ask about or delete. */
+    keepsFailedJobs: boolean;
+    /** Why a failed job failed, and the engine's own record of it. `told` is the callback's own reason. */
+    fetchFailure(requestId: string, told?: string): Promise<{ reason: string | null; detail: string }>;
+    callback: {
+        /** The setting that holds the secret its callbacks prove. */
+        secretName: string;
+        isAuthentic(received: ReceivedCallback, secret: string): boolean;
+        read(received: ReceivedCallback): CallbackContents;
+    };
+}

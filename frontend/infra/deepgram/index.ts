@@ -29,6 +29,7 @@ import type {
     DeepgramWebhookPayload as DeepgramResponse,
 } from '@/contracts/webhook'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
+import { withoutAddresses } from '@/core/transcription/diagnosis'
 import { storedDetectSpeakers, storedFillerWords, storedProfanityMasking } from '@/core/transcription/engines/capabilities'
 import { engineAddress } from '@/infra/engine-address'
 import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
@@ -181,8 +182,9 @@ export async function startAsyncTranscription(
         });
 
         if (!response.ok) {
-            // Deepgram's answer can quote the callback URL, which carries our secret.
-            const errorText = withoutWebhookSecret(await response.text());
+            // Deepgram's answer can quote the callback URL, which carries our
+            // secret, and the signed link to the audio.
+            const errorText = withoutAddresses(withoutWebhookSecret(await response.text()));
             console.error("[deepgram] API error:", response.status, errorText);
             return {
                 requestId: null,
@@ -206,7 +208,7 @@ export async function startAsyncTranscription(
             error: null,
         };
     } catch (error) {
-        const message = withoutWebhookSecret(error instanceof Error ? error.message : String(error));
+        const message = withoutAddresses(withoutWebhookSecret(error instanceof Error ? error.message : String(error)));
         console.error("[deepgram] Request failed:", message);
         return {
             requestId: null,

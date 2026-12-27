@@ -6,6 +6,7 @@ import {
   ENGINE_CAPABILITIES,
   ENGINE_CHOICES,
   engineChoice,
+  engineFormatRefusal,
   engineLabel,
   engineLengthRefusal,
   engineOfChoice,
@@ -14,12 +15,16 @@ import {
   keyTermsApply,
   keyTermsUsed,
   languageForChoice,
+  optionsForRecording,
   profanityMaskingApplies,
   storedDetectSpeakers,
   storedFillerWords,
   storedProfanityMasking,
 } from '@/core/transcription/engines/capabilities'
 import { getEngine } from '@/lib/transcription/engines.server'
+
+const tooLong = (options: Parameters<typeof engineLengthRefusal>[0], durationSeconds: number, formatName: string | null = null) =>
+  engineLengthRefusal(options, { durationSeconds, formatName })
 
 describe('transcription engines', () => {
   test('every engine offered has an implementation and capabilities under its own name', () => {
@@ -73,9 +78,9 @@ describe('transcription engines', () => {
   })
 
   test('AssemblyAI takes up to ten hours', () => {
-    expect(engineLengthRefusal({ engine: 'assemblyai' }, 10 * 3600)).toBeNull()
-    expect(engineLengthRefusal({ engine: 'assemblyai' }, 10 * 3600 + 1)).toBe(
-      'AssemblyAI STT-3.7 accepts audio up to 10 h; this file is 10 h 1 min. Upload it again and choose Deepgram Nova-3.'
+    expect(tooLong({ engine: 'assemblyai', language: 'en' }, 10 * 3600)).toBeNull()
+    expect(tooLong({ engine: 'assemblyai', language: 'en' }, 10 * 3600 + 1)).toBe(
+      'AssemblyAI STT-3.7 accepts audio up to 10 h; this file is 10 h 1 min. Upload it again and choose Deepgram Nova-3, ElevenLabs Scribe v3 or Speechmatics Enhanced.'
     )
   })
 
@@ -103,8 +108,8 @@ describe('transcription engines', () => {
       expect([...ENGINE_CHOICES].sort()).toEqual([...TRANSCRIPTION_ENGINES, ...TRANSCRIPTION_MODELS].sort())
       for (const choice of ENGINE_CHOICES) {
         expect(engineChoice(engineOfChoice(choice))).toBe(choice)
-        // What a choice falls back to must be there to fall back to.
-        expect(ENGINE_CAPABILITIES[choice].languages).toContain('en')
+        // What a choice falls back to is a language it has.
+        expect(ENGINE_CAPABILITIES[choice].languages).toContain(languageForChoice(choice, 'ja'))
       }
     })
 
@@ -152,12 +157,94 @@ describe('transcription engines', () => {
     })
   })
 
+  describe('ElevenLabs', () => {
+    const eleven = { engine: 'elevenlabs', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: true } as const
+
+    // One it would refuse makes it refuse the whole request.
+    test('is given only the key terms it takes', () => {
+      const good = ["O'Brien & Sons (UK), 50%", 'one two three four five', 'x'.repeat(50), '日本語', '😀'.repeat(50), `${'x'.repeat(24)}     ${'y'.repeat(25)}`]
+      const bad = ['one two three four five six', 'x'.repeat(51), '😀'.repeat(51), 'Smith [Ltd]', 'a<b', 'a>b', 'a{b', 'a}b', 'a\\b']
+      expect(keyTermsUsed(eleven, [bad[0], ...good, ...bad])).toEqual(good)
+      expect(keyTermsUsed({ ...eleven, engine: 'soniox' }, bad)).toEqual(bad)
+    })
+
+    test('leaves out fillers when asked, except in Japanese, and never masks', () => {
+      expect(storedFillerWords(eleven)).toBe(false)
+      expect(storedFillerWords({ ...eleven, keep_filler_words: true, language: 'multi' })).toBe(true)
+      expect(storedFillerWords({ ...eleven, language: 'ja' })).toBe(true)
+      expect(storedProfanityMasking(eleven)).toBe(false)
+    })
+  })
+
+  describe('Speechmatics', () => {
+    const enhanced = { engine: 'speechmatics', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: true } as const
+    const melia = { ...enhanced, model: 'melia-1', language: 'multi' } as const
+
+    test('Enhanced has every single language, and Melia mixed languages alone', () => {
+      expect(languageForChoice('speechmatics', 'hi')).toBe('hi')
+      expect(languageForChoice('speechmatics', 'multi')).toBe('en')
+      expect(languageForChoice('melia-1', 'fr')).toBe('multi')
+    })
+
+    test('only Melia refuses a word over 32 characters, however short the term', () => {
+      const good = ['x'.repeat(32), '😀'.repeat(32), `${'x'.repeat(20)} ${'y'.repeat(20)}`, 'Smith [Ltd]']
+      const bad = ['x'.repeat(33), `${'x'.repeat(20)}-${'y'.repeat(20)}`, `a ${'ж'.repeat(33)}`]
+      expect(keyTermsUsed(melia, [...bad, ...good])).toEqual(good)
+      expect(keyTermsUsed(enhanced, bad)).toEqual(bad)
+    })
+
+    test('fillers are a choice with Enhanced but in Japanese, and never kept by Melia; neither masks', () => {
+      expect(storedFillerWords(enhanced)).toBe(false)
+      expect(storedFillerWords({ ...enhanced, keep_filler_words: true, language: 'ru' })).toBe(true)
+      expect(storedFillerWords({ ...enhanced, language: 'ja' })).toBe(true)
+      expect(storedFillerWords({ ...melia, keep_filler_words: true })).toBe(false)
+      expect(storedProfanityMasking(enhanced)).toBe(false)
+    })
+
+    test('names the model that made a transcript', () => {
+      expect(engineLabel('speechmatics', 'enhanced')).toBe('Speechmatics Enhanced')
+      expect(engineLabel('speechmatics', 'melia-1')).toBe('Speechmatics Melia 1')
+    })
+
+    test.each([[enhanced], [melia]])('never records, so a recording has another engine', (options) => {
+      expect(optionsForRecording(options, null)).toEqual({ ...options, engine: 'deepgram', model: undefined })
+      expect(optionsForRecording(options, { ...enhanced, engine: 'soniox' }).engine).toBe('soniox')
+      expect(optionsForRecording({ ...enhanced, engine: 'soniox' }, { ...enhanced, engine: 'deepgram' }).engine).toBe('soniox')
+    })
+
+    // By what ffprobe calls them; it can't tell MOV or M4A from MP4.
+    test.each(['wav', 'mp3', 'aac', 'ogg', 'flac', 'amr', 'mpeg', 'mov,mp4,m4a,3gp,3g2,mj2', null])('reads %s', (formatName) => {
+      expect(engineFormatRefusal(enhanced, { formatName, durationSeconds: 60 })).toBeNull()
+    })
+
+    test.each([
+      ['matroska,webm', 'WebM files'], ['avi', 'AVI files'], ['aiff', 'this kind of file'],
+    ])("can't read %s, and says which engines can", (formatName, called) => {
+      for (const options of [enhanced, melia]) {
+        expect(engineFormatRefusal(options, { formatName, durationSeconds: 60 })).toBe(
+          `Speechmatics can't read ${called}. Upload it again and choose Deepgram Nova-3, Soniox v6, AssemblyAI STT-3.7 or ElevenLabs Scribe v3.`
+        )
+      }
+      expect(engineFormatRefusal({ engine: 'soniox', language: 'en' }, { formatName, durationSeconds: 60 })).toBeNull()
+    })
+
+    test('an engine is only advised for a file it would take', () => {
+      expect(engineFormatRefusal(enhanced, { formatName: 'matroska,webm', durationSeconds: 12 * 3600 })).toMatch(/choose Deepgram Nova-3 or ElevenLabs Scribe v3\.$/)
+      expect(tooLong({ engine: 'soniox', language: 'en' }, 6 * 3600, 'matroska,webm')).toMatch(/choose Deepgram Nova-3, AssemblyAI STT-3\.7 or ElevenLabs Scribe v3\.$/)
+    })
+
+    test('is advised by the model that follows the language', () => {
+      expect(tooLong({ engine: 'soniox', language: 'multi' }, 6 * 3600)).toMatch(/or Speechmatics Melia 1\.$/)
+    })
+  })
+
   test('Soniox refuses audio over five hours, with the length in words', () => {
-    expect(engineLengthRefusal({ engine: 'soniox' }, 5 * 3600)).toBeNull()
-    expect(engineLengthRefusal({ engine: 'soniox' }, 5 * 3600 + 1)).toBe(
-      'Soniox v6 accepts audio up to 5 h; this file is 5 h 1 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.'
+    const soniox = { engine: 'soniox', language: 'en' } as const
+    expect(tooLong(soniox, 5 * 3600)).toBeNull()
+    expect(tooLong(soniox, 5 * 3600 + 1)).toBe(
+      'Soniox v6 accepts audio up to 5 h; this file is 5 h 1 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7, ElevenLabs Scribe v3 or Speechmatics Enhanced.'
     )
-    expect(engineLengthRefusal({ engine: 'soniox' }, 6 * 3600 + 12 * 60 + 30)).toContain('this file is 6 h 13 min')
-    expect(engineLengthRefusal({ engine: 'deepgram' }, 24 * 3600)).toBeNull()
+    expect(tooLong(soniox, 6 * 3600 + 12 * 60 + 30)).toContain('this file is 6 h 13 min')
+    expect(tooLong({ engine: 'deepgram', language: 'en' }, 24 * 3600)).toBeNull()
   })
 })

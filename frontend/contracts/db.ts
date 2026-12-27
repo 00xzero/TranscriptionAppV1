@@ -83,6 +83,8 @@ export const JobSchema = z.object({
   id: UuidSchema,
   transcript_id: UuidSchema,
   engine_request_id: z.string().nullable(),
+  // The id the engine's callback names if the job fails, when it isn't the one above.
+  engine_failure_id: z.string().nullable(),
   idempotency_key: z.string().nullable(),
   status: JobStatusSchema,
   // The engine's result file in the transcription-results bucket.

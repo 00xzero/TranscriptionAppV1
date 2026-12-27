@@ -70,9 +70,13 @@ const mockCaptureFormState = {
   // The user's pick. Undefined falls back to the intent, as the real form does.
   projectId: undefined as string | null | undefined,
   transcriptionOptions: DEFAULT_TRANSCRIPTION_OPTIONS as TranscriptionOptions,
+  // Those of a recording, when not the same.
+  recordingOptions: null as TranscriptionOptions | null,
+  selectedFile: null as File | null,
 }
 const mockSetProjectId = vi.fn()
 const mockSetTranscriptionOptions = vi.fn()
+const mockSetRecordingOptions = vi.fn()
 const mockUseProjectsData = vi.fn()
 const captureProjects = [
   makeProject({ id: 'project-1', name: 'Clients' }),
@@ -96,7 +100,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 
 vi.mock('../components/CaptureModal/useCaptureForm', () => ({
   useCaptureForm: () => ({
-    selectedFile: null,
+    selectedFile: mockCaptureFormState.selectedFile,
     handleFileSelect: vi.fn(),
     clearFile: vi.fn(),
     projectId:
@@ -118,6 +122,8 @@ vi.mock('../components/CaptureModal/useCaptureForm', () => ({
     removeTerm: vi.fn(),
     transcriptionOptions: mockCaptureFormState.transcriptionOptions,
     setTranscriptionOptions: mockSetTranscriptionOptions,
+    recordingOptions: mockCaptureFormState.recordingOptions ?? mockCaptureFormState.transcriptionOptions,
+    setRecordingOptions: mockSetRecordingOptions,
     isUploading: mockCaptureFormState.isUploading,
     hasSubmission: mockCaptureFormState.hasSubmission,
     hasRetry: mockCaptureFormState.hasSubmission && !mockCaptureFormState.isUploading,
@@ -184,6 +190,8 @@ function resetModalTestState(): void {
   mockCaptureFormState.canCancel = false
   mockCaptureFormState.projectId = undefined
   mockCaptureFormState.transcriptionOptions = DEFAULT_TRANSCRIPTION_OPTIONS
+  mockCaptureFormState.recordingOptions = null
+  mockCaptureFormState.selectedFile = null
   try { window.localStorage.clear() } catch {}
   mockUseProjectsData.mockReturnValue(projectProviderData(captureProjects))
   setMediaRecorder(undefined)
@@ -1195,6 +1203,39 @@ describe('CaptureModal advanced options', () => {
     expect(screen.getByText("Universal-2 takes 200 words of key terms in all, so the last 2 won't be used.")).toBeInTheDocument()
   })
 
+  test('with ElevenLabs, the key terms it can\'t take are named', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs' }
+    mockCaptureFormState.keyTerms = ['Harbourlight', 'Smith [Ltd]', 'one two three four five six']
+    renderModal()
+
+    expect(screen.getByText('ElevenLabs can\'t use "Smith [Ltd]" and "one two three four five six". It takes terms of up to 5 words and 50 characters, without < > { } [ ] \\')).toBeInTheDocument()
+  })
+
+  test('with ElevenLabs, many key terms it can\'t take are named up to five, and the rest counted', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs' }
+    mockCaptureFormState.keyTerms = Array.from({ length: 8 }, (_, i) => `[${i}]`)
+    renderModal()
+
+    expect(screen.getByText(/^ElevenLabs can't use "\[0\]", "\[1\]", "\[2\]", "\[3\]", "\[4\]" and 3 more\./)).toBeInTheDocument()
+  })
+
+  test.each([
+    ['en', 'Keep "um", "uh" and false starts like "I, I mean"', true],
+    ['ja', 'Always kept in Japanese with ElevenLabs', false],
+  ] as const)('with ElevenLabs in %s, filler words say what the choice does', async (language, hint, choice) => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs', language, keep_filler_words: false }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    expect(screen.getByText(hint)).toBeInTheDocument()
+    const fillers = screen.getByRole('switch', { name: 'Keep filler words' })
+    if (choice) expect(fillers).toBeEnabled()
+    else expect(fillers).toBeDisabled()
+    expect(fillers.getAttribute('aria-checked')).toBe(String(!choice))
+    expect(screen.getByText('Not available with ElevenLabs')).toBeInTheDocument()
+  })
+
   test('with Whisper, speakers and key terms say they are of no use', async () => {
     const user = userEventLib.setup()
     mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'whisper-large' }
@@ -1287,6 +1328,75 @@ describe('CaptureModal advanced options', () => {
     await user.click(screen.getByRole('button', { name: /advanced/i }))
 
     expect(screen.getByText(/Japanese, Hindi and Russian\./)).toBeInTheDocument()
+  })
+
+  test('with Melia, a key term with too long a word is named', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'speechmatics', model: 'melia-1', language: 'multi' }
+    mockCaptureFormState.keyTerms = ['Harbourlight', 'x'.repeat(33)]
+    renderModal()
+
+    expect(screen.getByText(`Melia 1 can't use "${'x'.repeat(33)}". It takes words of up to 32 characters.`)).toBeInTheDocument()
+  })
+
+  test('Speechmatics can be picked for an upload, and Melia comes with mixed languages', async () => {
+    const user = userEventLib.setup()
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    expect(screen.queryByText(/uploads only/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Engine' }))
+    await user.click(await screen.findByRole('option', { name: 'Speechmatics Melia 1' }))
+
+    expect(mockSetTranscriptionOptions).toHaveBeenCalledWith({
+      ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'speechmatics', model: 'melia-1', language: 'multi',
+    })
+  })
+
+  test.each([
+    ['call.webm', /^Speechmatics can't read WebM files\./],
+    ['clip.avi', /^Speechmatics can't read AVI files\./],
+    ['interview.mov', null],
+  ])('an upload of %s with Speechmatics says beforehand whether it may not be read', (name, hint) => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'speechmatics' }
+    mockCaptureFormState.selectedFile = new File(['x'], name)
+    renderModal()
+
+    if (hint) expect(screen.getByRole('status')).toHaveTextContent(hint)
+    else expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  test('for a recording, Speechmatics is greyed out and the dialog says why', async () => {
+    const user = userEventLib.setup()
+    mockModalState.captureModalIntent = { initialTab: 'record' }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    expect(screen.getByText("Speechmatics can't read what most browsers record, so it is for uploads only.")).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Engine' }))
+    const greyed = (await screen.findAllByRole('option')).filter((option) => option.getAttribute('aria-disabled') === 'true')
+    expect(greyed.map((option) => option.textContent)).toEqual(['Speechmatics Enhanced', 'Speechmatics Melia 1'])
+  })
+
+  test('a recording after an upload with Speechmatics says what it will use instead, uses it, and keeps the upload choice', async () => {
+    const user = userEventLib.setup()
+    enableFakeRecorder()
+    startableMic()
+    const upload = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'speechmatics' as const }
+    const recording = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' as const }
+    window.localStorage.setItem('capture.transcriptionOptions', JSON.stringify(upload))
+    mockCaptureFormState.transcriptionOptions = upload
+    mockCaptureFormState.recordingOptions = recording
+    mockModalState.captureModalIntent = { initialTab: 'record' }
+    renderModal()
+
+    // Said while Advanced is still closed.
+    expect(screen.getByText(/it is for uploads only\. This recording will use Soniox v6\./)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /start recording/i }))
+
+    await waitFor(() => expect(getSnapshot().state).toBe('recording'))
+    expect(getSnapshot().transcriptionOptions).toEqual(recording)
+    expect(JSON.parse(window.localStorage.getItem('capture.transcriptionOptions') ?? 'null')).toEqual(upload)
+    expect(JSON.parse(window.localStorage.getItem('capture.recordingOptions') ?? 'null')).toEqual(recording)
   })
 
   test('locks while uploading', async () => {

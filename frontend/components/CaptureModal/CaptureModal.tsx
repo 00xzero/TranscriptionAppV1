@@ -23,9 +23,10 @@ import { useMicTest } from '@/lib/recording/useMicTest'
 import { MAX_FILE_SIZE_BYTES } from '@/infra/supabase/storage-files'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { isPrewarmAbortError } from '@/lib/recording/safariPrewarm'
-import { saveTranscriptionPreferences } from '@/lib/capture/transcriptionPreferences'
+import { saveRecordingPreferences } from '@/lib/capture/transcriptionPreferences'
 import { usePreferences } from '@/lib/settings/usePreferences'
 import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
+import { canRecordWith } from '@/core/transcription/engines/capabilities'
 import { useCaptureForm } from './useCaptureForm'
 import UploadAudioPanel from './UploadAudioPanel'
 import RecordAudioPanel from './RecordAudioPanel'
@@ -152,6 +153,8 @@ export default function CaptureModal() {
     removeTerm,
     transcriptionOptions,
     setTranscriptionOptions,
+    recordingOptions,
+    setRecordingOptions,
     isUploading,
     fieldsLocked, hasSubmission, hasRetry, online, phaseMessage, canCancel, cancel,
     uploadBytes,
@@ -248,7 +251,7 @@ export default function CaptureModal() {
           codec,
           title: title.trim() ? title.trim() : null,
           keyTerms,
-          transcriptionOptions,
+          transcriptionOptions: recordingOptions,
           projectId,
           deviceId: deviceId ?? null,
           maxBytes: MAX_FILE_SIZE_BYTES,
@@ -279,7 +282,7 @@ export default function CaptureModal() {
         return
       }
       // Recording has begun with these options: offer them next time.
-      saveTranscriptionPreferences(transcriptionOptions)
+      saveRecordingPreferences(recordingOptions)
       handleClose()
     } finally {
       if (recordingStartAbortRef.current === abortController) {
@@ -461,8 +464,9 @@ export default function CaptureModal() {
                 handleKeyTermKeyDown={handleKeyTermKeyDown}
                 handleAddTermClick={handleAddTermClick}
                 removeTerm={removeTerm}
-                transcriptionOptions={transcriptionOptions}
-                onTranscriptionOptionsChange={setTranscriptionOptions}
+                transcriptionOptions={recordingOptions}
+                onTranscriptionOptionsChange={setRecordingOptions}
+                engineReplaced={!canRecordWith(transcriptionOptions)}
                 isUploading={isUploading}
                 fieldsDisabled={actionInProgress}
                 micTest={micTest}

@@ -18,7 +18,7 @@ vi.mock('@/infra/inngest/client', async () => ({
   sendInngestEvent: (...a: unknown[]) => mockSend(...a),
 }))
 
-import { handleTranscriptionFailed, handleTranscriptionWebhook } from '@/lib/inngest/functions'
+import { handleTranscriptionFailed, handleTranscriptionRequested, handleTranscriptionWebhook } from '@/lib/inngest/functions'
 
 const transcriptId = '11111111-1111-4111-8111-111111111111'
 const oldJob = '33333333-3333-4333-8333-33333333333a'
@@ -127,4 +127,19 @@ test.each([
   expect(mockAdmin.db.rows('jobs')[0]).toEqual(expect.objectContaining({
     status: 'error', error_message: told, error_detail: 'PGRST301: connection refused',
   }))
+})
+
+test('a start that never worked is reported and saved without the signed link its cause may repeat', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  setup([{ id: oldJob, status: 'queued' }])
+  // Also when it can't be sent, and is written to the job directly.
+  mockSend.mockRejectedValue(new Error('inngest down'))
+
+  await (handleTranscriptionRequested as unknown as { opts: { onFailure: (ctx: unknown) => Promise<void> } }).opts.onFailure({
+    event: { data: { event: { data: { transcriptId, jobId: oldJob } } } },
+    error: new Error('could not read https://storage.test/media.m4a?token=signed'),
+  })
+
+  expect(mockAdmin.db.rows('jobs')[0]).toMatchObject({ status: 'error', error_detail: 'could not read storage.test/…' })
+  expect(JSON.stringify([mockSend.mock.calls, vi.mocked(console.error).mock.calls])).not.toContain('signed')
 })

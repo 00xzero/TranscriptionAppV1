@@ -110,10 +110,12 @@ describe('startSonioxTranscription', () => {
     timeout.mockRestore()
   })
 
-  test('returns an API refusal as an error', async () => {
-    fetchMock.mockResolvedValue(new Response('{"error_type":"invalid_request","message":"bad"}', { status: 400 }))
+  test('returns an API refusal as an error, without the signed link it may repeat', async () => {
+    fetchMock.mockResolvedValue(new Response('{"error_type":"invalid_request","message":"bad https://storage.test/media.m4a?token=signed"}', { status: 400 }))
 
-    await expect(start()).resolves.toEqual({ requestId: null, error: expect.stringContaining('Soniox API error: 400') })
+    const { error } = await start()
+    expect(error).toContain('Soniox API error: 400')
+    expect(error).not.toContain('signed')
   })
 
   test('refuses to start without its settings', async () => {

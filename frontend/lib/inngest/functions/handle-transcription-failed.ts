@@ -7,6 +7,7 @@
 import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/lib/transcription/transition";
+import { causeToKeep } from "@/core/transcription/diagnosis";
 import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import { recordFailedEvent } from "@/lib/transcription/engine-results.server";
 import { transcriptionFailedTrigger } from "@/lib/inngest/events";
@@ -56,7 +57,7 @@ export const handleTranscriptionFailed = inngest.createFunction(
                     finished_at: now,
                     error_message: message ?? TRANSCRIPTION_FAILED_MESSAGE,
                     error_type: errorType,
-                    error_detail: errorString.slice(0, 500),
+                    error_detail: causeToKeep(errorString),
                 },
                 metadata: { error_type: errorType },
                 context: "handleTranscriptionFailed",

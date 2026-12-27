@@ -4,7 +4,7 @@ Shared by every coding agent: Codex reads this file directly, and `CLAUDE.md` im
 
 ## Project
 
-A privacy-focused audio and video transcription web app: upload or record, transcribe with Deepgram, Soniox or AssemblyAI, then edit and export. Built with Next.js (App Router), React, WorkOS AuthKit (sign-in), Supabase (database, storage, realtime) and Inngest (background jobs). Serverless, designed for Vercel. All active code is in `frontend/`.
+A privacy-focused audio and video transcription web app: upload or record, transcribe with Deepgram, Soniox, AssemblyAI, ElevenLabs or Speechmatics, then edit and export. Built with Next.js (App Router), React, WorkOS AuthKit (sign-in), Supabase (database, storage, realtime) and Inngest (background jobs). Serverless, designed for Vercel. All active code is in `frontend/`.
 
 **Status: in active development, building toward the MVP. No users and no production traffic.** Prefer the clean fix over the backwards-compatible one: migrations can be destructive, schemas can change shape, and old paths should be deleted rather than shimmed. Treat local accounts, test credentials and development services as non-production.
 
@@ -115,6 +115,7 @@ The layering is load-bearing. Respect it when adding code:
 - Change a job's status only through `lib/transcription/transition.ts`. A database trigger derives the transcript's status.
 - People see only our own sentences (`core/transcription/errors.ts`). The real cause goes to `error_detail`.
 - Engine results are written once and kept. A result that can still be had is never given up on.
+- Speechmatics' answers about a job repeat our callback secret and the signed audio link: nothing but its status and error messages leaves `infra/speechmatics`.
 - Media preparation never blocks a transcript. It may replace the upload, so nothing opens the media until the transcript is `completed`.
 - Inngest replays functions: keep checks and writes inside steps, and don't rename a step's id, or a run caught mid-deploy repeats it.
 - Never update the snapshot in `deepgramPipelineBaseline.test.ts` to make a change pass.

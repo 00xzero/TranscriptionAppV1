@@ -1,3 +1,6 @@
+import { spawnSync } from 'node:child_process'
+import ffmpeg from '@ffmpeg-installer/ffmpeg'
+
 /** A WAV of a quiet tone: real sound, so ffmpeg can read it and a waveform can be made. */
 export function wav(seconds: number, name = 'interview.wav') {
   const rate = 8000
@@ -19,4 +22,12 @@ export function wav(seconds: number, name = 'interview.wav') {
     buffer.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 220 * i) / rate) * (0.4 + 0.6 * Math.abs(Math.sin(i / rate)))), 44 + i * 2)
   }
   return { name, mimeType: 'audio/wav', buffer }
+}
+
+/** The same tone as a browser records it: Opus in a WebM that doesn't say how long it is. */
+export function browserWebm(seconds: number, name = 'recording.webm') {
+  // Written to a pipe, ffmpeg can't go back to fill in the length either.
+  const { stdout, status, stderr } = spawnSync(ffmpeg.path, ['-loglevel', 'error', '-i', 'pipe:0', '-c:a', 'libopus', '-f', 'webm', 'pipe:1'], { input: wav(seconds).buffer })
+  if (status !== 0) throw new Error(`ffmpeg could not make the WebM: ${stderr}`)
+  return { name, mimeType: 'audio/webm', buffer: stdout }
 }

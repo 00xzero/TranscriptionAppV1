@@ -67,7 +67,7 @@ export default function KeyTermsInput({
       </div>
 
       <div className="flex justify-between items-center gap-3">
-        <p className="text-[11px] text-muted">{unused ?? 'Add up to 100 terms. Separate with commas.'}</p>
+        <p className="text-[11px] text-muted wrap-anywhere">{unused ?? 'Add up to 100 terms. Separate with commas.'}</p>
         <p className="shrink-0 text-[11px] font-mono text-muted">{keyTerms.length} / {MAX_KEY_TERMS} terms</p>
       </div>
 

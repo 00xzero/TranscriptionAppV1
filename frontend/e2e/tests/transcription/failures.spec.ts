@@ -1,3 +1,4 @@
+import { browserWebm } from '../../audio'
 import { db, expect, test } from '../../fixtures'
 import { openTranscript, transcriptId, upload } from '../../steps'
 
@@ -15,6 +16,32 @@ test('a failed transcription says so in our words, and starting it again works',
   await transcriptId(account, 'Second try')
   await openTranscript(page, id)
   expect(await account.engineJobs()).toHaveLength(2)
+})
+
+// Its callback about a failure names another id than the one we fetch and delete by.
+test('ElevenLabs says a job failed, and starting it again works', async ({ page, account }) => {
+  await account.engine('fail', 'complete')
+  await upload(page, 'Second engine try', undefined, 'ElevenLabs Scribe v3')
+  await transcriptId(account, 'Second engine try', 'error')
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Second engine try' })
+  await expect(row.getByText(/ElevenLabs couldn.t read the sound in this file/)).toBeVisible()
+  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  await transcriptId(account, 'Second engine try')
+  // The copy of the one that worked is deleted; the one that failed left none.
+  await expect.poll(() => account.engineJobs()).toMatchObject([{ status: 'error' }, { status: 'completed', deleted: true }])
+})
+
+// What a browser records has no length inside. It is converted for no one, and Speechmatics refuses it.
+test('a WebM as browsers record it is refused for Speechmatics, and says which engines read it', async ({ page, account }) => {
+  await upload(page, 'Browser recording', browserWebm(2), 'Speechmatics Enhanced')
+  await transcriptId(account, 'Browser recording', 'error')
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Browser recording' })
+  await expect(row.getByText(/Speechmatics can.t read WebM files\. Upload it again and choose Deepgram Nova-3/)).toBeVisible()
+  expect(await account.engineJobs()).toEqual([])
 })
 
 test('an engine that turns the job down is asked again, then we say so', { tag: '@full' }, async ({ page, account }) => {

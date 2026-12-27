@@ -1,0 +1,15 @@
+What a person sees: a whole recording made with an engine that takes only uploads can't be saved afterwards.
+test: vitest run __tests__/recording/session.test.ts
+fails: an engine that takes only uploads is refused before anything is recorded
+
+diff --git a/lib/recording/sessionActions.ts b/lib/recording/sessionActions.ts
+--- a/lib/recording/sessionActions.ts
++++ b/lib/recording/sessionActions.ts
+@@ -126,7 +126,6 @@
+   // recorded, since the database wouldn't take the recording afterwards.
+   const transcriptionOptions = resolveTranscriptionOptions(params.transcriptionOptions)
+   const refusal = recordingRefusal(transcriptionOptions)
+-  if (refusal) throw new Error(refusal)
+ 
+   const { userId } = getIdentity()
+   const cleanup = waitForTerminalCleanup()

@@ -57,7 +57,7 @@ describe('probeSourceMedia', () => {
     })
 
     test('reads the first sound track and the file size from ffprobe\'s strings', async () => {
-        probeJson = { streams: [aacTrack], format: { size: '30000000', duration: '1800.6' } }
+        probeJson = { streams: [aacTrack], format: { size: '30000000', duration: '1800.6', format_name: 'mov,mp4,m4a,3gp,3g2,mj2' } }
 
         expect(await probeSourceMedia('/tmp/call.m4a')).toEqual({
             audioStreamCount: 1,
@@ -70,6 +70,7 @@ describe('probeSourceMedia', () => {
             channels: 2,
             sampleRate: 44_100,
             sizeBytes: 30_000_000,
+            formatName: 'mov,mp4,m4a,3gp,3g2,mj2',
             audioDurationSeconds: 1800.5,
         })
     })
@@ -169,6 +170,21 @@ describe('probeSourceMedia', () => {
         expect(await probeSourceMedia('/tmp/spatial.m4a')).toMatchObject({ tracks: [0], audioDurationSeconds: null })
     })
 
+    test('a failed probe never reports the signed link it was given', async () => {
+        const answer = spawnMock.getMockImplementation()!
+        spawnMock.mockImplementationOnce((path, args) => {
+            const proc = answer(path, args)
+            // Before the usual answer, once it is being listened to.
+            queueMicrotask(() => {
+                proc.stderr.emit('data', Buffer.from(`https://storage.test/media/a.webm?token=${'signed'.repeat(100)}: Server returned 403 Forbidden`))
+                proc.emit('close', 1)
+            })
+            return proc
+        })
+        const said = probeSourceMedia('/tmp/a.webm').catch((error: Error) => error.message)
+        await expect(said).resolves.toBe('ffprobe exited with code 1: storage.test/… Server returned 403 Forbidden')
+    })
+
     test('a file with no sound has no track facts, and an unknown size is 0', async () => {
         probeJson = { streams: [{ codec_type: 'video', codec_name: 'h264' }], format: {} }
 
@@ -183,6 +199,7 @@ describe('probeSourceMedia', () => {
             channels: null,
             sampleRate: null,
             sizeBytes: 0,
+            formatName: null,
             audioDurationSeconds: null,
         })
     })

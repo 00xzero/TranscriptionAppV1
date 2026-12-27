@@ -1,5 +1,6 @@
 import FileDropZone from './FileDropZone'
 import CaptureMetadataFields from './CaptureMetadataFields'
+import { fileFormatHint } from './CaptureAdvancedOptions'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
 
 interface UploadAudioPanelProps {
@@ -52,6 +53,7 @@ export default function UploadAudioPanel({
   displayError,
   maxFileSizeLabel,
 }: UploadAudioPanelProps) {
+  const formatHint = fileFormatHint(transcriptionOptions, selectedFile)
   return (
     <div className="space-y-6">
       <FileDropZone
@@ -62,6 +64,7 @@ export default function UploadAudioPanel({
         displayError={displayError}
         maxFileSizeLabel={maxFileSizeLabel}
       />
+      {formatHint && <p role="status" className="text-xs text-muted">{formatHint}</p>}
       <CaptureMetadataFields
         projectId={projectId}
         onProjectChange={onProjectChange}

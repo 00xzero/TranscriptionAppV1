@@ -9,6 +9,7 @@
 export interface EngineCallback {
     transcriptId: string
     jobId: string
+    /** The engine's id for the job; for a failure, the one its callback names (jobs.engine_failure_id). */
     requestId: string
     /** The transcript's owner, when the callback names one (Deepgram's does): it must be right. */
     userId?: string
@@ -28,6 +29,7 @@ export interface AttemptRows {
         transcript_id: string
         status: string
         engine_request_id: string | null
+        engine_failure_id: string | null
         result_object_key: string | null
     } | null
 }
@@ -43,20 +45,24 @@ export type Attempt =
     | { state: 'failed' }
     /** The start has not saved its request id yet: it could still be another start's. */
     | { state: 'not_ready' }
-    /** Ours and running. `resultObjectKey` is set once a result is stored and linked. */
-    | { state: 'active'; ownerId: string; resultObjectKey: string | null }
+    /**
+     * Ours and running. `requestId` is the job's own, also when the callback
+     * named its failure id. `resultObjectKey` is set once a result is stored
+     * and linked.
+     */
+    | { state: 'active'; requestId: string; ownerId: string; resultObjectKey: string | null }
 
 export function classifyAttempt({ transcript, job }: AttemptRows, callback: EngineCallback): Attempt {
     if (!transcript) return { state: 'gone' }
     if (!job || job.transcript_id !== callback.transcriptId) return { state: 'stale' }
     if (callback.userId !== undefined && callback.userId !== transcript.user_id) return { state: 'stale' }
     // Before the status: an orphaned start is one even when the job has since failed.
-    if (job.engine_request_id && job.engine_request_id !== callback.requestId) return { state: 'orphaned' }
+    if (job.engine_request_id && ![job.engine_request_id, job.engine_failure_id].includes(callback.requestId)) return { state: 'orphaned' }
     if (job.status === 'completed') return { state: 'done' }
     // A failed job without a request id was given up on while the engine had
     // taken the start: its answer was lost, so nothing of ours names it.
     if (job.status === 'error') return { state: job.engine_request_id ? 'failed' : 'orphaned' }
     // A job starts processing and gets its request id in one write.
     if (job.status !== 'processing' || !job.engine_request_id) return { state: 'not_ready' }
-    return { state: 'active', ownerId: transcript.user_id, resultObjectKey: job.result_object_key }
+    return { state: 'active', requestId: job.engine_request_id, ownerId: transcript.user_id, resultObjectKey: job.result_object_key }
 }

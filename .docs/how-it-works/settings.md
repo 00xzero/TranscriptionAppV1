@@ -29,7 +29,7 @@ A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming
 | --- | --- |
 | Date and time formats, text size, font, width, whether the last options are remembered, the default options and project, key terms, starting speed, J and L, following the audio | In this browser, separately for each account (`settings:<our user id>`) |
 | Theme, microphone | In this browser, for everyone who uses it, as before |
-| The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
+| The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). What was last recorded with is kept apart, for when the last choice takes only uploads; a recording never replaces such a choice. Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
 
 `contracts/preferences.ts` holds the values and their defaults, and a value that can't be read falls back alone. `usePreferences` gives the defaults, with `ready` false, until it is known who is signed in.
 
@@ -41,11 +41,11 @@ Each write starts from what it reads in storage, so a tab that changes one setti
 - **Text size and font** are two CSS properties on the element around the transcript (`lib/settings/transcriptLook.ts`), so a change draws no segment again but the one being edited, whose field needs a new height. `EditorScreen` applies it through `keepReadingPosition`.
 - **Starting speed** is read once, when a transcript opens. A speed picked there wins, and changing the setting leaves an open transcript alone.
 - **Following the audio, off:** the scroll machine rests in `idle` instead of `following`. A jump from the Speakers panel still scrolls once, and Sync to audio follows until the reader scrolls away.
-- **Key terms and the default options** are filled in once each time the capture window opens. Nothing can be sent before that, and changes there never reach Settings. The default options are used only while "Remember last options" is off, and are greyed out while it is on.
+- **Key terms and the default options** are filled in once each time the capture window opens. Nothing can be sent before that, and changes there never reach Settings. The default options are used only while "Remember last options" is off, and are greyed out while it is on. When the engine chosen takes only uploads, a recording starts with another one and Settings says which.
 - **The default project** is used when Capture isn't opened from inside a project. One that has been deleted counts as Unfiled.
 - **The microphone test** lets go of the microphone when it is stopped, the section changes, the dialog closes, or a recording starts in another tab. Capture and Settings each have their own test but one saved choice (`lib/recording/preferredDevice.ts`): while neither listens, both show what is saved. A test never overwrites a choice made meanwhile in another tab.
 - The editor's shortcuts wait while any dialog is open (`lib/dialogOpen.ts`).
 
 ## The privacy text
 
-Every sentence in `PrivacySection.tsx` describes what the code does. Change them together with: `infra/deepgram/index.ts` (the opt-out), `infra/assemblyai/index.ts` (the EU address), `lib/inngest/functions/delete-engine-copies.ts` (deleting copies) and `lib/transcripts/delete.server.ts`. The lengths of time are the engines' own.
+Every sentence in `PrivacySection.tsx` describes what the code does. Change them together with: `infra/deepgram/index.ts` (the opt-out), `infra/assemblyai/index.ts` (the EU address), `infra/elevenlabs/index.ts` (the US servers), `infra/speechmatics/index.ts` (the EU servers), `lib/inngest/functions/delete-engine-copies.ts` (deleting copies) and `lib/transcripts/delete.server.ts`. The lengths of time are the engines' own.

@@ -41,7 +41,7 @@ const event = {
     data: { transcriptId, jobId, userId, keyTerms: ['Northwind'] },
 } as const
 
-const probe = { audioStreamCount: 1, tracks: [0], hasVideo: false, attachedPictureBytes: 0, audioCodec: 'aac', audioBitRate: 130_000, channels: 2, sampleRate: 48_000, sizeBytes: 60_000_000, audioDurationSeconds: 3600 }
+const probe = { formatName: 'mp3', audioStreamCount: 1, tracks: [0], hasVideo: false, attachedPictureBytes: 0, audioCodec: 'aac', audioBitRate: 130_000, channels: 2, sampleRate: 48_000, sizeBytes: 60_000_000, audioDurationSeconds: 3600 }
 const transcode = { decision: { action: 'transcode', predictedBytes: 28_800_000, sampleRate: 48_000 }, probe }
 const keep = { decision: { action: 'keep', reason: 'already_small' }, probe }
 
@@ -67,6 +67,7 @@ function execute(
             { id: 'fail-superseded', handler: () => ({ ids: ['f'] }) },
             { id: 'fail-invalid_source', handler: () => ({ ids: ['f'] }) },
             { id: 'fail-too_long', handler: () => ({ ids: ['f'] }) },
+            { id: 'fail-unreadable_format', handler: () => ({ ids: ['f'] }) },
         ],
         transformCtx: (rawCtx) => {
             const ctx = mockCtx(rawCtx)
@@ -442,9 +443,9 @@ describe('handleMediaPrepare', () => {
                 data: {
                     transcriptId,
                     jobId,
-                    error: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.',
+                    error: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7, ElevenLabs Scribe v3 or Speechmatics Enhanced.',
                     errorType: 'transcription_error',
-                    message: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.',
+                    message: 'Soniox v6 accepts audio up to 5 h; this file is 6 h 12 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7, ElevenLabs Scribe v3 or Speechmatics Enhanced.',
                 },
             }])
         })
@@ -490,6 +491,74 @@ describe('handleMediaPrepare', () => {
             const { ctx } = await execute()
 
             expect(sentEvents(ctx)[0]).toEqual(transcriptionRequest)
+        })
+    })
+
+    describe('an engine that can\'t read every kind of file', () => {
+        const withEngine = (engine: string) => ({ ...event.data, transcriptionOptions: { engine, language: 'en', detect_speakers: true, keep_filler_words: true, mask_profanity: false } })
+        const withSpeechmatics = withEngine('speechmatics')
+        const webm = { ...probe, formatName: 'matroska,webm' }
+        const message = "Speechmatics can't read WebM files. Upload it again and choose Deepgram Nova-3, Soniox v6, AssemblyAI STT-3.7 or ElevenLabs Scribe v3."
+        const refusal = {
+            stepId: 'fail-unreadable_format',
+            name: 'transcription/failed',
+            id: `media-prepare-unreadable_format:${jobId}`,
+            data: { transcriptId, jobId, error: message, errorType: 'transcription_error', message },
+        }
+        const goesOn = expect.objectContaining({ name: 'transcription/requested' })
+
+        test('a WebM kept as it is fails the job, and says which engines read it', async () => {
+            steps.decide.mockResolvedValue({ ...keep, probe: webm })
+            const { result, ctx } = await execute([], {}, withSpeechmatics)
+            expect(result).toEqual({ status: 'stopped', reason: 'unreadable_format' })
+            expect(sentEvents(ctx)).toEqual([refusal])
+        })
+
+        test('a WebM turned into M4A goes on', async () => {
+            steps.decide.mockResolvedValue({ ...transcode, probe: webm })
+            const { ctx } = await execute([], {}, withSpeechmatics)
+            expect(sentEvents(ctx)[0]).toEqual(goesOn)
+        })
+
+        test('so does one whose lost conversion turns out to have been linked', async () => {
+            steps.decide.mockResolvedValue({ ...transcode, probe: webm })
+            steps.settleUnlinked.mockResolvedValue('prepared')
+            const { ctx } = await execute([], { 'convert-and-upload': 'answer lost' }, withSpeechmatics)
+            expect(sentEvents(ctx)[0]).toEqual(goesOn)
+        })
+
+        test('a WebM that could not be converted fails the job', async () => {
+            steps.decide.mockResolvedValue({ ...transcode, probe: webm })
+            const { result, ctx } = await execute([], { 'convert-and-upload': 'upload failed' }, withSpeechmatics)
+            expect(result).toEqual({ status: 'stopped', reason: 'unreadable_format' })
+            expect(sentEvents(ctx)).toEqual([refusal])
+        })
+
+        test('one left as it is without a look at converting it is still checked', async () => {
+            steps.loadSource.mockResolvedValue({ proceed: true, sourceKey, skip: 'waited_too_long' })
+            steps.decide.mockResolvedValue({ ...transcode, probe: webm })
+            const { result } = await execute([], {}, withSpeechmatics)
+            expect(steps.convertAndUpload).not.toHaveBeenCalled()
+            expect(result).toEqual({ status: 'stopped', reason: 'unreadable_format' })
+        })
+
+        test.each([
+            ['a kind it reads', { ...keep, probe }, {}],
+            ['a kind that could not be told', { ...keep, probe: { ...probe, formatName: null } }, {}],
+            ['a file that could not be probed', { ...keep, probe: null }, {}],
+            ['a look that failed', keep, { decide: 'probe failed' }],
+            // Saved by a run that was under way when this check was added.
+            ['a look from before the kind was kept', { ...keep, probe: { ...probe, formatName: undefined } }, {}],
+        ])('%s goes on', async (_case, decided, failures) => {
+            steps.decide.mockResolvedValue(decided)
+            const { ctx } = await execute([], failures, withSpeechmatics)
+            expect(sentEvents(ctx)[0]).toEqual(goesOn)
+        })
+
+        test('the others take a WebM', async () => {
+            steps.decide.mockResolvedValue({ ...keep, probe: webm })
+            const { ctx } = await execute([], {}, withEngine('soniox'))
+            expect(sentEvents(ctx)[0]).toEqual(goesOn)
         })
     })
 })

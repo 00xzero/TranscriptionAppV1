@@ -22,6 +22,8 @@ interface RecordAudioPanelProps {
   removeTerm: (index: number) => void
   transcriptionOptions: TranscriptionOptions
   onTranscriptionOptionsChange: (options: TranscriptionOptions) => void
+  /** The engine chosen for uploads can't record, so another one stands in for it here. */
+  engineReplaced: boolean
   isUploading: boolean
   /** Locks the transcript details while an upload or recording start is in progress. */
   fieldsDisabled: boolean
@@ -46,6 +48,7 @@ export default function RecordAudioPanel({
   removeTerm,
   transcriptionOptions,
   onTranscriptionOptionsChange,
+  engineReplaced,
   isUploading,
   fieldsDisabled,
   micTest,
@@ -81,6 +84,7 @@ export default function RecordAudioPanel({
         removeTerm={removeTerm}
         transcriptionOptions={transcriptionOptions}
         onTranscriptionOptionsChange={onTranscriptionOptionsChange}
+        recording={{ engineReplaced }}
         disabled={fieldsDisabled}
       />
     </div>

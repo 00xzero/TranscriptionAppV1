@@ -16,6 +16,7 @@ import {
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
 import type { Attempt, EngineCallback } from '@/core/transcription/attempt'
+import { causeToKeep, withoutAddresses } from '@/core/transcription/diagnosis'
 import { readAttempt } from '@/lib/transcription/attempt.server'
 
 /**
@@ -89,7 +90,7 @@ export async function storeEngineResult({ supabase, callback, fetchBody }: {
     /** The validated result, exactly as the engine sent it; null when it is at the job's key already. */
     fetchBody: (() => Promise<string>) | null
 }): Promise<StoreOutcome> {
-    const { transcriptId, jobId, requestId } = callback
+    const { transcriptId, jobId } = callback
     const before = await readAttempt(supabase, callback)
     if (before.state === 'not_ready') throw notReady(callback)
     if (before.state !== 'active') return before.state
@@ -103,7 +104,7 @@ export async function storeEngineResult({ supabase, callback, fetchBody }: {
         .update({ result_object_key: resultKey })
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('engine_request_id', requestId)
+        .eq('engine_request_id', before.requestId)
         .eq('status', 'processing')
         .select('id')
     if (error) throw new Error(`Failed to link the result of job ${jobId}: ${error.message}`)
@@ -135,7 +136,7 @@ function failure(message: string, detail: string) {
         updated_at: now,
         error_message: message,
         error_type: 'transcription_error',
-        error_detail: detail.slice(0, 500),
+        error_detail: causeToKeep(detail),
     }
 }
 
@@ -146,7 +147,7 @@ function failure(message: string, detail: string) {
 async function recordFailure(supabase: DbClient, jobId: string, from: string, context: string, detail: string): Promise<void> {
     const { error } = await supabase
         .from('job_events')
-        .insert({ job_id: jobId, from_status: from, to_status: 'error', metadata: { context, detail: detail.slice(0, 500) } })
+        .insert({ job_id: jobId, from_status: from, to_status: 'error', metadata: { context, detail: causeToKeep(detail) } })
     if (error) console.error(`[engine-results] Failed to record that job ${jobId} failed:`, error)
 }
 
@@ -195,7 +196,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
     /** The cause, for us. */
     detail: string
 }): Promise<FailOutcome> {
-    const { transcriptId, jobId, requestId } = callback
+    const { transcriptId, jobId } = callback
     const attempt = await readAttempt(supabase, callback)
     if (attempt.state !== 'active') return attempt.state
     if (attempt.resultObjectKey) return 'linked'
@@ -205,7 +206,7 @@ export async function failAttempt({ supabase, callback, message, detail }: {
         .update(failure(message, detail))
         .eq('id', jobId)
         .eq('transcript_id', transcriptId)
-        .eq('engine_request_id', requestId)
+        .eq('engine_request_id', attempt.requestId)
         .eq('status', 'processing')
         .is('result_object_key', null)
         .select('id')
@@ -250,6 +251,6 @@ export async function recordFailedEvent(supabase: DbClient, event: {
 }): Promise<void> {
     const { error } = await supabase
         .from('failed_events')
-        .insert({ ...event, error_message: event.error_message.slice(0, 1000) })
+        .insert({ ...event, error_message: withoutAddresses(event.error_message).slice(0, 1000) })
     if (error) console.error(`[engine-results] Failed to record ${event.event_name}:`, error)
 }

@@ -68,6 +68,8 @@ export function pickAudioTracks(all: readonly AudioTrack[]): TrackChoice {
 
 /** The facts below `tracks` are those of the first track in it, unless they say otherwise. */
 export type SourceProbe = TrackChoice & {
+    /** ffprobe's names for the kind of file, such as "matroska,webm"; null when it gives none. */
+    formatName: string | null
     audioStreamCount: number
     hasVideo: boolean
     /**
