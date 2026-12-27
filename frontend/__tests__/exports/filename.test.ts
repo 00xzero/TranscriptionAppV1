@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { getDownloadFilename, normalizeDownloadTitle } from '@/lib/exports/filename'
+import { getDownloadFilename, normalizeDownloadTitle, uniqueFilename } from '@/lib/exports/filename'
 
 describe('export filenames', () => {
   test.each([
@@ -30,5 +30,11 @@ describe('export filenames', () => {
     [null, null], ['attachment', null], ['attachment; filename=""', null],
   ])('reads %s', (header, expected) => {
     expect(getDownloadFilename(header)).toBe(expected)
+  })
+
+  test('tells the same name apart, whatever its capitals', () => {
+    const taken = new Set<string>()
+    const names = ['Notes.txt', 'notes.txt', 'Notes (2).txt', 'Notes.md', 'Notes.txt'].map((name) => uniqueFilename(name, taken))
+    expect(names).toEqual(['Notes.txt', 'notes (2).txt', 'Notes (2) (2).txt', 'Notes.md', 'Notes (3).txt'])
   })
 })

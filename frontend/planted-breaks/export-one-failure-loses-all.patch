@@ -1,0 +1,16 @@
+What a person sees: one transcript of many can't be exported, and none of the others arrive either.
+test: vitest run __tests__/exportModal.ui.test.tsx
+fails: one failing doesn’t lose the others, and Try again asks only for it
+
+diff --git a/lib/exports/files.ts b/lib/exports/files.ts
+--- a/lib/exports/files.ts
++++ b/lib/exports/files.ts
+@@ -87,7 +87,7 @@
+     stopped.throwIfAborted()
+     if (error instanceof SignedOutError || error instanceof AccountChangedError) throw error
+     console.error('Failed to export a transcript:', error)
+-    return null
++    throw error
+   }
+ }
+ 

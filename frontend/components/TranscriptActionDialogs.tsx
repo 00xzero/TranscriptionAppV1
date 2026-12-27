@@ -1,6 +1,7 @@
 'use client'
 
 import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
+import ExportModal from '@/components/ExportModal'
 import { MoveTranscriptDialog } from '@/components/Projects/MoveTranscriptDialog'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
@@ -8,7 +9,7 @@ import { deleteTranscriptErrorMessage } from '@/lib/transcripts/deleteErrors'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /**
- * The one Move and one Delete dialog a surface mounts for all of its transcript rows, ticked or not.
+ * The one Move, Export and Delete dialog a surface mounts for all of its transcript rows, ticked or not.
  * Reading provider data here keeps the owning surface off the context subscription.
  */
 export function TranscriptActionDialogs({
@@ -19,7 +20,7 @@ export function TranscriptActionDialogs({
   onDeleted?: () => void
 }) {
   const { deleteTranscript } = useTranscriptsData()
-  const { moveRequest, deleteTarget } = actions
+  const { moveRequest, exportRequest, deleteTarget } = actions
 
   const confirmDelete = async (id: string) => {
     try {
@@ -46,6 +47,7 @@ export function TranscriptActionDialogs({
         />
       )}
       <MoveTranscriptDialog request={moveRequest} onClose={actions.closeMove} />
+      <ExportModal request={exportRequest} onClose={actions.closeExport} />
     </>
   )
 }

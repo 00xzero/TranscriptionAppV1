@@ -58,7 +58,7 @@ describe('dates and times', () => {
       <TooltipProvider><DateFormatsProvider>
         <TranscriptTableRow
           transcript={makeTranscript({ created_at: iso })} tags={[]} projectName={undefined} projectPath={undefined}
-          fit={fitColumns(1200, ['date'])} starting={false} onStart={vi.fn()} onMove={vi.fn()} onDelete={vi.fn()}
+          fit={fitColumns(1200, ['date'])} starting={false} onStart={vi.fn()} onMove={vi.fn()} onExport={vi.fn()} onDelete={vi.fn()}
         />
         <PersonRow person={{ id: 'p1', name: 'Priya', preferred_color: null, organisation_name: null, hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: iso } as never} href="/people/p1" onOpen={vi.fn()} />
       </DateFormatsProvider></TooltipProvider>

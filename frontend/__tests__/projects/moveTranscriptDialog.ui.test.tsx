@@ -18,7 +18,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 
 describe('MoveTranscriptDialog', () => {
   const moveTranscripts = vi.fn()
-  const ALPHA = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current' }] }
+  const ALPHA = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current', status: 'completed' as const }] }
   const returnTranscripts = vi.fn()
   const createProject = vi.fn()
   const current = makeProject({ id: 'current', name: 'Current' })
@@ -53,7 +53,7 @@ describe('MoveTranscriptDialog', () => {
     const user = userEvent.setup()
     const refetchProjects = vi.fn().mockResolvedValue(undefined)
     const unread = { tree: buildProjectTree([]), createProject, refetchProjects }
-    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: null }] }
+    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: null, status: 'completed' as const }] }
     mockUseProjectsData.mockReturnValue({ ...unread, projectsLoading: true })
     const view = render(<MoveTranscriptDialog onClose={vi.fn()} request={target} />)
     expect(screen.getByText('Loading projects…')).toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('MoveTranscriptDialog', () => {
 
   test('follows a live move made elsewhere while the selection is untouched', () => {
     const data = mockUseTranscriptsData()
-    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current' }] }
+    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current', status: 'completed' as const }] }
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'current' })] })
     const view = render(<MoveTranscriptDialog onClose={vi.fn()} request={target} />)
     expect(screen.getByRole('treeitem', { name: /Current/ })).toHaveAttribute('aria-selected', 'true')
@@ -104,7 +104,7 @@ describe('MoveTranscriptDialog', () => {
   test('keeps a destination the user picked when the transcript moves elsewhere', async () => {
     const user = userEvent.setup()
     const data = mockUseTranscriptsData()
-    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current' }] }
+    const target = { transcripts: [{ id: 't1', title: 'Alpha', project_id: 'current', status: 'completed' as const }] }
     mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [makeTranscript({ id: 't1', project_id: 'current' })] })
     const view = render(<MoveTranscriptDialog onClose={vi.fn()} request={target} />)
     await user.click(screen.getByRole('treeitem', { name: 'Unfiled' }))
@@ -147,9 +147,9 @@ describe('MoveTranscriptDialog', () => {
   describe('several at once', () => {
     const MANY = {
       transcripts: [
-        { id: 't1', title: 'Alpha', project_id: 'current' },
-        { id: 't2', title: 'Beta', project_id: null },
-        { id: 't3', title: 'Gamma', project_id: 'current' },
+        { id: 't1', title: 'Alpha', project_id: 'current', status: 'completed' as const },
+        { id: 't2', title: 'Beta', project_id: null, status: 'completed' as const },
+        { id: 't3', title: 'Gamma', project_id: 'current', status: 'completed' as const },
       ],
       notShown: new Set(['t2']),
     }
@@ -184,7 +184,7 @@ describe('MoveTranscriptDialog', () => {
     test('Undo sends each back to where the database says it came from, not to where the page had it', async () => {
       moveTranscripts.mockResolvedValueOnce({
         // Another tab had moved Alpha to Unfiled first.
-        moved: [{ id: 't1', from_project_id: null }, { id: 't3', from_project_id: 'current' }],
+        moved: [{ id: 't1', from_project_id: null }, { id: 't3', from_project_id: 'current', status: 'completed' as const }],
         already_there: ['t2'],
         missing: [],
       })
@@ -204,7 +204,7 @@ describe('MoveTranscriptDialog', () => {
 
     test('an Undo says what stayed behind, and why', async () => {
       moveTranscripts.mockResolvedValueOnce({
-        moved: [{ id: 't1', from_project_id: 'deleted-since' }, { id: 't2', from_project_id: null }, { id: 't3', from_project_id: null }],
+        moved: [{ id: 't1', from_project_id: 'deleted-since' }, { id: 't2', from_project_id: null }, { id: 't3', from_project_id: null, status: 'completed' as const }],
         already_there: [], missing: [],
       })
       returnTranscripts
@@ -221,7 +221,7 @@ describe('MoveTranscriptDialog', () => {
 
     test('an Undo whose answer is lost is tried again only for what wasn’t confirmed', async () => {
       moveTranscripts.mockResolvedValueOnce({
-        moved: [{ id: 't1', from_project_id: 'current' }, { id: 't3', from_project_id: 'current' }, { id: 't2', from_project_id: null }],
+        moved: [{ id: 't1', from_project_id: 'current' }, { id: 't3', from_project_id: 'current' }, { id: 't2', from_project_id: null, status: 'completed' as const }],
         already_there: [], missing: [],
       })
       returnTranscripts
@@ -259,7 +259,7 @@ describe('MoveTranscriptDialog', () => {
     })
 
     test('says how many were gone when the rest moved, and names one that moved alone', async () => {
-      moveTranscripts.mockResolvedValueOnce({ moved: [{ id: 't3', from_project_id: null }], already_there: [], missing: ['t1', 't2'] })
+      moveTranscripts.mockResolvedValueOnce({ moved: [{ id: 't3', from_project_id: null, status: 'completed' as const }], already_there: [], missing: ['t1', 't2'] })
       await moveThem()
       expect(await screen.findByText('Moved “Gamma” to Destination')).toBeInTheDocument()
       expect(screen.getByText('2 no longer exist.')).toBeInTheDocument()

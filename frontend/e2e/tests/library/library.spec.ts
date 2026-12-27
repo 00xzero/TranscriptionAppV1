@@ -1,5 +1,6 @@
+import JSZip from 'jszip'
 import { db, expect, test } from '../../fixtures'
-import { moveTranscript, newProject, storedFiles, transcriptId, transcriptRow, upload } from '../../steps'
+import { contentOf, FIRST_LINE, moveTranscript, newProject, storedFiles, transcriptId, transcriptRow, upload } from '../../steps'
 import type { Page } from '@playwright/test'
 
 async function deleteFromList(page: Page, title: string) {
@@ -120,6 +121,45 @@ test('several ticked transcripts move together, and Undo sends each back to its 
   await page.locator('li', { hasText: 'Moved 2 transcripts to Finished' }).getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByText('Moved 2 transcripts back', { exact: true })).toBeVisible()
   expect(await stored()).toEqual([['Harbour at dusk', 'Fieldwork'], ['Weekly catch-up', 'Unfiled']])
+})
+
+test('two ticked in Unfiled move to a project together, and are exported from it as one ZIP', async ({ page, account }) => {
+  await newProject(page, 'Fieldwork')
+  await page.goto('/')
+  // The same title twice: their files would have the same name.
+  await upload(page, 'Harbour at dusk')
+  await upload(page, 'Harbour at dusk')
+  const owner = await account.id()
+  await expect.poll(async () => {
+    const { data } = await db.from('transcripts').select('status').eq('user_id', owner)
+    return data?.map(({ status }) => status)
+  }, { timeout: 30_000 }).toEqual(['completed', 'completed'])
+  await page.goto('/unfiled')
+  await page.getByRole('checkbox', { name: 'Select all 2 shown' }).check()
+  const bar = page.getByRole('region', { name: 'Selected transcripts' })
+  await bar.getByRole('button', { name: 'Move' }).click()
+  const moving = page.getByRole('dialog', { name: 'Move 2 transcripts' })
+  await moving.getByRole('treeitem', { name: 'Fieldwork' }).click()
+  await moving.getByRole('button', { name: 'Move', exact: true }).click()
+  await page.locator('li', { hasText: 'Moved 2 transcripts to Fieldwork' }).getByRole('link', { name: 'Open Fieldwork' }).click()
+  await expect(page).toHaveURL(/\/projects\//)
+
+  await page.getByRole('checkbox', { name: 'Select all 2 shown' }).check()
+  await bar.getByRole('button', { name: 'Export' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Export 2 transcripts' })
+  await dialog.getByRole('radio', { name: 'TXT' }).click()
+  const downloading = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Export' }).click()
+  const zip = await downloading
+  expect(zip.suggestedFilename()).toMatch(/^Transcripts_TXT_.*\.zip$/)
+  const { files } = await JSZip.loadAsync(await contentOf(zip))
+  const [first, second, ...rest] = Object.values(files)
+  expect(rest).toEqual([])
+  expect(first.name).toMatch(/^Harbour_at_dusk_TXT_[\d-]+\.txt$/)
+  expect(second.name).toBe(first.name.replace('.txt', ' (2).txt'))
+  for (const file of [first, second]) expect(await file.async('string')).toContain(FIRST_LINE)
+  await expect(dialog).toBeHidden()
+  await expect(bar).toBeHidden()
 })
 
 test('changing something another tab has deleted says what is gone', { tag: '@full' }, async ({ page, account, context }) => {

@@ -17,7 +17,7 @@ import { copyText } from '@/lib/editor/unsavedToasts'
 import { closeActionToasts, retainedToastTexts } from '@/components/ui/toaster'
 import { useRecordingActions, useRecordingSession } from '@/lib/recording/RecordingSessionContext'
 import { getFinalizedRecordingFile } from '@/lib/recording/session'
-import { downloadRecording } from '@/lib/recording/downloadRecording'
+import { downloadFile } from '@/lib/downloadFile'
 
 /** What the browser's session now is, for a stopped page: `back` is its own account again. */
 type SessionNow = AccountChange | 'back'
@@ -148,7 +148,7 @@ function Covered({ change }: { change: AccountChange }) {
       setDownloadError('The recording can no longer be read in this tab. Sign in to the original account to check its saved audio.')
       return
     }
-    downloadRecording(current)
+    downloadFile(current)
     setDownloaded(true)
   }
   // Decided from the session as it is at the click: a button left over from

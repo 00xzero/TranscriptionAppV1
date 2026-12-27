@@ -24,3 +24,16 @@ export function getDownloadFilename(contentDisposition: string | null): string |
   const plain = contentDisposition.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"\r\n]*)"|([^;\r\n]*))/i)
   return (plain?.[1] ?? plain?.[2])?.trim() || null
 }
+
+/**
+ * A name not in `taken`, which it then joins: "Notes.txt", then "Notes (2).txt".
+ * Two names apart only by their capitals would be one file on a Mac or Windows.
+ */
+export function uniqueFilename(name: string, taken: Set<string>): string {
+  const dot = name.lastIndexOf('.')
+  const [stem, ending] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  let unique = name
+  for (let count = 2; taken.has(unique.toLowerCase()); count++) unique = `${stem} (${count})${ending}`
+  taken.add(unique.toLowerCase())
+  return unique
+}

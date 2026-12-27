@@ -20,7 +20,7 @@ import {
 import { getIdentity, isRecordingAccountCurrent } from './sessionIdentity'
 import { setSnapshot, store } from './sessionStore'
 import { IDLE_SNAPSHOT, type RecoverableInfo } from './sessionTypes'
-import { downloadRecording } from './downloadRecording'
+import { downloadFile } from '@/lib/downloadFile'
 import {
   beginRecordingSubmission,
   endRecordingSubmission,
@@ -211,7 +211,7 @@ export async function exportRecovered(expectedSessionId: string): Promise<void> 
   const action = beginRecoveryAction(expectedSessionId)
   try {
     const file = await readRecoveredFile(action)
-    if (canContinueRecovery(action)) downloadRecording(file)
+    if (canContinueRecovery(action)) downloadFile(file)
   } finally {
     await finishRecoveryAction(action)
   }

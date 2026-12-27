@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, FolderInput } from 'lucide-react'
+import { ArrowLeft, Download, FolderInput } from 'lucide-react'
 import { FilterButton, FilterLabels } from '@/components/FilterMenu'
 import { countLabel } from '@/components/Projects/format'
 import { ListCount, ListSectionHeading } from '@/components/Projects/ProjectList'
@@ -56,7 +56,7 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
   const filters = useDeferredValue(active ? selected : null)
   const columns = useTranscriptColumns(available)
 
-  const { ticked, tick, clear: clearTicks, only, showOnly, showAll } = selection
+  const { ticked, tick, keep, clear: clearTicks, only, showOnly, showAll } = selection
   const matching = useMemo(() => {
     if (!searched.trim() && !filters) return transcripts
     const passes = filters ? transcriptFilter(filters, context) : () => true
@@ -76,8 +76,9 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
     clearTicks()
     focusTable()
   }, [clearTicks])
+  const tickedRows = () => everything.filter(({ id }) => ticked.has(id))
   const moveTicked = () => {
-    const rows = everything.filter(({ id }) => ticked.has(id))
+    const rows = tickedRows()
     actions.openMoveAll({
       // Those out of view first, where they are seen.
       transcripts: [...rows.filter(({ id }) => hidden.has(id)), ...rows.filter(({ id }) => !hidden.has(id))]
@@ -86,6 +87,11 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
       onMoved: clearTicks,
     })
   }
+
+  const exportTicked = () => actions.openExportWith({
+    transcripts: tickedRows().map((transcript) => transcriptActionTarget(transcript)),
+    onExported: keep,
+  })
 
   const total = countLabel(transcripts.length, 'transcript', 'transcripts')
   const filterProps = { kinds, selected, onChange: change, button: filterButton }
@@ -145,6 +151,7 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
       {ticked.size > 0 && (
         <SelectionBar count={ticked.size} notShown={hidden.size} onShowSelected={showOnly} onClear={clearSelection}>
           <BarAction icon={<FolderInput className="h-4 w-4" aria-hidden="true" />} label="Move" onClick={moveTicked} />
+          <BarAction iconOnPhone icon={<Download className="h-4 w-4" aria-hidden="true" />} label="Export" onClick={exportTicked} />
         </SelectionBar>
       )}
     </div>

@@ -31,6 +31,11 @@ export type ExportDataResult =
     | { success: true; data: ExportData }
     | { success: false; error: ExportError }
 
+const NOT_FOUND: ExportDataResult = {
+    success: false,
+    error: { error: 'Transcript not found', status: 404 },
+}
+
 // A transcript speaker with its linked person and that person's organisation,
 // embedded through the composite owner foreign keys.
 type ExportSpeakerRow = LabelledSpeaker & {
@@ -75,12 +80,22 @@ export async function fetchExportData(
         .from('transcripts')
         .select('*')
         .eq('id', transcriptId)
-        .single()
+        .maybeSingle()
 
-    if (transcriptError || !transcript) {
+    // A read that failed says nothing about the transcript: only an answer with no row means it is gone.
+    if (transcriptError) {
+        console.error('Error fetching transcript:', transcriptError)
         return {
             success: false,
-            error: { error: 'Transcript not found', status: 404 },
+            error: { error: 'Failed to fetch transcript data', status: 500 },
+        }
+    }
+    if (!transcript) return NOT_FOUND
+    // Until it is completed its text is missing or partial.
+    if (transcript.status !== 'completed') {
+        return {
+            success: false,
+            error: { error: 'Transcript is not finished', status: 409 },
         }
     }
 
@@ -109,6 +124,21 @@ export async function fetchExportData(
             error: { error: 'Failed to fetch speaker data', status: 500 },
         }
     }
+
+    // Deleted while its text was being read, it may have come back empty or cut short.
+    const { data: still, error: stillError } = await supabase
+        .from('transcripts')
+        .select('id')
+        .eq('id', transcriptId)
+        .maybeSingle()
+    if (stillError) {
+        console.error('Error checking the transcript again:', stillError)
+        return {
+            success: false,
+            error: { error: 'Failed to fetch transcript data', status: 500 },
+        }
+    }
+    if (!still) return NOT_FOUND
 
     const speakers: ExportSpeakerRow[] = data ?? []
     const people: LabelledPerson[] = speakers.flatMap(({ person }) => person

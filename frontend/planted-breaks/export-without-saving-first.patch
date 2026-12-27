@@ -6,12 +6,12 @@ at: expect(text).toContain('Typed just before exporting.')
 diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
 --- a/components/ExportModal.tsx
 +++ b/components/ExportModal.tsx
-@@ -41,7 +41,7 @@ export default function ExportModal({ transcriptId, transcriptTitle, saveEdits,
-     setExportError(null)
- 
+@@ -108,7 +108,7 @@
+     setProgress(0)
+     setError(null)
      try {
--      if (!editsUnsaved && !(await saveEdits())) {
-+      if (!editsUnsaved && !saveEdits) {
+-      if (saveEdits && !editsUnsaved && !(await saveEdits())) {
++      if (saveEdits && !editsUnsaved && !saveEdits) {
+         if (signal.aborted) return
          setEditsUnsaved(true)
-         setExportError("Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.")
-         return
+         setError('Some of your edits may not be saved yet, so the export could miss them. Close this to check them, or export anyway.')

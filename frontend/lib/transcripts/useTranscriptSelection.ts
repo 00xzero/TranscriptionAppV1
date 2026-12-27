@@ -37,14 +37,17 @@ export function useTranscriptSelection() {
     }
     return next
   }), [])
-  const clear = useCallback(() => {
-    setMarked(NONE)
+  /** Unticks all but these. */
+  const keep = useCallback((ids: ReadonlySet<string>) => {
+    setMarked(ids)
     setKept(null)
   }, [])
+  const clear = useCallback(() => keep(NONE), [keep])
 
   return {
     ticked,
     tick,
+    keep,
     clear,
     /** The rows to show in place of the list, while only the ticked ones were asked for. */
     only,

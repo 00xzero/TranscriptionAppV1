@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState } from 'react'
+import { listTickBox } from '@/components/TranscriptTable/SelectionBar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -16,9 +17,6 @@ import { TranscriptsGoneError, useMoveTranscripts } from '@/lib/transcripts/useM
 import type { MoveRequest } from '@/lib/transcripts/useTranscriptActions'
 import { ProjectNameDialog } from './ProjectNameDialog'
 import { ProjectTreePicker } from './ProjectTreePicker'
-
-/** The row or the bar the dialog was opened from can go with the move. */
-const listTickBox = () => document.querySelector<HTMLElement>('[data-tick-all]')
 
 /** Moves one transcript or many. What it moves is settled as it opens. */
 export function MoveTranscriptDialog({ request, onClose }: {

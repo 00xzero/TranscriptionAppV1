@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils'
 /** From a tick box, Enter goes to the bar: past the last row it is a long way by Tab. */
 export const focusSelectionBar = () => document.querySelector<HTMLElement>('[data-selection-bar] [data-bar-action]')?.focus()
 
+/** Where focus goes when a dialog closes and the row or the bar it was opened from has gone. */
+export const listTickBox = () => document.querySelector<HTMLElement>('[data-tick-all]')
+
 /**
  * How many are ticked and what can be done with them (`children`), over the
  * foot of the page. It is drawn in the page's frame, not in the list, so it
@@ -74,9 +77,11 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
 const Divider = () => <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border md:mx-1.5" />
 
 /** Something to do with everything ticked. */
-export function BarAction({ icon, label, onClick, className }: {
+export function BarAction({ icon, label, iconOnPhone, onClick, className }: {
   icon: ReactNode
   label: string
+  /** On a phone only the icon shows: there isn't room for every name. */
+  iconOnPhone?: boolean
   onClick: () => void
   className?: string
 }) {
@@ -92,7 +97,7 @@ export function BarAction({ icon, label, onClick, className }: {
       )}
     >
       {icon}
-      {label}
+      <span className={cn(iconOnPhone && 'max-md:sr-only')}>{label}</span>
     </button>
   )
 }

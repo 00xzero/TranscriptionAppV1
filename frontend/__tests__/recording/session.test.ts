@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { cancelRecordingPreparationForAccountChange } from '@/lib/recording/sessionUpload'
 vi.mock('@/lib/capture/upload', () => ({ runCaptureUpload: vi.fn() }))
-vi.mock('@/lib/recording/downloadRecording', () => ({ downloadRecording: vi.fn() }))
+vi.mock('@/lib/downloadFile', () => ({ downloadFile: vi.fn() }))
 
 import { runCaptureUpload, type CaptureUploadResult } from '@/lib/capture/upload'
 import {
@@ -63,7 +63,7 @@ import {
   __setPresenceForTesting,
 } from '@/lib/recording/presence'
 import { DEFAULT_TRANSCRIPTION_OPTIONS } from '@/contracts/transcription-options'
-import { downloadRecording } from '@/lib/recording/downloadRecording'
+import { downloadFile } from '@/lib/downloadFile'
 import { LOCAL_CLEANUP_TIMEOUT_MS } from '@/lib/recording/cleanupDeadline'
 import { hasConfirmedHandoffInPage } from '@/lib/recording/confirmedHandoff'
 
@@ -1377,7 +1377,7 @@ describe('recording session durability mirror', () => {
   beforeEach(() => {
     __resetForTesting()
     mockRunCaptureUpload.mockReset()
-    vi.mocked(downloadRecording).mockReset()
+    vi.mocked(downloadFile).mockReset()
     installMediaRecorderMock()
     FakeMediaRecorder.autoDispatchStop = true
     setIdentity({ userId: 'user-123', ready: true })
@@ -1479,7 +1479,7 @@ describe('recording session durability mirror', () => {
     await retryFinalizedUpload()
     expect(getSnapshot().errorMessage).toContain('Reload this page to recover')
     await expect(exportFinalizedRecording()).rejects.toThrow('Reload this page to recover')
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
     await persistence.putChunk(original.sessionId, 0, originalInit)
     mockRunCaptureUpload.mockResolvedValue({ kind: 'failure', message: 'Hold' })
     await retryFinalizedUpload()
@@ -1507,7 +1507,7 @@ describe('recording session durability mirror', () => {
     expect(read).not.toHaveBeenCalled()
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     await expect(exportFinalizedRecording()).rejects.toThrow('incomplete')
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
     expect(await persistence.getSession(row.sessionId)).not.toBeNull()
   })
 
@@ -1654,7 +1654,7 @@ describe('recording session durability mirror', () => {
       expect(mockRunCaptureUpload.mock.calls[0][0].size).toBe(8704)
     } else {
       await exportFinalizedRecording()
-      expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ size: 8704 }))
+      expect(downloadFile).toHaveBeenCalledWith(expect.objectContaining({ size: 8704 }))
       expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     }
   })
@@ -2120,7 +2120,7 @@ describe('recording session durability mirror', () => {
       await expect(exportRecovered('prefix-gone')).rejects.toThrow('incomplete')
     }
     expect(runCaptureUpload).not.toHaveBeenCalled()
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
   })
 
   test.each(['save', 'download'])('blocks %s when the second key check loses the prefix', async (action) => {
@@ -2133,7 +2133,7 @@ describe('recording session durability mirror', () => {
       await expect(exportRecovered('second-check')).rejects.toThrow('incomplete')
     }
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
   })
 
   test.each(['save', 'download'])('blocks %s on non-Blob chunk values', async (action) => {
@@ -2146,7 +2146,7 @@ describe('recording session durability mirror', () => {
       await expect(exportRecovered('non-blob')).rejects.toThrow('incomplete')
     }
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
   })
 
   test.each(['save', 'download'])('blocks %s below the actual byte floor despite the saved total', async (action) => {
@@ -2159,7 +2159,7 @@ describe('recording session durability mirror', () => {
       await expect(exportRecovered('actual-floor')).rejects.toThrow('incomplete')
     }
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
   })
 
   test('Save rechecks a cleanup marker written after the recovery dialog opened', async () => {
@@ -2180,7 +2180,7 @@ describe('recording session durability mirror', () => {
     setIdentity({ userId: 'user-123', ready: true, hasStopped: () => true })
     finishRead([new Blob([new Uint8Array(8192)])])
     await exporting
-    expect(downloadRecording).not.toHaveBeenCalled()
+    expect(downloadFile).not.toHaveBeenCalled()
     expect(await persistence.listChunkSeqs('interrupted-export')).toEqual([0])
     expect(getSnapshot().state).toBe('idle')
   })
@@ -2195,7 +2195,7 @@ describe('recording session durability mirror', () => {
     await expect(saveRecovered('Original', 'unsupported')).resolves.toMatchObject({ ok: false })
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
     await exportRecovered('unsupported')
-    expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ size: 8192,
+    expect(downloadFile).toHaveBeenCalledWith(expect.objectContaining({ size: 8192,
       ...(overrides.codecMime ? { name: 'recording.bin', type: 'application/octet-stream' } : {}),
     }))
     expect(await persistence.getSession('unsupported')).not.toBeNull()
@@ -2208,7 +2208,7 @@ describe('recording session durability mirror', () => {
     expect(mockRunCaptureUpload).not.toHaveBeenCalled()
 
     await exportRecovered('export-only')
-    expect(downloadRecording).toHaveBeenCalledWith(expect.objectContaining({ name: 'recording.webm', size: 8192 }))
+    expect(downloadFile).toHaveBeenCalledWith(expect.objectContaining({ name: 'recording.webm', size: 8192 }))
     expect(await persistence.listChunkSeqs('export-only')).toEqual([0])
     await discardRecovered('export-only')
     expect(await persistence.getSession('export-only')).toBeNull()
