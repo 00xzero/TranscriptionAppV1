@@ -46,6 +46,7 @@ for (const [engine, name, firstWords] of [
   ['soniox', 'Soniox v6', /^Good morning, everyone\./],
   ['assemblyai', 'AssemblyAI STT-3.7', /^So, um, I was thinking/],
   ['elevenlabs', 'ElevenLabs Scribe v3', /^Good morning\. Um, I wanted to ask/],
+  ['speechmatics', 'Speechmatics Enhanced', /^Good morning\. Um, I wanted to ask/],
 ] as const) {
   test(`${name} transcribes, and its own copy is deleted`, { tag: '@full' }, async ({ page, account }) => {
     await upload(page, 'Other engine', undefined, name)
@@ -108,6 +109,7 @@ test('a callback with the wrong secret changes nothing', async ({ page, account 
   expect(await send(`soniox?${ids}`, 'wrong', { id: job.engine_request_id, status: 'error' })).toBe(401)
   expect(await send(`assemblyai?${ids}`, 'wrong', { transcript_id: job.engine_request_id, status: 'error' })).toBe(401)
   expect(await send('elevenlabs', undefined, { type: 'webhook_error', request_id: job.engine_request_id, webhook_metadata: { transcript_id: id, job_id: job.id } })).toBe(401)
+  expect(await send(`speechmatics?${ids}&id=${job.engine_request_id}&status=error`, 'Bearer wrong', '')).toBe(401)
   expect(await onlyJob(id)).toEqual(job)
 
   await account.releaseEngine()

@@ -1,7 +1,8 @@
 import CaptureDetails from './CaptureDetails'
 import KeyTermsInput from './KeyTermsInput'
-import CaptureAdvancedOptions, { keyTermsHint } from './CaptureAdvancedOptions'
+import CaptureAdvancedOptions, { UPLOADS_ONLY_HINT, keyTermsHint } from './CaptureAdvancedOptions'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
+import { choiceLabel, engineChoice } from '@/core/transcription/engines/capabilities'
 
 interface CaptureMetadataFieldsProps {
   projectId: string | null
@@ -20,6 +21,8 @@ interface CaptureMetadataFieldsProps {
   removeTerm: (index: number) => void
   transcriptionOptions: TranscriptionOptions
   onTranscriptionOptionsChange: (options: TranscriptionOptions) => void
+  /** Set for a recording, and whether its engine stands in for one that takes only uploads. */
+  recording?: { engineReplaced: boolean }
   disabled: boolean
 }
 
@@ -39,6 +42,7 @@ export default function CaptureMetadataFields({
   removeTerm,
   transcriptionOptions,
   onTranscriptionOptionsChange,
+  recording,
   disabled,
 }: CaptureMetadataFieldsProps) {
   return (
@@ -62,7 +66,15 @@ export default function CaptureMetadataFields({
         onRemoveTerm={removeTerm}
         unused={keyTermsHint(transcriptionOptions, keyTerms)}
       />
+      {/* Outside Advanced, which starts closed: another company will get the audio. */}
+      {recording?.engineReplaced && (
+        <p role="status" className="text-xs text-muted">
+          {UPLOADS_ONLY_HINT} This recording will use {choiceLabel(engineChoice(transcriptionOptions))}.
+        </p>
+      )}
       <CaptureAdvancedOptions
+        engineHint={recording && !recording.engineReplaced ? UPLOADS_ONLY_HINT : undefined}
+        forRecording={recording !== undefined}
         options={transcriptionOptions}
         onOptionsChange={onTranscriptionOptionsChange}
         disabled={disabled || !keyTermsReady}

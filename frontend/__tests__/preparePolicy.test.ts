@@ -19,6 +19,7 @@ const MB = 1024 * 1024
 function audio(overrides: Partial<SourceProbe> & { kbps?: number; minutes?: number; mb?: number }): SourceProbe {
     const { kbps = 128, minutes = 30, mb = 30, ...rest } = overrides
     return {
+        formatName: null,
         audioStreamCount: 1,
         tracks: [0],
         trackRule: 'only_track',

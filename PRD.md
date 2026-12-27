@@ -8,7 +8,7 @@ What the product does, who it is for and what comes next. How it is built is in 
 
 ## 1. Overview
 
-A web application that turns audio and video into timestamped transcripts. People upload a file or record in the browser, choose one of four transcription engines (Deepgram, Soniox, AssemblyAI or ElevenLabs), then correct the transcript, organise it and export it.
+A web application that turns audio and video into timestamped transcripts. People upload a file or record in the browser, choose one of five transcription engines (Deepgram, Soniox, AssemblyAI, ElevenLabs or, for uploads only, Speechmatics), then correct the transcript, organise it and export it.
 
 ### One-liner
 

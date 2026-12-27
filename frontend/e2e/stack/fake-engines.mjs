@@ -1,4 +1,4 @@
-// Stand-ins for Deepgram, Soniox, AssemblyAI and ElevenLabs. Each checks what the real one
+// Stand-ins for Deepgram, Soniox, AssemblyAI, ElevenLabs and Speechmatics. Each checks what the real one
 // needs (a key, audio it can fetch, somewhere to call back), then calls back
 // with a result captured from the real engine (__tests__/fixtures).
 //
@@ -20,6 +20,7 @@ const RESULTS = {
   soniox: fixture('soniox/two-speakers.json'),
   assemblyai: fixture('assemblyai/two-speakers.json'),
   elevenlabs: fixture('elevenlabs/two-speakers.json'),
+  speechmatics: fixture('speechmatics/two-speakers.json'),
 }
 /** The captured result said twenty times over. Each time opens with "Part 1", "Part 2" and so on. */
 function long({ metadata, results }) {
@@ -61,8 +62,9 @@ export function fakeEngines() {
   /** Calls back once, and says how the app answered. */
   async function callOnce(job) {
     const url = new URL(job.callback.url)
-    const body = JSON.stringify(job.callback.body())
-    const headers = { 'content-type': 'application/json', ...job.callback.headers, ...job.callback.sign?.(body) }
+    const said = job.callback.body()
+    const body = said === null ? undefined : JSON.stringify(said)
+    const headers = { ...(body && { 'content-type': 'application/json' }), ...job.callback.headers, ...job.callback.sign?.(body) }
     if (url.username) {
       headers.authorization = `Basic ${Buffer.from(`${url.username}:${url.password}`).toString('base64')}`
       url.username = url.password = ''
@@ -191,7 +193,44 @@ export function fakeEngines() {
     return [200, { ...RESULTS.elevenlabs, transcription_id: id }]
   }
 
-  const ENGINES = { deepgram, soniox, assemblyai, elevenlabs }
+  /**
+   * Speechmatics adds the job's id and how it ended to our callback address, and
+   * sends no body. Asked about a job it repeats all we sent, our secret included.
+   */
+  async function speechmatics(method, url, headers, body) {
+    if (headers.authorization !== `Bearer ${ENGINE_KEYS.speechmatics}`) return [401, { code: 401, error: 'Permission Denied' }]
+    const [, id, transcript] = url.pathname.match(/\/jobs\/([^/]+)(\/transcript)?$/) ?? []
+    if (!id) {
+      const refuse = (detail) => [400, { code: 400, error: 'Job rejected', detail }]
+      const config = JSON.parse(body.get('config'))
+      const { model, language, additional_vocab: terms = [] } = config.transcription_config
+      if ((model === 'melia-1') !== (language === 'multi')) return refuse(`Languagepack '${language}' is not supported`)
+      if (model === 'melia-1' && terms.some(({ content }) => content.split(/\s+/).some((word) => [...word].length > 32))) return refuse('transcription_config.additional_vocab: each word can be at most 32 characters')
+      const [{ url: address, auth_headers: [auth] }] = config.notification_config
+      const job = await start('speechmatics', model, config.fetch_data.url, (made) => ({
+        // Read as it is sent, once it is known how the job ended.
+        get url() { return `${address}&id=${made.id}&status=${made.status === 'error' ? 'error' : 'success'}` },
+        headers: { authorization: auth.replace(/^Authorization: /, '') },
+        body: () => null,
+      }))
+      if (!job) return refuse('Invalid audio.')
+      job.config = config
+      return [201, { id: job.id }]
+    }
+    const job = kept(id)
+    if (!job) return [404, { code: 404, error: 'Job not found' }]
+    const status = { processing: 'running', completed: 'done', error: 'rejected' }[job.status]
+    const answer = { job: { id, status, config: job.config, ...(job.status === 'error' ? { errors: [{ message: 'error getting audio duration' }] } : {}) } }
+    if (method === 'DELETE') {
+      if (status === 'running' && url.searchParams.get('force') !== 'true') return [423, { code: 423, error: 'Resource Locked' }]
+      job.deleted = true
+      return [200, answer]
+    }
+    if (!transcript) return [200, answer]
+    return status === 'done' ? [200, RESULTS.speechmatics] : [404, { code: 404, error: 'Job not found' }]
+  }
+
+  const ENGINES = { deepgram, soniox, assemblyai, elevenlabs, speechmatics }
   return {
     handle: (method, url, headers, body) => ENGINES[url.pathname.split('/')[1]]?.(method, url, headers, body) ?? null,
     plan: (owner, queue) => plans.set(owner, [...queue]),
@@ -204,6 +243,6 @@ export function fakeEngines() {
     repeat: (owner) => Promise.all([...jobs.values()]
       .filter((job) => job.owner === owner && job.status !== 'processing').map(callOnce)),
     jobs: (owner) => [...jobs.values()].filter((job) => job.owner === owner)
-      .map(({ callback, ...job }) => job),
+      .map(({ callback, config, ...job }) => job),
   }
 }

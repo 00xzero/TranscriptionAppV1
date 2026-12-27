@@ -335,6 +335,13 @@ describe('recording session singleton', () => {
     expect(hasUnsavedRecording()).toBe(false)
   })
 
+  // The database refuses such a recording, so it must never get as far as having sound.
+  test('an engine that takes only uploads is refused before anything is recorded', async () => {
+    await expect(attachRecording({ transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'speechmatics' } }))
+      .rejects.toThrow('Speechmatics Enhanced is for uploads only. Choose another engine to record.')
+    expect(hasUnsavedRecording()).toBe(false)
+  })
+
   test.each([
     ['soniox', 5 * 60 * 60 * 1000],
     ['assemblyai', 10 * 60 * 60 * 1000],

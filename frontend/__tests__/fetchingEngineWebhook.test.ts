@@ -166,6 +166,40 @@ describe('elevenlabs webhook', () => {
   })
 })
 
+// Everything it says is in the address: its body is empty and has no type.
+describe('speechmatics webhook', () => {
+  const called = (query: string, auth = 'Bearer test-secret') => POST(
+    new NextRequest(`https://app.test/api/webhooks/speechmatics${inAddress}${query}`, { method: 'POST', headers: { Authorization: auth } }),
+    { params: Promise.resolve({ engine: 'speechmatics' }) },
+  )
+
+  beforeEach(() => { vi.stubEnv('SPEECHMATICS_WEBHOOK_SECRET', 'test-secret') })
+
+  test.each([
+    ['success', 'completed'], ['error', 'error'], ['fetch_error', 'error'], ['trim_error', 'error'],
+  ])('passes on %s as %s', async (theirs, status) => {
+    expect((await called(`&id=${requestId}&status=${theirs}`)).status).toBe(200)
+    expect(mockSend.mock.calls).toEqual([[{
+      name: 'speechmatics/callback',
+      id: `speechmatics-callback:${requestId}:${status}`,
+      data: { transcriptId, jobId, requestId, status },
+    }]])
+  })
+
+  test.each([['no id', '&status=success'], ['a status we don\'t know', `&id=${requestId}&status=paused`]])('answers 400 to %s, and doesn\'t blame the empty body', async (_label, query) => {
+    expect((await called(query)).status).toBe(400)
+    expect(mockSend).not.toHaveBeenCalled()
+    expect(trouble()).toEqual([expect.objectContaining({
+      event_name: 'speechmatics/webhook_failure', error_message: "The callback's address or body is not one we know",
+    })])
+  })
+
+  test('refuses a wrong secret', async () => {
+    expect((await called(`&id=${requestId}&status=success`, 'Bearer wrong')).status).toBe(401)
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+})
+
 // Deepgram has a route of its own beside this one, and must never be served by it.
 test.each(['deepgram', 'whisper', 'constructor'])('%s is no engine this route knows', async (name) => {
   expect((await post(name, { body: {} })).status).toBe(404)

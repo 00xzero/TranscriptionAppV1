@@ -31,7 +31,7 @@ import {
 } from "@/lib/media/prepare-steps";
 import { resolveTranscriptionOptions } from "@/contracts/transcription-options";
 import { START_FAILED_MESSAGE } from "@/core/transcription/errors";
-import { capabilitiesOf, engineLengthRefusal } from "@/core/transcription/engines/capabilities";
+import { capabilitiesOf, engineFormatRefusal, engineLengthRefusal } from "@/core/transcription/engines/capabilities";
 import { writeTranscriptionFailureFallback } from "./_shared";
 
 const MEDIA_PREPARE_CONCURRENCY = readPositiveIntEnv("MEDIA_PREPARE_CONCURRENCY", 2);
@@ -77,7 +77,7 @@ export const handleMediaPrepare = inngest.createFunction(
 
         // Fail the job now through the usual error path rather than leave it
         // queued for the timeout reaper. The person is told `message`.
-        const failJob = async (reason: "superseded" | "invalid_source" | "too_long", error: string, message = START_FAILED_MESSAGE) => {
+        const failJob = async (reason: "superseded" | "invalid_source" | "too_long" | "unreadable_format", error: string, message = START_FAILED_MESSAGE) => {
             await step.sendEvent(`fail-${reason}`, {
                 name: "transcription/failed",
                 id: `media-prepare-${reason}:${jobId}`,
@@ -116,10 +116,12 @@ export const handleMediaPrepare = inngest.createFunction(
         const failSuperseded = () =>
             failJob("superseded", "The transcript's media changed while it was being prepared");
 
-        // An upload kept as it is is still measured when its engine has a
-        // length limit; only its length is used then, never its decision.
+        // An upload kept as it is is still looked at when its engine has a
+        // length limit or can't read every kind of file; only those facts are
+        // used then, never the decision.
         const transcription = resolveTranscriptionOptions(transcriptionOptions);
-        const probeKey = sourceKey ?? (capabilitiesOf(transcription).maxDurationSeconds !== null ? source.sourceKey : null);
+        const { maxDurationSeconds, acceptedFormats } = capabilitiesOf(transcription);
+        const probeKey = sourceKey ?? (maxDurationSeconds !== null || acceptedFormats ? source.sourceKey : null);
 
         let decided: DecideResult | null = null;
         if (probeKey !== null) {
@@ -139,10 +141,13 @@ export const handleMediaPrepare = inngest.createFunction(
         // Outside the try above: a file too long for its engine is refused, not
         // mistaken for one that could not be probed. An unknown length goes on,
         // and the engine refuses it itself if it must.
-        const probedSeconds = decided?.probe?.audioDurationSeconds ?? null;
-        const lengthRefusal = probedSeconds === null ? null : engineLengthRefusal(transcription, probedSeconds);
+        const upload = {
+            durationSeconds: decided?.probe?.audioDurationSeconds ?? null,
+            formatName: decided?.probe?.formatName ?? null,
+        };
+        const lengthRefusal = engineLengthRefusal(transcription, upload);
         if (lengthRefusal) {
-            console.log(`[inngest] ${transcriptId} is too long for ${transcription.engine} (${probedSeconds}s)`);
+            console.log(`[inngest] ${transcriptId} is too long for ${transcription.engine} (${upload.durationSeconds}s)`);
             return await failJob("too_long", lengthRefusal, lengthRefusal);
         }
 
@@ -216,6 +221,15 @@ export const handleMediaPrepare = inngest.createFunction(
                     console.warn(`[inngest] Media prepare failed for ${transcriptId} (${failure}), using original`);
                 }
             }
+        }
+
+        // Only now is it known which file goes to the engine. A prepared one is
+        // M4A, which every engine reads. An upload of a kind that couldn't be
+        // told goes on, and the engine refuses it itself if it must.
+        const formatRefusal = preparedOutcome === "prepared" ? null : engineFormatRefusal(transcription, upload);
+        if (formatRefusal) {
+            console.log(`[inngest] ${transcriptId}'s format is not one ${transcription.engine} reads (${upload.formatName})`);
+            return await failJob("unreadable_format", formatRefusal, formatRefusal);
         }
 
         const authorized = await step.run("authorize-transcription", () =>

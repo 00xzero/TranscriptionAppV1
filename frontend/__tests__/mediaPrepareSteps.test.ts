@@ -355,6 +355,7 @@ describe('claimWaveform', () => {
 describe('convertAndUpload', () => {
     const MB = 1024 * 1024
     const probe: SourceProbe = {
+        formatName: 'mov,mp4,m4a,3gp,3g2,mj2',
         audioStreamCount: 1,
         tracks: [0],
         trackRule: 'only_track',

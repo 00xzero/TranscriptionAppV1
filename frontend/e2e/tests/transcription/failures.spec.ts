@@ -1,3 +1,4 @@
+import { browserWebm } from '../../audio'
 import { db, expect, test } from '../../fixtures'
 import { openTranscript, transcriptId, upload } from '../../steps'
 
@@ -30,6 +31,17 @@ test('ElevenLabs says a job failed, and starting it again works', async ({ page,
   await transcriptId(account, 'Second engine try')
   // The copy of the one that worked is deleted; the one that failed left none.
   await expect.poll(() => account.engineJobs()).toMatchObject([{ status: 'error' }, { status: 'completed', deleted: true }])
+})
+
+// What a browser records has no length inside. It is converted for no one, and Speechmatics refuses it.
+test('a WebM as browsers record it is refused for Speechmatics, and says which engines read it', async ({ page, account }) => {
+  await upload(page, 'Browser recording', browserWebm(2), 'Speechmatics Enhanced')
+  await transcriptId(account, 'Browser recording', 'error')
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Browser recording' })
+  await expect(row.getByText(/Speechmatics can.t read WebM files\. Upload it again and choose Deepgram Nova-3/)).toBeVisible()
+  expect(await account.engineJobs()).toEqual([])
 })
 
 test('an engine that turns the job down is asked again, then we say so', { tag: '@full' }, async ({ page, account }) => {

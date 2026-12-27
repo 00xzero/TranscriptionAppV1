@@ -20,6 +20,7 @@ import { fetchElevenLabsTranscript } from '@/infra/elevenlabs'
 import { findLoggedRequest, listLoggedRequests, type LoggedRequest } from '@/infra/deepgram/request-log'
 import { EngineJobMissingError } from '@/infra/engine-errors'
 import { fetchSonioxTranscription } from '@/infra/soniox'
+import { fetchSpeechmaticsJob } from '@/infra/speechmatics'
 import { getTranscriptionResultPath, isMissingStorageObjectError, RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 
 const DEFAULT_DAYS = 7
@@ -79,6 +80,17 @@ async function askEngine(engine: TranscriptionEngine, job: JobRow): Promise<Engi
         if (engine === 'elevenlabs') {
             await fetchElevenLabsTranscript(requestId)
             return { kind: 'known', status: 'completed', error: null, callback: { attempts: null, code: null, delivered: null } }
+        }
+        if (engine === 'speechmatics') {
+            const { status, errors, callbackErrors } = await fetchSpeechmaticsJob(requestId)
+            if (status === 'deleted' || status === 'expired') return { kind: 'unknown' }
+            return {
+                kind: 'known',
+                status: status === 'done' ? 'completed' : status === 'rejected' ? 'error' : 'running',
+                error: errors.join('; ') || null,
+                // It lists the tries that went wrong, with our answer among the words.
+                callback: { attempts: null, code: Number(callbackErrors.at(-1)?.match(/status: (\d{3})/)?.[1]) || null, delivered: null },
+            }
         }
         const { status, error, code } = engine === 'soniox'
             ? await fetchSonioxTranscription(requestId).then(({ transcription: t }) => ({ status: t.status, error: t.error_message, code: t.webhook_status_code }))

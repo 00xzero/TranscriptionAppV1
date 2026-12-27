@@ -10,11 +10,13 @@ import { timingSafeEqual } from 'crypto'
 import { AssemblyAICallbackSchema } from '@/contracts/assemblyai'
 import { ElevenLabsCallbackSchema } from '@/contracts/elevenlabs'
 import { SonioxCallbackSchema } from '@/contracts/soniox'
+import { SpeechmaticsCallbackSchema } from '@/contracts/speechmatics'
 import { TranscriptionEngineSchema } from '@/contracts/transcription-options'
 import { assemblyaiResultToWords } from '@/core/transcription/engines/assemblyai-words'
 import { deepgramResultToWords } from '@/core/transcription/engines/deepgram-words'
 import { elevenlabsResultToWords } from '@/core/transcription/engines/elevenlabs-words'
 import { sonioxResultToWords } from '@/core/transcription/engines/soniox-words'
+import { speechmaticsResultToWords } from '@/core/transcription/engines/speechmatics-words'
 import type { EngineJobStatus, FetchingEngine, FetchingEngineId, ReceivedCallback, TranscriptionEngine } from '@/core/transcription/engines/types'
 import {
     ASSEMBLYAI_WEBHOOK_AUTH_HEADER,
@@ -38,6 +40,13 @@ import {
     fetchSonioxTranscription,
     startSonioxTranscription,
 } from '@/infra/soniox'
+import {
+    SPEECHMATICS_WEBHOOK_AUTH_HEADER,
+    deleteSpeechmaticsJob,
+    fetchSpeechmaticsJob,
+    fetchSpeechmaticsTranscript,
+    startSpeechmaticsTranscription,
+} from '@/infra/speechmatics'
 
 /** Soniox and AssemblyAI name the same four states. */
 async function jobStatus(ask: () => Promise<'queued' | 'processing' | 'completed' | 'error'>): Promise<EngineJobStatus> {
@@ -185,7 +194,49 @@ const elevenlabs: FetchingEngine = {
     resultToWords: elevenlabsResultToWords,
 }
 
-const FETCHING_ENGINES: Record<FetchingEngineId, FetchingEngine> = { soniox, assemblyai, elevenlabs }
+const SPEECHMATICS_STATUSES = {
+    running: 'running',
+    done: 'completed',
+    rejected: 'error',
+    deleted: 'missing',
+    expired: 'missing',
+} as const satisfies Record<string, EngineJobStatus>
+
+const speechmatics: FetchingEngine = {
+    id: 'speechmatics',
+    start: startSpeechmaticsTranscription,
+    status: async (requestId) => {
+        try {
+            return SPEECHMATICS_STATUSES[(await fetchSpeechmaticsJob(requestId)).status]
+        } catch (error) {
+            if (error instanceof EngineJobMissingError) return 'missing'
+            throw error
+        }
+    },
+    fetchResult: async (requestId) => JSON.stringify(await fetchSpeechmaticsTranscript(requestId)),
+    forget: deleteSpeechmaticsJob,
+    keepsFailedJobs: true,
+    fetchFailure: async (requestId) => {
+        const { status, errors } = await fetchSpeechmaticsJob(requestId)
+        return { reason: errors.join('; ') || null, detail: JSON.stringify({ status, errors }) }
+    },
+    callback: {
+        secretName: 'SPEECHMATICS_WEBHOOK_SECRET',
+        isAuthentic: (received, secret) => carriesBearer(received, SPEECHMATICS_WEBHOOK_AUTH_HEADER, secret),
+        // All in the address: it adds the job's id and how it ended to ours, and sends no body.
+        read: (received) => {
+            const { data } = SpeechmaticsCallbackSchema.safeParse(Object.fromEntries(received.query))
+            return {
+                ...attemptInAddress(received),
+                requestId: data?.id,
+                status: data && (data.status === 'success' ? 'completed' : 'error'),
+            }
+        },
+    },
+    resultToWords: speechmaticsResultToWords,
+}
+
+const FETCHING_ENGINES: Record<FetchingEngineId, FetchingEngine> = { soniox, assemblyai, elevenlabs, speechmatics }
 const ENGINES: Record<TranscriptionEngine['id'], TranscriptionEngine> = { deepgram, ...FETCHING_ENGINES }
 
 export const fetchingEngines: readonly FetchingEngine[] = Object.values(FETCHING_ENGINES)

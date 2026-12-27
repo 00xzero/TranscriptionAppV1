@@ -1,6 +1,6 @@
 # TranscriptionAppV1
 
-A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a choice of four speech-to-text engines: Deepgram, Soniox, AssemblyAI and ElevenLabs. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, key terms, and exports (DOCX, VTT, Markdown, and plain text).
+A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a choice of five speech-to-text engines: Deepgram, Soniox, AssemblyAI, ElevenLabs and Speechmatics. It supports uploads and browser recording, asynchronous transcription, speaker diarization, inline transcript editing, project organization, key terms, and exports (DOCX, VTT, Markdown, and plain text).
 
 ## Current Stack
 
@@ -9,7 +9,7 @@ A privacy-friendly transcription app built on Next.js, Supabase, Inngest, and a 
 - Auth: Custom sign-in page with WorkOS AuthKit sessions
 - Data/Storage/Realtime: Supabase (Postgres with RLS, Storage, Realtime)
 - Background jobs: Inngest
-- Speech-to-text, chosen per transcript: Deepgram (Nova-3, Nova-3 Medical, Nova-3 Pharma or Whisper Large), Soniox (v6), AssemblyAI (STT-3.7 or Universal-2, EU servers) or ElevenLabs (Scribe v3, US servers)
+- Speech-to-text, chosen per transcript: Deepgram (Nova-3, Nova-3 Medical, Nova-3 Pharma or Whisper Large), Soniox (v6), AssemblyAI (STT-3.7 or Universal-2, EU servers), ElevenLabs (Scribe v3, US servers) or, for uploads only, Speechmatics (Enhanced or Melia 1, EU servers)
 - Local infrastructure: Supabase CLI, Docker Compose, and optional ngrok
 
 ## Repository Layout
@@ -157,7 +157,7 @@ Commonly used vars:
 - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` for trusted maintenance/smoke scripts
 - `NEXT_PUBLIC_APP_URL` (normally `http://localhost:3000` locally)
-- `SONIOX_API_KEY` and `SONIOX_WEBHOOK_SECRET`, `ASSEMBLYAI_API_KEY` and `ASSEMBLYAI_WEBHOOK_SECRET`, `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_ID` and `ELEVENLABS_WEBHOOK_SECRET`, to use those engines
+- `SONIOX_API_KEY` and `SONIOX_WEBHOOK_SECRET`, `ASSEMBLYAI_API_KEY` and `ASSEMBLYAI_WEBHOOK_SECRET`, `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_ID` and `ELEVENLABS_WEBHOOK_SECRET`, `SPEECHMATICS_API_KEY` and `SPEECHMATICS_WEBHOOK_SECRET`, to use those engines
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
 - `DEEPGRAM_CALLBACK_URL` for the public Deepgram webhook URL
 - `DEEPGRAM_USE_PROXY` for the local media proxy

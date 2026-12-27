@@ -10,7 +10,8 @@ export interface NormalizedWord {
     punctuatedText: string;
     startMs: number;
     endMs: number;
-    confidence: number;
+    /** Null when the engine gives none. */
+    confidence: number | null;
     speaker: number | null;
     speakerConfidence: number | null;
     paragraphIndex: number | null;

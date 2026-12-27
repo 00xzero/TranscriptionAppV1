@@ -15,6 +15,7 @@ const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 const mockUpload = vi.fn()
 const mockSoniox = { transcription: vi.fn(), transcript: vi.fn(), forget: vi.fn() }
 const mockEleven = { transcript: vi.fn(), forget: vi.fn() }
+const mockSpeechmatics = { job: vi.fn(), transcript: vi.fn(), forget: vi.fn() }
 const mockAssembly = { transcript: vi.fn(), forget: vi.fn() }
 
 vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
@@ -40,6 +41,13 @@ vi.mock('@/infra/elevenlabs', () => ({
   deleteElevenLabsTranscript: (...a: unknown[]) => mockEleven.forget(...a),
 }))
 
+vi.mock('@/infra/speechmatics', () => ({
+  startSpeechmaticsTranscription: vi.fn(),
+  fetchSpeechmaticsJob: (...a: unknown[]) => mockSpeechmatics.job(...a),
+  fetchSpeechmaticsTranscript: (...a: unknown[]) => mockSpeechmatics.transcript(...a),
+  deleteSpeechmaticsJob: (...a: unknown[]) => mockSpeechmatics.forget(...a),
+}))
+
 import { EngineJobMissingError } from '@/infra/engine-errors'
 import type { FetchingEngineId } from '@/core/transcription/engines/types'
 import { onFetchingEngineCallbackFailure } from '@/lib/inngest/fetching-engine-callback'
@@ -61,6 +69,7 @@ const sonioxJob = { id: requestId, status: 'completed', model: 'stt-async-v5' }
 const sonioxText = { id: requestId, text: 'Hello.', tokens: [] }
 const assemblyText = { id: requestId, status: 'completed', text: 'Hello.', words: [] }
 const elevenText = { transcription_id: requestId, text: 'Hello.', words: [] }
+const speechmaticsText = { metadata: {}, results: [] }
 const unreadable = (brand: string) =>
   `${brand} couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.`
 
@@ -91,6 +100,16 @@ const ENGINES = {
     message: unreadable('AssemblyAI'),
     detail: JSON.stringify({ status: 'error', error: 'Transcoding failed. File type may be unsupported.' }),
   },
+  speechmatics: {
+    fn: handlerOf('speechmatics'),
+    onFailure: onFetchingEngineCallbackFailure(getFetchingEngine('speechmatics')),
+    forget: mockSpeechmatics.forget,
+    fetches: [mockSpeechmatics.transcript],
+    stored: JSON.stringify(speechmaticsText),
+    failed: () => mockSpeechmatics.job.mockResolvedValue({ status: 'rejected', errors: ['Audio could not be decoded'], callbackErrors: [] }),
+    message: unreadable('Speechmatics'),
+    detail: JSON.stringify({ status: 'rejected', errors: ['Audio could not be decoded'] }),
+  },
 }
 
 function setup(job: Partial<Row> | null = {}) {
@@ -114,10 +133,12 @@ beforeEach(() => {
   mockSoniox.transcript.mockResolvedValue({ raw: sonioxText, transcript: sonioxText })
   mockAssembly.transcript.mockResolvedValue({ raw: assemblyText, transcript: assemblyText })
   mockEleven.transcript.mockResolvedValue({ raw: elevenText, transcript: elevenText })
+  mockSpeechmatics.job.mockResolvedValue({ status: 'rejected', errors: [], callbackErrors: [] })
+  mockSpeechmatics.transcript.mockResolvedValue(speechmaticsText)
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
-describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
+describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', (name) => {
   const engine = ENGINES[name]
   const send = vi.fn()
 
@@ -463,6 +484,7 @@ test('the names of what is deployed stay as they are', async () => {
     ['handle-soniox-callback', 'soniox/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-soniox', 'record-failure']],
     ['handle-assemblyai-callback', 'assemblyai/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-assemblyai', 'record-failure']],
     ['handle-elevenlabs-callback', 'elevenlabs/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-elevenlabs', 'record-failure']],
+    ['handle-speechmatics-callback', 'speechmatics/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-speechmatics', 'record-failure']],
   ])
 })
 

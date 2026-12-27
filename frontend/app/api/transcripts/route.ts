@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/infra/supabase/server'
 import { getCurrentUser } from '@/lib/auth/current-user.server'
 import { CreateTranscriptBodySchema } from '@/contracts/api'
+import { resolveTranscriptionOptions } from '@/contracts/transcription-options'
+import { recordingRefusal } from '@/core/transcription/engines/capabilities'
 import { createTranscript } from '@/lib/transcripts/create'
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
 
@@ -37,6 +39,11 @@ export async function POST(request: NextRequest) {
                 { status: 400 }
             )
         }
+
+        // The database refuses it too, but could not say why.
+        const { capture_source, transcription_options } = parsed.data
+        const refusal = capture_source === 'recording' ? recordingRefusal(resolveTranscriptionOptions(transcription_options)) : null
+        if (refusal) return NextResponse.json({ error: refusal }, { status: 400 })
 
         const result = await createTranscript(supabase, user.id, parsed.data)
 

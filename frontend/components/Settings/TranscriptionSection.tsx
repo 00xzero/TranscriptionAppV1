@@ -5,7 +5,8 @@ import CaptureProjectField from '@/components/CaptureModal/CaptureProjectField'
 import KeyTermsInput from '@/components/CaptureModal/KeyTermsInput'
 import { Switch } from '@/components/ui/switch'
 import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
-import { engineChoice } from '@/core/transcription/engines/capabilities'
+import { TRANSCRIPTION_ENGINE_BRANDS } from '@/contracts/transcription-options'
+import { canRecordWith, choiceLabel, engineChoice, optionsForRecording } from '@/core/transcription/engines/capabilities'
 import { isProjectAvailable } from '@/core/projects/tree'
 import type { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
@@ -22,6 +23,9 @@ export function TranscriptionSection({ settings, field }: {
   const { tree, projectsLoading, projectError } = useProjectsData()
   const options = defaultTranscriptionOptions(preferences)
   const { speakers, fillerWords, profanity } = engineSwitches(options)
+  const uploadsOnlyHint = canRecordWith(options)
+    ? undefined
+    : `${TRANSCRIPTION_ENGINE_BRANDS[options.engine]} is for uploads only. Recordings start with ${choiceLabel(engineChoice(optionsForRecording(options, null)))} instead.`
   const chooseEngine = (choice: string) => {
     const { engine, model, language } = withEngineChoice(options, choice)
     save({ defaultEngine: engine, defaultModel: model ?? null, defaultLanguage: language })
@@ -44,7 +48,7 @@ export function TranscriptionSection({ settings, field }: {
             onCheckedChange={(rememberLastOptions) => save({ rememberLastOptions })}
           />
         </Row>
-        <Row id="defaultEngine" decidedBy={remember && 'rememberOptions'}>
+        <Row id="defaultEngine" decidedBy={remember && 'rememberOptions'} hint={uploadsOnlyHint}>
           <Choice id="defaultEngine" value={engineChoice(options)} options={ENGINES_OFFERED} disabled={!ready || remember} onChange={chooseEngine} />
         </Row>
         <Row id="defaultLanguage" decidedBy={remember && 'rememberOptions'} hint={languageHint(options)}>
