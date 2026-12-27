@@ -3,6 +3,7 @@ import React from 'react'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import UnfiledPage from '@/app/(app)/unfiled/page'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeProject, makeTranscript, NOTHING_STARTING, projectProviderData, rowTestIds, transcriptProviderData } from './fixtures'
 
 vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
@@ -16,7 +17,7 @@ vi.mock('@/lib/projects/ProjectsProvider', () => ({
 const show = (transcripts: ReturnType<typeof makeTranscript>[], state = {}) => {
   const data = { ...transcriptProviderData(transcripts), ...state }
   mockUseTranscriptsData.mockReturnValue(data)
-  return { data, ...render(<UnfiledPage />) }
+  return { data, ...render(<UnfiledPage />, { wrapper: TooltipProvider }) }
 }
 
 describe('UnfiledPage', () => {
@@ -73,6 +74,17 @@ describe('UnfiledPage', () => {
     await act(async () => fail(new Error('offline')))
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to delete transcript')
     vi.mocked(console.error).mockRestore()
+  })
+
+  test('what is ticked can still be reached once all of it has been filed elsewhere', async () => {
+    const loose = makeTranscript({ title: 'Loose note' })
+    const { data, rerender } = show([loose])
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select Loose note' }))
+    mockUseTranscriptsData.mockReturnValue({ ...data, transcripts: [{ ...loose, project_id: 'project-a' }] })
+    rerender(<UnfiledPage />)
+    expect(screen.getByRole('region', { name: 'Selected transcripts' })).toHaveTextContent('1 not shown')
+    await userEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(screen.getByText('Everything’s filed')).toBeInTheDocument()
   })
 
   test.each([

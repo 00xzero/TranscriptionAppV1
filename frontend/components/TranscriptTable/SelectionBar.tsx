@@ -66,7 +66,7 @@ export function SelectionBar({ count, notShown, onShowSelected, onClear, childre
         <IconButton label="Clear selection" icon={<X className="h-4 w-4" aria-hidden="true" />} onClick={onClear} />
       </div>
     </div>,
-    document.querySelector('main') ?? document.body
+    document.querySelector('[data-page-foot]') ?? document.body
   )
 }
 

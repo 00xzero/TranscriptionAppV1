@@ -11,7 +11,8 @@ type CheckboxProps = Omit<ComponentPropsWithoutRef<'input'>, 'type' | 'checked' 
 
 /**
  * A tick box that fills its parent, which must be positioned: the whole of it
- * takes the press, and the box is drawn in the middle.
+ * takes the press, and the box is drawn in the middle. Its colours change at
+ * once: fading thousands together holds up the page.
  */
 export function Checkbox({ checked, onChange, className, ...props }: CheckboxProps) {
   const Icon = checked === 'mixed' ? Minus : Check
@@ -34,7 +35,7 @@ export function Checkbox({ checked, onChange, className, ...props }: CheckboxPro
       <span
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute left-1/2 top-1/2 flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] border transition-colors',
+          'pointer-events-none absolute left-1/2 top-1/2 flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[3px] border',
           'peer-focus-visible:ring-2 peer-focus-visible:ring-trust-blue/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-panel peer-disabled:opacity-35',
           checked ? 'border-accent bg-accent text-accent-foreground' : 'border-foreground/45 peer-hover:border-foreground'
         )}

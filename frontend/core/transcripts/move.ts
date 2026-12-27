@@ -43,18 +43,18 @@ export type UndoTally = {
   /** Moved again since, by the person or in another tab. */
   elsewhere: number
   missing: number
-  /** Their project has been deleted. */
+  /** Refused because a project, theirs or the one they are in, is gone or being deleted. */
   stranded: number
 }
 export const NOTHING_UNDONE: UndoTally = { returned: 0, elsewhere: 0, missing: 0, stranded: 0 }
 
-/** What an Undo did, in words. `place` is where the move had put them. */
-export function undoReport({ returned, elsewhere, missing, stranded }: UndoTally, place: string) {
+/** What an Undo did, in words. */
+export function undoReport({ returned, elsewhere, missing, stranded }: UndoTally) {
   const description = sentences(
     elsewhere > 0 && (elsewhere === 1
       ? '1 has been moved somewhere else since, so it stayed there.'
       : `${elsewhere} have been moved somewhere else since, so they stayed there.`),
-    stranded > 0 && `${stranded} stayed in ${place}, because the project ${stranded === 1 ? 'it' : 'they'} came from no longer exists.`,
+    stranded > 0 && `${stranded} couldn’t go back, because a project was deleted.`,
     gone(missing)
   )
   return { title: returned > 0 ? `Moved ${transcripts(returned)} back` : 'Couldn’t undo the move', description }

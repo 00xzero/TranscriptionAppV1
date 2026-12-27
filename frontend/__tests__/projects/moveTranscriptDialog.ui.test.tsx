@@ -215,7 +215,7 @@ describe('MoveTranscriptDialog', () => {
       await press(user, 'Undo')
       expect(await screen.findByText('Couldn’t undo the move')).toBeInTheDocument()
       expect(screen.getByText(
-        '1 has been moved somewhere else since, so it stayed there. 1 stayed in Destination, because the project it came from no longer exists. 1 no longer exists.'
+        '1 has been moved somewhere else since, so it stayed there. 1 couldn’t go back, because a project was deleted. 1 no longer exists.'
       )).toBeInTheDocument()
     })
 

@@ -28,14 +28,14 @@ const ROWS = ['Kickoff', 'Review', 'Retro', 'Notes', 'Outro'].map((title, index)
   makeTranscript({ id: title.toLowerCase(), title, meeting_date: `2026-03-0${9 - index}`, project_id: index < 2 ? 'studio' : null }))
 const COLUMNS = ['date', 'project'] as const
 
-/** A page: its list goes with the last transcript in it, and `inPlace` says which are its own. */
+/** A page: its list goes with the last transcript in it, once none is ticked. `inPlace` says which are its own. */
 function Page({ inPlace }: { inPlace: (row: TranscriptSummary) => boolean }) {
   const actions = useTranscriptActions()
   const selection = useTranscriptSelection()
   const rows = data.transcripts.filter(inPlace)
   return (
     <main>
-      {rows.length > 0 && (
+      {(rows.length > 0 || selection.ticked.size > 0) && (
         <TranscriptList transcripts={rows} columns={COLUMNS} actions={actions} selection={selection} name="All Transcripts" />
       )}
       <TranscriptActionDialogs actions={actions} />
@@ -182,13 +182,14 @@ describe('what is ticked stays ticked', () => {
     expect(bar()).toHaveTextContent('2 selected')
   })
 
-  test('when a move that empties the list fails', async () => {
+  test('when all of them leave this place, and when they come back', async () => {
     const { user, listIs } = await show((row) => row.project_id === null)
     await user.click(all())
     listIs(ROWS.map((row) => ({ ...row, project_id: 'mixes' })))
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(bar()).toHaveTextContent('3 not shown')
+    expect(screen.getByText('The transcripts you selected are no longer here.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear search and filters' })).not.toBeInTheDocument()
     listIs(ROWS)
-    await screen.findByRole('table')
     expect(tickedTitles()).toEqual(['Retro', 'Notes', 'Outro'])
   })
 })
@@ -242,7 +243,7 @@ describe('Move from the bar', () => {
   })
 })
 
-test('a press with shift held selects no text on the way', async () => {
+test('a press with shift held is kept from the browser, which would select text with it', async () => {
   await show()
   expect(fireEvent.mouseDown(box('Notes'), { shiftKey: true })).toBe(false)
   expect(fireEvent.mouseDown(box('Notes'))).toBe(true)

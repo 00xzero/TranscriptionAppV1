@@ -25,7 +25,7 @@ import { useTranscriptFilters } from './useTranscriptFilters'
 
 /** The transcripts of one place: a search by title, filters, how many, which columns, and the table. */
 export function TranscriptList({ transcripts, columns: available, actions, selection, name, heading }: {
-  /** At least one, and the same array until the list changes. */
+  /** The same array until the list changes. Empty only while some are still ticked that have left this place. */
   transcripts: readonly TranscriptSummary[]
   /** The columns that belong here after the title. A constant: the person chooses which show, and their order. */
   columns: readonly TranscriptColumn[]
@@ -133,7 +133,7 @@ export function TranscriptList({ transcripts, columns: available, actions, selec
         columns={columns}
         actions={actions}
         selection={selection}
-        empty={(
+        empty={transcripts.length === 0 ? <p>The transcripts you selected are no longer here.</p> : (
           <>
             <p>No transcripts match.</p>
             <Button size="sm" className="mt-4" onClick={() => { setQuery(''); clear(); filterButton.current?.focus() }}>

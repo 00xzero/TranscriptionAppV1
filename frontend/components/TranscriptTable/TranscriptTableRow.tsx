@@ -37,9 +37,32 @@ export type TranscriptTableRowProps = {
  * which is why it takes the transcript and not TanStack's row or cells: those
  * are made anew whenever any row of the list changes.
  */
-export const TranscriptTableRow = memo(function TranscriptTableRow({
-  transcript, tags, projectName, projectPath, fit, starting, onStart, onMove, onDelete, onTick, ticked = false,
-}: TranscriptTableRowProps) {
+export const TranscriptTableRow = memo(function TranscriptTableRow({ onTick, ticked = false, ...cells }: TranscriptTableRowProps) {
+  const { id } = cells.transcript
+  return (
+    <TableRow
+      data-testid={`transcript-row-${id}`}
+      // No fade: ticking thousands would start one in each (see Checkbox).
+      className={cn(onTick && 'transition-none', ticked && 'bg-accent-soft hover:bg-accent-soft')}
+    >
+      {onTick && (
+        <TableCell className="relative self-stretch">
+          <Checkbox
+            aria-label={`Select ${transcriptActionTarget(cells.transcript).title}`}
+            checked={ticked}
+            onChange={(on, range) => onTick(id, on, range)}
+          />
+        </TableCell>
+      )}
+      <Cells {...cells} first={!onTick} />
+    </TableRow>
+  )
+})
+
+/** All but the tick box, on their own so that ticking thousands at once draws only the boxes again. */
+const Cells = memo(function Cells({
+  transcript, tags, projectName, projectPath, fit, starting, onStart, onMove, onDelete, first,
+}: Omit<TranscriptTableRowProps, 'onTick' | 'ticked'> & { /** Nothing stands before the title. */ first: boolean }) {
   const dates = useDates()
   const target = transcriptActionTarget(transcript)
   const { title } = target
@@ -67,16 +90,8 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
   }
 
   return (
-    <TableRow
-      data-testid={`transcript-row-${transcript.id}`}
-      className={cn(ticked && 'bg-accent-soft hover:bg-accent-soft')}
-    >
-      {onTick && (
-        <TableCell className="relative self-stretch">
-          <Checkbox aria-label={`Select ${title}`} checked={ticked} onChange={(on, range) => onTick(transcript.id, on, range)} />
-        </TableCell>
-      )}
-      <TableCell className={cn('relative self-stretch', !onTick && 'pl-3 md:pl-[18px]')}>
+    <>
+      <TableCell className={cn('relative self-stretch', first && 'pl-3 md:pl-[18px]')}>
         <div className="flex h-full flex-col justify-center gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {transcript.status === 'completed' ? (
@@ -115,7 +130,7 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({
           onDelete={() => onDelete(target)}
         />
       </TableCell>
-    </TableRow>
+    </>
   )
 })
 

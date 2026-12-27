@@ -41,7 +41,7 @@ export default function UnfiledPage() {
         <LoadingStatus message="Loading transcripts…">
           <TranscriptListSkeleton />
         </LoadingStatus>
-      ) : unfiled.length === 0 ? (
+      ) : unfiled.length === 0 && selection.ticked.size === 0 ? (
         <ProjectsEmptyState variant="empty-unfiled" />
       ) : (
         <TranscriptList transcripts={unfiled} columns={COLUMNS} actions={actions} selection={selection} name="Unfiled" />

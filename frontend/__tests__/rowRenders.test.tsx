@@ -49,6 +49,11 @@ const mockDrawn = vi.fn()
 vi.mock('@/components/TranscriptActionsMenu', () => ({
   TranscriptActionsMenu: ({ transcriptId }: { transcriptId: string }) => { mockDrawn(transcriptId); return null },
 }))
+const mockBoxDrawn = vi.fn()
+vi.mock('@/components/ui/checkbox', async () => {
+  const { Checkbox } = await vi.importActual<typeof import('@/components/ui/checkbox')>('@/components/ui/checkbox')
+  return { Checkbox: (props: React.ComponentProps<typeof Checkbox>) => { mockBoxDrawn(props['aria-label']); return <Checkbox {...props} /> } }
+})
 vi.mock('@/components/ui/avatar', () => ({
   Avatar: ({ children }: { children: React.ReactNode }) => { mockDrawn(children); return null },
 }))
@@ -126,7 +131,7 @@ describe.each([['/transcripts', TranscriptsPage], ['/unfiled', UnfiledPage]])('t
   })
 })
 
-test('ticking draws only the rows ticked, and a reload that finds nothing changed draws none', async () => {
+test('ticking draws only the boxes ticked, and a reload that finds nothing changed draws none', async () => {
   const user = userEvent.setup()
   render(
     <TooltipProvider>
@@ -136,15 +141,19 @@ test('ticking draws only the rows ticked, and a reload that finds nothing change
   await screen.findByText('three')
   await screen.findByText('Interview')
   mockDrawn.mockClear()
+  mockBoxDrawn.mockClear()
 
   await user.click(screen.getByRole('checkbox', { name: 'Select two' }))
   expect(await screen.findByRole('region', { name: 'Selected transcripts' })).toHaveTextContent('1 selected')
-  expect(mockDrawn.mock.calls).toEqual([['two']])
+  const boxes = () => mockBoxDrawn.mock.calls.map(([label]) => label).filter((label) => !label.startsWith('Select all'))
+  expect(boxes()).toEqual(['Select two'])
   await reloadAll()
-  expect(mockDrawn).toHaveBeenCalledTimes(1)
+  expect(boxes()).toEqual(['Select two'])
 
   await user.click(screen.getByRole('checkbox', { name: 'Select all 3 shown' }))
-  expect(mockDrawn.mock.calls.map(([id]) => id).sort()).toEqual(['one', 'three', 'two'])
+  expect(boxes().sort()).toEqual(['Select one', 'Select three', 'Select two'])
+  // The rest of a row is never drawn again for a tick, or thousands at once would take seconds.
+  expect(drawn()).toEqual([])
 })
 
 test('starting a transcript redraws only its own row', async () => {

@@ -62,7 +62,7 @@ export function useMoveTranscripts() {
           return
         }
       }
-      toast({ ...undoReport(so, place), variant: so.returned > 0 ? 'default' : 'error', durationMs: UNDO_WINDOW_MS })
+      toast({ ...undoReport(so), variant: so.returned > 0 ? 'default' : 'error', durationMs: UNDO_WINDOW_MS })
     }
 
     const titles = new Map(transcripts.map(({ id, title }) => [id, title]))
