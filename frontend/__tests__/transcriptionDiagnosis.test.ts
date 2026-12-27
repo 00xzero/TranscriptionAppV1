@@ -75,7 +75,7 @@ describe('why a transcription has not come back', () => {
   test('a job no engine was asked for says where it stopped', () => {
     const none: EngineReport = { kind: 'unknown' }
     expect(diagnose({ ...running, status: 'queued', requestId: null }, none)).toContain('No engine has been asked yet')
-    expect(diagnose({ ...running, status: 'error', requestId: null, cause: 'refused key' }, none)).toContain('before an engine took it: refused key')
+    expect(diagnose({ ...running, status: 'error', requestId: null, cause: 'refused key' }, none)).toContain('we never saved an engine\'s id for it: refused key')
   })
 
   test('a start whose answer was lost is found through the engine\'s own log', () => {

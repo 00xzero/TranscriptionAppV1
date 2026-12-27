@@ -5,6 +5,7 @@
  */
 
 import { createAdminClient } from "@/infra/supabase/admin";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
 import type { EngineCallback } from "@/core/transcription/attempt";
 import type { TranscriptionEngine } from "@/contracts/transcription-options";
@@ -48,7 +49,7 @@ export async function onEngineCallbackFailure(
     held: "result" | "failed job" | "nothing" = "result"
 ): Promise<void> {
     const { transcriptId, jobId, requestId } = callback;
-    const cause = error.message || String(error);
+    const cause = withoutAddresses(error.message || String(error));
     const supabase = createAdminClient();
 
     const outcome = await failAttempt({ supabase, callback, message: TRANSCRIPTION_FAILED_MESSAGE, detail: cause });

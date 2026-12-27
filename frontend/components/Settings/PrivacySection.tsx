@@ -28,7 +28,7 @@ export function PrivacySection() {
       <Group>
         <Row
           id="audio"
-          hint="Olivetti stores your uploads, recordings, transcripts, key terms and the original results. The engine you choose for a transcript also gets its audio and key terms."
+          hint="Olivetti stores your uploads, recordings, transcripts, key terms and the original results. The engine you choose for a transcript also gets its audio, and the key terms it can use."
           below={
             <dl className="mt-3 divide-y divide-subtle-border border-t border-subtle-border">
               {ENGINES.map(({ name, text }) => (

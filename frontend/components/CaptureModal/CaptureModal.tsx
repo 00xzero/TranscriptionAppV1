@@ -282,7 +282,7 @@ export default function CaptureModal() {
         return
       }
       // Recording has begun with these options: offer them next time.
-      saveRecordingPreferences(recordingOptions, transcriptionOptions)
+      saveRecordingPreferences(recordingOptions)
       handleClose()
     } finally {
       if (recordingStartAbortRef.current === abortController) {

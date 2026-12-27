@@ -191,9 +191,9 @@ describe('Deepgram callback credentials', () => {
     expect(new URL(sent ?? '').password).toBe(SECRET)
   })
 
-  test('a Deepgram error that quotes the callback URL is logged and kept without the secret', async () => {
+  test('a Deepgram error that quotes the callback URL and the signed link to the audio is logged and kept without either', async () => {
     vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
-    const quoted = `Bad callback: ${getCallbackUrl()}`
+    const quoted = `Bad callback: ${getCallbackUrl()} for https://storage.example/audio.webm?token=signed`
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => quoted })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -206,9 +206,10 @@ describe('Deepgram callback credentials', () => {
       transcription: DEFAULT_TRANSCRIPTION_OPTIONS,
     })
 
-    expect(result.error).toContain('deepgram:***@tunnel.example')
+    expect(result.error).toContain('Bad callback: tunnel.example/… for storage.example/…')
     expect(result.error).not.toContain(SECRET)
     expect(JSON.stringify(logged.mock.calls)).not.toContain(SECRET)
+    expect(JSON.stringify([result, logged.mock.calls])).not.toContain('signed')
     logged.mockRestore()
   })
 })

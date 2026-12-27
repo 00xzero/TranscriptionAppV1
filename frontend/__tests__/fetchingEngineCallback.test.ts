@@ -143,11 +143,12 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
   const engine = ENGINES[name]
   const send = vi.fn()
 
-  async function run(status: 'completed' | 'error' = 'completed', savedCheck?: string) {
+  async function run(status: 'completed' | 'error' = 'completed', savedCheck?: string, handedOff = false) {
     const out = await new InngestTestEngine({ function: engine.fn }).execute({
       events: [{ name: `${name}/callback`, data: { ...callback, status } }],
       steps: [
-        { id: 'hand-off', handler: () => send() },
+        { id: 'hand-off', handler: () => { if (!handedOff) send() } },
+        ...(handedOff ? [{ id: 'store-result', handler: () => ({ state: 'stored' }) }] : []),
         ...(savedCheck ? [{ id: 'check', handler: () => ({ state: savedCheck }) }] : []),
       ],
     })
@@ -211,8 +212,9 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
     })
 
     test.each([
-      ['a failed job', { status: 'error' }],
-      ['another transcript\'s job', { transcript_id: 'another' }],
+      // Only a finished one has a result, for the next start to use.
+      ...(status === 'completed' ? [['a failed job', { status: 'error' }] as const] : []),
+      ['another transcript\'s job', { transcript_id: 'another' }] as const,
     ])('%s: touches nothing, and keeps the engine\'s copy', async (_label, state) => {
       setup(state)
 
@@ -288,6 +290,17 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
     expect(engine.forget).toHaveBeenCalledWith(requestId)
   })
 
+  test('a job that failed on both sides is deleted there, as after a write whose answer was lost, and keeps its first cause', async () => {
+    engine.failed()
+    setup({ status: 'error', error_detail: 'saved before' })
+
+    const { result } = await run('error')
+
+    expect(job().error_detail).toBe('saved before')
+    expect(engine.forget).toHaveBeenCalledWith(requestId)
+    expect(result).toEqual({ status: 'error', transcriptId, jobId })
+  })
+
   test('a failure that cannot be recorded is retried, deleting nothing', async () => {
     engine.failed()
     mockAdmin.db.failingUpdates.add('jobs')
@@ -299,11 +312,14 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
   })
 
   test('a delete the engine refuses is retried, without storing or handing off again', async () => {
-    engine.forget.mockRejectedValue(new Error('503'))
+    engine.forget.mockRejectedValueOnce(new Error('503'))
+    expect((await run()).error).toBeTruthy()
 
-    const { error } = await run()
+    // The retry finds the steps that worked already done.
+    const { error } = await run('completed', 'active', true)
 
-    expect(error).toBeTruthy()
+    expect(error).toBeUndefined()
+    expect(engine.forget).toHaveBeenCalledTimes(2)
     expect(mockUpload).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledTimes(1)
   })
@@ -363,12 +379,18 @@ describe.each(['soniox', 'assemblyai', 'speechmatics'] as const)('%s callback', 
       expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([])
     })
 
-    test('a cause is kept without the signed link an engine may repeat', async () => {
-      await engine.onFailure({
+    test('a cause is kept and logged without the signed link an engine may repeat', async () => {
+      const linkInCause = () => engine.onFailure({
         event: { data: { event: { data: { ...callback, status: 'completed' } } } },
         error: new Error('could not read https://storage.test/media.m4a?token=signed'),
       })
+      await linkInCause()
       expect(job().error_detail).toBe('could not read storage.test/…')
+
+      setup({ result_object_key: key })
+      await linkInCause()
+      expect(mockAdmin.db.rows('failed_events')).toEqual([expect.objectContaining({ error_message: 'could not read storage.test/…' })])
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('signed')
     })
 
     test('a copy that cannot be queued makes it throw, so it is retried', async () => {

@@ -79,7 +79,7 @@ export function diagnose(job: JobFacts, report: EngineReport): string {
     // An engine's log can name the job although we never saved its request.
     if (!job.requestId && !known) {
         return job.status === "error"
-            ? `It failed before an engine took it: ${sentence(job.cause ?? "no cause saved")}${stored}`
+            ? `It failed, and we never saved an engine's id for it: ${sentence(job.cause ?? "no cause saved")}${stored}`
             : `No engine has been asked yet: look at media/prepare-requested and transcription/requested in Inngest.${stored}`;
     }
 

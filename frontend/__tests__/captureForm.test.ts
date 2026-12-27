@@ -35,13 +35,13 @@ test('after an upload with Speechmatics, a recording starts with Deepgram and th
 })
 
 test('or with the options last recorded with', () => {
-  saveRecordingPreferences(soniox, soniox)
+  saveRecordingPreferences(soniox)
   saveTranscriptionPreferences(speechmatics)
   expect(open().current.recordingOptions).toEqual(soniox)
 })
 
 test('defaults from Settings come before what was last recorded with', () => {
-  saveRecordingPreferences(soniox, soniox)
+  saveRecordingPreferences(soniox)
   expect(open(speechmatics).current.recordingOptions).toEqual({ ...speechmatics, engine: 'deepgram' })
 })
 
@@ -52,7 +52,7 @@ test('changing and starting that recording leaves the upload choice as it was', 
   expect(form.current.recordingOptions).toEqual(soniox)
   expect(form.current.transcriptionOptions).toEqual(speechmatics)
 
-  saveRecordingPreferences(form.current.recordingOptions, form.current.transcriptionOptions)
+  saveRecordingPreferences(form.current.recordingOptions)
   expect(readTranscriptionPreferences()).toEqual(speechmatics)
   expect(open().current.recordingOptions).toEqual(soniox)
 })
@@ -61,7 +61,31 @@ test('an engine picked for an upload but never used does not hold back what was 
   const form = open()
   act(() => form.current.setTranscriptionOptions(speechmatics))
   act(() => form.current.setRecordingOptions(soniox))
-  saveRecordingPreferences(form.current.recordingOptions, form.current.transcriptionOptions)
+  saveRecordingPreferences(form.current.recordingOptions)
   const next = open().current
   expect([next.transcriptionOptions, next.recordingOptions]).toEqual([soniox, soniox])
+})
+
+test('what was chosen for the recording stays when the upload\'s engine is changed after it', () => {
+  const form = open()
+  act(() => form.current.setRecordingOptions(soniox))
+  act(() => form.current.setTranscriptionOptions(speechmatics))
+  expect(form.current.recordingOptions).toEqual(soniox)
+  act(() => form.current.setTranscriptionOptions(DEFAULT_TRANSCRIPTION_OPTIONS))
+  expect(form.current.recordingOptions).toEqual(soniox)
+})
+
+test('with nothing chosen for the recording, it follows the upload\'s language', () => {
+  const form = open()
+  act(() => form.current.setTranscriptionOptions(speechmatics))
+  act(() => form.current.setTranscriptionOptions({ ...speechmatics, language: 'it' }))
+  expect(form.current.recordingOptions).toMatchObject({ engine: 'deepgram', language: 'it' })
+})
+
+test('a recording made with the defaults from Settings leaves the last upload\'s choice as it was', () => {
+  saveTranscriptionPreferences(speechmatics)
+  const form = open(DEFAULT_TRANSCRIPTION_OPTIONS)
+  saveRecordingPreferences(form.current.recordingOptions)
+  // Remembering turned on again.
+  expect(open().current.transcriptionOptions).toEqual(speechmatics)
 })

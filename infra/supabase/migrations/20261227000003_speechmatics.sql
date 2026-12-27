@@ -28,8 +28,9 @@ ALTER TABLE public.transcripts
     OR engine = 'elevenlabs'
     OR (engine = 'speechmatics' AND model IS NULL)
   ),
-  -- It is offered for uploads only, whatever format a browser records in.
-  ADD CONSTRAINT transcripts_uploads_only CHECK (engine <> 'speechmatics' OR capture_source IS DISTINCT FROM 'recording');
+  -- It is offered for uploads only, whatever format a browser records in. A row
+  -- that doesn't say which it is, is refused too.
+  ADD CONSTRAINT transcripts_uploads_only CHECK (engine <> 'speechmatics' OR capture_source IS NOT DISTINCT FROM 'file');
 
 ALTER TABLE public.engine_copies_to_delete
   DROP CONSTRAINT engine_copies_to_delete_engine_check,

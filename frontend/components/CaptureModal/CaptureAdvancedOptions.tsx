@@ -116,7 +116,7 @@ export function fileFormatHint(options: TranscriptionOptions, file: { name: stri
   const { acceptedFormats } = capabilitiesOf(options)
   const format = file && statedFormat(file)
   if (!acceptedFormats || !format || isFormat(format, acceptedFormats)) return undefined
-  return `${TRANSCRIPTION_ENGINE_BRANDS[options.engine]} can't read ${formatLabel(format)}. We can convert most videos for it, but sound alone, such as a browser recording, needs another engine.`
+  return `${TRANSCRIPTION_ENGINE_BRANDS[options.engine]} can't read ${formatLabel(format)}. We convert most videos and some sound files first, but a recording made in a browser needs another engine.`
 }
 
 /** How many key terms are named before the rest are only counted. */

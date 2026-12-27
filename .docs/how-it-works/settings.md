@@ -29,7 +29,7 @@ A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming
 | --- | --- |
 | Date and time formats, text size, font, width, whether the last options are remembered, the default options and project, key terms, starting speed, J and L, following the audio | In this browser, separately for each account (`settings:<our user id>`) |
 | Theme, microphone | In this browser, for everyone who uses it, as before |
-| The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). What was last recorded with is kept apart, for when the last choice takes only uploads. Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
+| The options last used | In this browser, for everyone who uses it (`lib/capture/transcriptionPreferences.ts`). What was last recorded with is kept apart, for when the last choice takes only uploads; a recording never replaces such a choice. Kept up to date even while they aren't remembered, so turning that on again has something to go back to |
 
 `contracts/preferences.ts` holds the values and their defaults, and a value that can't be read falls back alone. `usePreferences` gives the defaults, with `ready` false, until it is known who is signed in.
 

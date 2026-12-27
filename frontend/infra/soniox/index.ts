@@ -15,6 +15,7 @@ import {
     type SonioxTranscription,
 } from "@/contracts/soniox";
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { engineAddress } from "@/infra/engine-address";
 import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
@@ -94,9 +95,10 @@ async function sonioxFetch(
     });
 }
 
+/** What it said, without any address: it can repeat the signed link to the audio. */
 async function describeFailure(response: Response): Promise<string> {
     const text = await response.text().catch(() => "");
-    return `Soniox API error: ${response.status} - ${text.slice(0, 500)}`;
+    return `Soniox API error: ${response.status} - ${withoutAddresses(text).slice(0, 500)}`;
 }
 
 /** Start a job. Its id, which the callback names again, becomes the job's request id. */

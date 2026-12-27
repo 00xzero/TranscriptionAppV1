@@ -16,7 +16,7 @@ import { TranscriptionEngineSchema, type TranscriptionEngine } from '@/contracts
 import { isReusedRequest } from '@/core/transcription/attempt'
 import { diagnose, withoutAddresses, type EngineReport } from '@/core/transcription/diagnosis'
 import { fetchAssemblyAITranscript } from '@/infra/assemblyai'
-import { fetchElevenLabsTranscript } from '@/infra/elevenlabs'
+import { hasElevenLabsTranscript } from '@/infra/elevenlabs'
 import { findLoggedRequest, listLoggedRequests, type LoggedRequest } from '@/infra/deepgram/request-log'
 import { EngineJobMissingError } from '@/infra/engine-errors'
 import { fetchSonioxTranscription } from '@/infra/soniox'
@@ -78,7 +78,9 @@ async function askEngine(engine: TranscriptionEngine, job: JobRow): Promise<Engi
         }
         if (!requestId) return { kind: 'unasked', why: 'we have no request id' }
         if (engine === 'elevenlabs') {
-            await fetchElevenLabsTranscript(requestId)
+            if (!(await hasElevenLabsTranscript(requestId))) {
+                return { kind: 'unasked', why: 'ElevenLabs answers the same for one still running, failed or deleted' }
+            }
             return { kind: 'known', status: 'completed', error: null, callback: { attempts: null, code: null, delivered: null } }
         }
         if (engine === 'speechmatics') {
@@ -102,11 +104,7 @@ async function askEngine(engine: TranscriptionEngine, job: JobRow): Promise<Engi
             callback: { attempts: null, code: code ?? null, delivered: null },
         }
     } catch (error) {
-        if (error instanceof EngineJobMissingError) {
-            return engine === 'elevenlabs'
-                ? { kind: 'unasked', why: 'ElevenLabs answers the same for one still running, failed or deleted' }
-                : { kind: 'unknown' }
-        }
+        if (error instanceof EngineJobMissingError) return { kind: 'unknown' }
         return { kind: 'unasked', why: messageOf(error) }
     }
 }

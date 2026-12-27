@@ -10,8 +10,8 @@ $$;
 CREATE FUNCTION pg_temp.accepted(p_engine text, p_model text, p_language text, p_speakers boolean, p_fillers boolean, p_mask boolean)
 RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
-  INSERT INTO public.transcripts (user_id, title, engine, model, language, detect_speakers, keep_filler_words, mask_profanity)
-  VALUES ('f1000000-0000-4000-8000-000000000001', 'Model', p_engine, p_model, p_language, p_speakers, p_fillers, p_mask);
+  INSERT INTO public.transcripts (user_id, title, engine, model, language, detect_speakers, keep_filler_words, mask_profanity, capture_source)
+  VALUES ('f1000000-0000-4000-8000-000000000001', 'Model', p_engine, p_model, p_language, p_speakers, p_fillers, p_mask, 'file');
   RETURN true;
 EXCEPTION WHEN check_violation THEN RETURN false;
 END;
@@ -84,9 +84,11 @@ EXCEPTION WHEN check_violation THEN RETURN false;
 END;
 $$;
 SELECT pg_temp.assert_true(
-  pg_temp.captured('speechmatics', 'file') AND pg_temp.captured('speechmatics', NULL) AND pg_temp.captured('elevenlabs', 'recording'),
+  pg_temp.captured('speechmatics', 'file') AND pg_temp.captured('elevenlabs', 'recording') AND pg_temp.captured('elevenlabs', NULL),
   'an upload with Speechmatics and a recording with another engine are accepted');
-SELECT pg_temp.assert_true(NOT pg_temp.captured('speechmatics', 'recording'), 'a recording with Speechmatics is refused');
+SELECT pg_temp.assert_true(
+  NOT pg_temp.captured('speechmatics', 'recording') AND NOT pg_temp.captured('speechmatics', NULL),
+  'with Speechmatics, a recording is refused, and so is a row that does not say what it is');
 
 ROLLBACK;
 SELECT 'transcription models smoke test passed' AS result;

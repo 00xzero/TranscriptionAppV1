@@ -40,9 +40,10 @@ export async function POST(request: NextRequest) {
             )
         }
 
-        // The database refuses it too, but could not say why.
+        // The database refuses it too, but could not say why. An engine for
+        // uploads only needs to be told that this is one.
         const { capture_source, transcription_options } = parsed.data
-        const refusal = capture_source === 'recording' ? recordingRefusal(resolveTranscriptionOptions(transcription_options)) : null
+        const refusal = capture_source !== 'file' ? recordingRefusal(resolveTranscriptionOptions(transcription_options)) : null
         if (refusal) return NextResponse.json({ error: refusal }, { status: 400 })
 
         const result = await createTranscript(supabase, user.id, parsed.data)

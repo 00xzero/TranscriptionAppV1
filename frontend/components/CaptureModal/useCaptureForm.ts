@@ -52,9 +52,11 @@ export function useCaptureForm({
   // but never used is dropped.
   const [transcriptionOptions, setTranscriptionOptions] = useState<TranscriptionOptions>(readTranscriptionPreferences)
   // A recording uses the same ones, unless their engine takes only uploads.
-  // Then it has its own: the last ones recorded with, and once changed, these.
+  // Then it has its own: those chosen for it here, or the last ones recorded
+  // with. Once it has its own, changing the upload's leaves them alone.
   const [lastRecorded, setLastRecorded] = useState(readRecordingPreferences)
   const [ownRecordingOptions, setOwnRecordingOptions] = useState<TranscriptionOptions | null>(null)
+  const [chosenForRecording, setChosenForRecording] = useState(false)
   const [optionsReadForOpen, setOptionsReadForOpen] = useState(isCaptureModalOpen)
   if (optionsReadForOpen !== isCaptureModalOpen) {
     // Set while rendering the opening, so its first frame already shows them.
@@ -63,6 +65,7 @@ export function useCaptureForm({
       setTranscriptionOptions(readTranscriptionPreferences())
       setLastRecorded(readRecordingPreferences())
       setOwnRecordingOptions(null)
+      setChosenForRecording(false)
     }
   }
   // After the last options are read, as defaults set in Settings replace them.
@@ -72,12 +75,18 @@ export function useCaptureForm({
     setStartingProjectId(defaultProjectId ?? null)
     if (defaultOptions) setTranscriptionOptions(defaultOptions)
   }
-  const sharesOptions = canRecordWith(transcriptionOptions)
-  const recordingOptions = sharesOptions
-    ? transcriptionOptions
-    // Defaults set in Settings come before what was last used.
-    : ownRecordingOptions ?? optionsForRecording(transcriptionOptions, defaultOptions ? null : lastRecorded)
-  const setRecordingOptions = sharesOptions ? setTranscriptionOptions : setOwnRecordingOptions
+  const sharesOptions = ownRecordingOptions === null && canRecordWith(transcriptionOptions)
+  // Defaults set in Settings come before what was last used.
+  const recordingOptions = ownRecordingOptions ?? optionsForRecording(transcriptionOptions, defaultOptions ? null : lastRecorded)
+  const setUploadOptions = (options: TranscriptionOptions) => {
+    if (sharesOptions && chosenForRecording && !canRecordWith(options)) setOwnRecordingOptions(transcriptionOptions)
+    setTranscriptionOptions(options)
+  }
+  const setRecordingOptions = (options: TranscriptionOptions) => {
+    setChosenForRecording(true)
+    if (sharesOptions) setTranscriptionOptions(options)
+    else setOwnRecordingOptions(options)
+  }
   const [fileError, setFileError] = useState<string | null>(null)
   const [titleSubmitBlocked, setTitleSubmitBlocked] = useState(false)
   // The destination the user picked. Undefined until they pick one, so the
@@ -219,7 +228,7 @@ export function useCaptureForm({
     handleAddTermClick,
     removeTerm,
     transcriptionOptions,
-    setTranscriptionOptions,
+    setTranscriptionOptions: setUploadOptions,
     recordingOptions,
     setRecordingOptions,
     isUploading,

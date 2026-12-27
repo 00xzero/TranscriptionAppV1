@@ -16,14 +16,14 @@ INSERT INTO public.app_users (id, workos_user_id) VALUES
   ('f1000000-0000-4000-8000-000000000001', 'user_f1000000000040008000000000000001');
 INSERT INTO public.projects (id, user_id, name) VALUES
   ('f2000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', 'P');
-INSERT INTO public.transcripts (id, user_id, project_id, title, engine, keep_filler_words) VALUES
-  ('f3000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', NULL, 'Soniox', 'soniox', false),
+INSERT INTO public.transcripts (id, user_id, project_id, title, engine, keep_filler_words, capture_source) VALUES
+  ('f3000000-0000-4000-8000-000000000001', 'f1000000-0000-4000-8000-000000000001', NULL, 'Soniox', 'soniox', false, 'file'),
   ('f3000000-0000-4000-8000-000000000002', 'f1000000-0000-4000-8000-000000000001',
-   'f2000000-0000-4000-8000-000000000001', 'AssemblyAI', 'assemblyai', true),
-  ('f3000000-0000-4000-8000-000000000003', 'f1000000-0000-4000-8000-000000000001', NULL, 'Deepgram', 'deepgram', true),
-  ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'Account', 'soniox', false),
-  ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'ElevenLabs', 'elevenlabs', true),
-  ('f3000000-0000-4000-8000-000000000006', 'f1000000-0000-4000-8000-000000000001', NULL, 'Speechmatics', 'speechmatics', true);
+   'f2000000-0000-4000-8000-000000000001', 'AssemblyAI', 'assemblyai', true, 'file'),
+  ('f3000000-0000-4000-8000-000000000003', 'f1000000-0000-4000-8000-000000000001', NULL, 'Deepgram', 'deepgram', true, 'file'),
+  ('f3000000-0000-4000-8000-000000000004', 'f1000000-0000-4000-8000-000000000001', NULL, 'Account', 'soniox', false, 'file'),
+  ('f3000000-0000-4000-8000-000000000005', 'f1000000-0000-4000-8000-000000000001', NULL, 'ElevenLabs', 'elevenlabs', true, 'file'),
+  ('f3000000-0000-4000-8000-000000000006', 'f1000000-0000-4000-8000-000000000001', NULL, 'Speechmatics', 'speechmatics', true, 'file');
 INSERT INTO public.jobs (transcript_id, status, engine_request_id) VALUES
   ('f3000000-0000-4000-8000-000000000001', 'error', 'smoke-s1'),
   ('f3000000-0000-4000-8000-000000000001', 'error', 'reused:f4000000-0000-4000-8000-000000000001'),

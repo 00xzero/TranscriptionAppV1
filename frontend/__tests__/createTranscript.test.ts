@@ -336,6 +336,14 @@ describe('POST /api/transcripts', () => {
     expect(transcripts.insertMock).not.toHaveBeenCalled()
   })
 
+  test('takes an upload with Speechmatics, but nothing that doesn\'t say it is one', async () => {
+    const transcription_options = { engine: 'speechmatics', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: false }
+    const transcripts = makeTranscriptTable({ insertResults: [{ data: makeRow(), error: null }] })
+    expect((await postTranscript(transcripts, { filename: 'audio.mp3', transcription_options })).status).toBe(400)
+    expect(transcripts.insertMock).not.toHaveBeenCalled()
+    expect((await postTranscript(transcripts, { filename: 'audio.mp3', capture_source: 'file', transcription_options })).status).toBe(200)
+  })
+
   test.each(['es', 'multi'])('records filler words off for %s, where Deepgram is never asked for them', async (language) => {
     const transcripts = makeTranscriptTable({
       insertResults: [{ data: makeRow(), error: null }],

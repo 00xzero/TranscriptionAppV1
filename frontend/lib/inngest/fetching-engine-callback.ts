@@ -107,7 +107,10 @@ export function createFetchingEngineCallback(source: FetchingEngine) {
                 }));
             }
 
-            if (!FORGET_WHEN.has(state)) {
+            // Failed here before, as when the answer to that write was lost or our
+            // time limit came first. Failed there too, so it holds no result.
+            const failedOnBothSides = state === "failed" && status === "error" && keepsFailedJobs;
+            if (!FORGET_WHEN.has(state) && !failedOnBothSides) {
                 console.log(`[inngest] ${brand} callback ${requestId} for job ${jobId} changes nothing (${state}); keeping ${brand}'s copy`);
                 return { status: "stale", transcriptId, jobId };
             }

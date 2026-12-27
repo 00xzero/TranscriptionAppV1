@@ -16,7 +16,7 @@ import {
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
 import type { Attempt, EngineCallback } from '@/core/transcription/attempt'
-import { causeToKeep } from '@/core/transcription/diagnosis'
+import { causeToKeep, withoutAddresses } from '@/core/transcription/diagnosis'
 import { readAttempt } from '@/lib/transcription/attempt.server'
 
 /**
@@ -251,6 +251,6 @@ export async function recordFailedEvent(supabase: DbClient, event: {
 }): Promise<void> {
     const { error } = await supabase
         .from('failed_events')
-        .insert({ ...event, error_message: event.error_message.slice(0, 1000) })
+        .insert({ ...event, error_message: withoutAddresses(event.error_message).slice(0, 1000) })
     if (error) console.error(`[engine-results] Failed to record ${event.event_name}:`, error)
 }

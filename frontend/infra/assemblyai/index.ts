@@ -14,6 +14,7 @@ import {
     type AssemblyAITranscript,
 } from "@/contracts/assemblyai";
 import { TRANSCRIPTION_LANGUAGES, type TranscriptionOptions } from "@/contracts/transcription-options";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { storedFillerWords } from "@/core/transcription/engines/capabilities";
 import { EngineJobMissingError } from "@/infra/engine-errors";
 import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_RESULT_TIMEOUT_MS } from "@/infra/engine-timeouts";
@@ -98,9 +99,10 @@ async function assemblyAIFetch(
     });
 }
 
+/** What it said, without any address: it can repeat the signed link to the audio. */
 async function describeFailure(response: Response): Promise<string> {
     const text = await response.text().catch(() => "");
-    return `AssemblyAI API error: ${response.status} - ${text.slice(0, 500)}`;
+    return `AssemblyAI API error: ${response.status} - ${withoutAddresses(text).slice(0, 500)}`;
 }
 
 /** A transcript AssemblyAI no longer knows answers 400 "not found"; any other 400 is a real refusal. */

@@ -43,11 +43,11 @@ export const saveTranscriptionPreferences = (options: TranscriptionOptions) => s
 export const readRecordingPreferences = () => readOptions(RECORDING_PREFERENCES_KEY)
 
 /**
- * After a recording has begun. Uploads start with these options too, unless
- * their choice is of an engine that can't record: that one stays. One picked
- * here but never used is no choice, so the saved one counts as well.
+ * After a recording has begun. Uploads start with these options too, unless the
+ * last upload was with an engine that can't record: that choice stays, whatever
+ * was picked since but never used.
  */
-export function saveRecordingPreferences(recorded: TranscriptionOptions, uploadOptions: TranscriptionOptions): void {
+export function saveRecordingPreferences(recorded: TranscriptionOptions): void {
   saveOptions(RECORDING_PREFERENCES_KEY, recorded)
-  if (canRecordWith(uploadOptions) || canRecordWith(readTranscriptionPreferences())) saveTranscriptionPreferences(recorded)
+  if (canRecordWith(readTranscriptionPreferences())) saveTranscriptionPreferences(recorded)
 }

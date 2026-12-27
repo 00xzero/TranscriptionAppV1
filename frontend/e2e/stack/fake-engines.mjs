@@ -207,14 +207,16 @@ export function fakeEngines() {
       if ((model === 'melia-1') !== (language === 'multi')) return refuse(`Languagepack '${language}' is not supported`)
       if (model === 'melia-1' && terms.some(({ content }) => content.split(/\s+/).some((word) => [...word].length > 32))) return refuse('transcription_config.additional_vocab: each word can be at most 32 characters')
       const [{ url: address, auth_headers: [auth] }] = config.notification_config
-      const job = await start('speechmatics', model, config.fetch_data.url, (made) => ({
-        // Read as it is sent, once it is known how the job ended.
-        get url() { return `${address}&id=${made.id}&status=${made.status === 'error' ? 'error' : 'success'}` },
-        headers: { authorization: auth.replace(/^Authorization: /, '') },
-        body: () => null,
-      }))
+      const job = await start('speechmatics', model, config.fetch_data.url, (made) => {
+        made.config = config
+        return {
+          // Read as it is sent, once it is known how the job ended.
+          get url() { return `${address}&id=${made.id}&status=${made.status === 'error' ? 'error' : 'success'}` },
+          headers: { authorization: auth.replace(/^Authorization: /, '') },
+          body: () => null,
+        }
+      })
       if (!job) return refuse('Invalid audio.')
-      job.config = config
       return [201, { id: job.id }]
     }
     const job = kept(id)

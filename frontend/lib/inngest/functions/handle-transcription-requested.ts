@@ -12,6 +12,7 @@ import { NonRetriableError } from "inngest";
 import { inngest, sendInngestEvent } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { transitionJob } from "@/lib/transcription/transition";
+import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { classifyStartError } from "@/core/transcription/errors";
 import { getMediaUrlForEngine } from "@/infra/supabase/storage";
 import { transcriptionRequestedTrigger } from "@/lib/inngest/events";
@@ -66,7 +67,8 @@ export const handleTranscriptionRequested = inngest.createFunction(
             // When retries are exhausted, emit failure event
             const originalEvent = event.data.event;
             const { transcriptId, jobId } = originalEvent.data;
-            const errorMessage = error.message || String(error);
+            // Before it is logged, sent or saved: it can repeat the signed link to the audio.
+            const errorMessage = withoutAddresses(error.message || String(error));
 
             console.error(`[inngest] Transcription request failed for transcript ${transcriptId}:`, errorMessage);
 
