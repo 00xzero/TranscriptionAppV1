@@ -11,6 +11,13 @@ test('a failed transcription says so in our words, and starting it again works',
   await expect(why.getByText(/couldn.t read the sound in this file/)).toBeVisible()
   await expect(why.getByText(/Bad Request/)).toHaveCount(0)
 
+  // A press outside closes the box and nothing more: on a phone it lands on a row.
+  const { x, y } = (await page.getByRole('link', { name: 'People' }).boundingBox())!
+  await page.mouse.click(x + 5, y + 5)
+  await expect(why).toBeHidden()
+  await expect(page).toHaveURL(/\/transcripts$/)
+
+  await openFailure(page, 'Second try')
   await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'Second try')
   await openTranscript(page, id)

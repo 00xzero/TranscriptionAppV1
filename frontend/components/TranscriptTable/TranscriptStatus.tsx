@@ -66,8 +66,9 @@ function Failed({ transcript, title, onStart }: Omit<StatusProps, 'starting'>) {
   const trigger = useRef<HTMLButtonElement>(null)
   // Set by Retry: where the box gives focus to as it goes, with its own button.
   const focusNext = useRef<HTMLElement | null>(null)
+  // Modal: a tap outside only closes it. On a phone that tap lands on a row, and would open it.
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <button
           ref={trigger}

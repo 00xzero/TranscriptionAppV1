@@ -129,7 +129,8 @@ function TagsCell({ tags, max, title }: { tags: readonly Tag[]; max: number; tit
     <span className="flex min-w-0 items-center gap-1">
       {tags.slice(0, max).map((tag) => <TagChip key={tag.id} tag={tag} size="sm" className="shrink" />)}
       {more.length > 0 && (
-        <Popover>
+        // Modal, as the Failed box is: a tap outside doesn't open the row under it.
+        <Popover modal>
           <PopoverTrigger asChild>
             <button
               type="button"
