@@ -44,7 +44,7 @@ const item: NavItem = {
 
 type Options = {
   collapsed?: boolean
-  projectData?: Partial<Omit<ReturnType<typeof projectProviderData>, 'projectError'>> & { projectError?: Error }
+  projectData?: Partial<Omit<ReturnType<typeof projectProviderData>, 'projectError'>> & { projectError?: Error | null }
   transcriptData?: Partial<ReturnType<typeof transcriptProviderData>>
 }
 
@@ -63,7 +63,7 @@ function setup(pathname: string, { collapsed = false, projectData, transcriptDat
 /** A phone's width, where the sidebar is icons only. */
 function onPhone() {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === '(max-width: 767px)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    matches: query === 'not all and (min-width: 48rem)', addEventListener: vi.fn(), removeEventListener: vi.fn(),
   }))
 }
 
@@ -92,6 +92,15 @@ describe('the tree under Projects', () => {
     expect(names()).toEqual(['Unfiled', 'Client Research', 'Discovery Calls', 'User Interviews', 'Podcast Episodes'])
     expect(link(/User Interviews/)).toHaveAttribute('aria-current', 'page')
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(1)
+  })
+
+  test('stops indenting before a name has no room left', () => {
+    const chain = Array.from({ length: 12 }, (_, n) =>
+      makeProject({ id: `p${n}`, name: `Level ${n}`, parent_id: n ? `p${n - 1}` : null }))
+    setup('/projects/p11', { projectData: projectProviderData(chain) })
+    const indent = (name: RegExp) => link(name).closest('li')!.style.paddingLeft
+    expect(indent(/Level 4/)).toBe('64px')
+    expect(indent(/Level 11/)).toBe(indent(/Level 5/))
   })
 
   test('marks Unfiled when it is the page', () => {
@@ -195,6 +204,7 @@ describe('where there is only room for the icon', () => {
 
     await user.click(button('Projects'))
     const panel = screen.getByRole('dialog', { name: 'Projects' })
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(1)
     expect(names()).toEqual(['Unfiled', 'Client Research', 'Discovery Calls', 'User Interviews', 'Podcast Episodes'])
     expect(within(panel).getByRole('link', { name: 'All projects' })).toHaveAttribute('href', '/projects')
 

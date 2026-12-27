@@ -18,7 +18,7 @@ import {
   NavRowContent,
   type NavItem,
 } from '@/components/SidebarRow'
-import { branchTotals, transcriptsInProject } from '@/core/projects/tree'
+import { branchTotals } from '@/core/projects/tree'
 import { SIDEBAR_PROJECTS_OPEN_KEY } from '@/lib/constants'
 import { useMediaQuery } from '@/lib/hooks/useMediaQuery'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
@@ -29,6 +29,8 @@ import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { cn } from '@/lib/utils'
 
 const INDENT_PX = 16
+// Deeper than this, a row would have no room left for its name.
+const MAX_INDENTS = 5
 // Taller where a finger does the pointing.
 const ROW = 'flex h-8 items-center rounded-sm pr-2 text-[13px] transition-colors pointer-coarse:h-10'
 const ROW_LINK = 'flex h-full min-w-0 flex-1 items-center gap-2 rounded-sm pr-1'
@@ -69,7 +71,7 @@ const ProjectTreeRow = memo(function ProjectTreeRow({ id, name, depth, count, fo
   const FolderIcon = active ? FolderOpen : Folder
   const Chevron = folder === 'open' ? ChevronDown : ChevronRight
   return (
-    <li className={rowClass(active)} style={{ paddingLeft: `${depth * INDENT_PX}px` }} data-active={active || undefined}>
+    <li className={rowClass(active)} style={{ paddingLeft: `${Math.min(depth, MAX_INDENTS) * INDENT_PX}px` }} data-active={active || undefined}>
       {folder ? (
         <button
           type="button"
@@ -107,7 +109,7 @@ function useSidebarTree(pathname: string) {
   const atUnfiled = pathname === '/unfiled'
   const view = useProjectTreeView(tree, activeId)
   const totals = useMemo(() => branchTotals(tree, transcripts), [tree, transcripts])
-  const unfiled = useMemo(() => transcriptsInProject(transcripts, null).length, [transcripts])
+  const unfiled = useMemo(() => transcripts.filter((transcript) => transcript.project_id === null).length, [transcripts])
   // A list that never loaded isn't an empty one; one that has keeps its rows.
   const counted = !transcriptsLoading && !(transcriptError && transcripts.length === 0)
 
@@ -282,7 +284,8 @@ export function SidebarProjects({ item, pathname, isCollapsed, labelClass }: {
   labelClass: string
 }) {
   const view = useSidebarTree(pathname)
-  const isPhone = useMediaQuery('(max-width: 767px)')
+  // The very width `md:` turns on, which is where the sidebar itself becomes icons only.
+  const isPhone = useMediaQuery('not all and (min-width: 48rem)')
   const shape = isPhone ? 'drawer' : isCollapsed ? 'popover' : 'tree'
   const [treeOpen, setTreeOpen] = useState(readOpen)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -381,7 +384,7 @@ export function SidebarProjects({ item, pathname, isCollapsed, labelClass }: {
     <button
       type="button"
       aria-label={item.label}
-      aria-current={at ? 'true' : undefined}
+      aria-current={at && !(panelOpen && view.marksPage) ? 'true' : undefined}
       className={cn(NAV_ROW, NAV_ROW_MOTION, NAV_ROW_FOCUS, 'active:scale-[0.98]', at ? NAV_ROW_ACTIVE : NAV_ROW_IDLE)}
     >
       <NavRowContent item={item} hidden labelClass={labelClass} />
