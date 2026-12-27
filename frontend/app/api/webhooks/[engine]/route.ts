@@ -1,6 +1,6 @@
 /**
  * The callback route of every engine whose result is fetched (Soniox,
- * AssemblyAI). Deepgram's callback brings the whole result, so it has a route
+ * AssemblyAI, ElevenLabs). Deepgram's callback brings the whole result, so it has a route
  * of its own beside this one.
  *
  * What differs between engines, how a callback proves it is genuine and where
@@ -17,6 +17,9 @@ import type { ReceivedCallback } from "@/core/transcription/engines/types";
 import { sendInngestEvent } from "@/infra/inngest/client";
 import { recordCallbackTrouble } from "@/lib/transcription/callback-trouble.server";
 import { fetchingEngines } from "@/lib/transcription/engines.server";
+
+/** An engine's reason for a failure is a sentence; an event is no place for more. */
+const MAX_REASON = 1000;
 
 async function receive(request: NextRequest): Promise<ReceivedCallback> {
   const rawBody = await request.text();
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // A body or address that is wrong now is wrong on every retry.
   const contents = callback.read(received);
-  const { requestId, status } = contents;
+  const { requestId, status, reason } = contents;
   const { data: transcriptId } = UuidSchema.safeParse(contents.transcriptId);
   const { data: jobId } = UuidSchema.safeParse(contents.jobId);
   if (!transcriptId || !jobId || !requestId || !status) {
@@ -66,7 +69,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       name: `${engine}/callback`,
       // A redelivery of the same callback becomes the same event.
       id: `${engine}-callback:${requestId}:${status}`,
-      data: { transcriptId, jobId, requestId, status },
+      data: { transcriptId, jobId, requestId, status, ...(reason ? { reason: reason.slice(0, MAX_REASON) } : {}) },
     });
   } catch (error) {
     // An engine retries a callback that is not acknowledged.

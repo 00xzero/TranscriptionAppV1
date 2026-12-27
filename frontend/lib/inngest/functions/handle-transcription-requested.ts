@@ -44,7 +44,7 @@ const CHECK_WAITS = ["15s", "30s", "1m", "2m"] as const;
 
 type StartResult =
     | { skipped: true }
-    | { skipped: false; requestId: string }
+    | { skipped: false; requestId: string; failureId?: string }
     /** A check failed. `starts` is how many starts may have reached the engine so far. */
     | { notReady: string; starts: number };
 
@@ -177,7 +177,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
                     keyTerms,
                     options: transcription,
                 });
-                if (response.requestId !== null) return { skipped: false, requestId: response.requestId };
+                if (response.requestId !== null) return { skipped: false, requestId: response.requestId, failureId: response.failureId };
                 failure = response.error;
             } catch (error) {
                 failure = error instanceof Error ? error.message : String(error);
@@ -212,6 +212,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
                 to: "processing",
                 extraJobFields: {
                     engine_request_id: result.requestId,
+                    ...(result.failureId ? { engine_failure_id: result.failureId } : {}),
                     started_at: new Date().toISOString(),
                 },
                 context: "handleTranscriptionRequested",

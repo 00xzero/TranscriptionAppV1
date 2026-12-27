@@ -14,6 +14,7 @@ import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 const mockUpload = vi.fn()
 const mockSoniox = { transcription: vi.fn(), transcript: vi.fn(), forget: vi.fn() }
+const mockEleven = { transcript: vi.fn(), forget: vi.fn() }
 const mockAssembly = { transcript: vi.fn(), forget: vi.fn() }
 
 vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
@@ -33,9 +34,17 @@ vi.mock('@/infra/assemblyai', () => ({
   deleteAssemblyAITranscript: (...a: unknown[]) => mockAssembly.forget(...a),
 }))
 
+vi.mock('@/infra/elevenlabs', () => ({
+  startElevenLabsTranscription: vi.fn(),
+  fetchElevenLabsTranscript: (...a: unknown[]) => mockEleven.transcript(...a),
+  deleteElevenLabsTranscript: (...a: unknown[]) => mockEleven.forget(...a),
+}))
+
+import { EngineJobMissingError } from '@/infra/engine-errors'
 import type { FetchingEngineId } from '@/core/transcription/engines/types'
 import { onFetchingEngineCallbackFailure } from '@/lib/inngest/fetching-engine-callback'
 import { handleFetchingEngineCallbacks } from '@/lib/inngest/functions'
+import { getFetchingEngine } from '@/lib/transcription/engines.server'
 
 /** The handler that is served for this engine. */
 const handlerOf = (engine: FetchingEngineId) => handleFetchingEngineCallbacks.find(({ opts }) => opts.id === `handle-${engine}-callback`)!
@@ -51,13 +60,14 @@ const handOff = { name: 'transcription/webhook', id: `transcription-webhook:${jo
 const sonioxJob = { id: requestId, status: 'completed', model: 'stt-async-v5' }
 const sonioxText = { id: requestId, text: 'Hello.', tokens: [] }
 const assemblyText = { id: requestId, status: 'completed', text: 'Hello.', words: [] }
+const elevenText = { transcription_id: requestId, text: 'Hello.', words: [] }
 const unreadable = (brand: string) =>
   `${brand} couldn't read the sound in this file. Check that it plays, or convert it to MP3 or M4A and upload it again.`
 
 const ENGINES = {
   soniox: {
     fn: handlerOf('soniox'),
-    onFailure: onFetchingEngineCallbackFailure('soniox'),
+    onFailure: onFetchingEngineCallbackFailure(getFetchingEngine('soniox')),
     forget: mockSoniox.forget,
     fetches: [mockSoniox.transcription, mockSoniox.transcript],
     stored: JSON.stringify({ transcription: sonioxJob, transcript: sonioxText }),
@@ -70,7 +80,7 @@ const ENGINES = {
   },
   assemblyai: {
     fn: handlerOf('assemblyai'),
-    onFailure: onFetchingEngineCallbackFailure('assemblyai'),
+    onFailure: onFetchingEngineCallbackFailure(getFetchingEngine('assemblyai')),
     forget: mockAssembly.forget,
     fetches: [mockAssembly.transcript],
     stored: JSON.stringify(assemblyText),
@@ -103,6 +113,7 @@ beforeEach(() => {
   mockSoniox.transcription.mockResolvedValue({ raw: sonioxJob, transcription: sonioxJob })
   mockSoniox.transcript.mockResolvedValue({ raw: sonioxText, transcript: sonioxText })
   mockAssembly.transcript.mockResolvedValue({ raw: assemblyText, transcript: assemblyText })
+  mockEleven.transcript.mockResolvedValue({ raw: elevenText, transcript: elevenText })
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -137,7 +148,8 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
     expect(result).toEqual({ status: 'completed', transcriptId, jobId })
   })
 
-  test('its result makes the copies of earlier failed attempts useless, so they are queued for deletion', async () => {
+  test('its result makes the copies of earlier failed attempts useless, so they are queued for deletion, also when its own can\'t be deleted', async () => {
+    engine.forget.mockRejectedValue(new Error('503'))
     mockAdmin.db.rows('jobs').push({ id: 'given-up', transcript_id: transcriptId, status: 'error', engine_request_id: 'engine-job-0' })
     await run()
     expect(mockAdmin.db.rows('engine_copies_to_delete')).toEqual([expect.objectContaining({ engine: name, request_id: 'engine-job-0' })])
@@ -333,6 +345,96 @@ describe.each(['soniox', 'assemblyai'] as const)('%s callback', (name) => {
   })
 })
 
+/**
+ * ElevenLabs differs in two ways: a failure names another id than the one its
+ * transcript is fetched and deleted by, and it can't say whether a transcript
+ * is gone or still being made.
+ */
+describe('elevenlabs callback', () => {
+  const failureId = 'failure-1'
+  const copies = () => mockAdmin.db.rows('engine_copies_to_delete')
+  const run = (data: object) => new InngestTestEngine({ function: handlerOf('elevenlabs') }).execute({
+    events: [{ name: 'elevenlabs/callback', data: { ...callback, status: 'completed', ...data } }],
+    steps: [{ id: 'hand-off', handler: () => undefined }],
+  })
+  const failure = { requestId: failureId, status: 'error', reason: 'Unsupported audio.' }
+
+  beforeEach(() => { setup({ engine_failure_id: failureId }) })
+
+  test('a completed transcript is stored as it came, linked, and deleted there', async () => {
+    const { result } = await run({})
+    expect(mockUpload).toHaveBeenCalledWith(expect.anything(), key, JSON.stringify(elevenText))
+    expect(job().result_object_key).toBe(key)
+    expect(mockEleven.forget).toHaveBeenCalledWith(requestId)
+    expect(copies()).toEqual([])
+    expect(result).toEqual({ status: 'completed', transcriptId, jobId })
+  })
+
+  test('a failure fails the job that has its id, with the reason it brought; there is nothing to delete', async () => {
+    const { result } = await run(failure)
+    expect(job()).toMatchObject({
+      status: 'error', engine_request_id: requestId,
+      error_message: unreadable('ElevenLabs'), error_detail: JSON.stringify({ error_message: 'Unsupported audio.' }),
+    })
+    expect(mockEleven.transcript).not.toHaveBeenCalled()
+    expect(mockEleven.forget).not.toHaveBeenCalled()
+    expect(copies()).toEqual([])
+    expect(result).toEqual({ status: 'error', transcriptId, jobId })
+  })
+
+  test('the failure of another start of the same job leaves the running one alone', async () => {
+    const before = { ...job() }
+    const { result } = await run({ ...failure, requestId: 'failure-of-a-lost-start' })
+    expect(job()).toEqual(before)
+    expect(mockEleven.forget).not.toHaveBeenCalled()
+    expect(copies()).toEqual([])
+    expect(result).toEqual({ status: 'stale', transcriptId, jobId })
+  })
+
+  test('a transcript deleted here while it was being made is deleted there when it is done', async () => {
+    setup(null)
+    await run({})
+    expect(mockEleven.transcript).not.toHaveBeenCalled()
+    expect(mockEleven.forget).toHaveBeenCalledWith(requestId)
+  })
+
+  test('told there is nothing to delete, it does not believe it, and the copy is looked for again later', async () => {
+    mockEleven.forget.mockRejectedValue(new EngineJobMissingError('404'))
+    const { error } = await run({})
+    expect(error).toBeUndefined()
+    expect(copies()).toEqual([expect.objectContaining({ engine: 'elevenlabs', request_id: requestId })])
+  })
+
+  test('any other refusal to delete is tried again', async () => {
+    mockEleven.forget.mockRejectedValue(new Error('503'))
+    expect((await run({})).error).toBeTruthy()
+    expect(copies()).toEqual([])
+  })
+
+  // The id a failure names is no id to delete by.
+  test.each([
+    ['a finished job', { status: 'completed' }],
+    ['another request\'s job', { engine_request_id: 'another-request', engine_failure_id: 'another-failure' }],
+  ])('out of retries over a failure, for %s, it queues nothing', async (_label, state) => {
+    setup({ engine_failure_id: failureId, ...state })
+    const giveUp = (data: object) => onFetchingEngineCallbackFailure(getFetchingEngine('elevenlabs'))({
+      event: { data: { event: { data: { ...callback, status: 'completed', ...data } as never } } }, error: new Error('down'),
+    })
+    await giveUp(failure)
+    expect(copies()).toEqual([])
+    // Over a completed transcript there is a copy, under the right id.
+    await giveUp({})
+    expect(copies()).toEqual([expect.objectContaining({ engine: 'elevenlabs', request_id: requestId })])
+  })
+
+  test('out of retries over a failure, the running job is failed all the same', async () => {
+    await onFetchingEngineCallbackFailure(getFetchingEngine('elevenlabs'))({
+      event: { data: { event: { data: { ...callback, requestId: failureId, status: 'error' } } } }, error: new Error('down'),
+    })
+    expect(job()).toMatchObject({ status: 'error', error_detail: 'down' })
+  })
+})
+
 // Inngest knows a run by these names. Changing one lets a run caught mid-deploy
 // repeat what it did, or leaves its event with nobody to handle it.
 test('the names of what is deployed stay as they are', async () => {
@@ -358,8 +460,9 @@ test('the names of what is deployed stay as they are', async () => {
     names.push([fn.opts.id, event.name, [...steps]])
   }
   expect(names).toEqual([
-    ['handle-soniox-callback', 'soniox/callback', ['check', 'store-result', 'forget-at-soniox', 'queue-earlier-copies', 'record-failure']],
-    ['handle-assemblyai-callback', 'assemblyai/callback', ['check', 'store-result', 'forget-at-assemblyai', 'queue-earlier-copies', 'record-failure']],
+    ['handle-soniox-callback', 'soniox/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-soniox', 'record-failure']],
+    ['handle-assemblyai-callback', 'assemblyai/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-assemblyai', 'record-failure']],
+    ['handle-elevenlabs-callback', 'elevenlabs/callback', ['check', 'store-result', 'queue-earlier-copies', 'forget-at-elevenlabs', 'record-failure']],
   ])
 })
 

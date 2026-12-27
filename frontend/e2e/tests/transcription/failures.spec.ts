@@ -17,6 +17,21 @@ test('a failed transcription says so in our words, and starting it again works',
   expect(await account.engineJobs()).toHaveLength(2)
 })
 
+// Its callback about a failure names another id than the one we fetch and delete by.
+test('ElevenLabs says a job failed, and starting it again works', async ({ page, account }) => {
+  await account.engine('fail', 'complete')
+  await upload(page, 'Second engine try', undefined, 'ElevenLabs Scribe v3')
+  await transcriptId(account, 'Second engine try', 'error')
+
+  await page.goto('/transcripts')
+  const row = page.getByRole('listitem').filter({ hasText: 'Second engine try' })
+  await expect(row.getByText(/ElevenLabs couldn.t read the sound in this file/)).toBeVisible()
+  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  await transcriptId(account, 'Second engine try')
+  // The copy of the one that worked is deleted; the one that failed left none.
+  await expect.poll(() => account.engineJobs()).toMatchObject([{ status: 'error' }, { status: 'completed', deleted: true }])
+})
+
 test('an engine that turns the job down is asked again, then we say so', { tag: '@full' }, async ({ page, account }) => {
   test.setTimeout(300_000)
   await account.engine('refuse')

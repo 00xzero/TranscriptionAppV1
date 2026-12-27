@@ -4,7 +4,7 @@ Shared by every coding agent: Codex reads this file directly, and `CLAUDE.md` im
 
 ## Project
 
-A privacy-focused audio and video transcription web app: upload or record, transcribe with Deepgram, Soniox or AssemblyAI, then edit and export. Built with Next.js (App Router), React, WorkOS AuthKit (sign-in), Supabase (database, storage, realtime) and Inngest (background jobs). Serverless, designed for Vercel. All active code is in `frontend/`.
+A privacy-focused audio and video transcription web app: upload or record, transcribe with Deepgram, Soniox, AssemblyAI or ElevenLabs, then edit and export. Built with Next.js (App Router), React, WorkOS AuthKit (sign-in), Supabase (database, storage, realtime) and Inngest (background jobs). Serverless, designed for Vercel. All active code is in `frontend/`.
 
 **Status: in active development, building toward the MVP. No users and no production traffic.** Prefer the clean fix over the backwards-compatible one: migrations can be destructive, schemas can change shape, and old paths should be deleted rather than shimmed. Treat local accounts, test credentials and development services as non-production.
 

@@ -1195,6 +1195,39 @@ describe('CaptureModal advanced options', () => {
     expect(screen.getByText("Universal-2 takes 200 words of key terms in all, so the last 2 won't be used.")).toBeInTheDocument()
   })
 
+  test('with ElevenLabs, the key terms it can\'t take are named', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs' }
+    mockCaptureFormState.keyTerms = ['Harbourlight', 'Smith [Ltd]', 'one two three four five six']
+    renderModal()
+
+    expect(screen.getByText('ElevenLabs can\'t use "Smith [Ltd]" and "one two three four five six". It takes terms of up to 5 words and 50 characters, without < > { } [ ] \\')).toBeInTheDocument()
+  })
+
+  test('with ElevenLabs, many key terms it can\'t take are named up to five, and the rest counted', () => {
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs' }
+    mockCaptureFormState.keyTerms = Array.from({ length: 8 }, (_, i) => `[${i}]`)
+    renderModal()
+
+    expect(screen.getByText(/^ElevenLabs can't use "\[0\]", "\[1\]", "\[2\]", "\[3\]", "\[4\]" and 3 more\./)).toBeInTheDocument()
+  })
+
+  test.each([
+    ['en', 'Keep "um", "uh" and false starts like "I, I mean"', true],
+    ['ja', 'Always kept in Japanese with ElevenLabs', false],
+  ] as const)('with ElevenLabs in %s, filler words say what the choice does', async (language, hint, choice) => {
+    const user = userEventLib.setup()
+    mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'elevenlabs', language, keep_filler_words: false }
+    renderModal()
+
+    await user.click(screen.getByRole('button', { name: /advanced/i }))
+    expect(screen.getByText(hint)).toBeInTheDocument()
+    const fillers = screen.getByRole('switch', { name: 'Keep filler words' })
+    if (choice) expect(fillers).toBeEnabled()
+    else expect(fillers).toBeDisabled()
+    expect(fillers.getAttribute('aria-checked')).toBe(String(!choice))
+    expect(screen.getByText('Not available with ElevenLabs')).toBeInTheDocument()
+  })
+
   test('with Whisper, speakers and key terms say they are of no use', async () => {
     const user = userEventLib.setup()
     mockCaptureFormState.transcriptionOptions = { ...DEFAULT_TRANSCRIPTION_OPTIONS, model: 'whisper-large' }

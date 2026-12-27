@@ -48,4 +48,4 @@ Each write starts from what it reads in storage, so a tab that changes one setti
 
 ## The privacy text
 
-Every sentence in `PrivacySection.tsx` describes what the code does. Change them together with: `infra/deepgram/index.ts` (the opt-out), `infra/assemblyai/index.ts` (the EU address), `lib/inngest/functions/delete-engine-copies.ts` (deleting copies) and `lib/transcripts/delete.server.ts`. The lengths of time are the engines' own.
+Every sentence in `PrivacySection.tsx` describes what the code does. Change them together with: `infra/deepgram/index.ts` (the opt-out), `infra/assemblyai/index.ts` (the EU address), `infra/elevenlabs/index.ts` (the US servers), `lib/inngest/functions/delete-engine-copies.ts` (deleting copies) and `lib/transcripts/delete.server.ts`. The lengths of time are the engines' own.

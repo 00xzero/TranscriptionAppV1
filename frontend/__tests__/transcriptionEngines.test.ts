@@ -75,7 +75,7 @@ describe('transcription engines', () => {
   test('AssemblyAI takes up to ten hours', () => {
     expect(engineLengthRefusal({ engine: 'assemblyai' }, 10 * 3600)).toBeNull()
     expect(engineLengthRefusal({ engine: 'assemblyai' }, 10 * 3600 + 1)).toBe(
-      'AssemblyAI STT-3.7 accepts audio up to 10 h; this file is 10 h 1 min. Upload it again and choose Deepgram Nova-3.'
+      'AssemblyAI STT-3.7 accepts audio up to 10 h; this file is 10 h 1 min. Upload it again and choose Deepgram Nova-3 or ElevenLabs Scribe v3.'
     )
   })
 
@@ -152,10 +152,29 @@ describe('transcription engines', () => {
     })
   })
 
+  describe('ElevenLabs', () => {
+    const eleven = { engine: 'elevenlabs', language: 'en', detect_speakers: true, keep_filler_words: false, mask_profanity: true } as const
+
+    // One it would refuse makes it refuse the whole request.
+    test('is given only the key terms it takes', () => {
+      const good = ["O'Brien & Sons (UK), 50%", 'one two three four five', 'x'.repeat(50), '日本語', '😀'.repeat(50), `${'x'.repeat(24)}     ${'y'.repeat(25)}`]
+      const bad = ['one two three four five six', 'x'.repeat(51), '😀'.repeat(51), 'Smith [Ltd]', 'a<b', 'a>b', 'a{b', 'a}b', 'a\\b']
+      expect(keyTermsUsed(eleven, [bad[0], ...good, ...bad])).toEqual(good)
+      expect(keyTermsUsed({ ...eleven, engine: 'soniox' }, bad)).toEqual(bad)
+    })
+
+    test('leaves out fillers when asked, except in Japanese, and never masks', () => {
+      expect(storedFillerWords(eleven)).toBe(false)
+      expect(storedFillerWords({ ...eleven, keep_filler_words: true, language: 'multi' })).toBe(true)
+      expect(storedFillerWords({ ...eleven, language: 'ja' })).toBe(true)
+      expect(storedProfanityMasking(eleven)).toBe(false)
+    })
+  })
+
   test('Soniox refuses audio over five hours, with the length in words', () => {
     expect(engineLengthRefusal({ engine: 'soniox' }, 5 * 3600)).toBeNull()
     expect(engineLengthRefusal({ engine: 'soniox' }, 5 * 3600 + 1)).toBe(
-      'Soniox v6 accepts audio up to 5 h; this file is 5 h 1 min. Upload it again and choose Deepgram Nova-3 or AssemblyAI STT-3.7.'
+      'Soniox v6 accepts audio up to 5 h; this file is 5 h 1 min. Upload it again and choose Deepgram Nova-3, AssemblyAI STT-3.7 or ElevenLabs Scribe v3.'
     )
     expect(engineLengthRefusal({ engine: 'soniox' }, 6 * 3600 + 12 * 60 + 30)).toContain('this file is 6 h 13 min')
     expect(engineLengthRefusal({ engine: 'deepgram' }, 24 * 3600)).toBeNull()

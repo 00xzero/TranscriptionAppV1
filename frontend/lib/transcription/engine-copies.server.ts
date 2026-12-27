@@ -1,5 +1,5 @@
 /**
- * Copies of a transcript still held by Soniox or AssemblyAI that we have no
+ * Copies of a transcript still held by an engine that we have no
  * more use for. A row stays until the engine confirms its copy is gone
  * (lib/inngest/functions/delete-engine-copies.ts). Deleting a transcript queues
  * its jobs' copies too, by a database trigger.

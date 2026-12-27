@@ -26,8 +26,16 @@ type ChosenLanguage = Pick<TranscriptionOptions, "engine" | "model" | "language"
 
 /** The choices in the order they are listed: each engine, then its other models. */
 export const ENGINE_CHOICES: readonly EngineChoice[] = [
-    "deepgram", "nova-3-medical", "nova-3-pharma", "whisper-large", "soniox", "assemblyai", "universal-2",
+    "deepgram", "nova-3-medical", "nova-3-pharma", "whisper-large", "soniox", "assemblyai", "universal-2", "elevenlabs",
 ];
+
+/** What an engine asks of a single key term: one that breaks a rule makes it refuse the whole request. */
+export interface KeyTermRules {
+    maxWords: number;
+    maxCharacters: number;
+    /** Characters it refuses. */
+    forbidden: string;
+}
 
 export interface EngineCapabilities {
     /** Languages offered with it. Always English, which a choice falls back to. */
@@ -38,6 +46,8 @@ export interface EngineCapabilities {
     keyTermLanguages: readonly TranscriptionLanguage[];
     /** How many words its key terms may have in all, or null when we hold it to no such limit. */
     maxKeyTermWords: number | null;
+    /** What each key term must keep to beyond our own limits; left out when there is nothing. */
+    keyTermRules?: KeyTermRules;
     /** Languages in which keeping "um" and "uh" is the person's choice. */
     fillerWordLanguages: readonly TranscriptionLanguage[];
     /** Languages in which the engine keeps "um" and "uh" whatever it is asked. */
@@ -119,6 +129,20 @@ export const ENGINE_CAPABILITIES: Record<EngineChoice, EngineCapabilities> = {
         fillerWordLanguages: ["en"],
         fillerWordsAlwaysKeptLanguages: [],
     },
+    elevenlabs: {
+        languages: TRANSCRIPTION_LANGUAGES,
+        speakers: true,
+        keyTermLanguages: TRANSCRIPTION_LANGUAGES,
+        maxKeyTermWords: null,
+        keyTermRules: { maxWords: 5, maxCharacters: 50, forbidden: "<>{}[]\\" },
+        fillerWordLanguages: allBut("ja"),
+        // In Japanese it drops only some of them when asked to.
+        fillerWordsAlwaysKeptLanguages: ["ja"],
+        // It would write labels such as {VERY_OFFENSIVE_LANGUAGE_0} in their place.
+        profanityLanguages: [],
+        // Fifteen hours per file.
+        maxDurationSeconds: 15 * 3600,
+    },
 };
 
 /** The choice these options stand for. */
@@ -185,13 +209,27 @@ export function keyTermsApply(options: ChosenLanguage): boolean {
     return capabilitiesOf(options).keyTermLanguages.includes(options.language);
 }
 
-/** The key terms the engine is given: all it can use, or the first ones that fit. */
+const wordsIn = (term: string) => term.trim().split(/\s+/).length;
+
+function keepsTo(rules: KeyTermRules | undefined, term: string): boolean {
+    // Counted as ElevenLabs does: an emoji is one character, and so is any run of spaces.
+    const characters = [...term.trim().replace(/\s+/g, " ")].length;
+    return !rules || (
+        wordsIn(term) <= rules.maxWords
+        && characters <= rules.maxCharacters
+        && ![...rules.forbidden].some((character) => term.includes(character))
+    );
+}
+
+/** The key terms the engine is given: every one it takes, or the first ones that fit. */
 export function keyTermsUsed(options: ChosenLanguage, keyTerms: readonly string[]): string[] {
     if (!keyTermsApply(options)) return [];
-    const limit = capabilitiesOf(options).maxKeyTermWords ?? Infinity;
+    const { maxKeyTermWords, keyTermRules } = capabilitiesOf(options);
+    const taken = keyTerms.filter((term) => keepsTo(keyTermRules, term));
+    const limit = maxKeyTermWords ?? Infinity;
     let words = 0;
-    const firstOver = keyTerms.findIndex((term) => (words += term.trim().split(/\s+/).length) > limit);
-    return firstOver === -1 ? [...keyTerms] : keyTerms.slice(0, firstOver);
+    const firstOver = taken.findIndex((term) => (words += wordsIn(term)) > limit);
+    return firstOver === -1 ? taken : taken.slice(0, firstOver);
 }
 
 /** Whether the engine can mask swear words in this language. */
@@ -227,6 +265,8 @@ export function storedProfanityMasking(options: TranscriptionOptions): boolean {
     return options.mask_profanity && profanityMaskingApplies(options);
 }
 
+const orList = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
 function formatLength(totalMinutes: number): string {
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
@@ -246,7 +286,7 @@ export function engineLengthRefusal(options: ChosenEngine, durationSeconds: numb
         const otherLimit = ENGINE_CAPABILITIES[other].maxDurationSeconds;
         return otherLimit === null || durationSeconds <= otherLimit;
     }).map((other) => TRANSCRIPTION_ENGINE_LABELS[other]);
-    const advice = others.length > 0 ? ` Upload it again and choose ${others.join(" or ")}.` : "";
+    const advice = others.length > 0 ? ` Upload it again and choose ${orList.format(others)}.` : "";
     // The file's length rounds up, so it never reads as no longer than the limit.
     return `${choiceLabel(engineChoice(options))} accepts audio up to ${formatLength(limit / 60)}; this file is ${formatLength(Math.ceil(durationSeconds / 60))}.${advice}`;
 }

@@ -98,6 +98,19 @@ SELECT pg_temp.assert_sqlstate($sql$UPDATE public.jobs SET engine_request_id = '
   WHERE id = 'e4000000-0000-4000-8000-000000000002'$sql$, '23505');
 INSERT INTO public.jobs (transcript_id, status) VALUES
   ('e3000000-0000-4000-8000-000000000002', 'error'), ('e3000000-0000-4000-8000-000000000002', 'error');
+-- An engine that names its failures by another id has both saved in one write.
+INSERT INTO public.transcripts (id, user_id, title) VALUES
+  ('e3000000-0000-4000-8000-00000000000e', 'e1000000-0000-4000-8000-000000000001', 'T3');
+INSERT INTO public.jobs (id, transcript_id, status) VALUES
+  ('e4000000-0000-4000-8000-00000000000e', 'e3000000-0000-4000-8000-00000000000e', 'queued');
+SELECT pg_temp.assert_true(
+  public.transition_job_status('e4000000-0000-4000-8000-00000000000e', 'processing',
+    '{"engine_request_id": "request-e", "engine_failure_id": "failure-e"}'::jsonb) ->> 'outcome' = 'applied',
+  'a start may save a failure id');
+SELECT pg_temp.assert_true(
+  (SELECT engine_request_id = 'request-e' AND engine_failure_id = 'failure-e'
+   FROM public.jobs WHERE id = 'e4000000-0000-4000-8000-00000000000e'),
+  'both ids are saved');
 
 -- Each call is its own statement: a statement reads the rows as they were
 -- when it began, so it would not see the function's own update.

@@ -1,13 +1,13 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-/** The job that deletes queued copies at Soniox and AssemblyAI: an entry goes only once its copy has. */
+/** The job that deletes queued copies at the engines: an entry goes only once its copy has. */
 
 import { InngestTestEngine } from '@inngest/test'
 import { FakeAdmin } from './helpers/fakeAdmin'
 
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
-const mockForget = { soniox: vi.fn(), assemblyai: vi.fn() }
+const mockForget = { soniox: vi.fn(), assemblyai: vi.fn(), elevenlabs: vi.fn() }
 
 vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
 vi.mock('@/infra/soniox', () => ({
@@ -15,6 +15,10 @@ vi.mock('@/infra/soniox', () => ({
 vi.mock('@/infra/assemblyai', () => ({
   startAssemblyAITranscription: vi.fn(), fetchAssemblyAITranscript: vi.fn(), deleteAssemblyAITranscript: (...a: unknown[]) => mockForget.assemblyai(...a) }))
 
+vi.mock('@/infra/elevenlabs', () => ({
+  startElevenLabsTranscription: vi.fn(), fetchElevenLabsTranscript: vi.fn(), deleteElevenLabsTranscript: (...a: unknown[]) => mockForget.elevenlabs(...a) }))
+
+import { EngineJobMissingError } from '@/infra/engine-errors'
 import { deleteEngineCopies } from '@/lib/inngest/functions/delete-engine-copies'
 
 const HOUR = 60 * 60_000
@@ -66,6 +70,21 @@ test('a copy the engine would not delete stays, is tried once a run, and holds u
   const wait = Date.parse(left()[0].due_at as string) - Date.now()
   expect(wait).toBeGreaterThan(0.75 * HOUR)
   expect(wait).toBeLessThan(HOUR)
+})
+
+// ElevenLabs says so of one still being made too, which appears afterwards.
+test('a copy the engine says it does not have is looked for again until its job must have ended', async () => {
+  const queued = (id: string, hoursAgo: number) => ({ ...copy('elevenlabs', id), created_at: new Date(Date.now() - hoursAgo * HOUR).toISOString() })
+  mockAdmin.db.tables.engine_copies_to_delete = [queued('new', 1), queued('old', 25), queued('old but refused', 25), queued('there', 1)]
+  mockForget.elevenlabs.mockImplementation(async (id) => {
+    if (id === 'old but refused') throw new Error('503')
+    if (id !== 'there') throw new EngineJobMissingError('404')
+  })
+
+  await run()
+
+  const waits = Object.fromEntries(left().map((row) => [row.request_id, Math.round((Date.parse(row.due_at as string) - Date.now()) / HOUR)]))
+  expect(waits).toEqual({ new: 6, 'old but refused': 1 })
 })
 
 test('an entry that cannot be updated makes the run fail rather than go round for ever', async () => {
