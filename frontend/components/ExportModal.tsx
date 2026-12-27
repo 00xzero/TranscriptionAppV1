@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { countLabel } from '@/components/Projects/format'
-import { listTickBox } from '@/components/TranscriptTable/SelectionBar'
+import { TitleList } from '@/components/TitleList'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -10,7 +10,7 @@ import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import type { Transcript } from '@/contracts/db'
 import { downloadFile } from '@/lib/downloadFile'
 import { fetchExports, packExports, SignedOutError, type ExportFormat, type SkipReason } from '@/lib/exports/files'
-import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { focusableInList } from '@/lib/transcripts/focusableInList'
 import type { ExportRequest } from '@/lib/transcripts/useTranscriptActions'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +23,7 @@ const FORMATS: { value: ExportFormat; label: string; description: string }[] = [
 const NOT_READY: Record<Exclude<Transcript['status'], 'completed'>, string> = {
   created: 'Not started', queued: 'Queued', processing: 'Transcribing', error: 'Failed',
 }
-const SKIPPED: Record<SkipReason, string> = { unfinished: 'Not finished', gone: 'No longer exists' }
+const SKIPPED: Record<SkipReason, string> = { unfinished: 'Not finished', deleting: 'Being deleted', gone: 'No longer exists' }
 /** Long enough to read that it worked. */
 const CLOSE_AFTER_MS = 1500
 
@@ -39,7 +39,7 @@ export default function ExportModal({ request, onClose }: {
   // The last one stays while the dialog fades out, and each has a form of its own.
   const [opened, setOpened] = useState({ request, count: 0 })
   if (request && request !== opened.request) setOpened({ request, count: opened.count + 1 })
-  const { captureFocus, restoreFocus } = useDialogFocusRestore(listTickBox)
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(focusableInList)
   /** Stops the export under way. Here, not in the form, which stays a moment longer than the dialog is open. */
   const runningRef = useRef<AbortController | null>(null)
   useEffect(() => () => runningRef.current?.abort(), [])
@@ -166,8 +166,8 @@ function ExportForm({ request, open, runningRef, onClose }: {
           </DialogDescription>
         </div>
 
-        {many && left.length > 0 && (failed.length > 0 || partial) && <TitleList label="Not exported" items={left} />}
-        {skipped.length > 0 && <TitleList label="Skipped" items={skipped} />}
+        {many && left.length > 0 && (failed.length > 0 || partial) && <Named label="Not exported" transcripts={left} />}
+        {skipped.length > 0 && <Named label="Skipped" transcripts={skipped} />}
 
         {ready.length > 0 && !partial && (
           <RadioGroup
@@ -247,22 +247,12 @@ function ExportForm({ request, open, runningRef, onClose }: {
   )
 }
 
-function TitleList({ label, items }: { label: string; items: readonly (Pick<TranscriptActionTarget, 'id' | 'title'> & { why?: string })[] }) {
+function Named({ label, transcripts }: { label: string; transcripts: readonly { id: string; title: string; why?: string }[] }) {
+  const why = new Map(transcripts.map((each) => [each.id, each.why]))
   return (
     <div>
       <p aria-hidden="true" className="mb-1.5 text-xs text-muted">{label}</p>
-      <ul
-        tabIndex={0}
-        aria-label={label}
-        className="max-h-44 divide-y divide-border overflow-y-auto rounded-sm border border-border text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60"
-      >
-        {items.map(({ id, title, why }) => (
-          <li key={id} className="flex items-center justify-between gap-3 px-3 py-2">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
-            {why && <span className="shrink-0 text-xs text-muted">{why}</span>}
-          </li>
-        ))}
-      </ul>
+      <TitleList label={label} transcripts={transcripts} noteOf={(id) => why.get(id)} className="max-h-44" />
     </div>
   )
 }

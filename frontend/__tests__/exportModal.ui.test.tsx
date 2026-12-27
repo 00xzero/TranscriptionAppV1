@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import JSZip from 'jszip'
 import ExportModal from '@/components/ExportModal'
 import { downloadFile } from '@/lib/downloadFile'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 import type { ExportRequest } from '@/lib/transcripts/useTranscriptActions'
 
 vi.mock('@/lib/downloadFile', () => ({ downloadFile: vi.fn() }))
+// A delete that is never answered.
+vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: () => new Promise(() => {}) }))
 
 type Target = ExportRequest['transcripts'][number]
 const target = (title: string, status: Target['status'] = 'completed'): Target =>
@@ -52,6 +55,7 @@ beforeEach(() => {
   answers = {}
   vi.stubGlobal('fetch', fetchMock)
 })
+afterEach(() => deleteQueue.close())
 
 describe('one transcript', () => {
   test('is a plain file in the format chosen, and the dialog closes once it has said so', async () => {
@@ -206,6 +210,26 @@ describe('many', () => {
       .toEqual(['ReviewNo longer exists', 'RetroNot finished'])
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
     expect(onExported).toHaveBeenCalledExactlyOnceWith(new Set())
+  })
+
+  test('one being deleted by the time its turn comes is skipped and named, on Try again too', async () => {
+    const startDeleting = (id: string) => deleteQueue.add([{ id, title: id }], 'user-a')
+    answers = { review: () => refused(500), retro: () => { startDeleting('notes'); return refused(500) } }
+    const onExported = vi.fn()
+    show({ transcripts: ['Kickoff', 'Review', 'Retro', 'Notes'].map((title) => target(title)), onExported })
+    await press('Export')
+    await screen.findByRole('alert')
+    const skipped = () => within(screen.getByRole('list', { name: 'Skipped' })).getAllByRole('listitem').map((item) => item.textContent)
+    expect(skipped()).toEqual(['NotesBeing deleted'])
+    expect(asked()).toEqual(['kickoff', 'review', 'retro'])
+
+    startDeleting('review')
+    answers = {}
+    fetchMock.mockClear()
+    await press('Try again')
+    await waitFor(() => expect(skipped()).toEqual(['NotesBeing deleted', 'ReviewBeing deleted']))
+    expect(asked()).toEqual(['retro'])
+    expect(onExported).toHaveBeenLastCalledWith(new Set())
   })
 
   test('asks for three at a time', async () => {

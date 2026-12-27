@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
+import { isBeingDeleted } from './deleteQueue'
 
 type Startable = Pick<TranscriptSummary, 'id' | 'status' | 'title'>
 
@@ -42,7 +43,7 @@ export function useStartTranscript(refetch: () => Promise<void>) {
 
   const startTranscript = useCallback(async ({ id, status, title }: Startable) => {
     const expectedUserId = userId
-    if (underWay.current.has(id)) return
+    if (underWay.current.has(id) || isBeingDeleted(id)) return
     underWay.current.add(id)
     setStarting(new Set(underWay.current))
 

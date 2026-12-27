@@ -4,7 +4,9 @@ import {
   createContext,
   useCallback,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from 'react'
 import type { Project } from '@/contracts/db'
@@ -17,6 +19,7 @@ import {
   useListSignals,
   type ConnectionStatus,
 } from '@/lib/supabase/realtime'
+import { BeingDeletedError, isBeingDeleted } from '@/lib/transcripts/deleteQueue'
 import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
 
 type ProjectsData = ReturnType<typeof useProjectsDataValue>
@@ -31,17 +34,24 @@ const TranscriptStartsContext = createContext<ReturnType<typeof useStartTranscri
  * Deletes a project with everything in it, which changes both lists. The rows
  * go at once when it succeeds, or when the project turns out to be gone
  * already. Both lists are read again either way: a delete that failed may
- * have marked the project and removed some of its transcripts.
+ * have marked the project and removed some of its transcripts. Refused while
+ * the delete queue holds a transcript in it: Stop must still be able to keep one.
  */
 function useDeleteProject(
   projectData: ReturnType<typeof useProjectsRealtime>,
   transcriptData: ReturnType<typeof useTranscriptsRealtime>
 ) {
   const { tree, mutate: mutateProjects, refetch: refetchProjects } = projectData
-  const { mutate: mutateTranscripts, refetch: refetchTranscripts } = transcriptData
+  const { transcripts, mutate: mutateTranscripts, refetch: refetchTranscripts } = transcriptData
+  // Read as it runs, so that this stays the same function while the list changes.
+  const latest = useRef(transcripts)
+  useLayoutEffect(() => { latest.current = transcripts })
 
   return useCallback(async (project: Project): Promise<void> => {
     const deletedIds = new Set(branchIds(tree, project.id))
+    if (latest.current.some(({ id, project_id }) => project_id !== null && deletedIds.has(project_id) && isBeingDeleted(id))) {
+      throw new BeingDeletedError()
+    }
     try {
       try {
         await deleteProjectRequest(project.id, project.user_id)

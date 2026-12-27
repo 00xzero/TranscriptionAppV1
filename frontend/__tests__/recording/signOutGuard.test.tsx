@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Sidebar from '@/components/Sidebar'
@@ -8,6 +8,8 @@ import { __resetForTesting, hasUnresolvedRecordingArtifact } from '@/lib/recordi
 import { forceState, startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider, type RemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
 import { mockSignOut, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { holdDeletes } from '@/__tests__/helpers/deletes'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 
 const pushMock = vi.fn()
 const refreshMock = vi.fn()
@@ -66,6 +68,17 @@ describe('sign-out auth-boundary guard', () => {
     expect(hasUnresolvedRecordingArtifact()).toBe(true)
     forceState('recoverable')
     expect(hasUnresolvedRecordingArtifact()).toBe(true)
+  })
+
+  test('blocks sign-out while transcripts are being deleted', async () => {
+    holdDeletes('t1')
+    try {
+      await renderAndClickSignOut()
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Transcripts are still being deleted' }))
+    } finally {
+      act(() => deleteQueue.close())
+    }
   })
 
   test('blocks sign-out and toasts while recording', async () => {

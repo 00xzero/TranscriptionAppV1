@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { useDeletes } from './deleteQueue'
 
 const NONE: ReadonlySet<string> = new Set()
 
@@ -10,19 +11,20 @@ const NONE: ReadonlySet<string> = new Set()
  *
  * Searching, filtering and changes made elsewhere leave it alone: one that has
  * left the page's list is still ticked, and counted as not shown. Only one that
- * no longer exists drops out, and that is worked out rather than unticked, so a
- * delete that fails brings its tick back with its row.
+ * no longer exists, or is being deleted, drops out, and that is worked out
+ * rather than unticked, so one that is let go of has its tick back.
  */
 export function useTranscriptSelection() {
   const { transcripts } = useTranscriptsData()
+  const { deleting } = useDeletes()
   const [marked, setMarked] = useState(NONE)
   /** Those ticked when only they were asked for. Unticking one there leaves it in view. */
   const [kept, setKept] = useState<ReadonlySet<string> | null>(null)
 
   const ticked = useMemo(() => {
     if (marked.size === 0) return marked
-    return new Set(transcripts.flatMap(({ id }) => (marked.has(id) ? [id] : [])))
-  }, [marked, transcripts])
+    return new Set(transcripts.flatMap(({ id }) => (marked.has(id) && !deleting.has(id) ? [id] : [])))
+  }, [marked, transcripts, deleting])
   const only = useMemo(() => {
     const rows = kept ? transcripts.filter(({ id }) => kept.has(id)) : []
     return rows.length > 0 ? rows : null

@@ -267,6 +267,12 @@ html,
   scrollbar-gutter: auto;
 }
 
+/* A notice stays until it is dealt with (components/ui/notice.tsx), so the last
+   rows must be able to scroll clear of it. */
+body:has([data-notice]) .app-scroll-root:not(:has(> .editor-scroll-shell)) {
+  padding-bottom: 16rem;
+}
+
 .scrollbar-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) transparent;

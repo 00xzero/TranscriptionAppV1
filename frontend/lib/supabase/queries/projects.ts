@@ -13,6 +13,7 @@ import {
     ProjectSpeakerSummariesResultSchema,
     ReturnTranscriptsResultSchema,
 } from '@/contracts/db'
+import { withinLimit } from '@/lib/withinLimit'
 import { callRpc, paginateRows } from './rpc'
 
 // ============================================================================
@@ -73,22 +74,8 @@ const MOVE_LIMIT_MS = 20_000
  * waiting for. It may have gone through all the same: the error is one of an
  * unknown outcome (`isUncertainOutcome`).
  */
-async function withinMoveLimit<T>(send: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    const limit = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    // Raced, not only aborted: the wait can also be for a sign-in token, before there is a request to abort.
-    const expired = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-            reject(Object.assign(new Error('The move took too long to answer.'), { code: '' }))
-            limit.abort()
-        }, MOVE_LIMIT_MS)
-    })
-    try {
-        return await Promise.race([send(limit.signal), expired])
-    } finally {
-        clearTimeout(timer)
-    }
-}
+const withinMoveLimit = <T>(send: (signal: AbortSignal) => Promise<T>) => withinLimit(
+    MOVE_LIMIT_MS, () => Object.assign(new Error('The move took too long to answer.'), { code: '' }), send)
 
 /**
  * Moves transcripts into a project, or to Unfiled (null), in one statement, and

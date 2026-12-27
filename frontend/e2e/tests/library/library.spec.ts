@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { db, expect, test } from '../../fixtures'
+import { db, expect, test, type Account } from '../../fixtures'
 import { contentOf, FIRST_LINE, moveTranscript, newProject, storedFiles, transcriptId, transcriptRow, upload } from '../../steps'
 import type { Page } from '@playwright/test'
 
@@ -7,12 +7,26 @@ async function deleteFromList(page: Page, title: string) {
   await page.goto('/transcripts')
   await page.getByRole('button', { name: `More options for ${title}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  const question = page.getByRole('alertdialog', { name: `Delete "${title}"?` })
+  const question = page.getByRole('alertdialog', { name: `Delete “${title}”?` })
   await question.getByRole('button', { name: 'Delete' }).click()
-  // It covers the list until the delete is done, and a covered row can't be found by role.
+  // It closes at once, and the row stays until the delete is confirmed.
   await expect(question).toBeHidden()
   await expect(transcriptRow(page, title)).toHaveCount(0)
 }
+
+/** Ticks these in All Transcripts, in this order, and confirms deleting them. */
+async function deleteTicked(page: Page, ...titles: string[]) {
+  await page.goto('/transcripts')
+  for (const title of titles) await page.getByRole('checkbox', { name: `Select ${title}` }).check()
+  await page.getByRole('region', { name: 'Selected transcripts' }).getByRole('button', { name: 'Delete' }).click()
+  const question = page.getByRole('alertdialog', { name: `Delete ${titles.length} transcripts?` })
+  await expect(question.getByRole('listitem')).toHaveCount(titles.length)
+  await question.getByRole('button', { name: 'Delete' }).click()
+  await expect(question).toBeHidden()
+}
+
+const storedTitles = async (account: Account) =>
+  (await db.from('transcripts').select('title').eq('user_id', await account.id()).order('title')).data?.map(({ title }) => title)
 
 test('deleting a transcript removes it and its files', async ({ page, account }) => {
   await upload(page, 'Old notes')
@@ -29,6 +43,73 @@ test('deleting a transcript removes it and its files', async ({ page, account })
   for (const table of ['jobs', 'segments'] as const) {
     expect((await db.from(table).select('id').eq('transcript_id', id)).data, table).toEqual([])
   }
+})
+
+test('several are deleted from page to page, one whose answer is lost included', async ({ page, account }) => {
+  const titles = ['Harbour at dusk', 'Site visit', 'Weekly catch-up']
+  for (const title of titles) await upload(page, title)
+  for (const title of titles) await transcriptId(account, title)
+  await expect.poll(() => storedFiles(account)).toHaveLength(9)
+
+  // The server deletes the first, and the connection drops before it can say so.
+  let lost = false
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route('**/api/transcripts/*/delete', async (route) => {
+    if (!lost) {
+      lost = true
+      await route.fetch()
+      await route.abort('connectionreset')
+    } else {
+      await held
+      await route.continue()
+    }
+  })
+  await deleteTicked(page, ...titles)
+  const notice = page.getByRole('group', { name: 'Deleting' })
+  await expect(notice).toContainText('No answer yet. Trying again…')
+  await expect(transcriptRow(page, 'Site visit')).toContainText('Deleting…')
+  await page.getByRole('link', { name: 'People', exact: true }).click()
+  await expect(page).toHaveURL(/\/people/)
+  await expect(notice).toContainText('1 of 3')
+  answer()
+  await expect(page.getByText('Deleted 3 transcripts', { exact: true })).toBeVisible()
+  await expect(notice).toBeHidden()
+  expect(await storedTitles(account)).toEqual([])
+  expect(await storedFiles(account)).toEqual([])
+})
+
+test('signing out in another tab stops deleting, and keeps those not started', async ({ page, account, context }) => {
+  await upload(page, 'Harbour at dusk')
+  await upload(page, 'Weekly catch-up')
+  await transcriptId(account, 'Harbour at dusk')
+  await transcriptId(account, 'Weekly catch-up')
+  const second = await context.newPage()
+  await second.goto('/transcripts')
+
+  let asked = 0
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route('**/api/transcripts/*/delete', async (route) => {
+    asked += 1
+    const response = await route.fetch()
+    await held
+    await route.fulfill({ response })
+  })
+  await deleteTicked(page, 'Harbour at dusk', 'Weekly catch-up')
+  await expect.poll(() => storedTitles(account)).toHaveLength(1)
+  await second.getByRole('button', { name: 'Account menu' }).click()
+  await second.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(second).toHaveURL('/auth')
+  // Seen while the first is still unanswered, so that its account isn't what stops the second.
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Deleting' })).toBeHidden()
+  const answered = page.waitForResponse('**/api/transcripts/*/delete')
+  answer()
+  await answered
+  await expect(page.getByText(/^Deleted/)).toHaveCount(0)
+  expect(asked).toBe(1)
+  expect(await storedTitles(account)).toHaveLength(1)
 })
 
 test('deleting a project deletes what is in it, files included', async ({ page, account }) => {

@@ -235,6 +235,24 @@ describe('EditorPage - Phase 7 UI regressions', () => {
     })
   })
 
+  test('a delete whose answer is lost stays open, and says it is not confirmed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const user = userEventLib.setup()
+    const data = transcriptProviderData([makeTranscript({ id: 'p1', title: 'Test Transcript' })])
+    data.deleteTranscript.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    mockUseTranscriptsData.mockReturnValue(data)
+    renderEditorScreen()
+    await waitForEditorContent()
+
+    await user.click(screen.getByRole('button', { name: /More options for Test Transcript/i }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('We couldn’t confirm that the transcript was deleted.')
+    expect(mockRouterReplace).not.toHaveBeenCalled()
+  })
+
   test('closes a scope-cancelled delete before cleanup handling or navigation', async () => {
     const user = userEventLib.setup()
     const data = transcriptProviderData([makeTranscript({ id: 'p1', title: 'Test Transcript' })])

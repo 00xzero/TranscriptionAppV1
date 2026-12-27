@@ -2,12 +2,13 @@ import { calendarDay } from '@/core/transcripts/meeting-date'
 import { AccountChangedError } from '@/lib/auth/account-boundary'
 import { pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 import type { TranscriptActionTarget } from '@/lib/transcripts/actions'
+import { isBeingDeleted } from '@/lib/transcripts/deleteQueue'
 import { getDownloadFilename, uniqueFilename } from './filename'
 
 export type ExportFormat = 'docx' | 'vtt' | 'txt' | 'md'
 
 /** Why one can't be exported however often it is tried. */
-export type SkipReason = 'unfinished' | 'gone'
+export type SkipReason = 'unfinished' | 'deleting' | 'gone'
 
 export type ExportedFile = { name: string; type: string; content: ArrayBuffer }
 
@@ -68,6 +69,7 @@ export async function fetchExports({ transcripts, format, signal, onProgress }: 
 /** One file, why there is none, or null when it failed and is worth trying again. */
 async function fetchExport(id: string, format: ExportFormat, stopped: AbortSignal): Promise<ExportedFile | SkipReason | null> {
   stopped.throwIfAborted()
+  if (isBeingDeleted(id)) return 'deleting'
   // Dates in the file are the person's own, which only the browser knows.
   const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
   try {
@@ -106,7 +108,6 @@ export async function packExports(files: readonly ExportedFile[], format: Export
 }
 
 async function zipOf(files: readonly ExportedFile[], format: ExportFormat): Promise<File> {
-
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   const now = new Date()

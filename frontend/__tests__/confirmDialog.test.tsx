@@ -3,7 +3,6 @@ import React, { useState } from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
 import { DiscardRecordingDialog } from '@/components/DiscardRecordingDialog'
 
 function deferred() {
@@ -42,14 +41,11 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 
-  test.each<[string, React.ReactElement, string, string]>([
-    ['delete transcript', <DeleteTranscriptDialog key="delete" open title="Alpha" onOpenChange={vi.fn()} onConfirm={() => Promise.reject(new Error('Delete failed.'))} />, 'Delete', 'Delete failed.'],
-    ['discard recording', <DiscardRecordingDialog key="discard" open onOpenChange={vi.fn()} onConfirm={() => Promise.reject(new Error('Discard failed.'))} />, 'Discard', 'Discard failed.'],
-  ])('keeps the %s wrapper open on failure', async (_name, dialog, action, message) => {
+  test('keeps the discard recording wrapper open on failure', async () => {
     const user = userEvent.setup()
-    render(dialog)
-    await user.click(screen.getByRole('button', { name: action }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    render(<DiscardRecordingDialog open onOpenChange={vi.fn()} onConfirm={() => Promise.reject(new Error('Discard failed.'))} />)
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Discard failed.')
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 })

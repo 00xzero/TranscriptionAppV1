@@ -11,6 +11,7 @@ import { pathLabel } from '@/core/projects/tree'
 import { NEWEST_FIRST, sortTranscripts, type TranscriptNames, type TranscriptSort, type TranscriptSortKey } from '@/core/transcripts/sort'
 import { useProjectsData, useTranscriptStarts } from '@/lib/projects/ProjectsProvider'
 import { useTags } from '@/lib/tags/TagsProvider'
+import { useDeletes } from '@/lib/transcripts/deleteQueue'
 import type { TranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 import type { TranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
 import { cn } from '@/lib/utils'
@@ -55,6 +56,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
 }) {
   const { tree } = useProjectsData()
   const { starting, startTranscript } = useTranscriptStarts()
+  const { deleting } = useDeletes()
   const { tagsOf } = useTags()
   const { ref, fit } = useColumnFit(columns, !!selection)
   const [chosen, setChosen] = useState(NEWEST_FIRST)
@@ -73,7 +75,10 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
     () => (sortable ? sortTranscripts(transcripts, sort, nameOf) : transcripts),
     [transcripts, sortable, sort, nameOf]
   )
-  const ticks = useTicks(sorted, selection)
+  // One being deleted can't be ticked, so a range or the box for them all passes over it.
+  const tickable = useMemo(
+    () => (deleting.size > 0 ? sorted.filter(({ id }) => !deleting.has(id)) : sorted), [sorted, deleting])
+  const ticks = useTicks(tickable, selection)
   const state = useMemo(() => ({
     sorting: sortable ? [sort] : [],
     columnOrder: ['title', ...(fit?.shown ?? [])],
@@ -112,9 +117,9 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
                 <TableHead className="relative self-stretch">
                   <Checkbox
                     data-tick-all=""
-                    aria-label={`Select all ${sorted.length} shown`}
+                    aria-label={`Select all ${tickable.length} shown`}
                     checked={ticks.all}
-                    disabled={sorted.length === 0}
+                    disabled={tickable.length === 0}
                     onChange={ticks.tickAll}
                   />
                 </TableHead>
@@ -146,6 +151,7 @@ export function TranscriptTable({ transcripts, columns, actions, sortable = true
                   projectPath={project?.path}
                   fit={fit}
                   starting={starting.has(id)}
+                  deleting={deleting.has(id)}
                   onStart={startTranscript}
                   onMove={actions.openMove}
                   onExport={actions.openExport}

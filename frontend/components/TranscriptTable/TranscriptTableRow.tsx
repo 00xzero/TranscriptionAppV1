@@ -24,6 +24,8 @@ export type TranscriptTableRowProps = {
   projectPath: string | undefined
   fit: ColumnFit
   starting: boolean
+  /** Under way or waiting: nothing can be done with it, and it says so. */
+  deleting: boolean
   onStart: (transcript: TranscriptSummary) => void
   onMove: (target: TranscriptActionTarget) => void
   onExport: (target: TranscriptActionTarget) => void
@@ -39,18 +41,20 @@ export type TranscriptTableRowProps = {
  * are made anew whenever any row of the list changes.
  */
 export const TranscriptTableRow = memo(function TranscriptTableRow({ onTick, ticked = false, ...cells }: TranscriptTableRowProps) {
-  const { id } = cells.transcript
+  const { transcript: { id }, deleting } = cells
   return (
     <TableRow
       data-testid={`transcript-row-${id}`}
-      // No fade: ticking thousands would start one in each (see Checkbox).
-      className={cn(onTick && 'transition-none', ticked && 'bg-accent-soft hover:bg-accent-soft')}
+      aria-disabled={deleting || undefined}
+      // No fade in time: ticking or deleting thousands would start one in each (see Checkbox).
+      className={cn((onTick || deleting) && 'transition-none', ticked && 'bg-accent-soft hover:bg-accent-soft', deleting && 'opacity-55')}
     >
       {onTick && (
         <TableCell className="relative self-stretch">
           <Checkbox
             aria-label={`Select ${transcriptActionTarget(cells.transcript).title}`}
             checked={ticked}
+            disabled={deleting}
             onChange={(on, range) => onTick(id, on, range)}
           />
         </TableCell>
@@ -62,12 +66,12 @@ export const TranscriptTableRow = memo(function TranscriptTableRow({ onTick, tic
 
 /** All but the tick box, on their own so that ticking thousands at once draws only the boxes again. */
 const Cells = memo(function Cells({
-  transcript, tags, projectName, projectPath, fit, starting, onStart, onMove, onExport, onDelete, first,
+  transcript, tags, projectName, projectPath, fit, starting, deleting, onStart, onMove, onExport, onDelete, first,
 }: Omit<TranscriptTableRowProps, 'onTick' | 'ticked'> & { /** Nothing stands before the title. */ first: boolean }) {
   const dates = useDates()
   const target = transcriptActionTarget(transcript)
   const { title } = target
-  const status = (starting || hasStatus(transcript)) && (
+  const status = deleting ? <span className="shrink-0 text-xs">Deleting…</span> : (starting || hasStatus(transcript)) && (
     <TranscriptStatus transcript={transcript} title={title} starting={starting} onStart={onStart} />
   )
 
@@ -95,7 +99,7 @@ const Cells = memo(function Cells({
       <TableCell className={cn('relative self-stretch', first && 'pl-3 md:pl-[18px]')}>
         <div className="flex h-full flex-col justify-center gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            {transcript.status === 'completed' ? (
+            {transcript.status === 'completed' && !deleting ? (
               // Not fetched ahead: that would read the database, and could open with an old title.
               <Link
                 href={`/editor/${transcript.id}`}
@@ -127,6 +131,7 @@ const Cells = memo(function Cells({
         <TranscriptActionsMenu
           title={title}
           transcriptId={transcript.id}
+          disabled={deleting}
           onMove={() => onMove(target)}
           onExport={() => onExport(target)}
           exportReady={transcript.status === 'completed'}
