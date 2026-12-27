@@ -145,17 +145,17 @@ describe('transcript delete route', () => {
   })
 
   test.each([
-    ['gone, when an earlier request had deleted it', { data: null, error: null }, 404, { error: 'Transcript not found', gone: true }],
-    ['not confirmed, when that can’t be read either', { data: null, error: { code: '' } }, 502, { error: expect.stringContaining('couldn’t confirm'), unconfirmed: true }],
-  ])('one whose folder can’t be read is said to be %s', async (_what, row, status, answer) => {
+    ['an earlier request deleted it', { data: null, error: null }],
+    ['it can’t be read either', { data: null, error: { code: '' } }],
+  ])('one whose folder can’t be read is neither deleted nor still there when %s', async (_what, row) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     inventoryResults = [{ data: null, error: { message: 'inventory unavailable' } }]
     rowMock.mockResolvedValue(row)
 
     const response = await request()
 
-    expect(response.status).toBe(status)
-    expect(await response.json()).toEqual(answer)
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('couldn’t confirm'), unconfirmed: true })
   })
 
   test('sweeps again when a file appeared before the delete (TR002)', async () => {

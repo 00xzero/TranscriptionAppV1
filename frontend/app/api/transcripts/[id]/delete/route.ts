@@ -48,13 +48,13 @@ export async function POST(
   const transcriptId = parsedId.data
 
   /**
-   * Refuses, once it is certain that the transcript is there to be tried
-   * again: an earlier request, whose answer was lost, may have deleted it.
+   * Refuses, if the transcript is certainly there. If not, an earlier request
+   * whose answer was lost may have deleted it, but files that weren't swept
+   * now may be left: the next try finds out.
    */
   const refuse = async (error: string, status: number) => {
-    const { data, error: unread } = await supabase.from('transcripts').select('id').eq('id', transcriptId).maybeSingle()
-    if (unread) return errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
-    return data ? errorResponse({ error }, status) : errorResponse({ error: 'Transcript not found', gone: true }, 404)
+    const { data } = await supabase.from('transcripts').select('id').eq('id', transcriptId).maybeSingle()
+    return data ? errorResponse({ error }, status) : errorResponse({ error: UNCONFIRMED_MESSAGE, unconfirmed: true }, 502)
   }
 
   let trusted: DbClient

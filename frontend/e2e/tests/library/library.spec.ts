@@ -72,7 +72,7 @@ test('several are deleted from page to page, one whose answer is lost included',
   await expect(page).toHaveURL(/\/people/)
   await expect(notice).toContainText('1 of 3')
   answer()
-  await expect(page.getByText('Deleted 3 transcripts')).toBeVisible()
+  await expect(page.getByText('Deleted 3 transcripts', { exact: true })).toBeVisible()
   await expect(notice).toBeHidden()
   expect(await storedTitles(account)).toEqual([])
   expect(await storedFiles(account)).toEqual([])
