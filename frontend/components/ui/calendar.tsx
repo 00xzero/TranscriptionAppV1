@@ -9,6 +9,12 @@ import { cn } from '@/lib/utils'
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60'
 
+/**
+ * The weekday names and six weeks, the most a month runs over. Every month and
+ * the year take it, or a popover short of room would change sides between them.
+ */
+const VIEW_HEIGHT = 'min-h-[194px]'
+
 /** Stripes: days taken in around the ones chosen. */
 const AROUND = '[background:repeating-linear-gradient(135deg,color-mix(in_oklab,var(--accent)_18%,transparent)_0_3px,transparent_3px_7px)]'
 
@@ -167,7 +173,7 @@ export function Calendar({ value, min, max, today, disabled = false, onPick, ran
           onFocus={() => { onDays.current = true }}
           // A day that goes with its month leaves the focus nowhere: it still counts as on the days.
           onBlur={(event) => { if (event.relatedTarget) onDays.current = false }}
-          className="min-h-[166px]"
+          className={VIEW_HEIGHT}
         >
           <div role="row" className="grid grid-cols-7 pb-1.5 text-center font-mono text-[11px] leading-5 text-muted">
             {WEEKDAYS.map((name) => <span key={name} role="columnheader">{name}</span>)}
@@ -223,7 +229,7 @@ export function Calendar({ value, min, max, today, disabled = false, onPick, ran
           ))}
         </div>
       ) : (
-        <div role="group" aria-label={active.slice(0, 4)} onKeyDown={onMonthKeyDown} className="grid min-h-[166px] grid-cols-3 gap-1">
+        <div role="group" aria-label={active.slice(0, 4)} onKeyDown={onMonthKeyDown} className={cn('grid grid-cols-3 gap-1', VIEW_HEIGHT)}>
           {Array.from({ length: 12 }, (_, index) => {
             const month = `${active.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`
             const off = month < min.slice(0, 7) || month > max.slice(0, 7)
