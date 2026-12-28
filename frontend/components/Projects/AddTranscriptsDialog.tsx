@@ -11,9 +11,12 @@ import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useDates } from '@/lib/settings/DateFormats'
 import { useDeletes } from '@/lib/transcripts/deleteQueue'
-import { focusableInList } from '@/lib/transcripts/focusableInList'
 
 const dateFormat = new Intl.DateTimeFormat()
+
+/** The button that opens this: in the empty state while the project is empty, then in the header. Safari doesn't focus a button that is clicked, and the first one goes as transcripts come. */
+export const ADD_TRANSCRIPTS_ID = 'add-transcripts'
+const addButton = () => document.getElementById(ADD_TRANSCRIPTS_ID)
 
 /** Memoised, with a stable `onToggle`, so ticking one box draws one row. */
 const CandidateRow = memo(function CandidateRow({ id, title, detail, checked, disabled, onToggle }: {
@@ -52,7 +55,7 @@ export function AddTranscriptsDialog({
   const dates = useDates()
   const { transcripts, moveTranscripts } = useTranscriptsData()
   const { deleting } = useDeletes()
-  const { captureFocus, restoreFocus } = useDialogFocusRestore(focusableInList)
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(addButton)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [pending, setPending] = useState(false)
@@ -120,7 +123,6 @@ export function AddTranscriptsDialog({
         onOpenAutoFocus={captureFocus}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          // An empty project's own button goes as the first transcripts come.
           restoreFocus({ preventScroll: true })
         }}
       >

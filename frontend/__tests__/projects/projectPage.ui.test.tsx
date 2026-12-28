@@ -404,7 +404,16 @@ describe('ProjectPage', () => {
     expect(screen.getAllByRole('button', { name: /^Add transcripts$/i })).toHaveLength(1)
   })
 
-  test('leaves the keyboard on the list once the first transcripts are added', async () => {
+  test('gives the keyboard back to Add Transcripts after Cancel, though a click in Safari doesn’t focus it', async () => {
+    mockData([makeCurrent(), makeProject({ id: 'child', name: 'Child', parent_id: 'current' })], [])
+    render(<ProjectPage />)
+    // A click that leaves the focus where it was, as Safari's does.
+    fireEvent.click(screen.getByRole('button', { name: 'Add Transcripts' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Transcripts' })).toHaveFocus())
+  })
+
+  test('moves the keyboard to the header’s Add Transcripts once the first ones are added', async () => {
     const user = userEvent.setup()
     const note = makeTranscript({ id: 'note', title: 'Loose note' })
     const { transcriptData } = mockData([makeCurrent()], [note])
@@ -418,7 +427,7 @@ describe('ProjectPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add transcripts' }))
     await user.click(screen.getByRole('checkbox', { name: /Loose note/ }))
     await user.click(screen.getByRole('button', { name: 'Add' }))
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select all 1 shown' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Transcripts' })).toHaveFocus())
   })
 
   test('creates a nested project and exposes add, project, and transcript actions', async () => {

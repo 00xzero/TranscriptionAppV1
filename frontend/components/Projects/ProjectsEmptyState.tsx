@@ -1,4 +1,5 @@
 import { EmptyState } from '@/components/EmptyState'
+import { ADD_TRANSCRIPTS_ID } from '@/components/Projects/AddTranscriptsDialog'
 
 type ProjectsEmptyStateVariant = 'no-projects' | 'empty-project' | 'empty-unfiled'
 
@@ -21,7 +22,7 @@ export function ProjectsEmptyState({ variant, onAction }: { variant: ProjectsEmp
         eyebrow="This project"
         title="Room for transcripts"
         description="Add transcripts to this project, or give it a sub-project as it grows."
-        action={onAction && { label: 'Add transcripts', onClick: onAction, creates: true }}
+        action={onAction && { id: ADD_TRANSCRIPTS_ID, label: 'Add transcripts', onClick: onAction, creates: true }}
       />
     )
   }

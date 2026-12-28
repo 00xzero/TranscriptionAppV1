@@ -7,7 +7,7 @@ import { ErrorFallback } from '@/components/ErrorFallback'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { AddTranscriptsDialog } from '@/components/Projects/AddTranscriptsDialog'
+import { ADD_TRANSCRIPTS_ID, AddTranscriptsDialog } from '@/components/Projects/AddTranscriptsDialog'
 import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { ProjectHeaderCard } from '@/components/Projects/ProjectHeaderCard'
@@ -198,7 +198,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
                 </Button>
                 {/* While the project is empty, its empty state offers this. */}
                 {!isEmpty && (
-                  <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
+                  <Button id={ADD_TRANSCRIPTS_ID} size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Add Transcripts
                   </Button>

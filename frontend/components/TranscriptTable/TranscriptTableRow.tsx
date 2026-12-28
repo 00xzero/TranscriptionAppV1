@@ -114,7 +114,6 @@ const Cells = memo(function Cells({
             )}
             {!fit.compact && status}
           </div>
-          {/* A status can be a button, taller than the line, and has only the date beside it. */}
           {fit.compact && <CompactLine dropLast={!status}>{[
             status,
             fit.lost.includes('date') && cells.date(),
