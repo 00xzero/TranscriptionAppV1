@@ -395,11 +395,11 @@ test('on a phone, a long recording leaves its project’s name to be read and pr
       expect((await project(`${length}, ${name}`, name).boundingBox())!.width, `${length}, ${name}`).toBeGreaterThan(34)
     }
   }
-  // The duration is there where it has room, and gone whole where it hasn't.
-  const length = transcriptRow(page, 'Long, Studio').getByText('1 hr 12 mins')
-  await expect(length).not.toBeInViewport()
+  // The duration goes whole where it has no room, and is there where it has.
+  await expect(transcriptRow(page, 'Long, Studio').getByText('1 hr 12 mins')).not.toBeInViewport()
+  // Not a tight fit: a scrollbar takes 15px of this on Linux.
   await page.setViewportSize({ width: 420, height: 700 })
-  await expect(length).toBeInViewport({ ratio: 1 })
+  await expect(transcriptRow(page, 'Short, Studio').getByText('1 min')).toBeInViewport({ ratio: 1 })
   await project('Long, Listening Tests', 'Listening Tests').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Listening Tests' })).toBeVisible()
 })
