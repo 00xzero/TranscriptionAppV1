@@ -60,6 +60,16 @@ It reads `infra/.env.docker`. `./dev.sh start|stop|restart` runs only the fronte
 - Before changing Docker, Supabase, storage or recording behaviour, check whether local databases, recordings, volumes or secrets may be affected.
 - `next dev` is slower than production on a page's first visit, so measure speed on a production build. `instrumentation.ts` warms the pages at start. Don't bring back `--webpack`: first visits take 2–3 times longer.
 
+## Sandbox
+
+The development Mac has a copy of the app that is already set up, with made-up transcripts, projects and people: http://127.0.0.1:3001. It has its own database, sign-in and stand-in engines, so it never touches the hosted project or a real engine. It is there for you to use, and safe to break.
+
+```bash
+node ~/Backups/transcription-app-sandbox/sandbox.mjs status   # also start, stop and reset, which brings the samples back
+```
+
+`use <branch or folder>` runs other code in it, uncommitted work and migrations included, and `release` goes back to `main`. The top of the script has the sign-in and the rest. It needs Docker and local ports, so Codex has to run it outside its own command sandbox.
+
 ## App Test Authentication (login)
 
 Use this development test account to log in to the app:
