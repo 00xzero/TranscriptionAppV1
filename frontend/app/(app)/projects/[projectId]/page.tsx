@@ -196,10 +196,13 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   New Project
                 </Button>
-                <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Add Transcripts
-                </Button>
+                {/* While the project is empty, its empty state offers this. */}
+                {!isEmpty && (
+                  <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add Transcripts
+                  </Button>
+                )}
               </>
             )}
             menu={(

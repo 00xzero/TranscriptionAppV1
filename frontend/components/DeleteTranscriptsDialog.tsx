@@ -48,6 +48,7 @@ function Question({ request: { transcripts, notShown, onConfirmed } }: { request
   const { transcripts: rows } = useTranscriptsData()
   const { starting } = useTranscriptStarts()
   const many = transcripts.length > 1
+  const outOfView = !many && notShown?.has(transcripts[0].id)
   const asked = new Set(transcripts.map(({ id }) => id))
   const unfinished = new Map<string, string>()
   for (const { id, status } of rows) {
@@ -63,6 +64,7 @@ function Question({ request: { transcripts, notShown, onConfirmed } }: { request
           {many ? `Delete ${transcripts.length} transcripts?` : `Delete “${transcripts[0].title}”?`}
         </AlertDialogTitle>
         <AlertDialogDescription className="mt-1">
+          {outOfView && 'It isn’t shown in the list at the moment. '}
           {many ? 'Their' : 'Its'} audio goes too. This can’t be undone.
         </AlertDialogDescription>
         {many && (

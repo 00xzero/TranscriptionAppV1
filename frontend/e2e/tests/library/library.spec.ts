@@ -379,6 +379,31 @@ test("on a phone, the sidebar's icon opens the tree, down to a sub-project and t
   await expect(drawer).toBeHidden()
 })
 
+test('on a phone, a long recording leaves its project’s name to be read and pressed', async ({ page, account }) => {
+  const user_id = await account.id()
+  const { data: projects } = await db.from('projects').insert(['Listening Tests', 'Studio'].map((name) => ({ user_id, name }))).select('id, name')
+  await db.from('transcripts').insert(projects!.flatMap(({ id, name }) => [
+    { user_id, project_id: id, title: `Long, ${name}`, status: 'completed', duration_seconds: 4320 },
+    { user_id, project_id: id, title: `Short, ${name}`, status: 'completed', duration_seconds: 60 },
+  ]))
+
+  await page.setViewportSize({ width: 360, height: 700 })
+  await page.goto('/transcripts')
+  const project = (title: string, name: string) => transcriptRow(page, title).getByRole('link', { name, exact: true })
+  for (const name of ['Listening Tests', 'Studio']) {
+    for (const length of ['Long', 'Short']) {
+      expect((await project(`${length}, ${name}`, name).boundingBox())!.width, `${length}, ${name}`).toBeGreaterThan(34)
+    }
+  }
+  // The duration is there where it has room, and gone whole where it hasn't.
+  const length = transcriptRow(page, 'Long, Studio').getByText('1 hr 12 mins')
+  await expect(length).not.toBeInViewport()
+  await page.setViewportSize({ width: 420, height: 700 })
+  await expect(length).toBeInViewport({ ratio: 1 })
+  await project('Long, Listening Tests', 'Listening Tests').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Listening Tests' })).toBeVisible()
+})
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true })
 

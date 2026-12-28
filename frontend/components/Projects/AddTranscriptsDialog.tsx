@@ -4,12 +4,14 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { pathLabel } from '@/core/projects/tree'
 import { mapMoveError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useDates } from '@/lib/settings/DateFormats'
 import { useDeletes } from '@/lib/transcripts/deleteQueue'
+import { focusableInList } from '@/lib/transcripts/focusableInList'
 
 const dateFormat = new Intl.DateTimeFormat()
 
@@ -50,6 +52,7 @@ export function AddTranscriptsDialog({
   const dates = useDates()
   const { transcripts, moveTranscripts } = useTranscriptsData()
   const { deleting } = useDeletes()
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(focusableInList)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [pending, setPending] = useState(false)
@@ -112,7 +115,15 @@ export function AddTranscriptsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="overflow-hidden p-0">
+      <DialogContent
+        className="overflow-hidden p-0"
+        onOpenAutoFocus={captureFocus}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          // An empty project's own button goes as the first transcripts come.
+          restoreFocus({ preventScroll: true })
+        }}
+      >
         <div className="space-y-4 px-6 pb-5 pt-6">
           <div>
             <DialogTitle>Add Transcripts</DialogTitle>

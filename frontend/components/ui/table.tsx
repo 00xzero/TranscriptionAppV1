@@ -65,13 +65,32 @@ export const ROW_LINK = 'rounded-xs hover:text-trust-blue hover:underline hover:
 export const NothingHere = () => <><span aria-hidden="true">–</span><span className="sr-only">None</span></>
 
 /** The line under a name: what there is to say, with a dot between each. */
-export function CompactLine({ children, wrap = false }: {
+export function CompactLine({ children, wrap = false, dropLast = false }: {
   children: readonly React.ReactNode[]
   /** For parts that must all be read: on the narrowest phones they take a second line. */
   wrap?: boolean
+  /**
+   * What has no room is left out whole, from the end, sooner than squeeze the
+   * rest away. Text keeps its width; anything else is cut short, but not to
+   * less than a few letters.
+   */
+  dropLast?: boolean
 }) {
   const parts = children.filter(Boolean)
   if (parts.length === 0) return null
+  if (dropLast) {
+    // What has no room goes on to a second line, which is out of sight.
+    return (
+      <div className="flex h-[18px] min-w-0 flex-wrap gap-x-1.5 overflow-hidden text-xs leading-[18px] tabular-nums">
+        {parts.map((part, index) => (
+          <span key={index} className={cn('flex gap-x-1.5', typeof part === 'string' ? 'shrink-0' : 'min-w-0 max-w-max grow basis-19')}>
+            {index > 0 && <span aria-hidden="true">·</span>}
+            {part}
+          </span>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className={cn('flex min-h-[18px] min-w-0 items-center gap-x-1.5 text-xs leading-[18px] tabular-nums', wrap && 'flex-wrap')}>
       {parts.map((part, index) => (

@@ -107,7 +107,10 @@ function MoveForm({ request, pending, onPending, onClose }: {
           <DialogTitle className="[overflow-wrap:anywhere]">
             {many ? `Move ${moving.length} transcripts` : `Move “${moving[0].title}”`}
           </DialogTitle>
-          <DialogDescription className="mt-1">Choose a new project or move {many ? 'them' : 'it'} to Unfiled.</DialogDescription>
+          <DialogDescription className="mt-1">
+            {!many && notShown?.has(moving[0].id) && 'It isn’t shown in the list at the moment. '}
+            Choose a new project or move {many ? 'them' : 'it'} to Unfiled.
+          </DialogDescription>
         </div>
         <div ref={picker}>
           {projectsLoading ? (

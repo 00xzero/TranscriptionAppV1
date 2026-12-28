@@ -144,6 +144,13 @@ describe('MoveTranscriptDialog', () => {
     expect(screen.getByRole('button', { name: 'Move' })).toBeEnabled()
   })
 
+  test('says when the only one isn’t in the list behind', () => {
+    const view = render(<MoveTranscriptDialog onClose={vi.fn()} request={ALPHA} />)
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Choose a new project or move it to Unfiled.')
+    view.rerender(<MoveTranscriptDialog onClose={vi.fn()} request={{ ...ALPHA, notShown: new Set([ALPHA.transcripts[0].id]) }} />)
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('It isn’t shown in the list at the moment. Choose a new project or move it to Unfiled.')
+  })
+
   describe('several at once', () => {
     const MANY = {
       transcripts: [

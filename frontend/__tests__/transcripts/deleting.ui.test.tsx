@@ -123,6 +123,15 @@ describe('the question', () => {
     expect(asked).toEqual([])
   })
 
+  test('says when the only one isn’t in view', async () => {
+    const { user } = await show()
+    await user.click(box('Notes'))
+    await user.type(screen.getByRole('textbox', { name: 'Search transcripts' }), 're')
+    await user.click(within(screen.getByRole('region', { name: 'Selected transcripts' })).getByRole('button', { name: 'Delete' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete “Notes”?' })
+    expect(dialog).toHaveAccessibleDescription('It isn’t shown in the list at the moment. Its audio goes too. This can’t be undone.')
+  })
+
   test('points out those still being transcribed', async () => {
     data = transcriptProviderData([
       { ...ROWS[0], status: 'processing' }, { ...ROWS[1], status: 'queued' }, { ...ROWS[2], status: 'created' }, ROWS[3],

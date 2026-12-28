@@ -400,6 +400,25 @@ describe('ProjectPage', () => {
     render(<ProjectPage />)
 
     expect(screen.getByText('Room for transcripts')).toBeInTheDocument()
+    // Offered once, not in the header as well.
+    expect(screen.getAllByRole('button', { name: /^Add transcripts$/i })).toHaveLength(1)
+  })
+
+  test('leaves the keyboard on the list once the first transcripts are added', async () => {
+    const user = userEvent.setup()
+    const note = makeTranscript({ id: 'note', title: 'Loose note' })
+    const { transcriptData } = mockData([makeCurrent()], [note])
+    const view = render(<ProjectPage />)
+    transcriptData.moveTranscripts.mockImplementation(async () => {
+      mockData([makeCurrent()], [{ ...note, project_id: 'current' }])
+      view.rerender(<ProjectPage />)
+      return { moved: [{ id: 'note', from_project_id: null }], already_there: [], missing: [] }
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Add transcripts' }))
+    await user.click(screen.getByRole('checkbox', { name: /Loose note/ }))
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select all 1 shown' })).toHaveFocus())
   })
 
   test('creates a nested project and exposes add, project, and transcript actions', async () => {
