@@ -149,6 +149,8 @@ The layering is load-bearing. Respect it when adding code:
 
 - Tabs follow each other by signal and reload (`lib/supabase/realtime/`). Don't subscribe to row changes, publish a table or add a send policy.
 - Lists are drawn whole and rely on unchanged rows not being drawn again: give memoised rows stable props, with no inline callbacks or fresh arrays. `rowRenders.test.tsx` counts the draws.
+- Undo a move only from what the database says it moved (`moved`), never from what the page showed.
+- Whatever acts on a transcript checks `isBeingDeleted` first: this tab may be deleting it in the background.
 - Navigate with links (`GuardedLink`), not buttons that push a route. Don't prefetch editor links.
 - Never read the clock while rendering: use `useClockText`.
 
@@ -163,7 +165,7 @@ The layering is load-bearing. Respect it when adding code:
 - **Tailwind v4, with no config file.** Tokens are in `app/globals.css`. Dark mode follows the `.dark` class.
 - Use semantic utilities (`text-foreground`, `bg-surface`, `border-border`) for anything that follows the theme. Use palette ones (`text-ink`, `bg-ember-red`) only where that exact colour is an intentional brand, status, highlight or inverse choice. Add reusable roles through `@theme inline`, not unlayered helper classes.
 - Secondary text is `text-muted`, never faded ink: it is the lightest grey that stays readable. Only decoration, disabled items and the words still to come in playback are fainter. No text is smaller than 11px, except avatar initials.
-- Reuse before building: Radix-based primitives in `components/ui/`, `lucide-react` icons, `components/NameDialog.tsx` for naming and renaming, `components/ui/calendar.tsx` for picking a day (never the browser's own date field), `components/Projects/TranscriptSection.tsx` for a list of transcripts under a heading, and `components/EmptyState.tsx` for empty states.
+- Reuse before building: Radix-based primitives in `components/ui/`, `lucide-react` icons, `components/NameDialog.tsx` for naming and renaming, `components/ui/calendar.tsx` for picking a day (never the browser's own date field), `components/TranscriptTable/TranscriptList.tsx` for a page of transcripts, on `components/ui/table.tsx`, and `components/EmptyState.tsx` for empty states.
 - An empty state has at most one action, and while a page is empty that action lives there, not in the header. Keep its drawing's answer to the pointer subtle. See `.docs/empty-state-illustrations/`.
 - `components/archive/` and `.docs/archive/` keep finished designs to use again. Leave them.
 

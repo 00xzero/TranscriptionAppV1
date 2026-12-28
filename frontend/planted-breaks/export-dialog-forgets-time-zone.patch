@@ -3,15 +3,15 @@ test: playwright test tests/export/formats --grep every.format --trace off
 fails: every format opens, holds every word, and is dated where the person is
 at: expect(word.name).toBe(
 
-diff --git a/components/ExportModal.tsx b/components/ExportModal.tsx
---- a/components/ExportModal.tsx
-+++ b/components/ExportModal.tsx
-@@ -50,7 +50,7 @@
-       // Use new Next.js API routes (session cookie handles auth)
-       // Dates in the file are the person's own, which only the browser knows.
-       const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
--      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}?time_zone=${timeZone}`
-+      const endpoint = `/api/transcripts/${transcriptId}/export/${selectedFormat.toLowerCase()}`
- 
-       const response = await pageAccountFetch(endpoint)
- 
+diff --git a/lib/exports/files.ts b/lib/exports/files.ts
+--- a/lib/exports/files.ts
++++ b/lib/exports/files.ts
+@@ -71,7 +71,7 @@
+   // Dates in the file are the person's own, which only the browser knows.
+   const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+   try {
+-    const response = await pageAccountFetch(`/api/transcripts/${id}/export/${format}?time_zone=${timeZone}`, {
++    const response = await pageAccountFetch(`/api/transcripts/${id}/export/${format}`, {
+       signal: AbortSignal.any([stopped, AbortSignal.timeout(FILE_LIMIT_MS)]),
+     })
+     if (response.status === 401) throw new SignedOutError()

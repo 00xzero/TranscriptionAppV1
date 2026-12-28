@@ -58,7 +58,7 @@ export default function ContextualHeader() {
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
           <span className="hidden flex-1 truncate font-serif text-sm italic text-muted md:block">Recall a decision…</span>
-          <span aria-hidden="true" className="hidden rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted md:block">{searchKeys}</span>
+          <span aria-hidden="true" className="hidden rounded bg-subtle px-1.5 font-sans text-[11px] leading-[17px] text-muted lg:block">{searchKeys}</span>
         </button>
       </TooltipTrigger>
       <TooltipContent>Search</TooltipContent>
@@ -93,16 +93,18 @@ export default function ContextualHeader() {
         ) : isEditorRoute ? (
           <EditorHeaderTitle pathname={pathname} />
         ) : isTranscriptsRoute ? (
-          // Transcripts lives under the Library, so it reads as a step down from it.
+          <span className="truncate font-serif text-xl italic text-ink dark:text-paper">All Transcripts</span>
+        ) : pathname === '/unfiled' ? (
+          // Unfiled is one of the places under Projects, so it reads as a step down from them.
           <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 font-serif text-xl italic">
             <Link
-              href="/"
+              href="/projects"
               className="rounded-sm text-muted hover:text-trust-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-trust-blue/60"
             >
-              Library
+              Projects
             </Link>
             <span aria-hidden="true" className="not-italic text-muted">/</span>
-            <span aria-current="page" className="truncate text-ink dark:text-paper">Transcripts</span>
+            <span aria-current="page" className="truncate text-ink dark:text-paper">Unfiled</span>
           </nav>
         ) : (
           <span className="font-serif text-xl italic text-ink dark:text-paper">
@@ -242,7 +244,7 @@ export default function ContextualHeader() {
         <div className="flex shrink-0 items-center gap-3 md:gap-6">
           <RecordingPill />
           {/* Search: a box, or its icon alone on narrow screens */}
-          {searchButton('md:h-auto md:w-72 md:justify-start md:gap-3 md:rounded-lg md:border-border md:bg-field/50 md:px-3 md:py-1.5 md:text-left md:hover:border-trust-blue/50 md:active:scale-100')}
+          {searchButton('md:h-auto md:w-44 lg:w-72 md:justify-start md:gap-3 md:rounded-lg md:border-border md:bg-field/50 md:px-3 md:py-1.5 md:text-left md:hover:border-trust-blue/50 md:active:scale-100')}
 
           {/* Capture Button */}
           {!hideCapture && <Tooltip>

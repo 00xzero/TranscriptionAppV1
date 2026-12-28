@@ -2,7 +2,7 @@
 import { APP_URL, INNGEST_URL } from '../../stack/config.mjs'
 import { db, expect, test, type Account } from '../../fixtures'
 import {
-  FIRST_LINE, openTranscript, storedFirstParagraph, storedText, transcriptId, typeInFirstParagraph, upload,
+  FIRST_LINE, openFailure, openTranscript, storedFirstParagraph, storedText, transcriptId, typeInFirstParagraph, upload,
 } from '../../steps'
 
 /** The transcript's only job. */
@@ -124,9 +124,9 @@ test('an engine that never answers is given up on, and the person can start agai
   await transcriptId(account, 'No answer', 'error')
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'No answer' })
-  await expect(row.getByText('Transcription timed out. Please try again.')).toBeVisible()
-  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  const why = await openFailure(page, 'No answer')
+  await expect(why.getByText('Transcription timed out. Please try again.')).toBeVisible()
+  await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'No answer')
   expect(await account.engineJobs()).toHaveLength(2)
 })

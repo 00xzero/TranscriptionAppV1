@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DeleteProjectDialog } from '@/components/Projects/DeleteProjectDialog'
 import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
+import { BeingDeletedError } from '@/lib/transcripts/deleteQueue'
 import { makeProject, projectProviderData } from './fixtures'
 import { ACCOUNT_CHANGED_MESSAGE, AccountChangedError } from '@/lib/auth/account-boundary'
 
@@ -45,7 +46,7 @@ describe('DeleteProjectDialog', () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
     render(<DeleteProjectDialog project={current} onClose={onClose} />)
-    expect(await screen.findByText(/1 nested project and 2 transcripts/)).toBeInTheDocument()
+    expect(await screen.findByText(/1 sub-project and 2 transcripts/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Delete Project' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
@@ -65,7 +66,7 @@ describe('DeleteProjectDialog', () => {
       await request.promise
     })
 
-    expect(description).toHaveTextContent(/1 nested project and 2 transcripts/)
+    expect(description).toHaveTextContent(/1 sub-project and 2 transcripts/)
   })
 
   test('a failure stays open, says how many remain, counts again and offers Retry', async () => {
@@ -97,6 +98,15 @@ describe('DeleteProjectDialog', () => {
     await waitFor(() => expect(mockFetchCount).toHaveBeenCalledTimes(2))
     expect(screen.getByText(/9 transcripts/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry Delete' })).toBeEnabled()
+  })
+
+  test('one whose transcripts are being deleted says what to wait for', async () => {
+    const user = userEvent.setup()
+    mockDeleteProject.mockRejectedValueOnce(new BeingDeletedError())
+    render(<DeleteProjectDialog project={current} onClose={vi.fn()} />)
+    await screen.findByText(/2 transcripts/)
+    await user.click(screen.getByRole('button', { name: 'Delete Project' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Transcripts in this project are being deleted.')
   })
 
   test('an answer that could not be read gets a plain message', async () => {

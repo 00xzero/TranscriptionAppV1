@@ -17,7 +17,7 @@ const mockGetCurrentUser = getCurrentUser as MockedFunction<typeof getCurrentUse
 const makeTranscriptQuery = vi.fn((transcript: unknown, error: unknown = null) => ({
   select: vi.fn().mockReturnThis(),
   eq: vi.fn().mockReturnThis(),
-  single: vi.fn().mockResolvedValue({ data: transcript, error }),
+  maybeSingle: vi.fn().mockResolvedValue({ data: transcript, error }),
 }))
 
 const speakersSelect = vi.fn()
@@ -46,7 +46,7 @@ describe('fetchExportData', () => {
     ] as any)
     const alex = { id: 'p1', name: 'Alex', organisation: { name: 'Example Org' } }
     const from = vi.fn((table: string) => {
-      if (table === 'transcripts') return makeTranscriptQuery({ id: 't1', title: 'Review' })
+      if (table === 'transcripts') return makeTranscriptQuery({ id: 't1', title: 'Review', status: 'completed' })
       if (table === 'speakers') return makeSpeakersQuery([
         { id: 'sp1', ordinal: 0, custom_label: null, person_id: 'p1', person: alex },
         { id: 'sp2', ordinal: 1, custom_label: null, person_id: 'p1', person: alex },
@@ -56,7 +56,6 @@ describe('fetchExportData', () => {
     const result = await fetchExportData({ from } as any, 't1')
     expect(result.success).toBe(true)
     if (!result.success) return
-    expect(from).toHaveBeenCalledTimes(2)
     expect(result.data.speakers.participants).toEqual(['Alex — Example Org'])
     expect(result.data.speakers.identityKeys.get('sp1')).toBe(result.data.speakers.identityKeys.get('sp2'))
     expect(result.data.speakers.labels.get('sp2')).toBe('Alex')
@@ -66,6 +65,7 @@ describe('fetchExportData', () => {
     const transcript = {
       id: 'p1',
       title: 'Transcript',
+      status: 'completed',
       created_at: '2024-01-01T00:00:00Z',
       duration_seconds: 42,
     }
@@ -161,10 +161,38 @@ describe('fetchExportData', () => {
     expect(makeSpeakersQuery).not.toHaveBeenCalled()
   })
 
+  it.each(['created', 'queued', 'processing', 'error'])('refuses one that is %s before reading its text', async (status) => {
+    const from = vi.fn(() => makeTranscriptQuery({ id: 'p1', title: 'Transcript', status }))
+    expect(await fetchExportData({ from } as any, 'p1')).toEqual({
+      success: false,
+      error: { error: 'Transcript is not finished', status: 409 },
+    })
+    expect(from).toHaveBeenCalledExactlyOnceWith('transcripts')
+    expect(mockPaginateAllRows).not.toHaveBeenCalled()
+  })
+
+  it('never says that one it failed to read is gone', async () => {
+    const from = vi.fn(() => makeTranscriptQuery(null, { message: 'connection lost' }))
+    expect(await fetchExportData({ from } as any, 'p1')).toMatchObject({ success: false, error: { status: 500 } })
+  })
+
+  it('gives nothing when it was deleted while its text was being read', async () => {
+    mockPaginateAllRows.mockResolvedValueOnce([])
+    let reads = 0
+    const from = vi.fn((table: string) => table === 'speakers'
+      ? makeSpeakersQuery([])
+      : makeTranscriptQuery(reads++ === 0 ? { id: 'p1', title: 'Transcript', status: 'completed' } : null))
+    expect(await fetchExportData({ from } as any, 'p1')).toEqual({
+      success: false,
+      error: { error: 'Transcript not found', status: 404 },
+    })
+  })
+
   it('returns a transcript fetch error when segment pagination rejects', async () => {
     const transcript = {
       id: 'p1',
       title: 'Transcript',
+      status: 'completed',
       created_at: '2024-01-01T00:00:00Z',
       duration_seconds: 42,
     }
@@ -202,6 +230,7 @@ describe('fetchExportData', () => {
     const transcript = {
       id: 'p1',
       title: 'Transcript',
+      status: 'completed',
       created_at: '2024-01-01T00:00:00Z',
       duration_seconds: 42,
     }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { Check, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
+import { Check, MoreHorizontal, Plus, Settings2, Trash2, X } from 'lucide-react'
 import { ColourPicker } from '@/components/ColourPicker'
 import { countLabel } from '@/components/Projects/format'
 import { Button } from '@/components/ui/button'
@@ -50,7 +50,7 @@ const messageOf = (error: unknown) =>
  * it if it is on) or creates the typed one; Backspace in an empty field takes
  * the last tag off. Escape closes the innermost layer first.
  */
-export function TagPicker({ title, tags, selected, countOf, handlers, blocked = false, inputRef, loadState = 'ready', onRetry }: {
+export function TagPicker({ title, tags, selected, countOf, handlers, blocked = false, inputRef, loadState = 'ready', onRetry, onManage }: {
   /** The transcript's title, for the box's accessible name. */
   title: string
   tags: readonly Tag[]
@@ -64,6 +64,8 @@ export function TagPicker({ title, tags, selected, countOf, handlers, blocked = 
   loadState?: TagLoadState
   /** Reads the tags again; resolves false when that failed too. */
   onRetry?: () => Promise<boolean>
+  /** Goes on to the Manage tags dialog. */
+  onManage?: () => void
 }) {
   const [retrying, setRetrying] = useState(false)
   const [query, setQuery] = useState('')
@@ -160,7 +162,7 @@ export function TagPicker({ title, tags, selected, countOf, handlers, blocked = 
             }
             keys.onKeyDown(event)
           }}
-          className="h-6 min-w-[8.5rem] flex-1 bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-muted dark:placeholder:text-foreground/40"
+          className="h-6 min-w-[8.5rem] flex-1 bg-transparent px-0.5 font-sans text-[13px] pointer-coarse:text-base text-foreground outline-none placeholder:text-muted dark:placeholder:text-foreground/40"
         />
       </div>
       {tooLong && (
@@ -240,6 +242,18 @@ export function TagPicker({ title, tags, selected, countOf, handlers, blocked = 
           )
         })}
       </div>
+      {onManage && tags.length > 0 && (
+        <div className="border-t border-border p-1.5">
+          <button
+            type="button"
+            onClick={onManage}
+            className="flex h-[34px] w-full items-center gap-2 rounded-md px-2 text-left font-sans text-[13px] hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
+          >
+            <Settings2 className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+            Manage tags…
+          </button>
+        </div>
+      )}
       <TagConfirmDialog
         confirm={confirm}
         countOf={countOf}

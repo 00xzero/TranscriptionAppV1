@@ -139,7 +139,7 @@ export async function restoreCreatedPerson(args: {
 
 /**
  * Every person the user owns, with their organisation, appearance count and
- * last seen date, and every organisation with its number of people.
+ * last seen dates, and every organisation with its number of people.
  */
 export async function fetchPeopleDirectory(): Promise<PeopleDirectory> {
     return callRpc('people_directory', PeopleDirectorySchema)

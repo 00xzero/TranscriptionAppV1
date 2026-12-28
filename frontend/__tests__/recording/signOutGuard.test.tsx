@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import Sidebar from '@/components/Sidebar'
@@ -8,6 +8,8 @@ import { __resetForTesting, hasUnresolvedRecordingArtifact } from '@/lib/recordi
 import { forceState, startMock } from '@/lib/recording/sessionDev'
 import { RemotePresenceProvider, type RemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
 import { mockSignOut, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { holdDeletes } from '@/__tests__/helpers/deletes'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 
 const pushMock = vi.fn()
 const refreshMock = vi.fn()
@@ -23,6 +25,11 @@ vi.mock('@/components/ui/toaster', () => ({
 }))
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+
+vi.mock('@/lib/projects/ProjectsProvider', async () => {
+  const { projectProviderData, transcriptProviderData } = await import('@/__tests__/projects/fixtures')
+  return { useProjectsData: () => projectProviderData([]), useTranscriptsData: () => transcriptProviderData([]) }
+})
 
 // Sign out now lives inside the account dropdown, so we render, confirm the
 // provider user is shown (its email appears in the account trigger), open the
@@ -63,18 +70,14 @@ describe('sign-out auth-boundary guard', () => {
     expect(hasUnresolvedRecordingArtifact()).toBe(true)
   })
 
-  test('exposes coming-soon navigation as focusable aria-disabled buttons', async () => {
-    render(
-      <TooltipProvider>
-        <Sidebar />
-      </TooltipProvider>
-    )
-    await screen.findByText('a@b.com')
-
-    for (const name of ['Drafts (coming soon)', 'Shared (coming soon)']) {
-      const button = screen.getByRole('button', { name })
-      expect(button).toHaveAttribute('aria-disabled', 'true')
-      expect(button).not.toBeDisabled()
+  test('blocks sign-out while transcripts are being deleted', async () => {
+    holdDeletes('t1')
+    try {
+      await renderAndClickSignOut()
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Transcripts are still being deleted' }))
+    } finally {
+      act(() => deleteQueue.close())
     }
   })
 

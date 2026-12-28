@@ -69,6 +69,15 @@ export async function newProject(page: Page, name: string) {
   await expect(dialog).toBeHidden()
 }
 
+/** A transcript in a table: the Library's, a project's, All Transcripts or Unfiled. */
+export const transcriptRow = (page: Page, title: string) => page.getByRole('row').filter({ hasText: title })
+
+/** Opens the box behind a row's Failed, which says why. */
+export async function openFailure(page: Page, title: string) {
+  await page.getByRole('button', { name: `Failed: ${title}. Why?` }).click()
+  return page.getByRole('dialog', { name: 'Why it failed' })
+}
+
 /** From a list the transcript is in. */
 export async function moveTranscript(page: Page, title: string, project: string) {
   await page.getByRole('button', { name: `More options for ${title}` }).click()
@@ -77,6 +86,11 @@ export async function moveTranscript(page: Page, title: string, project: string)
   await dialog.getByRole('treeitem', { name: project }).click()
   await dialog.getByRole('button', { name: 'Move', exact: true }).click()
   await expect(dialog).toBeHidden()
+  // Or an Escape meant for a dialog opened a moment ago may close this instead.
+  const said = page.getByText(`Moved “${title}” to ${project}`, { exact: true })
+  await expect(said).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(said).toBeHidden()
 }
 
 /** Replaces the first paragraph's text by typing, and leaves it still being edited. */

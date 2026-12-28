@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, renderHook, screen } from '@testing-library/react'
 import {
   ProjectsProvider,
   useProjectsData,
@@ -9,8 +9,13 @@ import {
 import { buildProjectTree, transcriptsInProject } from '@/core/projects/tree'
 import type { Project, Transcript } from '@/contracts/db'
 import { setTestAuth } from '@/__tests__/helpers/auth'
+import { holdDeletes } from '@/__tests__/helpers/deletes'
+import { deleteProjectRequest } from '@/lib/projects/delete-client'
+import { BeingDeletedError, deleteQueue } from '@/lib/transcripts/deleteQueue'
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+
+vi.mock('@/lib/projects/delete-client', async (original) => ({ ...await original<object>(), deleteProjectRequest: vi.fn() }))
 
 const mockUseProjectsRealtime = vi.fn()
 const mockUseTranscriptsRealtime = vi.fn()
@@ -23,6 +28,7 @@ vi.mock('@/lib/supabase/hooks', () => ({
 
 vi.mock('@/lib/supabase/realtime', () => ({
   useListSignals: (...args: unknown[]) => mockUseListSignals(...args),
+  runBackgroundRealtimeRefetch: vi.fn(),
 }))
 
 const project = (id: string, userId = 'user-a'): Project => ({
@@ -72,8 +78,8 @@ const projectActions = {
 
 const transcriptActions = {
   deleteTranscript: vi.fn(),
-  moveTranscript: vi.fn(),
-  addTranscripts: vi.fn(),
+  moveTranscripts: vi.fn(),
+  returnTranscripts: vi.fn(),
   mutate: vi.fn(),
   refetch: vi.fn(),
   reloads: { requestReload: vi.fn(), poll: vi.fn() },
@@ -183,6 +189,24 @@ describe('ProjectsProvider', () => {
     expect(screen.getByText('loading')).toBeInTheDocument()
     expect(mockUseProjectsRealtime).toHaveBeenCalledWith({ userId: null, enabled: false })
     expect(mockUseTranscriptsRealtime).toHaveBeenCalledWith({ userId: null, enabled: false })
+  })
+
+  test('a project isn’t deleted while the queue holds a transcript anywhere in it', async () => {
+    const outer = project('outer')
+    const other = project('other')
+    mockData([outer, { ...project('inner'), parent_id: 'outer' }, other], [transcript('t1', 'inner'), transcript('t2', 'other'), transcript('t3', null)])
+    const { deleteProject } = renderHook(useProjectsData, { wrapper: ProjectsProvider }).result.current
+    holdDeletes('t1', 't3')
+    try {
+      await expect(deleteProject(outer)).rejects.toBeInstanceOf(BeingDeletedError)
+      expect(deleteProjectRequest).not.toHaveBeenCalled()
+      await deleteProject(other)
+      expect(deleteProjectRequest).toHaveBeenCalledWith('other', 'user-a')
+    } finally {
+      deleteQueue.close()
+    }
+    await deleteProject(outer)
+    expect(deleteProjectRequest).toHaveBeenCalledWith('outer', 'user-a')
   })
 
   test('passes hook callbacks through without provider wrappers', () => {

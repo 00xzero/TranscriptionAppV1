@@ -58,11 +58,11 @@ vi.mock('@/components/ui/toaster', () => ({ toast: (...args: unknown[]) => mockT
 
 const person = (overrides: Partial<DirectoryPerson> & { id: string; name: string }): DirectoryPerson => ({
   user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
-  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_seen_at: null,
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', transcript_count: 0, last_meeting_date: null, last_undated_at: null,
   ...overrides,
 })
 
-const alex = person({ id: PERSON_ID, name: 'Alex Morgan', transcript_count: 2, last_seen_at: '2026-09-20T00:00:00Z' })
+const alex = person({ id: PERSON_ID, name: 'Alex Morgan', transcript_count: 2, last_meeting_date: null, last_undated_at: '2026-09-20T00:00:00Z' })
 const blair = person({ id: BLAIR_ID, name: 'Blair', organisation_id: 'acme', organisation_name: 'ACME', transcript_count: 1 })
 const casey = person({ id: CASEY_ID, name: 'Casey', organisation_id: 'globex', organisation_name: 'Globex', hidden: true })
 const directory: PeopleDirectory = {
@@ -74,10 +74,10 @@ const directory: PeopleDirectory = {
 }
 const appearances: PersonAppearance[] = [
   // 90 seconds of everyone's 10 minutes.
-  { transcript_id: TRANSCRIPT_B, title: 'Q3 steering', project_id: 'project-a', created_at: '2026-09-20T00:00:00Z',
+  { transcript_id: TRANSCRIPT_B, title: 'Q3 steering', project_id: 'project-a', meeting_date: null, created_at: '2026-09-20T12:00:00Z',
     talk_ms: 90_000, transcript_talk_ms: 600_000 },
   // 1.2 seconds of 5 minutes: under half a percent.
-  { transcript_id: TRANSCRIPT_A, title: null, project_id: null, created_at: '2026-09-10T00:00:00Z',
+  { transcript_id: TRANSCRIPT_A, title: null, project_id: null, meeting_date: null, created_at: '2026-09-10T12:00:00Z',
     talk_ms: 1_200, transcript_talk_ms: 300_000 },
 ]
 
@@ -96,7 +96,6 @@ async function renderPage({ people = directory, rows = appearances }: { people?:
   const user = userEvent.setup()
   render(tree())
   await screen.findByRole('dialog')
-  await screen.findByRole('heading', { name: 'Appearances' })
   await waitFor(() => expect(screen.queryByRole('button', { name: /^Delete person$/ })).toBeInTheDocument())
   return user
 }
@@ -128,20 +127,50 @@ test('opens as a dialog over the list, with the person and their appearances, ne
   expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toBeInTheDocument()
   expect(within(dialog).getByText(/^2 transcripts · 1 min speaking · last seen /)).toBeInTheDocument()
 
+  const table = within(dialog).getByRole('table', { name: 'Transcripts with Alex Morgan' })
+  expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent))
+    .toEqual(['Transcript', 'Project', 'Date', 'Speaking', 'Actions'])
   const [newest, older] = screen.getAllByTestId(/^appearance-/)
-  expect(within(newest).getByRole('link', { name: /Q3 steering/ })).toHaveAttribute('href', `/editor/${TRANSCRIPT_B}`)
-  expect(newest).toHaveTextContent('Client work')
-  expect(newest).toHaveTextContent('1 min · 15% of the talking')
-  expect(within(older).getByRole('link', { name: /Untitled/ })).toBeInTheDocument()
+  expect(within(newest).getByRole('link', { name: 'Q3 steering' })).toHaveAttribute('href', `/editor/${TRANSCRIPT_B}`)
+  expect(within(newest).getByRole('link', { name: 'Client work' })).toHaveAttribute('href', '/projects/project-a')
+  expect(within(newest).getByText('1 min · 15%')).toHaveAttribute('title', '1 min · 15% of the talking')
+  expect(within(older).getByRole('link', { name: 'Untitled' })).toBeInTheDocument()
   expect(older).toHaveTextContent('Unfiled')
-  expect(older).toHaveTextContent('1 sec · <1% of the talking')
+  expect(older).toHaveTextContent('1 sec · <1%')
+})
+
+test('every heading of the transcripts sorts them', async () => {
+  const user = await renderPage()
+  const order = () => screen.getAllByTestId(/^appearance-/).map((row) => row.dataset.testid!.at(-1)).join('')
+  const press = (name: string) => user.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
+  expect(order()).toBe('ba')
+  await press('Date')
+  expect(order()).toBe('ab')
+  await press('Speaking')
+  expect(order()).toBe('ba')
+  await press('Speaking')
+  expect(order()).toBe('ab')
+  // No title and no project come last, whichever way round.
+  for (const heading of ['Transcript', 'Transcript', 'Project', 'Project']) {
+    await press(heading)
+    expect(order()).toBe('ba')
+  }
+})
+
+test('dates and orders appearances by the meeting, however long after it they were added', async () => {
+  await renderPage({ rows: [{ ...appearances[0], meeting_date: '2026-03-01' }, appearances[1]] })
+
+  const dialog = screen.getByRole('dialog', { name: 'Alex Morgan' })
+  expect(within(dialog).getByText(/last seen Sep 10, 2026$/)).toBeInTheDocument()
+  const [latest, backdated] = screen.getAllByTestId(/^appearance-/)
+  expect(latest).toHaveTextContent('Sep 10, 2026')
+  expect(backdated).toHaveTextContent('Mar 1, 2026')
 })
 
 test('without a speaking total for the transcript, only the time is shown', async () => {
   await renderPage({ rows: [{ ...appearances[0], talk_ms: 45_000, transcript_talk_ms: 0 }] })
   const row = screen.getByTestId(`appearance-${TRANSCRIPT_B}`)
-  expect(row).toHaveTextContent('45 sec')
-  expect(row).not.toHaveTextContent('of the talking')
+  expect(within(row).getByText('45 sec')).toBeInTheDocument()
 })
 
 test('every action is an icon with its name in a tooltip', async () => {
@@ -222,8 +251,8 @@ describe('closing', () => {
     mockPathname = '/people'
     const user = userEvent.setup()
     const { rerender } = render(tree('list'))
-    await user.type(await screen.findByRole('textbox', { name: 'Search people' }), 'alex')
-    await user.click(screen.getByTestId(`person-row-${PERSON_ID}`))
+    await user.type(await screen.findByRole('textbox', { name: 'Search people or organisations' }), 'alex')
+    await user.click(screen.getByRole('link', { name: 'Alex Morgan' }))
 
     // The router moves to the person; the layout, and the list in it, stay.
     mockPathname = `/people/${PERSON_ID}`
@@ -234,9 +263,52 @@ describe('closing', () => {
     expect(mockReplace).not.toHaveBeenCalled()
     mockPathname = '/people'
     rerender(tree('list'))
-    expect(screen.getByRole('textbox', { name: 'Search people' })).toHaveValue('alex')
+    expect(screen.getByRole('textbox', { name: 'Search people or organisations' })).toHaveValue('alex')
     // The dialog has no trigger, so focus goes back to the row that opened it.
-    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Alex Morgan' })).toHaveFocus())
+  })
+
+  test.each([
+    ['others are listed', [blair, casey]], ['nobody is left', []],
+  ])('someone no longer in the list leaves focus on New person, when %s', async (_when, others) => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [{ ...alex, transcript_count: 0 }, ...others] })
+    vi.mocked(fetchPersonAppearances).mockResolvedValue([])
+    const { rerender } = render(tree())
+    await screen.findByRole('dialog', { name: 'Alex Morgan' })
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: others })
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New person' })).toHaveFocus())
+  })
+
+  test('someone hidden from the list leaves focus on New person', async () => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+    vi.mocked(setPersonHidden).mockResolvedValue({ ...alex, hidden: true })
+    mockPathname = '/people'
+    const user = userEvent.setup()
+    const { rerender } = render(tree('list'))
+    await user.click(await screen.findByRole('link', { name: 'Alex Morgan' }))
+    mockPathname = `/people/${PERSON_ID}`
+    rerender(tree('person'))
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue({ ...directory, people: [{ ...alex, hidden: true }, blair, casey] })
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    await screen.findByRole('button', { name: 'Unhide' })
+    await user.keyboard('{Escape}')
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'New person' })).toHaveFocus())
+  })
+
+  test('opened by its address, gives focus to that person in the list', async () => {
+    vi.mocked(fetchPeopleDirectory).mockResolvedValue(directory)
+    vi.mocked(fetchPersonAppearances).mockResolvedValue(appearances)
+    const { rerender } = render(tree())
+    await screen.findByRole('dialog', { name: 'Alex Morgan' })
+    mockPathname = '/people'
+    rerender(tree('list'))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Alex Morgan' })).toHaveFocus())
   })
 })
 
@@ -451,8 +523,9 @@ describe('editing the person', () => {
 
     await waitFor(() => expect(renamePerson).toHaveBeenCalledWith(PERSON_ID, 'Alex Morgan', 'Alex'))
     await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument())
-    // Back to the person, still open.
+    // Back to the person, still open, with focus where it was.
     expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename person' })).toHaveFocus())
   })
 
   test('a rename refused by another tab closes, reloads and says so', async () => {
@@ -605,13 +678,19 @@ describe('merge', () => {
     const confirmed = { ...preview, survivor_transcript_ids: [TRANSCRIPT_A, TRANSCRIPT_B], people: [moving] }
     const saved = { ...alex, organisation_id: 'acme' }
     const updatedPeople = { ...directory, people: [
-      { ...saved, organisation_name: 'ACME', transcript_count: 3, last_seen_at: '2026-09-25T00:00:00Z' }, casey,
+      { ...saved, organisation_name: 'ACME', transcript_count: 3, last_meeting_date: '2026-04-02', last_undated_at: '2026-09-20T12:00:00Z' }, casey,
     ] }
     const updatedRows = [...appearances, {
-      ...appearances[0], transcript_id: transcriptC, title: 'New meeting', created_at: '2026-09-25T00:00:00Z',
+      ...appearances[0], transcript_id: transcriptC, title: 'New meeting', meeting_date: '2026-04-02', created_at: '2026-09-25T12:00:00Z',
     }]
     vi.mocked(fetchMergePreview).mockResolvedValue(confirmed)
     vi.mocked(mergePeople).mockResolvedValue(saved)
+    mockUseTranscriptsData.mockReturnValue(transcriptProviderData([
+      makeTranscript({ id: TRANSCRIPT_A, meeting_date: null, created_at: '2026-09-10T12:00:00Z' }),
+      makeTranscript({ id: TRANSCRIPT_B, meeting_date: null, created_at: '2026-09-20T12:00:00Z' }),
+      // Added last, but the meeting was in April.
+      makeTranscript({ id: transcriptC, meeting_date: '2026-04-02', created_at: '2026-09-25T12:00:00Z' }),
+    ]))
     const user = await renderPage()
     await screen.findByTestId(`appearance-${TRANSCRIPT_B}`)
     if (failedRead !== 'appearances') vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline'))
@@ -627,7 +706,7 @@ describe('merge', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Alex Morgan' })).toHaveAccessibleDescription('ACME Denim'))
     expect(screen.queryByTestId(`person-row-${BLAIR_ID}`)).not.toBeInTheDocument()
-    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('3 transcripts')
+    expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('ACME3Sep 20, 2026')
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
       title: "Merge saved — couldn't refresh", action: expect.objectContaining({ label: 'Retry' }),
     })))
@@ -644,6 +723,26 @@ describe('merge', () => {
     expect(screen.queryByText(/Couldn't load the transcripts/)).not.toBeInTheDocument()
     expect(screen.queryByTestId(`person-row-${BLAIR_ID}`)).not.toBeInTheDocument()
     expect(mergePeople).toHaveBeenCalledTimes(1)
+  })
+
+  test('last seen is unavailable after a merge until a read, when a transcript is not in the list yet', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fetchMergePreview).mockResolvedValue({ ...preview, survivor_transcript_ids: [TRANSCRIPT_A, TRANSCRIPT_B], people: [preview.people[1]] })
+    vi.mocked(mergePeople).mockResolvedValue(alex)
+    // The list holds only TRANSCRIPT_B.
+    const user = await renderPage()
+    vi.mocked(fetchPeopleDirectory).mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...directory, people: [alex, casey] })
+
+    await user.click(screen.getByRole('button', { name: 'Merge people' }))
+    await user.click(screen.getByRole('checkbox', { name: /Blair/ }))
+    const confirm = screen.getByRole('button', { name: 'Merge 1 person' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    await user.click(confirm)
+
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2Unavailable'))
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ action: expect.objectContaining({ label: 'Retry' }) })))
+    await act(() => clickToastAction('Retry'))
+    await waitFor(() => expect(screen.getByTestId(`person-row-${PERSON_ID}`)).toHaveTextContent('2Sep '))
   })
 
   test('a changed preview is reloaded and must be confirmed again with its server organisation outcome', async () => {

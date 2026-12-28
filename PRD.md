@@ -90,6 +90,7 @@ Planned:
 
 - DOCX, VTT, TXT and Markdown.
 - Export filename format: `{title}_{FORMAT}_{YYYY-MM-DD}.ext`.
+- Several transcripts at once, in one ZIP when there is more than one file. Any that can't be exported are named, and those that failed can be tried again.
 - DOCX includes transcript metadata (date and duration when available).
 
 Planned:
@@ -97,9 +98,11 @@ Planned:
 
 ### 4.6 Organising
 
-- Projects, which can sit inside one another, hold transcripts.
+- Projects, which can sit inside one another, hold transcripts. The rest are Unfiled.
 - People, with their organisations, list the transcripts each person speaks in.
-- Tags on transcripts, which lists can be filtered by.
+- Tags on transcripts.
+- Transcripts, projects and people are tables that can be sorted and searched. Transcripts can also be filtered by tag, project, status and date, and their columns chosen.
+- Several transcripts can be ticked, then moved (with Undo), exported or deleted. Deleting is permanent, runs in the background and can be stopped.
 
 ---
 
@@ -109,11 +112,12 @@ Planned:
 
 1. Sign-in (`/auth`): our own page for email and password sign-in and sign-up, plus Google and Microsoft.
 2. Library (`/`): recent projects and transcripts, with their status.
-3. Transcripts (`/transcripts`): transcript list, start transcription, view errors, delete transcript.
-4. Projects (`/projects`): the project tree and each project's transcripts and people.
-5. People (`/people`): the directory of people and organisations.
-6. Recording (`/recording/new`): the recording in progress.
-7. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.
+3. All Transcripts (`/transcripts`): every transcript, to search, filter, start, move, export or delete.
+4. People (`/people`): the directory of people and organisations.
+5. Projects (`/projects`): each project's transcripts and people. The sidebar has the project tree.
+6. Unfiled (`/unfiled`): the transcripts in no project.
+7. Recording (`/recording/new`): the recording in progress.
+8. Editor (`/editor/[id]`): waveform, transcript editing, speaker tools, find/replace, export.
 
 ### Keyboard Shortcuts
 

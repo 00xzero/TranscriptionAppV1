@@ -1,6 +1,6 @@
 import { browserWebm } from '../../audio'
 import { db, expect, test } from '../../fixtures'
-import { openTranscript, transcriptId, upload } from '../../steps'
+import { openFailure, openTranscript, transcriptId, upload } from '../../steps'
 
 test('a failed transcription says so in our words, and starting it again works', async ({ page, account }) => {
   await account.engine('fail', 'complete')
@@ -8,11 +8,18 @@ test('a failed transcription says so in our words, and starting it again works',
   const id = await transcriptId(account, 'Second try', 'error')
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'Second try' })
-  await expect(row.getByText(/couldn.t|could not/i)).toBeVisible()
-  await expect(row.getByText(/Bad Request/)).toHaveCount(0)
+  const why = await openFailure(page, 'Second try')
+  await expect(why.getByText(/couldn.t read the sound in this file/)).toBeVisible()
+  await expect(why.getByText(/Bad Request/)).toHaveCount(0)
 
-  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  // A press outside closes the box and nothing more: on a phone it lands on a row.
+  const { x, y } = (await page.getByRole('link', { name: 'People', includeHidden: true }).boundingBox())!
+  await page.mouse.click(x + 5, y + 5)
+  await expect(why).toBeHidden()
+  await expect(page).toHaveURL(/\/transcripts$/)
+
+  await openFailure(page, 'Second try')
+  await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'Second try')
   await openTranscript(page, id)
   expect(await account.engineJobs()).toHaveLength(2)
@@ -25,9 +32,9 @@ test('ElevenLabs says a job failed, and starting it again works', async ({ page,
   await transcriptId(account, 'Second engine try', 'error')
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'Second engine try' })
-  await expect(row.getByText(/ElevenLabs couldn.t read the sound in this file/)).toBeVisible()
-  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  const why = await openFailure(page, 'Second engine try')
+  await expect(why.getByText(/ElevenLabs couldn.t read the sound in this file/)).toBeVisible()
+  await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'Second engine try')
   // The copy of the one that worked is deleted; the one that failed left none.
   await expect.poll(() => account.engineJobs()).toMatchObject([{ status: 'error' }, { status: 'completed', deleted: true }])
@@ -39,8 +46,8 @@ test('a WebM as browsers record it is refused for Speechmatics, and says which e
   await transcriptId(account, 'Browser recording', 'error')
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'Browser recording' })
-  await expect(row.getByText(/Speechmatics can.t read WebM files\. Upload it again and choose Deepgram Nova-3/)).toBeVisible()
+  const why = await openFailure(page, 'Browser recording')
+  await expect(why.getByText(/Speechmatics can.t read WebM files\. Upload it again and choose Deepgram Nova-3/)).toBeVisible()
   expect(await account.engineJobs()).toEqual([])
 })
 
@@ -53,11 +60,11 @@ test('an engine that turns the job down is asked again, then we say so', { tag: 
   expect(await account.engineJobs()).toHaveLength(3)
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'Turned down' })
-  await expect(row.getByText('Failed to start transcription. Please try again.')).toBeVisible()
+  const why = await openFailure(page, 'Turned down')
+  await expect(why.getByText('Failed to start transcription. Please try again.')).toBeVisible()
 
   await account.engine('complete')
-  await row.getByRole('button', { name: 'Transcribe' }).click()
+  await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'Turned down')
 })
 
@@ -77,8 +84,7 @@ test('starting again uses a result that came late instead of paying twice', asyn
   await expect.poll(async () => (await account.engineJobs())[0].callbacks.at(-1)).toBe(200)
 
   await page.goto('/transcripts')
-  const row = page.getByRole('listitem').filter({ hasText: 'Paid once' })
-  await row.getByRole('button', { name: /retry|again|transcribe/i }).click()
+  await (await openFailure(page, 'Paid once')).getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'Paid once')
   await openTranscript(page, id)
   expect(await account.engineJobs()).toHaveLength(1)

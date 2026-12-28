@@ -47,6 +47,11 @@ describe('deleteTranscriptRequest', () => {
     await expect(deleteTranscriptRequest('transcript-1', 'a')).resolves.toBeUndefined()
   })
 
+  test('an answer that says it had none itself gives no reason', async () => {
+    respond(502, { error: 'Try again.', unconfirmed: true })
+    await expect(deleteTranscriptRequest('transcript-1', 'a')).rejects.toMatchObject({ status: 502, reason: null })
+  })
+
   test('throws a typed error carrying the route message and status', async () => {
     respond(409, { error: 'The transcript changed while it was being deleted. Try again.' })
 

@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef, type CSSProperties } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
 import { usePathname } from 'next/navigation'
-import { Contact, FolderOpen, Library, PenLine, Users, PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react'
+import { Contact, Files, FolderOpen, Library, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
@@ -11,8 +11,21 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { toast } from '@/components/ui/toaster'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
 import AccountMenu from '@/components/AccountMenu'
+import { SidebarProjects } from '@/components/SidebarProjects'
+import {
+  NAV_DIVIDER,
+  NAV_ROW,
+  NAV_ROW_ACTIVE,
+  NAV_ROW_FOCUS,
+  NAV_ROW_IDLE,
+  NAV_ROW_MOTION,
+  NavRowContent,
+  type NavItem,
+} from '@/components/SidebarRow'
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
+import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 import {
   DARK_MODE_MEDIA_QUERY,
   applyThemePreference,
@@ -24,100 +37,57 @@ import {
 import type { AppTheme } from '@/types/theme'
 import { cn } from '@/lib/utils'
 
-/** `at` says where the reader is: on the item's own page, or on one beneath it. */
-type NavItem = { label: string; icon: LucideIcon } & (
-  | { href: string; at: (pathname: string) => 'page' | 'beneath' | null }
-  // Coming soon: shown, but it goes nowhere yet.
-  | { href?: undefined }
-)
-
 const section = (href: string) => (pathname: string) =>
   pathname === href ? 'page' : pathname.startsWith(`${href}/`) ? 'beneath' : null
+const atProjects = section('/projects')
 
+const PROJECTS: NavItem = {
+  label: 'Projects',
+  icon: FolderOpen,
+  href: '/projects',
+  at: (pathname) => (pathname === '/unfiled' ? 'beneath' : atProjects(pathname)),
+}
+/** The links; Projects follows them, with its tree. */
 const NAV_ITEMS: NavItem[] = [
-  {
-    label: 'Library',
-    icon: Library,
-    href: '/',
-    at: (pathname) => (pathname === '/' ? 'page' : pathname === '/transcripts' ? 'beneath' : null),
-  },
-  { label: 'Projects', icon: FolderOpen, href: '/projects', at: section('/projects') },
+  { label: 'Library', icon: Library, href: '/', at: (pathname) => (pathname === '/' ? 'page' : null) },
+  { label: 'All Transcripts', icon: Files, href: '/transcripts', at: section('/transcripts') },
   { label: 'People', icon: Contact, href: '/people', at: section('/people') },
-  { label: 'Drafts', icon: PenLine },
-  { label: 'Shared', icon: Users },
 ]
 
-const NAV_ROW = 'w-full flex items-center py-2.5 rounded-md overflow-hidden whitespace-nowrap'
-const NAV_ROW_ACTIVE = 'bg-field/50 dark:bg-subtle shadow-xs border border-border text-foreground'
-
-/** An item's icon and words, the same in the placeholder and the real sidebar. */
-function NavRowContent({ item, hidden, labelClass, labelStyle }: {
-  item: NavItem
-  hidden?: boolean
-  labelClass?: string
-  labelStyle?: CSSProperties
-}) {
-  const Icon = item.icon
-  return (
-    <>
-      <span className="w-10 flex items-center justify-center shrink-0">
-        <Icon className="w-[18px] h-[18px] opacity-60" strokeWidth={1.75} />
-      </span>
-      <span
-        aria-hidden={hidden}
-        className={cn('hidden md:block pr-3 font-medium text-sm', labelClass)}
-        style={labelStyle}
-      >
-        {item.label}
-        {item.href === undefined && (
-          <> <span className="text-[11px] opacity-50 ml-1 font-normal font-mono">(coming soon)</span></>
-        )}
-      </span>
-    </>
-  )
-}
-
 /** One item of the real sidebar; its tooltip stands in for the words while collapsed. */
-function NavRow({ item, pathname, isCollapsed, labelClass }: {
+function NavRow({ item, count, pathname, isCollapsed, labelClass }: {
   item: NavItem
+  /** How many there are behind it, once known. */
+  count?: number
   pathname: string
   isCollapsed: boolean
   labelClass: string
 }) {
-  const content = <NavRowContent item={item} hidden={isCollapsed} labelClass={labelClass} />
-  const at = item.href === undefined ? null : item.at(pathname)
+  const at = item.at(pathname)
   return (
     <Tooltip disabled={!isCollapsed}>
       <TooltipTrigger asChild>
-        {item.href === undefined ? (
-          // `aria-disabled` keeps the real button focusable, so keyboard users
-          // can still discover the explanatory tooltip.
-          <button
-            type="button"
-            aria-disabled="true"
-            aria-label={`${item.label} (coming soon)`}
-            className={cn(NAV_ROW, 'cursor-not-allowed hover:bg-subtle text-foreground/70 transition-colors duration-150 motion-reduce:transition-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50')}
-          >
-            {content}
-          </button>
-        ) : (
-          // A link, not a button, so Next has the page ready before the click.
-          <GuardedLink
-            href={item.href}
-            aria-label={item.label}
-            aria-current={at === 'page' ? 'page' : at === 'beneath' ? 'true' : undefined}
-            className={cn(
-              NAV_ROW,
-              'transition-[background-color,border-color,color,scale] duration-150 ease-out motion-reduce:transition-none active:scale-[0.98]',
-              at ? NAV_ROW_ACTIVE : 'hover:bg-subtle text-foreground/70'
-            )}
-          >
-            {content}
-          </GuardedLink>
-        )}
+        {/* A link, not a button, so Next has the page ready before the click. */}
+        <GuardedLink
+          href={item.href}
+          aria-label={count === undefined ? item.label : `${item.label}, ${count}`}
+          aria-current={at === 'page' ? 'page' : at === 'beneath' ? 'true' : undefined}
+          className={cn(
+            NAV_ROW,
+            NAV_ROW_MOTION,
+            NAV_ROW_FOCUS,
+            'active:scale-[0.98]',
+            at ? NAV_ROW_ACTIVE : NAV_ROW_IDLE
+          )}
+        >
+          <NavRowContent item={item} hidden={isCollapsed} labelClass={labelClass} />
+          {count !== undefined && (
+            <span className={cn('ml-auto hidden pr-3 font-mono text-xs text-muted md:block', labelClass)}>{count}</span>
+          )}
+        </GuardedLink>
       </TooltipTrigger>
       <TooltipContent side="right" align="center" sideOffset={10}>
-        {item.href === undefined ? `${item.label} — coming soon` : item.label}
+        {item.label}
       </TooltipContent>
     </Tooltip>
   )
@@ -133,6 +103,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const [theme, setTheme] = useState<AppTheme>('light')
   const [supportsSystemTheme, setSupportsSystemTheme] = useState(false)
   const { user, signOut } = useAuth()
+  const { transcripts, transcriptsLoading, transcriptError } = useTranscriptsData()
   const remoteRecording = useRemotePresenceStatus()
   const [mounted, setMounted] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -212,6 +183,15 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       })
       return
     }
+    // Signing out would stop it partway, with no page left to say so. In
+    // another tab nothing holds it: the queue stops, and the rest are kept.
+    if (deleteQueue.getState().run) {
+      toast({
+        title: 'Transcripts are still being deleted',
+        description: 'Wait until that finishes, or stop it, before signing out.',
+      })
+      return
+    }
     // Changes the editor has not saved yet are saved first, while still signed in.
     if (holdLeave(() => { void handleSignOut() })) return
     // Leaves the page: sign-out ends the session and lands on the sign-in page.
@@ -248,14 +228,14 @@ export default function Sidebar({ className = '' }: SidebarProps) {
             />
           </div>
 
-          <div className="sidebar-initial-inline-padding space-y-1 pt-3 pb-6">
-            {NAV_ITEMS.map((item) => (
-              <div
-                key={item.label}
-                className={cn(NAV_ROW, item.href !== undefined && item.at(pathname) ? NAV_ROW_ACTIVE : 'text-foreground/70')}
-              >
-                <NavRowContent item={item} labelStyle={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }} />
-              </div>
+          <div className="sidebar-initial-inline-padding flex flex-col gap-1 pt-3">
+            {[...NAV_ITEMS, PROJECTS].map((item) => (
+              <Fragment key={item.label}>
+                {item === PROJECTS && <div className={NAV_DIVIDER} />}
+                <div className={cn(NAV_ROW, item.at(pathname) ? NAV_ROW_ACTIVE : 'text-foreground/70')}>
+                  <NavRowContent item={item} labelStyle={{ opacity: 'var(--sidebar-initial-label-opacity, 1)' }} />
+                </div>
+              </Fragment>
             ))}
           </div>
         </div>
@@ -296,6 +276,10 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   // Sidebar-scoped tooltip delay: near-instant when collapsed (icons are the
   // only affordance), the app default (700ms, see app/layout.tsx) otherwise.
   const sidebarTooltipDelay = isCollapsed ? 150 : 700
+  // A list that never loaded isn't an empty one.
+  const transcriptCount = transcriptsLoading || (transcriptError && transcripts.length === 0)
+    ? undefined
+    : transcripts.length
 
   return (
     <nav
@@ -391,16 +375,24 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           )}
         </div>
 
-        <div className={`flex-1 pt-3 pb-6 space-y-1 ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
+        <div className={`scrollbar-thin flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto pt-3 pb-2 ${isCollapsed ? 'px-3 md:px-2' : 'px-3'}`}>
           {NAV_ITEMS.map((item) => (
             <NavRow
               key={item.label}
               item={item}
+              count={item.href === '/transcripts' ? transcriptCount : undefined}
               pathname={pathname}
               isCollapsed={isCollapsed}
               labelClass={`${labelTransitionClass} ${labelStateClass}`}
             />
           ))}
+          <div aria-hidden="true" className={NAV_DIVIDER} />
+          <SidebarProjects
+            item={PROJECTS}
+            pathname={pathname}
+            isCollapsed={isCollapsed}
+            labelClass={`${labelTransitionClass} ${labelStateClass}`}
+          />
         </div>
       </TooltipProvider>
 

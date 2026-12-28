@@ -3,6 +3,11 @@ import React from 'react'
 import { fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { GuardedLink, useGuardedNavigate } from '@/lib/recording/guardedNavigation'
 import { setLeaveGuard } from '@/lib/editor/leaveGuard'
+import { holdDeletes } from '@/__tests__/helpers/deletes'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
+import { toast } from '@/components/ui/toaster'
+
+vi.mock('@/components/ui/toaster', () => ({ toast: vi.fn() }))
 
 const routerPushMock = vi.fn()
 vi.mock('next/navigation', () => ({
@@ -56,6 +61,23 @@ describe('guarded navigation', () => {
       expect(leave).toHaveBeenLastCalledWith({ href: '/projects', replace: true, scroll: undefined })
     } finally {
       remove()
+    }
+  })
+
+  it('doesn’t open a transcript that this tab is deleting, and says why', () => {
+    holdDeletes('t1')
+    try {
+      const { result } = renderHook(() => useGuardedNavigate())
+      result.current.push('/editor/t1?at=3')
+      render(<><GuardedLink href="/editor/t1">One</GuardedLink><GuardedLink href="/editor/t2">Two</GuardedLink></>)
+      fireEvent.click(screen.getByText('One'))
+      expect(routerPushMock).not.toHaveBeenCalled()
+      expect(linkNavigateMock).not.toHaveBeenCalled()
+      expect(vi.mocked(toast).mock.calls).toEqual(Array(2).fill([{ title: 'That transcript is being deleted' }]))
+      fireEvent.click(screen.getByText('Two'))
+      expect(linkNavigateMock).toHaveBeenCalledWith('/editor/t2')
+    } finally {
+      deleteQueue.close()
     }
   })
 

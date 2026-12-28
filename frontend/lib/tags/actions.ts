@@ -125,7 +125,7 @@ export function useTagActions() {
         const result = await runTagWrite(store, {
           edit: (s) => withMerge(s, from.id, into),
           send: () => mergeTags(from.id, into.id),
-          settle: (s, answer) => withMerge(s, from.id, answer.tag),
+          settle: (s, answer) => (answer.merged ? withMerge(s, from.id, answer.tag) : withTag(withoutTag(s, from.id), answer.tag)),
           tagIds: [from.id, into.id],
         })
         if (result && !result.merged) void store.reload()

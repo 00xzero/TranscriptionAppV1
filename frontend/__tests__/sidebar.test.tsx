@@ -5,6 +5,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import Sidebar from '../components/Sidebar'
 import { SIDEBAR_COLLAPSED_KEY } from '../lib/constants'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeTranscript, projectProviderData, transcriptProviderData } from './projects/fixtures'
 
 import {
   mockSignOut,
@@ -32,6 +34,12 @@ vi.mock('@/components/ui/toaster', () => ({
 }))
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
+
+const transcripts = ['one', 'two'].map((id) => makeTranscript({ id }))
+vi.mock('@/lib/projects/ProjectsProvider', () => ({
+  useProjectsData: () => projectProviderData([]),
+  useTranscriptsData: () => transcriptProviderData(transcripts),
+}))
 
 describe('Sidebar', () => {
   const user = userEventLib.setup()
@@ -86,42 +94,22 @@ describe('Sidebar', () => {
     expect(screen.getByLabelText('Collapse Sidebar')).toBeInTheDocument()
   })
 
-  it('renders Projects between Library and Drafts and marks project routes active', async () => {
-    usePathnameMock.mockReturnValue('/projects/project-a')
+  it('lists Library, All Transcripts, People and Projects, in that order, as links', async () => {
     await renderSidebar()
 
-    const library = screen.getByRole('link', { name: 'Library' })
-    const projects = screen.getByRole('link', { name: 'Projects' })
-    const drafts = screen.getByRole('button', { name: 'Drafts (coming soon)' })
-    expect(library.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(projects.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(projects).toHaveClass('border')
-    expect(library).not.toHaveClass('border')
-  })
-
-  it('renders People after Projects and marks People routes active', async () => {
-    usePathnameMock.mockReturnValue('/people/11111111-1111-4111-8111-111111111111')
-    await renderSidebar()
-
-    const library = screen.getByRole('link', { name: 'Library' })
-    const projects = screen.getByRole('link', { name: 'Projects' })
-    const people = screen.getByRole('link', { name: 'People' })
-    const drafts = screen.getByRole('button', { name: 'Drafts (coming soon)' })
-    expect(projects.compareDocumentPosition(people) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(people.compareDocumentPosition(drafts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(people).toHaveClass('border')
-    expect(projects).not.toHaveClass('border')
-
-    // Links, so Next prefetches the pages behind them.
-    expect(library).toHaveAttribute('href', '/')
-    expect(projects).toHaveAttribute('href', '/projects')
-    expect(people).toHaveAttribute('href', '/people')
+    const list = screen.getByRole('link', { name: 'Library' }).parentElement!
+    // Links, so Next prefetches the pages behind them. Projects brings its tree, with Unfiled on top.
+    expect(within(list).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/', '/transcripts', '/people', '/projects', '/unfiled',
+    ])
+    expect(screen.getByRole('link', { name: 'All Transcripts, 2' })).toHaveTextContent('All Transcripts2')
   })
 
   it.each([
     ['/', 'Library', 'page'],
-    ['/transcripts', 'Library', 'true'],
+    ['/transcripts', 'All Transcripts, 2', 'page'],
     ['/projects', 'Projects', 'page'],
+    // Not in the tree yet, or no longer: the tree has no row to mark.
     ['/projects/project-a', 'Projects', 'true'],
     ['/people/person-a', 'People', 'true'],
   ])('at %s says the reader is in %s', async (path, label, current) => {
@@ -139,14 +127,14 @@ describe('Sidebar', () => {
 
     expect(shell.querySelector('nav')).toHaveAttribute('aria-hidden', 'true')
     expect(shell.querySelectorAll('a, button')).toHaveLength(0)
-    const marked = [...shell.querySelectorAll('nav .border')].map((row) => row.textContent)
+    const marked = [...shell.querySelectorAll('nav .shadow-xs')].map((row) => row.textContent)
     expect(marked).toEqual(['Projects'])
   })
 
   it('does not mark a route that merely starts with "people" active', async () => {
     usePathnameMock.mockReturnValue('/peoplesoft')
     await renderSidebar()
-    expect(screen.getByRole('link', { name: 'People' })).not.toHaveClass('border')
+    expect(screen.getByRole('link', { name: 'People' })).not.toHaveAttribute('aria-current')
   })
 
   it('shows the provider user in the account menu', async () => {

@@ -81,7 +81,7 @@ type RecentProjectsCarouselProps = {
   /** Given when the projects couldn't be loaded: says so, and offers Try again. */
   onRetry?: () => Promise<unknown>
   onCreate: () => void
-  /** Keeps the carousel unaware of dialogs and provider state, as ProjectRow is. */
+  /** Keeps the carousel unaware of dialogs and provider state, as ProjectTableRow is. */
   renderCardActions?: (project: Project) => ReactNode
 }
 

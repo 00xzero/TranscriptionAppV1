@@ -7,22 +7,19 @@ import { ErrorFallback } from '@/components/ErrorFallback'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { AddTranscriptsDialog } from '@/components/Projects/AddTranscriptsDialog'
+import { ADD_TRANSCRIPTS_ID, AddTranscriptsDialog } from '@/components/Projects/AddTranscriptsDialog'
 import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { ProjectHeaderCard } from '@/components/Projects/ProjectHeaderCard'
 import { ProjectPeopleDialog } from '@/components/Projects/ProjectPeopleDialog'
-import { ListSectionHeading, ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
-import { ProjectRow } from '@/components/Projects/ProjectRow'
 import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import { TranscriptSection } from '@/components/Projects/TranscriptSection'
-import { countLabel } from '@/components/Projects/format'
+import { SubprojectsSection } from '@/components/Projects/SubprojectsSection'
+import { TranscriptList } from '@/components/TranscriptTable/TranscriptList'
+import { TableSkeleton } from '@/components/ui/table'
 import {
   activeBranchIds,
   ancestorsOf,
-  descendantCount,
-  transcriptCountsByProject,
-  transcriptsInProject,
+  branchTotals,
 } from '@/core/projects/tree'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { usePeopleDialogRoute } from '@/lib/projects/usePeopleDialogRoute'
@@ -33,12 +30,17 @@ import {
 } from '@/lib/projects/useProjectSpeakerSummaries'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
+
+// The project is the page's own, so it has no column.
+const TRANSCRIPT_COLUMNS = ['date', 'duration', 'tags', 'added'] as const
+const TRANSCRIPTS_HEADING = { id: 'project-transcripts-heading', title: 'Transcripts' }
 
 function ProjectLoadingState({ label = 'Loading project' }: { label?: string }) {
   return (
     <LoadingStatus message={`${label}…`}>
       <div className="mb-6 h-8 w-52 animate-pulse rounded-sm bg-subtle" />
-      <ProjectListSkeleton />
+      <TableSkeleton />
     </LoadingStatus>
   )
 }
@@ -87,7 +89,12 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   const [addOpen, setAddOpen] = useState(false)
   const projectActions = useProjectActions()
   const transcriptActions = useTranscriptActions()
-  const directTranscripts = useMemo(() => transcriptsInProject(transcripts, projectId), [transcripts, projectId])
+  const selection = useTranscriptSelection()
+  const directTranscripts = useMemo(
+    () => transcripts.filter((transcript) => transcript.project_id === projectId),
+    [transcripts, projectId]
+  )
+  const totals = useMemo(() => branchTotals(tree, transcripts), [tree, transcripts])
   // The whole branch, as the people dialog lists it: a project's speakers
   // include everyone in the projects nested in it.
   //
@@ -165,8 +172,9 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
   }
 
   const children = tree.childrenOf.get(project.id) ?? []
-  const counts = transcriptCountsByProject(transcripts)
-  const isEmpty = children.length === 0 && directTranscripts.length === 0
+  // Also while some are ticked that have all moved elsewhere: the list holds their bar.
+  const showsTranscripts = directTranscripts.length > 0 || selection.ticked.size > 0
+  const isEmpty = children.length === 0 && !showsTranscripts
   return (
     <>
       {project.deleting_at ? (
@@ -176,7 +184,7 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
           <ProjectHeaderCard
             project={project}
             directTranscriptCount={directTranscripts.length}
-            nestedProjectCount={descendantCount(tree, project.id)}
+            totals={totals.get(project.id) ?? { transcripts: directTranscripts.length, projects: 0, latestDay: null }}
             speakerSummary={speakers.summaries.get(project.id)}
             speakersLoading={speakers.loading}
             onOpenSpeakers={peopleRoute.open}
@@ -188,10 +196,13 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   New Project
                 </Button>
-                <Button size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  Add Transcripts
-                </Button>
+                {/* While the project is empty, its empty state offers this. */}
+                {!isEmpty && (
+                  <Button id={ADD_TRANSCRIPTS_ID} size="sm" variant="secondary" className="gap-1.5" onClick={() => setAddOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Add Transcripts
+                  </Button>
+                )}
               </>
             )}
             menu={(
@@ -205,37 +216,16 @@ function ProjectPageContent({ projectId }: { projectId: string }) {
 
           {isEmpty && <ProjectsEmptyState variant="empty-project" onAction={() => setAddOpen(true)} />}
           {children.length > 0 && (
-            <section aria-labelledby="project-subprojects-heading">
-              <ListSectionHeading
-                id="project-subprojects-heading"
-                title="Sub-projects"
-                meta={countLabel(children.length, 'project', 'projects')}
-              />
-              <ProjectList>
-                {children.map((child) => (
-                  <ProjectRow
-                    key={child.id}
-                    project={child}
-                    directTranscriptCount={counts.get(child.id) ?? 0}
-                    nestedProjectCount={descendantCount(tree, child.id)}
-                    actions={(
-                      <ProjectActionsMenu
-                        project={child}
-                        onRename={() => projectActions.openRename(child)}
-                        onDelete={() => projectActions.openDelete(child)}
-                      />
-                    )}
-                  />
-                ))}
-              </ProjectList>
-            </section>
+            <SubprojectsSection projectId={project.id} projects={children} totals={totals} actions={projectActions} />
           )}
-          {directTranscripts.length > 0 && (
-            <TranscriptSection
-              id="project-transcripts"
-              title="Transcripts"
+          {showsTranscripts && (
+            <TranscriptList
               transcripts={directTranscripts}
+              columns={TRANSCRIPT_COLUMNS}
               actions={transcriptActions}
+              selection={selection}
+              name={project.name}
+              heading={TRANSCRIPTS_HEADING}
             />
           )}
           {addOpen && <AddTranscriptsDialog projectId={project.id} onClose={() => setAddOpen(false)} />}

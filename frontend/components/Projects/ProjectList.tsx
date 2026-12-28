@@ -2,8 +2,6 @@
 
 import type { ReactNode } from 'react'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
-import { cn } from '@/lib/utils'
-import { RelativeTime } from './RelativeTime'
 
 export function ProjectList({ children }: { children: ReactNode }) {
   return (
@@ -13,24 +11,29 @@ export function ProjectList({ children }: { children: ReactNode }) {
   )
 }
 
-export function ListSectionHeading({ id, title, meta }: { id: string; title: string; meta: string }) {
+/** A section's heading, with what `meta` says at the end of its line. */
+export function ListSectionHeading({ id, title, meta }: {
+  id: string
+  title: ReactNode
+  meta: ReactNode
+}) {
   return (
-    <div className="mb-3 flex items-baseline justify-between border-b border-border pb-2">
+    <div className="mb-3 flex items-baseline justify-between gap-3 border-b border-border pb-2">
       <h2 id={id} className="font-serif text-2xl text-foreground">
         {title}
       </h2>
-      <span className="font-mono text-xs text-muted">{meta}</span>
+      <span className="shrink-0 font-mono text-xs tabular-nums text-muted">{meta}</span>
     </div>
   )
 }
 
-export function ProjectListSkeleton() {
+/** "83", or "12 of 83" while some are left out. The heading beside it says of what; a screen reader is told again. */
+export function ListCount({ shown, total, noun }: { shown: number; total: number; noun: string }) {
   return (
-    <ProjectList>
-      {[0, 1, 2].map((row) => (
-        <ListRowSkeleton key={row} />
-      ))}
-    </ProjectList>
+    <>
+      {shown === total ? total : `${shown} of ${total}`}
+      <span className="sr-only"> {total === 1 ? noun : `${noun}s`}</span>
+    </>
   )
 }
 
@@ -55,62 +58,20 @@ export function ListRowSkeleton() {
   )
 }
 
-/** A transcript as two lines of text, for a list inside a dialog. `action` stands outside the link. */
-export function CompactTranscriptRow({ id, title, detail, action, testId }: {
+/** A transcript as two lines of text, for a short list inside a dialog. */
+export function CompactTranscriptRow({ id, title, detail }: {
   id: string
   title: string
   detail: ReactNode
-  action?: ReactNode
-  testId?: string
 }) {
   return (
-    <div data-testid={testId} className="group flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-subtle">
+    <div className="group flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-subtle">
       <Link href={`/editor/${id}`} prefetch={false} title={`Open ${title}`} className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-ink transition-colors group-hover:text-trust-blue dark:text-paper">
           {title}
         </p>
         <p className="truncate font-mono text-[11px] text-muted dark:text-paper/50">{detail}</p>
       </Link>
-      {action}
-    </div>
-  )
-}
-
-interface ListRowProps {
-  testId: string
-  /** Omit to render the row's main area inert. */
-  href?: string
-  title?: string
-  updatedAt: string
-  actions?: ReactNode
-  className?: string
-  children: ReactNode
-}
-
-export function ListRow({ testId, href, title, updatedAt, actions, className, children }: ListRowProps) {
-  const mainClassName = 'flex min-w-0 flex-1 items-center gap-4'
-
-  return (
-    <div
-      data-testid={testId}
-      className={cn(
-        'sm:skip-offscreen group flex min-h-18 items-center justify-between p-4 transition-colors hover:bg-subtle',
-        className
-      )}
-    >
-      {href ? (
-        <Link href={href} title={title} className={mainClassName}>
-          {children}
-        </Link>
-      ) : (
-        <div className={mainClassName}>{children}</div>
-      )}
-      <div className="flex items-center gap-4">
-        <span className="hidden font-sans text-xs text-muted md:block dark:text-paper/60">
-          <RelativeTime date={updatedAt} />
-        </span>
-        {actions}
-      </div>
     </div>
   )
 }

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useRouter } from 'next/navigation'
 import { useScrubberFocus } from '@/lib/audio/useScrubberFocus'
 import AudioPlayer from '@/components/AudioPlayer'
-import ExportModal from '@/components/ExportModal'
 import FindReplaceModal from '@/components/FindReplaceModal'
 import CollapsibleWaveform, { MiniWaveformProgress } from '@/components/CollapsibleWaveform'
 import FloatingPlayerDeck from '@/components/FloatingPlayerDeck'
@@ -11,7 +10,9 @@ import Waveform from '@/components/Waveform'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { toast } from '@/components/ui/toaster'
-import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
+import { DeleteTranscriptDialog } from '@/components/DeleteTranscriptDialog'
+import ExportModal from '@/components/ExportModal'
+import { MoveTranscriptDialog } from '@/components/Projects/MoveTranscriptDialog'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { transcriptActionTarget } from '@/lib/transcripts/actions'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
@@ -84,11 +85,13 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
   const reportWordLoadFailure = useCallback(() => toast(wordTimingsFailedToast(reloadContent)), [reloadContent])
   const data = useEditorData(transcriptId, reloadContent, refreshSpeakers, initialMetadata)
   const segmentLayout = useSegmentLayout(data.segments)
-  const actionTarget = transcriptActionTarget({
+  const actionTarget = useMemo(() => transcriptActionTarget({
     id: transcriptId,
     title: data.transcriptTitle,
     project_id: data.transcriptProjectId,
-  }, `Untitled (${transcriptId.slice(0, 8)}...)`)
+    // The editor opens only finished ones.
+    status: 'completed',
+  }, `Untitled (${transcriptId.slice(0, 8)}...)`), [transcriptId, data.transcriptTitle, data.transcriptProjectId])
   const transcriptActions = useTranscriptActions()
 
   // 2. Mutation hooks. Every write (text saves, speaker actions, splits,
@@ -323,8 +326,6 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
   const currentSegId = clockHasPosition ? clockSegId : sync.activeIds.segId
 
   // 5. Search + Export modal
-  const [exportModalOpen, setExportModalOpen] = useState(false)
-
   // Replacing waits while a split or undo is pending, its text would be edited
   // against a shape about to change, and while the editor is reconnecting.
   const canReplace = !holds.any && !reconnecting
@@ -336,7 +337,7 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
     scrollToSegmentIndex: sync.scrollToSegmentIndex,
     suspendFollow: sync.suspendFollow,
     closeSpeakerPopover: speakerHook.closeSpeakerPopover,
-    exportModalOpen,
+    exportModalOpen: transcriptActions.exportRequest !== null,
     editingText: editing.editingId !== null,
     canReplace, recordReplace: textHistory.recordReplace,
   })
@@ -344,12 +345,14 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
   const { setFindReplaceOpen } = search
   const { setEditingId } = editing
   const { closeSpeakerPopover } = speakerHook
+  const { openExportWith } = transcriptActions
+  const { saveAll } = leaving
   const openExportModal = useCallback(() => {
     setFindReplaceOpen(false)
     setEditingId(null)
     closeSpeakerPopover('external')
-    setExportModalOpen(true)
-  }, [setFindReplaceOpen, setEditingId, closeSpeakerPopover])
+    openExportWith({ transcripts: [actionTarget], saveEdits: saveAll })
+  }, [setFindReplaceOpen, setEditingId, closeSpeakerPopover, openExportWith, actionTarget, saveAll])
 
   // 6. Keyboard shortcuts
   useEditorKeyboardShortcuts({
@@ -690,16 +693,13 @@ export default function EditorScreen({ transcriptId, initialMetadata = null, ope
         </SpeakersSidebarText>
       </div>
 
-      {exportModalOpen && (
-        <ExportModal
-          transcriptId={transcriptId}
-          transcriptTitle={data.transcriptTitle}
-          saveEdits={leaving.saveAll}
-          onClose={() => setExportModalOpen(false)}
-        />
-      )}
-
-      <TranscriptActionDialogs actions={transcriptActions} onDeleted={finishDeletion} />
+      <ExportModal request={transcriptActions.exportRequest} onClose={transcriptActions.closeExport} />
+      <MoveTranscriptDialog request={transcriptActions.moveRequest} onClose={transcriptActions.closeMove} />
+      <DeleteTranscriptDialog
+        target={transcriptActions.deleteRequest?.transcripts[0] ?? null}
+        onClose={transcriptActions.closeDelete}
+        onDeleted={finishDeletion}
+      />
 
       <LeaveEditorDialog
         phase={leaving.phase}

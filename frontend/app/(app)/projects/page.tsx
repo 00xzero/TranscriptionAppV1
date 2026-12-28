@@ -1,38 +1,31 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { ErrorFallback } from '@/components/ErrorFallback'
-import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
+import { countLabel } from '@/components/Projects/format'
+import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
+import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
+import { ProjectTable } from '@/components/ProjectTable/ProjectTable'
 import { Button } from '@/components/ui/button'
 import { LoadingStatus } from '@/components/ui/loading-status'
-import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
-import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
-import { ProjectList, ProjectListSkeleton } from '@/components/Projects/ProjectList'
-import { ProjectRow } from '@/components/Projects/ProjectRow'
-import { ProjectsEmptyState } from '@/components/Projects/ProjectsEmptyState'
-import { TranscriptSection } from '@/components/Projects/TranscriptSection'
-import {
-  descendantCount,
-  transcriptCountsByProject,
-  transcriptsInProject,
-} from '@/core/projects/tree'
+import { SearchField } from '@/components/ui/search-field'
+import { TableSkeleton } from '@/components/ui/table'
+import { matchByName } from '@/core/names'
+import { branchTotals } from '@/core/projects/tree'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
-import { useProjectActions } from '@/lib/projects/useProjectActions'
+import { useProjectActions, type ProjectActions } from '@/lib/projects/useProjectActions'
 import { useProjectsLoadState } from '@/lib/projects/useProjectsLoadState'
-import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 export default function ProjectsPage() {
   const { tree } = useProjectsData()
-  const { transcripts } = useTranscriptsData()
   const { isLoading, loadError, retry } = useProjectsLoadState()
   const projectActions = useProjectActions()
-  const transcriptActions = useTranscriptActions()
-  const unfiled = useMemo(() => transcriptsInProject(transcripts, null), [transcripts])
 
   if (isLoading) {
     return (
       <LoadingStatus message="Loading projects…">
-        <ProjectListSkeleton />
+        <TableSkeleton search />
       </LoadingStatus>
     )
   }
@@ -48,52 +41,61 @@ export default function ProjectsPage() {
     )
   }
 
-  const hasProjects = tree.roots.length > 0
-  const isEmpty = !hasProjects && unfiled.length === 0
-  const counts = transcriptCountsByProject(transcripts)
+  return (
+    <>
+      {/* The header above shows the same name. */}
+      <h1 className="sr-only">Projects</h1>
+      {tree.roots.length > 0
+        ? <ProjectsList actions={projectActions} />
+        : <ProjectsEmptyState variant="no-projects" onAction={() => projectActions.openCreate(null)} />}
+      <ProjectActionDialogs actions={projectActions} />
+    </>
+  )
+}
+
+/** The top-level projects, or every project whose name holds what is searched for. */
+function ProjectsList({ actions }: { actions: ProjectActions }) {
+  const { tree } = useProjectsData()
+  const { transcripts } = useTranscriptsData()
+  const [query, setQuery] = useState('')
+  // Typing never waits for the table to be drawn again.
+  const searched = useDeferredValue(query).trim()
+
+  const totals = useMemo(() => branchTotals(tree, transcripts), [tree, transcripts])
+  const shown = useMemo(
+    () => (searched ? matchByName([...tree.byId.values()], searched) : tree.roots),
+    [tree, searched]
+  )
+  const nested = tree.roots.reduce((sum, root) => sum + (totals.get(root.id)?.projects ?? 0), 0)
+  const count = countLabel(shown.length, 'project', 'projects')
 
   return (
-    <div className="space-y-8">
-      <section aria-labelledby="projects-heading">
-        <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
-          <h1 id="projects-heading" className="font-serif text-2xl text-foreground">Projects</h1>
-          {!isEmpty && (
-            <Button size="sm" variant="secondary" onClick={() => projectActions.openCreate(null)}>New Project</Button>
-          )}
-        </div>
-        {hasProjects && (
-          <ProjectList>
-            {tree.roots.map((project) => (
-              <ProjectRow
-                key={project.id}
-                project={project}
-                directTranscriptCount={counts.get(project.id) ?? 0}
-                nestedProjectCount={descendantCount(tree, project.id)}
-                actions={(
-                  <ProjectActionsMenu
-                    project={project}
-                    onRename={() => projectActions.openRename(project)}
-                    onDelete={() => projectActions.openDelete(project)}
-                  />
-                )}
-              />
-            ))}
-          </ProjectList>
+    <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <SearchField label="Search projects" value={query} onChange={setQuery} className="min-w-0 max-w-[340px] flex-1" />
+        <Button size="sm" variant="primary" className="ml-auto h-[34px] shrink-0 gap-1.5" onClick={() => actions.openCreate(null)}>
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          New Project
+        </Button>
+      </div>
+      <ProjectTable
+        label="Projects"
+        projects={shown}
+        totals={totals}
+        showPaths={searched !== ''}
+        actions={actions}
+        empty={(
+          <>
+            <p>No projects match.</p>
+            <Button size="sm" className="mt-4" onClick={() => setQuery('')}>Clear search</Button>
+          </>
         )}
-        {isEmpty && <ProjectsEmptyState variant="no-projects" onAction={() => projectActions.openCreate(null)} />}
-      </section>
-
-      {!isEmpty && (
-        <TranscriptSection
-          id="unfiled"
-          title="Unfiled"
-          transcripts={unfiled}
-          actions={transcriptActions}
-          empty={<ProjectsEmptyState variant="empty-unfiled" />}
-        />
-      )}
-      <ProjectActionDialogs actions={projectActions} />
-      <TranscriptActionDialogs actions={transcriptActions} />
+      />
+      <p role="status" className="text-xs tabular-nums text-muted">
+        {searched
+          ? `${count} found, sub-projects included`
+          : `${count}${nested > 0 ? ` · ${countLabel(nested, 'sub-project', 'sub-projects')} inside ${shown.length === 1 ? 'it' : 'them'}` : ''}`}
+      </p>
     </div>
   )
 }

@@ -67,11 +67,14 @@ export function transcriptProviderData(transcripts: TranscriptSummary[]) {
     transcriptConnectionStatus: 'connected' as const,
     refetchTranscripts: vi.fn().mockResolvedValue(undefined),
     deleteTranscript: vi.fn().mockResolvedValue(undefined),
-    moveTranscript: vi.fn(),
-    addTranscripts: vi.fn(),
+    moveTranscripts: vi.fn(),
+    returnTranscripts: vi.fn(),
     mutateTranscripts: vi.fn(),
   }
 }
+
+/** Nothing being started; one object, as the provider's is between starts. */
+export const NOTHING_STARTING = { starting: new Set<string>(), startTranscript: vi.fn() }
 
 /** Project and transcript row test ids in document order. */
 export function rowTestIds(container: HTMLElement) {

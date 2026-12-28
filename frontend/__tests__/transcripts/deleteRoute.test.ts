@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const getCurrentUserMock = vi.fn()
 const rpcMock = vi.fn()
 const storageFromMock = vi.fn()
+/** Whether the transcript is still there, as the route asks before it refuses. */
+const rowMock = vi.fn()
 const trustedStorageFromMock = vi.fn()
 
 vi.mock('@/lib/auth/current-user.server', () => ({
@@ -15,6 +17,7 @@ vi.mock('@/infra/supabase/server', () => ({
     [Symbol.asyncDispose]: async () => {},
     rpc: rpcMock,
     storage: { from: storageFromMock },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: rowMock }) }) }),
   }),
 }))
 
@@ -52,6 +55,7 @@ describe('transcript delete route', () => {
     inventoryResults = []
     deleteResults = []
     getCurrentUserMock.mockResolvedValue({ id: 'user-1', email: '' })
+    rowMock.mockResolvedValue({ data: { id: TRANSCRIPT_ID }, error: null })
     rpcMock.mockImplementation(async (name: string) => {
       callOrder.push(name)
       if (name === 'transcript_delete_inventory') {
@@ -140,6 +144,20 @@ describe('transcript delete route', () => {
     expect(rpcMock).not.toHaveBeenCalledWith('delete_transcript', expect.anything())
   })
 
+  test.each([
+    ['an earlier request deleted it', { data: null, error: null }],
+    ['it can’t be read either', { data: null, error: { code: '' } }],
+  ])('one whose folder can’t be read is neither deleted nor still there when %s', async (_what, row) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    inventoryResults = [{ data: null, error: { message: 'inventory unavailable' } }]
+    rowMock.mockResolvedValue(row)
+
+    const response = await request()
+
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('couldn’t confirm'), unconfirmed: true })
+  })
+
   test('sweeps again when a file appeared before the delete (TR002)', async () => {
     const lateKey = `user-1/${TRANSCRIPT_ID}/late.webm`
     inventoryResults = [inventory(), inventory([lateKey], [])]
@@ -210,6 +228,20 @@ describe('transcript delete route', () => {
     const response = await request()
 
     expect(response.status).toBe(500)
+    expect(await response.json()).not.toHaveProperty('unconfirmed')
+  })
+
+  test.each([
+    ['a lost connection to the database', { code: '', message: 'TypeError: fetch failed' }],
+    ['a gateway’s page in place of its answer', { message: '<html>502</html>' }],
+  ])('%s is said to be unconfirmed, not failed', async (_what, error) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    deleteResults = [{ data: null, error }]
+
+    const response = await request()
+
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: expect.stringContaining('couldn’t confirm'), unconfirmed: true })
   })
 
   test('a failed post-delete sweep is logged and still reports success', async () => {

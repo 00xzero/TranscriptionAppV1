@@ -5,7 +5,7 @@ import { usePeopleDirectory, useReloadingQuery } from '@/lib/people/usePeopleDat
 
 const person = (id: string, name: string) => ({
   id, name, user_id: 'u1', organisation_id: null, organisation_name: null, preferred_color: '#4F638C', hidden: false,
-  created_at: '', updated_at: '', transcript_count: 0, last_seen_at: null,
+  created_at: '', updated_at: '', transcript_count: 0, last_meeting_date: null, last_undated_at: null,
 })
 
 test('an unchanged directory reload keeps the data, and one renamed person is the only new row', async () => {

@@ -413,6 +413,49 @@ async function scenarioUploadAfterFolderCheck(admin: Client) {
   })
 }
 
+type MoveAnswer = {
+  moved: Array<{ id: string; from_project_id: string | null }>
+  already_there: string[]
+  missing: string[]
+}
+
+/**
+ * An Undo sends each transcript to the project the move says it came from, so
+ * that must be the one it left, not the one it was in when the move was asked
+ * for, and one deleted meanwhile must not count as moved.
+ */
+async function scenarioMoveBehindOtherWrites(admin: Client) {
+  await withConnections(admin, async (other, mover) => {
+    const move = (ids: string[], projectId: string | null) =>
+      mover.query<{ answer: MoveAnswer }>('SELECT public.move_transcripts($1, $2) AS answer', [ids, projectId])
+
+    await beginAs(other, 'authenticated')
+    await other.query('UPDATE public.transcripts SET project_id = $1 WHERE id = $2', [LEAF_ID, TRANSCRIPT_A])
+    await beginAs(mover, 'authenticated')
+    const moving = move([TRANSCRIPT_A], ROOT_ID)
+    await expectBlocked(moving, 'a move behind another move')
+    await other.query('COMMIT')
+    assert.deepEqual((await moving).rows[0].answer, {
+      moved: [{ id: TRANSCRIPT_A, from_project_id: LEAF_ID }], already_there: [], missing: [],
+    })
+    await mover.query('COMMIT')
+
+    await beginAs(other, 'authenticated')
+    await other.query('UPDATE public.transcripts SET project_id = null WHERE id = $1', [TRANSCRIPT_A])
+    await other.query('SELECT public.delete_transcript($1)', [TRANSCRIPT_B])
+    await beginAs(mover, 'authenticated')
+    const undoing = mover.query('SELECT public.return_transcripts_to_project($1, $2, $3) AS answer', [
+      [TRANSCRIPT_A, TRANSCRIPT_B], ROOT_ID, LEAF_ID,
+    ])
+    await expectBlocked(undoing, 'an Undo behind another move')
+    await other.query('COMMIT')
+    assert.deepEqual((await undoing).rows[0].answer, {
+      returned: [], elsewhere: [TRANSCRIPT_A], missing: [TRANSCRIPT_B],
+    })
+    await mover.query('COMMIT')
+  })
+}
+
 async function main() {
   const admin = client()
   await admin.connect()
@@ -428,6 +471,7 @@ async function main() {
     await scenarioBatchBehindSave(admin)
     await scenarioTwoBatches(admin)
     await scenarioUploadDuringBatch(admin)
+    await scenarioMoveBehindOtherWrites(admin)
     console.log('projects concurrency smoke test passed')
   } finally {
     await resetFixture(admin)

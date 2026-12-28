@@ -1,0 +1,17 @@
+What a person sees: a transcript whose delete was never answered is said to be deleted, though it may still be there.
+test: vitest run __tests__/transcripts/deleting.ui.test.tsx
+fails: with no answer it pauses as not confirmed, never as deleted or failed
+
+diff --git a/lib/transcripts/deleteQueue.ts b/lib/transcripts/deleteQueue.ts
+--- a/lib/transcripts/deleteQueue.ts
++++ b/lib/transcripts/deleteQueue.ts
+@@ -113,7 +113,8 @@
+         if (error instanceof AccountChangedError) throw error
+         console.error('[transcripts] Failed to delete a transcript:', error)
+         const reason = deleteRefusal(error)
+-        if (reason !== null || lastTry) return { reason }
++        if (reason === null) return null
++        if (lastTry) return { reason }
+       }
+       if (tries < ASK_AGAIN_MS.length) {
+         phase = 'asking-again'

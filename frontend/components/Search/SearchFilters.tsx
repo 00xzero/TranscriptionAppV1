@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Building2, CalendarDays, Check, Folder, Folders, Plus, X } from 'lucide-react'
 import { countLabel } from '@/components/Projects/format'
 import { ProjectTreePicker } from '@/components/Projects/ProjectTreePicker'
-import { FILTER_CHIP } from '@/components/FilterChips'
 import { TagChip } from '@/components/Tags/TagChip'
 import { Avatar } from '@/components/ui/avatar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -21,6 +20,14 @@ import { speakerInitials } from '@/lib/speakers/palette'
 import { useTags } from '@/lib/tags/TagsProvider'
 import { cn } from '@/lib/utils'
 import { DateFilter } from './DateFilter'
+
+/** A filter chip, on or off (`data-state`). */
+const FILTER_CHIP = cn(
+  'h-8 max-w-64 gap-1.5 rounded-full border border-border bg-control px-3 text-xs font-normal text-foreground/80',
+  'hover:bg-control-hover hover:text-foreground',
+  'data-[state=on]:border-trust-blue/50 data-[state=on]:bg-warm-highlight data-[state=on]:text-trust-blue',
+  'dark:data-[state=on]:bg-night-border dark:data-[state=on]:text-paper'
+)
 
 const RING = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-trust-blue/60'
 /** Above the dialog, and no taller than the room left. */
@@ -279,7 +286,7 @@ function OptionPicker({ search, label, options, nothing, hint, showName = true }
             byKeyboard.current = event.key === 'ArrowDown' || event.key === 'ArrowUp'
             keys.onKeyDown(event)
           }}
-          className="h-6 w-full bg-transparent px-0.5 font-sans text-[13px] text-foreground outline-none placeholder:text-muted"
+          className="h-6 w-full bg-transparent px-0.5 font-sans text-[13px] pointer-coarse:text-base text-foreground outline-none placeholder:text-muted"
         />
       </div>
       <div id={id} role="listbox" aria-label={label} aria-multiselectable className="max-h-64 overflow-y-auto p-1.5">

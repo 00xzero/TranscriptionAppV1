@@ -73,7 +73,7 @@ export function RecentProjectCard({
       </h3>
       <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t border-border pt-3 text-xs text-muted">
         <span>{countLabel(transcriptCount, 'transcript total', 'transcripts total')}</span>
-        <span>{countLabel(nestedProjectCount, 'nested project', 'nested projects')}</span>
+        {nestedProjectCount > 0 && <span>{countLabel(nestedProjectCount, 'sub-project', 'sub-projects')}</span>}
       </div>
       {/*
         Omitted entirely when the summary could not be loaded — rendering
@@ -102,7 +102,7 @@ export function RecentProjectCard({
         />
       )}
       {/*
-        Rendered last so Tab reaches the link before the menu, matching ProjectRow,
+        Rendered last so Tab reaches the link before the menu, matching ProjectTableRow,
         and positioned rather than in flow so it still sits in the top-right corner.
         z-10 lifts it above the link's stretched ::after so it takes its own clicks.
       */}

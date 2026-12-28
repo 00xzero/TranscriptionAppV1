@@ -8,7 +8,7 @@ import { branchIds, pathLabel } from '@/core/projects/tree'
 import { AppearanceList } from '@/components/People/AppearanceList'
 import { PersonHeading } from '@/components/People/PersonHeading'
 import { PersonRow } from '@/components/People/PersonRow'
-import { formatPeopleDate, formatShare } from '@/components/People/format'
+import { formatShare } from '@/components/People/format'
 import { countLabel, formatDuration, transcriptProjectLabel } from '@/components/Projects/format'
 import { CompactTranscriptRow, ProjectList } from '@/components/Projects/ProjectList'
 import { TagChipList } from '@/components/Tags/TagChip'
@@ -342,7 +342,7 @@ function ProjectPreview({ project, details }: PreviewProps & { project: Extract<
       about={[
         project.parent_id && pathLabel(tree, project.id),
         countLabel(held.length, 'transcript', 'transcripts'),
-        countLabel(inside.size - 1, 'nested project', 'nested projects'),
+        countLabel(inside.size - 1, 'sub-project', 'sub-projects'),
       ].filter(Boolean).join(' · ')}
     >
       {held.length > 0 && (
@@ -372,7 +372,7 @@ function PersonPreview({ person }: { person: Extract<SearchRow, { kind: 'person'
         {totals && [
           countLabel(totals.transcripts, 'transcript', 'transcripts'),
           `${formatDuration(totals.talkMs / 1000)} speaking`,
-          totals.lastSeen && `last seen ${formatPeopleDate(totals.lastSeen, dates)}`,
+          totals.lastSeen && `last seen ${dates.calendarDay(totals.lastSeen)}`,
         ].filter(Boolean).join(' · ')}
       </p>
       <AppearanceList

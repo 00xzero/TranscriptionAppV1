@@ -7,7 +7,7 @@ import { accountBoundFetch } from '@/lib/auth/account-bound-fetch'
 
 export class DeleteTranscriptRequestError extends Error {
   readonly status: number
-  /** Why the route refused, in its own words; null when its answer couldn't be read. */
+  /** Why the route refused, in its own words; null when its answer couldn't be read, or it got none itself. */
   readonly reason: string | null
 
   constructor(status: number, details: DeleteTranscriptError | null, cause?: unknown) {
@@ -17,7 +17,7 @@ export class DeleteTranscriptRequestError extends Error {
     )
     this.name = 'DeleteTranscriptRequestError'
     this.status = status
-    this.reason = details?.error ?? null
+    this.reason = details && !details.unconfirmed ? details.error : null
   }
 }
 
@@ -25,9 +25,10 @@ export class DeleteTranscriptRequestError extends Error {
  * Delete a transcript and every file in its folder. Resolves once the row is
  * gone, including when an earlier request already deleted it.
  */
-export async function deleteTranscriptRequest(id: string, expectedUserId: string): Promise<void> {
+export async function deleteTranscriptRequest(id: string, expectedUserId: string, signal?: AbortSignal): Promise<void> {
   const response = await accountBoundFetch(`/api/transcripts/${id}/delete`, {
     method: 'POST',
+    ...(signal && { signal }),
   }, expectedUserId)
   let body: unknown
   try {

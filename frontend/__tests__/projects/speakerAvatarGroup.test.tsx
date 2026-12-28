@@ -104,14 +104,14 @@ describe('SpeakerAvatarGroup', () => {
     })
 
     test('the ghost leaves with the copy rather than sitting there alone', () => {
-      // On the header the count text hides below @3xl. An unexplained ghost
+      // On the header the count text hides below 50rem. An unexplained ghost
       // floating in the row is worse than showing nothing, so they share a span.
       const { container } = render(
         <SpeakerAvatarGroup speakers={[]} totalCount={0} size="header" />
       )
 
       const copy = screen.getByText(/No speakers yet!/)
-      expect(copy).toHaveClass('@max-3xl:hidden')
+      expect(copy).toHaveClass('@max-[50rem]:hidden')
       expect(copy).toContainElement(container.querySelector('svg'))
     })
 
@@ -309,14 +309,14 @@ describe('SpeakerAvatarGroup', () => {
         <SpeakerAvatarGroup speakers={previews(['Kate'])} totalCount={1} size="header" />
       )
       // A wider breakpoint than the group's, so text goes first.
-      expect(screen.getByText('1 speaker')).toHaveClass('@max-3xl:hidden')
+      expect(screen.getByText('1 speaker')).toHaveClass('@max-[50rem]:hidden')
     })
 
     test('the card group never hides — it owns a row of its own', () => {
       render(<SpeakerAvatarGroup speakers={previews(['Kate'])} totalCount={1} size="card" />)
       const group = screen.getByRole('img')
       expect(group).not.toHaveClass('@max-sm:hidden')
-      expect(screen.getByText('1 speaker')).not.toHaveClass('@max-3xl:hidden')
+      expect(screen.getByText('1 speaker')).not.toHaveClass('@max-[50rem]:hidden')
     })
   })
 

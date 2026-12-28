@@ -10,8 +10,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 
 /** The "More options" kebab menu shared by transcript and project rows. */
-export function RowActionsMenu({ label, children, onCloseAutoFocus }: {
+export function RowActionsMenu({ label, disabled = false, children, onCloseAutoFocus }: {
   label: string
+  disabled?: boolean
   children: ReactNode
   /** Where focus goes once the menu closes; by default, back to the button. */
   onCloseAutoFocus?: (event: Event) => void
@@ -22,7 +23,8 @@ export function RowActionsMenu({ label, children, onCloseAutoFocus }: {
         <button
           type="button"
           title="More options"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground/40 transition-colors hover:bg-warm-highlight/50 hover:text-foreground dark:hover:bg-night-border/80"
+          disabled={disabled}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-foreground/40 transition-colors enabled:hover:bg-warm-highlight/50 enabled:hover:text-foreground disabled:cursor-not-allowed dark:enabled:hover:bg-night-border/80"
           aria-label={`More options for ${label}`}
         >
           <MoreVertical className="h-4 w-4" aria-hidden="true" />

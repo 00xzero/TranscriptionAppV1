@@ -23,7 +23,7 @@ import { isValidRecordingIntent } from './recordingIntent'
 import { canCancelRecordingUpload } from './uploadProgress'
 import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/auth/account-boundary'
 import { isRecordingAccountCurrent } from './sessionIdentity'
-import { downloadRecording } from './downloadRecording'
+import { downloadFile } from '@/lib/downloadFile'
 import { hasExpectedRecordingBytes, readPersistedRecordingFile, INCOMPLETE_RECORDING_MESSAGE } from './recordingFile'
 import { LOCAL_CLEANUP_TIMEOUT_MS } from './cleanupDeadline'
 
@@ -241,7 +241,7 @@ export async function exportFinalizedRecording(): Promise<void> {
     if (store.runtime !== runtime || runtime.finalizedRecording !== recording || store.snapshot.state !== 'error') {
       throw new Error('This recording is no longer available.')
     }
-    downloadRecording(file)
+    downloadFile(file)
   } finally {
     if (runtime.finalizedRecording === recording) runtime.stopInProgress = false
   }

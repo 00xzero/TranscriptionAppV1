@@ -1,15 +1,20 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 import LibraryView from '../components/LibraryView'
 import type { Project, Transcript } from '../contracts/db'
 import { TooltipProvider } from '../components/ui/tooltip'
 import { ModalProvider } from '../lib/ModalContext'
-import { makeProject, projectProviderData, transcriptProviderData } from './projects/fixtures'
+import { makeProject, NOTHING_STARTING, projectProviderData, rowTestIds, transcriptProviderData } from './projects/fixtures'
 import { setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 
-const mockDeleteTranscript = vi.fn()
+vi.mock('@/lib/transcripts/delete-client', async (original) => ({
+  ...await original<object>(), deleteTranscriptRequest: (...args: unknown[]) => mockDeleteRequest(...args),
+}))
+
+const mockDeleteRequest = vi.fn()
 const mockUseProjectsData = vi.fn()
 const mockUseTranscriptsData = vi.fn()
 const mockCreateProject = vi.fn()
@@ -31,7 +36,6 @@ function mockProjectsData(
   })
   mockUseTranscriptsData.mockReturnValue({
     ...transcriptProviderData(transcripts),
-    deleteTranscript: mockDeleteTranscript,
     transcriptsLoading: overrides.transcriptsLoading ?? false,
   })
 }
@@ -78,6 +82,7 @@ vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helper
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
+  useTranscriptStarts: () => NOTHING_STARTING,
 }))
 
 vi.mock('next/link', () => {
@@ -106,7 +111,7 @@ describe('LibraryView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     setTestAuth({ userId: null, ready: true })
-    mockDeleteTranscript.mockResolvedValue(undefined)
+    mockDeleteRequest.mockReturnValue(new Promise(() => {}))
     mockCreateProject.mockResolvedValue(makeProject({ id: 'created' }))
     mockRenameProject.mockResolvedValue(makeProject({ id: 'p1', name: 'Renamed' }))
     mockFetchBranchCount.mockResolvedValue(0)
@@ -153,17 +158,13 @@ describe('LibraryView', () => {
     const loadingStates = screen.getAllByRole('status')
     expect(loadingStates).toHaveLength(2)
     const loadingState = loadingStates.find((state) =>
-      state.querySelectorAll('.animate-pulse.p-4').length === 3
+      state.querySelector('[data-testid="skeleton-row"]')
     )
     expect(loadingState).toBeDefined()
     if (!loadingState) throw new Error('Missing recent transcripts loading state')
-    const rows = loadingState.querySelectorAll('.animate-pulse.p-4')
     await waitFor(() => expect(loadingState).toHaveTextContent('Loading recent transcripts…'))
-    expect(rows).toHaveLength(3)
-    rows.forEach((row) => {
-      expect(row).toHaveClass('min-h-18')
-      expect(row).toHaveAttribute('aria-hidden', 'true')
-    })
+    // As many as there will be.
+    expect(within(loadingState).getAllByTestId('skeleton-row')).toHaveLength(5)
     const projectCarousel = screen.getByRole('region', { name: 'Recent projects' })
     expect(projectCarousel.querySelectorAll('.animate-pulse')).toHaveLength(3)
     expect((await screen.findByText('Loading recent projects…')).closest('[role="status"]')).toBeInTheDocument()
@@ -253,61 +254,27 @@ describe('LibraryView', () => {
     })
   })
 
-  test('calls deleteTranscript and closes the menu when delete is confirmed', async () => {
+  test('Delete asks first, then leaves it to the queue, and the row says so', async () => {
     const user = userEventLib.setup()
-
+    setTestAuth({ userId: 'account-a', ready: true })
     renderLibraryView()
-    await screen.findByText('Transcript Alpha')
+    const deleteAlpha = async () => {
+      await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
+      await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+      return screen.findByRole('alertdialog', { name: 'Delete “Transcript Alpha”?' })
+    }
 
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(within(await deleteAlpha()).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteRequest).not.toHaveBeenCalled()
 
-    await waitFor(() => {
-      expect(mockDeleteTranscript).toHaveBeenCalledWith('11111111-1111-1111-1111-111111111111')
-    })
-    expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
-  })
-
-  test('does not delete and closes the menu when delete is canceled', async () => {
-    const user = userEventLib.setup()
-
-    renderLibraryView()
-    await screen.findByText('Transcript Alpha')
-
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    expect(await screen.findByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        'This will permanently remove the transcript and all associated data. This action cannot be undone.'
-      )
-    ).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Cancel' }))
-
-    expect(mockDeleteTranscript).not.toHaveBeenCalled()
-    await waitFor(() => {
-      expect(screen.queryByRole('menuitem', { name: /Delete/i })).not.toBeInTheDocument()
-    })
-  })
-
-  test('keeps a failed delete open with an inline error', async () => {
-    const user = userEventLib.setup()
-    mockDeleteTranscript.mockRejectedValueOnce(new Error('offline'))
-    renderLibraryView()
-    await screen.findByText('Transcript Alpha')
-    await user.click(screen.getByRole('button', { name: /More options for Transcript Alpha/i }))
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to delete transcript')
-    expect(screen.getByText('Delete "Transcript Alpha"?')).toBeInTheDocument()
+    await user.click(within(await deleteAlpha()).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteRequest).toHaveBeenCalledExactlyOnceWith('11111111-1111-1111-1111-111111111111', 'account-a', expect.any(AbortSignal))
+    expect(screen.getByRole('row', { name: /Transcript Alpha/ })).toHaveTextContent('Deleting…')
+    expect(screen.queryByRole('link', { name: 'Transcript Alpha' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /More options for Transcript Alpha/i })).toBeDisabled()
+    act(() => deleteQueue.close())
   })
 
   test('ranks ground-level projects by branch activity and caps the carousel at six', () => {
@@ -326,7 +293,7 @@ describe('LibraryView', () => {
 
     const { container } = renderLibraryView()
 
-    const projectLinks = Array.from(container.querySelectorAll('a[href^="/projects/"]'))
+    const projectLinks = Array.from(container.querySelectorAll('[data-testid^="recent-project-card-"] a'))
     expect(projectLinks.map((link) => link.getAttribute('title'))).toEqual([
       'Open Transcript activity',
       'Open Second',
@@ -365,7 +332,7 @@ describe('LibraryView', () => {
     expect(screen.getByTitle('Open Client Work')).toBeInTheDocument()
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('2 transcripts total')
-    expect(rootCard).toHaveTextContent('2 nested projects')
+    expect(rootCard).toHaveTextContent('2 sub-projects')
     expect(screen.queryByTitle('Open Interviews')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Open Round Two')).not.toBeInTheDocument()
   })
@@ -389,7 +356,7 @@ describe('LibraryView', () => {
 
     const rootCard = screen.getByTestId('recent-project-card-root')
     expect(rootCard).toHaveTextContent('1 transcript total')
-    expect(rootCard).toHaveTextContent('0 nested projects')
+    expect(rootCard).not.toHaveTextContent('sub-project')
   })
 
   test('asks for branch speakers once for every card on the rail', async () => {
@@ -490,11 +457,9 @@ describe('LibraryView', () => {
   })
 
   test.each([
-    ['a ground-level project', 'root', 'Client Work'],
-    ['one level of nesting', 'child', 'Client Work / Interviews'],
-    ['deeper nesting, with the middle elided', 'grandchild', 'Client Work / … / Round Two'],
-    ['no project at all', null, 'Unfiled'],
-  ])('labels a recent transcript sitting in %s', (_label, projectId, expected) => {
+    ['a ground-level project', 'root', 'Client Work', 'Client Work'],
+    ['a nested one', 'grandchild', 'Round Two', 'Client Work / Interviews / Round Two'],
+  ])('links a recent transcript to its project when that is %s', (_label, projectId, name, path) => {
     const projects = [
       makeProject({ id: 'root', name: 'Client Work' }),
       makeProject({ id: 'child', name: 'Interviews', parent_id: 'root' }),
@@ -506,7 +471,32 @@ describe('LibraryView', () => {
 
     renderLibraryView()
 
-    expect(screen.getByTestId('transcript-row-t1')).toHaveTextContent(expected)
+    const link = within(screen.getByTestId('transcript-row-t1')).getByRole('link', { name })
+    expect(link).toHaveAttribute('href', `/projects/${projectId}`)
+    expect(link).toHaveAttribute('title', path)
+  })
+
+  test('lists the five added last, in that order, under headings that sort nothing', () => {
+    // As the provider holds them. Their meetings were the other way round.
+    const added = [6, 5, 4, 3, 2, 1].map((day) => makeTranscript({
+      id: `t${day}`, created_at: `2026-09-0${day}T00:00:00Z`, meeting_date: `2026-08-0${7 - day}`,
+    }))
+    mockProjectsData([], added)
+
+    const { container } = renderLibraryView()
+
+    expect(rowTestIds(container)).toEqual([6, 5, 4, 3, 2].map((day) => `transcript-row-t${day}`))
+    const headings = screen.getAllByRole('columnheader').map((heading) => heading.textContent)
+    expect(headings).toEqual(['Transcript', 'Date', 'Project', 'Duration', 'Tags', 'Actions'])
+    expect(within(screen.getByRole('table', { name: 'Transcripts' })).queryByRole('button', { name: 'Date' })).not.toBeInTheDocument()
+    expect(document.querySelector('[aria-sort]')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Search transcripts' })).not.toBeInTheDocument()
+  })
+
+  test('says Unfiled for a transcript in no project', () => {
+    mockProjectsData([], [makeTranscript({ id: 't1' })])
+    renderLibraryView()
+    expect(screen.getByTestId('transcript-row-t1')).toHaveTextContent('Unfiled')
   })
 
   test('does not misclassify a missing project as Unfiled', () => {
@@ -517,7 +507,6 @@ describe('LibraryView', () => {
     const row = screen.getByTestId('transcript-row-t1')
     expect(row).toHaveTextContent('4 mins')
     expect(row).not.toHaveTextContent('Unfiled')
-    expect(row).not.toHaveTextContent('•')
   })
 
   test('keeps the card menu outside the card link', () => {
@@ -533,7 +522,7 @@ describe('LibraryView', () => {
     expect(link.contains(menu)).toBe(false)
     expect(link).toHaveTextContent('Client Work')
 
-    // Tab order follows DOM order: the link comes first, as it does in ProjectRow.
+    // Tab order follows DOM order: the link comes first, as it does in ProjectTableRow.
     expect(link.compareDocumentPosition(menu)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 

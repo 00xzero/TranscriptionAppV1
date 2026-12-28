@@ -1,31 +1,36 @@
 "use client"
 import { savedCaptureMessage } from '@/lib/capture/outcomeMessages'
-import { Suspense, useState, useCallback, useEffect } from 'react'
+import { Suspense, useState, useCallback, useEffect, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useRetry } from '@/lib/projects/useProjectsLoadState'
-import { useStartTranscript } from '@/lib/transcripts/useStartTranscript'
-import { useTranscriptErrors } from '@/lib/transcripts/useTranscriptErrors'
 import { TranscriptActionDialogs } from '@/components/TranscriptActionDialogs'
+import { TranscriptList, TranscriptListSkeleton } from '@/components/TranscriptTable/TranscriptList'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorFallback } from '@/components/ErrorFallback'
 import { LoadingStatus } from '@/components/ui/loading-status'
 import { useModal } from '@/lib/ModalContext'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
-import { TagFilteredTranscripts } from '@/components/Tags/TagFilteredTranscripts'
-import { useTags } from '@/lib/tags/TagsProvider'
-import { TranscriptListItem } from './TranscriptListItem'
+import { useTranscriptSelection } from '@/lib/transcripts/useTranscriptSelection'
+
+const COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
+
+const loading = (
+  <LoadingStatus message="Loading transcripts…">
+    <TranscriptListSkeleton />
+  </LoadingStatus>
+)
 
 export default function TranscriptsPage() {
   return (
-    <Suspense fallback={
-      <LoadingStatus message="Loading transcripts…" className="text-muted">
-        <span aria-hidden="true">Loading transcripts…</span>
-      </LoadingStatus>
-    }>
+    <Suspense fallback={<Page>{loading}</Page>}>
       <TranscriptsPageContent />
     </Suspense>
   )
+}
+
+function Page({ children }: { children: ReactNode }) {
+  return <div className="space-y-4 px-3.5 pb-10 pt-(--page-top) md:px-6 xl:px-10">{children}</div>
 }
 
 function TranscriptsPageContent() {
@@ -36,14 +41,11 @@ function TranscriptsPageContent() {
     transcripts,
     transcriptsLoading: isLoading,
     transcriptError,
-    transcriptConnectionStatus: connectionStatus,
     refetchTranscripts: refetch,
   } = useTranscriptsData()
   const retryLoad = useRetry(refetch)
-  const { errorOf, retry: retryErrorDetails } = useTranscriptErrors(transcripts)
-  const { starting, startTranscript, startError, dismissStartError } = useStartTranscript(refetch)
-  const transcriptActions = useTranscriptActions()
-  const tags = useTags()
+  const actions = useTranscriptActions()
+  const selection = useTranscriptSelection()
   const [captureOutcome, setCaptureOutcome] = useState<string | null>(null)
   const [captureTranscriptId, setCaptureTranscriptId] = useState<string | null>(null)
 
@@ -85,38 +87,10 @@ function TranscriptsPageContent() {
   // A list that never loaded isn't an empty one.
   const loadFailed = !isLoading && Boolean(transcriptError) && transcripts.length === 0
 
-  // Connection status indicator
-  const statusColor = connectionStatus === 'connected' ? 'bg-green-500' :
-    connectionStatus === 'connecting' ? 'bg-amber-500' : 'bg-red-500'
-
   return (
-    <>
-      <div className="space-y-4 pt-(--page-top) px-6 md:px-10">
-      {!loadFailed && (
-        <div className="flex items-center justify-between border-b border-border pb-2">
-          <h1 className="font-serif text-2xl text-foreground">Transcripts</h1>
-          {transcripts.length > 0 && (
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <span className={`w-2 h-2 rounded-full ${statusColor}`}></span>
-              <span>{connectionStatus === 'connected' ? 'Live' : connectionStatus}</span>
-            </div>
-          )}
-        </div>
-      )}
-      {startError && (
-        <div className="rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          <div className="flex items-center justify-between gap-3">
-            <span>{startError}</span>
-            <button
-              className="text-xs font-medium text-red-700 hover:underline"
-              onClick={dismissStartError}
-              title="Dismiss"
-            >
-              Dismiss
-            </button>
-          </div>
-        </div>
-      )}
+    <Page>
+      {/* The header above shows the same name; a failed load has its own heading. */}
+      {!loadFailed && <h1 className="sr-only">All Transcripts</h1>}
       {captureMessage && (
         <div
           role="status"
@@ -139,11 +113,7 @@ function TranscriptsPageContent() {
           </div>
         </div>
       )}
-      {isLoading && (
-        <LoadingStatus message="Loading transcripts…" className="text-muted">
-          <span aria-hidden="true">Loading transcripts…</span>
-        </LoadingStatus>
-      )}
+      {isLoading && loading}
       {loadFailed && (
         <ErrorFallback
           title="We couldn't load your transcripts"
@@ -161,30 +131,8 @@ function TranscriptsPageContent() {
           action={{ label: 'Capture', onClick: () => openCaptureModal() }}
         />
       )}
-      {transcripts.length > 0 && (
-        <TagFilteredTranscripts transcripts={transcripts}>
-          {(shown) => (
-            <ul className="divide-y divide-border rounded-sm border border-border bg-panel">
-              {shown.map((transcript) => (
-                <TranscriptListItem
-                  key={transcript.id}
-                  transcript={transcript}
-                  tags={tags.tagsOf(transcript.id)}
-                  error={errorOf(transcript)}
-                  starting={!!starting[transcript.id]}
-                  onStart={startTranscript}
-                  onRetryErrorDetails={retryErrorDetails}
-                  onMove={transcriptActions.openMove}
-                  onDelete={transcriptActions.openDelete}
-                />
-              ))}
-            </ul>
-          )}
-        </TagFilteredTranscripts>
-      )}
-
-      </div>
-      <TranscriptActionDialogs actions={transcriptActions} />
-    </>
+      {transcripts.length > 0 && <TranscriptList transcripts={transcripts} columns={COLUMNS} actions={actions} selection={selection} name="All Transcripts" />}
+      <TranscriptActionDialogs actions={actions} />
+    </Page>
   )
 }

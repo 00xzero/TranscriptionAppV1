@@ -145,12 +145,16 @@ export const EditorPersonSchema = PersonSchema.extend({
 })
 
 // A person as the People directory lists them (people_directory). An
-// appearance is a transcript where one of their linked speakers has segments;
-// last_seen_at is the created_at of the newest such transcript.
+// appearance is a transcript where one of their linked speakers has segments.
+// The two dates say when they were last seen, read only through lastSeenDay
+// (core/people/directory.ts): the newest meeting_date among their transcripts,
+// and the newest created_at among those without one. Both null while
+// transcript_count isn't 0 means the day isn't known until the next read.
 export const DirectoryPersonSchema = PersonSchema.extend({
   organisation_name: z.string().nullable(),
   transcript_count: z.number().int().nonnegative(),
-  last_seen_at: z.string().nullable(),
+  last_meeting_date: z.string().nullable(),
+  last_undated_at: z.string().nullable(),
 })
 
 export const DirectoryOrganisationSchema = OrganisationSchema.extend({
@@ -163,6 +167,7 @@ export const PersonAppearanceSchema = z.object({
   transcript_id: UuidSchema,
   title: z.string().nullable(),
   project_id: UuidSchema.nullable(),
+  meeting_date: z.string().nullable(),
   created_at: z.string(),
   talk_ms: z.number().int().nonnegative(),
   transcript_talk_ms: z.number().int().nonnegative(),
@@ -431,6 +436,22 @@ export const ProjectSpeakerSummarySchema = z.object({
 // RETURNS TABLE means PostgREST hands back an array of rows even for one id.
 export const ProjectSpeakerSummariesResultSchema = z.array(ProjectSpeakerSummarySchema)
 
+// move_transcripts RPC: every id asked for is in exactly one list. An Undo is
+// built only from `moved`; only `missing` ones are gone.
+export const MoveTranscriptsResultSchema = z.object({
+  moved: z.array(z.object({ id: UuidSchema, from_project_id: UuidSchema.nullable() })),
+  already_there: z.array(UuidSchema),
+  missing: z.array(UuidSchema),
+})
+
+// return_transcripts_to_project RPC: `returned` are in the project now, whether
+// this call or an earlier one moved them.
+export const ReturnTranscriptsResultSchema = z.object({
+  returned: z.array(UuidSchema),
+  elsewhere: z.array(UuidSchema),
+  missing: z.array(UuidSchema),
+})
+
 // project_people RPC: the project page's people dialog, over the whole branch.
 export const ProjectPersonSchema = z.object({
   id: UuidSchema,
@@ -536,6 +557,8 @@ export type PersonOrganisationResult = z.infer<typeof PersonOrganisationResultSc
 export type MergePreview = z.infer<typeof MergePreviewSchema>
 export type MergePreviewVoice = z.infer<typeof MergePreviewVoiceSchema>
 export type ProjectSpeakerSummary = z.infer<typeof ProjectSpeakerSummarySchema>
+export type MoveTranscriptsResult = z.infer<typeof MoveTranscriptsResultSchema>
+export type ReturnTranscriptsResult = z.infer<typeof ReturnTranscriptsResultSchema>
 export type ProjectVoicePeer = z.infer<typeof ProjectVoicePeerSchema>
 export type ProjectPerson = z.infer<typeof ProjectPersonSchema>
 export type ProjectVoices = z.infer<typeof ProjectVoicesSchema>

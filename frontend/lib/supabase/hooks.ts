@@ -2,24 +2,27 @@
  * The Library's transcripts and projects lists: live lists plus the changes a
  * person can make to them, shown at once and reconciled with the server.
  */
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { runBackgroundRealtimeRefetch, useLiveList } from './realtime'
 import {
     fetchTranscriptSummaries,
     fetchProjects,
     createProject as createProjectQuery,
     renameProject as renameProjectQuery,
-    moveTranscriptToProject,
-    addTranscriptsToProject,
+    moveTranscripts as moveTranscriptsQuery,
+    returnTranscriptsToProject,
 } from './queries'
 import { buildProjectTree } from '@/core/projects/tree'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
+import { BeingDeletedError, isBeingDeleted, useDeletes } from '@/lib/transcripts/deleteQueue'
 import { randomId } from '@/lib/ids'
 import type {
+    MoveTranscriptsResult,
+    ReturnTranscriptsResult,
     TranscriptSummary,
     Project,
 } from '@/contracts/db'
-import type { AddTranscriptsResult, CreateProjectInput } from './queries'
+import type { CreateProjectInput } from './queries'
 
 // ============================================================================
 // Transcripts Hook
@@ -58,7 +61,19 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         assertCurrentScope,
     } = useLiveList<TranscriptSummary>(fetchTranscriptSummaries, { enabled, scopeKey: userId })
 
-    // Action: Delete transcript with optimistic update
+    // Those the delete queue has confirmed stay out of the list, whatever an
+    // older read answers. Nothing here waits for the queue or discards a read.
+    const { deleted } = useDeletes()
+    const transcripts = useMemo(() => {
+        const left = deleted.size > 0 ? data.filter(({ id }) => !deleted.has(id)) : data
+        return left.length === data.length ? data : left
+    }, [data, deleted])
+    useEffect(() => {
+        // As a signal: they come in bursts too.
+        if (deleted.size > 0) reloads.requestReload('signal')
+    }, [deleted, reloads])
+
+    // The editor's delete, whose dialog waits for the answer. The row goes at once.
     const deleteTranscript = useCallback(
         async (id: string) => {
             assertCurrentScope()
@@ -88,116 +103,112 @@ export function useTranscriptsRealtime(options: RealtimeHookOptions) {
         [assertCurrentScope, data, mutate, mutateOptimistically, refetch, userId]
     )
 
-    const moveTranscript = useCallback(
-        async (id: string, projectId: string | null) => {
-            assertCurrentScope()
-            if (!userId) throw new Error('You must be signed in to move a transcript.')
+    // Read when a write is made: an Undo is pressed long after the render its function came from.
+    const latest = useRef(data)
+    useLayoutEffect(() => { latest.current = data })
 
-            const previous = data.find((transcript) => transcript.id === id)
+    /**
+     * Shows the transcripts in `before` under `projectId` at once, while `send`
+     * moves them. If that fails they go back to where `before` had them, as do
+     * those the answer says `stayed`; the missing ones leave the list. It is
+     * then read again, and stays due until a read succeeds, because an answer
+     * that was lost says nothing of what happened.
+     */
+    const relocate = useCallback(
+        async <R extends { missing: string[] }>(
+            before: ReadonlyMap<string, string | null>,
+            projectId: string | null,
+            send: () => Promise<R>,
+            stayed: (result: R) => readonly string[]
+        ): Promise<R> => {
             const settleOptimistic = mutateOptimistically((current) =>
                 current.map((transcript) =>
-                    transcript.id === id ? { ...transcript, project_id: projectId } : transcript
-                )
-            )
-
-            try {
-                await moveTranscriptToProject(id, projectId)
-                assertCurrentScope()
-                runBackgroundRealtimeRefetch(refetch, 'transcript move')
-            } catch (err) {
-                assertCurrentScope()
-                if (previous) {
-                    mutate((current) =>
-                        current.map((transcript) =>
-                            transcript.id === id && transcript.project_id === projectId
-                                ? { ...transcript, project_id: previous.project_id }
-                                : transcript
-                        )
-                    )
-                }
-                runBackgroundRealtimeRefetch(refetch, 'transcript move failure')
-                throw err
-            } finally {
-                settleOptimistic()
-            }
-        },
-        [assertCurrentScope, data, mutate, mutateOptimistically, refetch, userId]
-    )
-
-    const addTranscripts = useCallback(
-        async (ids: string[], projectId: string): Promise<AddTranscriptsResult> => {
-            assertCurrentScope()
-            if (!userId) throw new Error('You must be signed in to add transcripts.')
-
-            const idSet = new Set(ids)
-            if (idSet.size === 0) return { addedIds: [], missingIds: [] }
-            const previousProjects = new Map(
-                data
-                    .filter((transcript) => idSet.has(transcript.id))
-                    .map((transcript) => [transcript.id, transcript.project_id])
-            )
-
-            const settleOptimistic = mutateOptimistically((current) =>
-                current.map((transcript) =>
-                    idSet.has(transcript.id)
+                    before.has(transcript.id) && transcript.project_id !== projectId
                         ? { ...transcript, project_id: projectId }
                         : transcript
                 )
             )
+            const putBack = (ids: ReadonlySet<string>) => mutate((current) =>
+                current.map((transcript) =>
+                    ids.has(transcript.id) && before.has(transcript.id) && transcript.project_id === projectId
+                        ? { ...transcript, project_id: before.get(transcript.id) ?? null }
+                        : transcript
+                )
+            )
 
-            let result: AddTranscriptsResult
             try {
-                result = await addTranscriptsToProject(ids, projectId)
+                const result = await send()
+                assertCurrentScope()
+                const back = stayed(result)
+                if (back.length > 0) putBack(new Set(back))
+                if (result.missing.length > 0) {
+                    // Deleted since they were chosen; the signal may not have reached this tab yet.
+                    const missing = new Set(result.missing)
+                    mutate((current) => current.filter((transcript) => !missing.has(transcript.id)))
+                }
+                return result
             } catch (err) {
                 assertCurrentScope()
-                mutate((current) =>
-                    current.map((transcript) => {
-                        const previousProjectId = previousProjects.get(transcript.id)
-                        return previousProjects.has(transcript.id) &&
-                            transcript.project_id === projectId
-                            ? { ...transcript, project_id: previousProjectId ?? null }
-                            : transcript
-                    })
-                )
-                runBackgroundRealtimeRefetch(refetch, 'batch transcript move failure')
+                putBack(new Set(before.keys()))
                 throw err
             } finally {
                 settleOptimistic()
+                reloads.requestReload('write')
             }
-
-            assertCurrentScope()
-
-            if (result.missingIds.length > 0) {
-                // Deleted since they were selected; the signal may not have reached this tab yet.
-                const missingIds = new Set(result.missingIds)
-                mutate((current) => current.filter((transcript) => !missingIds.has(transcript.id)))
-            }
-            runBackgroundRealtimeRefetch(refetch, 'batch transcript move')
-            return result
         },
-        [assertCurrentScope, data, mutate, mutateOptimistically, refetch, userId]
+        [assertCurrentScope, mutate, mutateOptimistically, reloads]
+    )
+
+    /** Moves transcripts into a project, or to Unfiled (null), and says where each came from. */
+    const moveTranscripts = useCallback(
+        async (ids: string[], projectId: string | null): Promise<MoveTranscriptsResult> => {
+            assertCurrentScope()
+            if (!userId) throw new Error('You must be signed in to move transcripts.')
+            if (ids.length === 0) return { moved: [], already_there: [], missing: [] }
+            if (ids.some(isBeingDeleted)) throw new BeingDeletedError()
+
+            const chosen = new Set(ids)
+            const before = new Map(latest.current.flatMap(({ id, project_id }) =>
+                chosen.has(id) ? [[id, project_id] as const] : []))
+            return relocate(before, projectId, () => moveTranscriptsQuery(ids, projectId), () => [])
+        },
+        [assertCurrentScope, relocate, userId]
+    )
+
+    /** Undoes a move: takes those still in `from` back to `to`. Safe to send again. */
+    const returnTranscripts = useCallback(
+        async (ids: string[], from: string | null, to: string | null): Promise<ReturnTranscriptsResult> => {
+            assertCurrentScope()
+            if (!userId) throw new Error('You must be signed in to move transcripts.')
+
+            const chosen = new Set(ids)
+            const before = new Map(latest.current.flatMap(({ id, project_id }) =>
+                chosen.has(id) && project_id === from ? [[id, project_id] as const] : []))
+            return relocate(before, to, () => returnTranscriptsToProject(ids, from, to), (result) => result.elsewhere)
+        },
+        [assertCurrentScope, relocate, userId]
     )
 
     return useMemo(() => ({
-        transcripts: data,
+        transcripts,
         isLoading,
         error,
         reloads,
         mutate,
         refetch,
         deleteTranscript,
-        moveTranscript,
-        addTranscripts,
+        moveTranscripts,
+        returnTranscripts,
     }), [
-        addTranscripts,
-        data,
+        transcripts,
         deleteTranscript,
         error,
         isLoading,
-        moveTranscript,
+        moveTranscripts,
         mutate,
         refetch,
         reloads,
+        returnTranscripts,
     ])
 }
 

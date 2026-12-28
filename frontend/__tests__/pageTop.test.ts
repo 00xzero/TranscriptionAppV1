@@ -12,6 +12,12 @@ it('scrolls a new page to where its content starts, clear of the header', () => 
   )
 })
 
+// Safari's toolbar on an iPhone is part of 100vh, so a frame that tall puts the
+// account button under it. Only a real iPhone or its simulator shows that.
+it("fits the frame to the height that shows, not to one Safari's toolbar covers", () => {
+  expect(read('app/(app)/layout.tsx')).toMatch(/className="(?:[^"]*\s)?h-dvh[\s"]/)
+})
+
 it.each([
   'app/(app)/projects/layout.tsx',
   'app/(app)/people/layout.tsx',

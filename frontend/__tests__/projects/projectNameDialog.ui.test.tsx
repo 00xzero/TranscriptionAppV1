@@ -90,9 +90,9 @@ describe('ProjectNameDialog', () => {
     const user = userEvent.setup()
     const onOpenChange = vi.fn()
     const onSubmit = vi.fn().mockRejectedValue(new RealtimeScopeAbortError())
-    render(
+    const dialog = (open: boolean) => (
       <ProjectNameDialog
-        open
+        open={open}
         onOpenChange={onOpenChange}
         mode="rename"
         parentId={null}
@@ -101,6 +101,7 @@ describe('ProjectNameDialog', () => {
         onSubmit={onSubmit}
       />
     )
+    const { rerender } = render(dialog(true))
 
     const input = screen.getByLabelText('Project name')
     await user.clear(input)
@@ -108,7 +109,10 @@ describe('ProjectNameDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Rename' }))
 
     expect(onOpenChange).toHaveBeenCalledWith(false)
-    expect(input).toHaveValue('Existing')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    rerender(dialog(false))
+    rerender(dialog(true))
+    expect(screen.getByLabelText('Project name')).toHaveValue('Existing')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

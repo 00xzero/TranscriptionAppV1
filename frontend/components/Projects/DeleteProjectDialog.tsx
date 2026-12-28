@@ -9,9 +9,11 @@ import { DeleteProjectRequestError } from '@/lib/projects/delete-client'
 import { useProjectsData } from '@/lib/projects/ProjectsProvider'
 import { fetchProjectBranchTranscriptCount } from '@/lib/supabase/queries'
 import { ACCOUNT_CHANGED_MESSAGE, isAccountChangedError } from '@/lib/auth/account-boundary'
+import { BeingDeletedError } from '@/lib/transcripts/deleteQueue'
 
 function deleteErrorMessage(error: unknown): string {
   if (isAccountChangedError(error)) return ACCOUNT_CHANGED_MESSAGE
+  if (error instanceof BeingDeletedError) return 'Transcripts in this project are being deleted. Wait until that finishes, or stop it, then try again.'
   // No stage means the route's answer couldn't be read, such as a gateway's page.
   if (!(error instanceof DeleteProjectRequestError) || error.stage === null) {
     return 'The project could not be deleted. Try again.'
@@ -58,7 +60,7 @@ export function DeleteProjectDialog({
   const nestedCount = descendantCount(tree, project.id)
   const description = countError ?? (transcriptCount === null
     ? 'Loading the number of transcripts in this project…'
-    : `This will permanently delete ${countLabel(nestedCount, 'nested project', 'nested projects')} and ${countLabel(transcriptCount, 'transcript', 'transcripts')}, including their media. This cannot be undone.`)
+    : `This will permanently delete ${countLabel(nestedCount, 'sub-project', 'sub-projects')} and ${countLabel(transcriptCount, 'transcript', 'transcripts')}, including their media. This cannot be undone.`)
 
   return (
     <ConfirmDialog

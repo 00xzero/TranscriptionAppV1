@@ -27,6 +27,8 @@ type RpcName = keyof Functions
 // widened. Each key must be a real argument of that function.
 type NullableArgs = CheckedArgs<{
     update_transcript_title_guarded: 'p_expected_title' | 'p_title'
+    move_transcripts: 'p_project_id'
+    return_transcripts_to_project: 'p_from' | 'p_to'
     set_transcript_meeting_date: 'p_expected_date' | 'p_meeting_date'
     split_segment: 'p_expected_speaker_id'
     rejoin_segments: 'p_expected_speaker_id' | 'p_expected_next_speaker_id'
@@ -59,7 +61,8 @@ type RpcCall = PromiseLike<{ data: unknown; error: unknown }> & { abortSignal(si
  * it came; an answer the schema can't read throws its ZodError, which callers
  * take as "the outcome is unknown". Without a schema the answer is ignored.
  * A read may end with a signal that aborts it; never a write, whose outcome
- * would then be unknown.
+ * would then be unknown. The moves (`moveTranscripts`) are the exception: they
+ * can be sent again, and their callers handle a lost answer.
  */
 export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>]): Promise<T>
 export function callRpc<N extends RpcName, T>(name: N, ...rest: [...ArgsPart<N>, z.ZodType<T>, AbortSignal | undefined]): Promise<T>

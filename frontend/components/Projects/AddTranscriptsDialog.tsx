@@ -4,13 +4,19 @@ import { memo, useCallback, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { pathLabel } from '@/core/projects/tree'
-import { mapProjectWriteError } from '@/lib/supabase/project-errors'
+import { mapMoveError } from '@/lib/supabase/project-errors'
 import { isRealtimeScopeAbortError } from '@/lib/supabase/realtime'
 import { useProjectsData, useTranscriptsData } from '@/lib/projects/ProjectsProvider'
 import { useDates } from '@/lib/settings/DateFormats'
+import { useDeletes } from '@/lib/transcripts/deleteQueue'
 
 const dateFormat = new Intl.DateTimeFormat()
+
+/** The button that opens this: in the empty state while the project is empty, then in the header. Safari doesn't focus a button that is clicked, and the first one goes as transcripts come. */
+export const ADD_TRANSCRIPTS_ID = 'add-transcripts'
+const addButton = () => document.getElementById(ADD_TRANSCRIPTS_ID)
 
 /** Memoised, with a stable `onToggle`, so ticking one box draws one row. */
 const CandidateRow = memo(function CandidateRow({ id, title, detail, checked, disabled, onToggle }: {
@@ -47,7 +53,9 @@ export function AddTranscriptsDialog({
 }) {
   const { tree } = useProjectsData()
   const dates = useDates()
-  const { transcripts, addTranscripts } = useTranscriptsData()
+  const { transcripts, moveTranscripts } = useTranscriptsData()
+  const { deleting } = useDeletes()
+  const { captureFocus, restoreFocus } = useDialogFocusRestore(addButton)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [pending, setPending] = useState(false)
@@ -59,6 +67,7 @@ export function AddTranscriptsDialog({
     return transcripts
       .filter((transcript) =>
         transcript.project_id !== projectId &&
+        !deleting.has(transcript.id) &&
         !(transcript.project_id && tree.byId.get(transcript.project_id)?.deleting_at)
       )
       .map((transcript) => {
@@ -74,7 +83,7 @@ export function AddTranscriptsDialog({
           detail: location ? `${date} · ${location}` : date,
         }
       })
-  }, [projectId, transcripts, tree, dates])
+  }, [projectId, transcripts, deleting, tree, dates])
 
   const normalizedQuery = query.trim().toLowerCase()
   const candidates = normalizedQuery
@@ -94,14 +103,14 @@ export function AddTranscriptsDialog({
     setPending(true)
     setError(null)
     try {
-      await addTranscripts([...selected], projectId)
+      await moveTranscripts([...selected], projectId)
       onClose()
     } catch (caught) {
       if (isRealtimeScopeAbortError(caught)) {
         onClose()
         return
       }
-      setError(mapProjectWriteError(caught))
+      setError(mapMoveError(caught))
     } finally {
       setPending(false)
     }
@@ -109,7 +118,14 @@ export function AddTranscriptsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="overflow-hidden p-0">
+      <DialogContent
+        className="overflow-hidden p-0"
+        onOpenAutoFocus={captureFocus}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          restoreFocus({ preventScroll: true })
+        }}
+      >
         <div className="space-y-4 px-6 pb-5 pt-6">
           <div>
             <DialogTitle>Add Transcripts</DialogTitle>

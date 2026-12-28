@@ -62,7 +62,7 @@ export function MergePeopleDialog({ survivor, people, onOpenChange, onMerge }: {
   const current = preview.status !== 'idle' && preview.ids === selectedKey ? preview : null
   const ready = current?.status === 'ready' ? current.preview : null
 
-  const candidates = sortDirectory(people.filter((person) => person.id !== survivor.id), 'name')
+  const candidates = sortDirectory(people.filter((person) => person.id !== survivor.id))
     .filter((person) => selected.includes(person.id) || matchesPersonSearch(person, query))
   const kept = ready?.survivor
   const donor = kept?.organisation_id ? null : ready?.people.find((person) => person.organisation_id)

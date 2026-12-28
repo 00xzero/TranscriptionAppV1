@@ -127,13 +127,13 @@ SET LOCAL request.jwt.claims = '{"sub":"user_e000000000004000800000000000000a","
 SELECT pg_temp.assert_true(
   (SELECT jsonb_array_length(public.people_directory()->'people') = 4)
   AND (SELECT (e->>'transcript_count')::int = 2
-        AND (e->>'last_seen_at')::timestamptz = '2026-09-10T00:00:00Z'
+        AND (e->>'last_undated_at')::timestamptz = '2026-09-10T00:00:00Z' AND e->>'last_meeting_date' IS NULL
         AND e->>'organisation_name' IS NULL
        FROM pg_temp.listed('e3000000-0000-4000-8000-000000000001') AS e)
-  AND (SELECT (e->>'transcript_count')::int = 0 AND e->>'last_seen_at' IS NULL
+  AND (SELECT (e->>'transcript_count')::int = 0 AND e->>'last_undated_at' IS NULL AND e->>'last_meeting_date' IS NULL
        FROM pg_temp.listed('e3000000-0000-4000-8000-000000000003') AS e)
   AND (SELECT e->>'organisation_name' = 'ACME' FROM pg_temp.listed('e3000000-0000-4000-8000-000000000002') AS e),
-  'the directory counts appearances, last seen is the newest transcript, and a silent link is no appearance'
+  'the directory counts appearances, last seen is when the newest transcript was added, and a silent link is no appearance'
 );
 SELECT pg_temp.assert_true(
   (SELECT array_agg(e->>'name' || ':' || (e->>'person_count') ORDER BY ord)
@@ -150,6 +150,23 @@ SELECT pg_temp.assert_true(
   AND public.list_person_appearances('e3000000-0000-4000-8000-000000000003') = '[]'::jsonb
   AND public.list_person_appearances('e3000000-0000-4000-8000-00000000000b') = '[]'::jsonb,
   'appearances are newest first with the person''s and everyone''s speaking time; another account''s person has none'
+);
+
+-- Kickoff gets a meeting date, later than Review was added; Review has none.
+SELECT public.set_transcript_meeting_date('e2000000-0000-4000-8000-000000000001', NULL, '2026-09-15');
+SELECT pg_temp.assert_true(
+  (SELECT e->>'last_meeting_date' = '2026-09-15' AND (e->>'last_undated_at')::timestamptz = '2026-09-10T00:00:00Z'
+   FROM pg_temp.listed('e3000000-0000-4000-8000-000000000001') AS e),
+  'the newest meeting date, and the newest transcript without one, are answered apart'
+);
+SELECT public.set_transcript_meeting_date('e2000000-0000-4000-8000-000000000002', NULL, '2026-02-01');
+SELECT pg_temp.assert_true(
+  (SELECT e->>'last_meeting_date' = '2026-09-15' AND e->>'last_undated_at' IS NULL
+   FROM pg_temp.listed('e3000000-0000-4000-8000-000000000001') AS e)
+  AND (SELECT array_agg(e->>'title' || ':' || (e->>'meeting_date') ORDER BY ord)
+       FROM jsonb_array_elements(public.list_person_appearances('e3000000-0000-4000-8000-000000000001'))
+         WITH ORDINALITY AS t(e, ord)) = ARRAY['Review:2026-02-01', 'Kickoff:2026-09-15'],
+  'a transcript with a meeting date no longer counts by when it was added, and appearances carry the date'
 );
 
 -- ---------------------------------------------------------------- create ----

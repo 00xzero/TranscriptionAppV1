@@ -194,7 +194,7 @@ describe('ContextualHeader', () => {
       .toHaveTextContent('Planning call')
   })
 
-  test('links an unfiled transcript to the Unfiled section', async () => {
+  test('links an unfiled transcript to the Unfiled page', async () => {
     useTranscriptsDataMock.mockReturnValue(
       transcriptProviderData([makeTranscript({ id: 'p1', title: 'Loose note' })])
     )
@@ -203,7 +203,7 @@ describe('ContextualHeader', () => {
 
     expect(await screen.findByRole('link', { name: 'Unfiled' })).toHaveAttribute(
       'href',
-      '/projects#unfiled'
+      '/unfiled'
     )
     expect(screen.getByRole('button', { name: 'Loose note, scroll to top' }))
       .toHaveTextContent('Loose note')
@@ -316,6 +316,27 @@ describe('ContextualHeader', () => {
     renderHeader()
     expect(await screen.findByRole('link', { name: 'People' })).toHaveAttribute('href', '/people')
     expect(screen.queryByText('Library')).not.toBeInTheDocument()
+  })
+
+  test('titles /transcripts as All Transcripts, a page of its own', async () => {
+    usePathnameMock.mockReturnValue('/transcripts')
+
+    renderHeader()
+    expect(await screen.findByText('All Transcripts')).toBeInTheDocument()
+    expect(screen.queryByText('Library')).not.toBeInTheDocument()
+  })
+
+  test('titles /unfiled as a step below Projects, where a capture belongs to no project', async () => {
+    const user = userEventLib.setup()
+    usePathnameMock.mockReturnValue('/unfiled')
+
+    renderHeader()
+    const trail = await screen.findByRole('navigation', { name: 'Breadcrumb' })
+    expect(trail).toHaveTextContent('Projects/Unfiled')
+    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects')
+    expect(screen.getByText('Unfiled')).toHaveAttribute('aria-current', 'page')
+    await user.click(screen.getByRole('button', { name: 'Open capture modal' }))
+    expect(openCaptureModalMock).toHaveBeenCalledWith(undefined)
   })
 
   test('renders only the placeholder while identity is unresolved', () => {

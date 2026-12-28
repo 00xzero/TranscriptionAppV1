@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import React from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import ProjectPage from '@/app/(app)/projects/[projectId]/page'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Project } from '@/contracts/db'
+import { setTestAuth } from '../helpers/auth'
 import {
   makeProject,
   makeTranscript,
+  NOTHING_STARTING,
   projectProviderData,
   rowTestIds,
   transcriptProviderData,
@@ -16,7 +18,7 @@ import {
 const mockFetchSpeakerSummaries = vi.fn()
 const mockFetchProjectPeople = vi.fn()
 
-vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ userId: 'app-user-a' }) }))
+vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 
 vi.mock('@/lib/supabase/queries', () => ({
   fetchProjectSpeakerSummaries: (...args: unknown[]) => mockFetchSpeakerSummaries(...args),
@@ -28,6 +30,7 @@ vi.mock('@/lib/supabase/queries', () => ({
 const mockUseProjectsData = vi.fn()
 const mockUseTranscriptsData = vi.fn()
 const mockReplace = vi.fn()
+const mockProjectId = { current: 'current' }
 const mockNotFound = vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND')
 })
@@ -35,10 +38,11 @@ const mockNotFound = vi.fn(() => {
 vi.mock('@/lib/projects/ProjectsProvider', () => ({
   useProjectsData: () => mockUseProjectsData(),
   useTranscriptsData: () => mockUseTranscriptsData(),
+  useTranscriptStarts: () => NOTHING_STARTING,
 }))
 
 vi.mock('next/navigation', async () => ({
-  useParams: () => ({ projectId: 'current' }),
+  useParams: () => ({ projectId: mockProjectId.current }),
   useRouter: () => ({ replace: mockReplace }),
   notFound: () => mockNotFound(),
   // The people dialog lives in the address, as the router would report it.
@@ -59,6 +63,9 @@ function mockData(projects: Project[], transcripts: ReturnType<typeof makeTransc
 describe('ProjectPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    mockProjectId.current = 'current'
+    setTestAuth({ userId: 'app-user-a', ready: true })
     // Left pending by default: these tests assert synchronously, and a summary
     // resolving after the test body would settle state outside act(). Tests that
     // care about speakers resolve it themselves.
@@ -245,12 +252,13 @@ describe('ProjectPage', () => {
     const older = makeTranscript({
       id: 'older',
       project_id: 'current',
-      updated_at: '2026-09-01T10:00:00Z',
+      created_at: '2026-09-01T10:00:00Z',
+      updated_at: '2026-09-02T10:00:00Z',
     })
     const newer = makeTranscript({
       id: 'newer',
       project_id: 'current',
-      updated_at: '2026-09-01T11:00:00Z',
+      created_at: '2026-09-01T11:00:00Z',
     })
     mockData([zulu, makeCurrent(), alpha], [older, newer])
 
@@ -264,24 +272,76 @@ describe('ProjectPage', () => {
     ])
   })
 
-  test('summarizes direct transcripts and nested projects in the header', () => {
+  test('says in the header how many transcripts are here, and how many with the sub-projects', () => {
     const child = makeProject({ id: 'child', name: 'Child', parent_id: 'current' })
     mockData(
       [makeCurrent(), child],
       [
         makeTranscript({ id: 'direct', project_id: 'current' }),
         makeTranscript({ id: 'nested', project_id: 'child' }),
+        makeTranscript({ id: 'nested-2', project_id: 'child' }),
       ]
     )
 
     render(<ProjectPage />)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Current' })).toBeInTheDocument()
-    expect(screen.getByText('1 transcript · 1 nested project')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Sub-projects' })).toBeInTheDocument()
-    expect(screen.getByText('1 project')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Transcripts' })).toBeInTheDocument()
-    expect(screen.getByText('1 transcript')).toBeInTheDocument()
+    expect(screen.getByText('1 here · 3 including sub-projects')).toBeInTheDocument()
+    // The sub-project's row counts its own.
+    expect(within(screen.getByTestId('project-row-child')).getAllByRole('cell')[1]).toHaveTextContent('2')
+  })
+
+  test('counts the transcripts once, beside their heading, and says how many a search leaves', async () => {
+    const user = userEvent.setup()
+    mockData([makeCurrent()], ['Kickoff', 'Review', 'Second kickoff'].map((title) =>
+      makeTranscript({ id: title, title, project_id: 'current' })))
+    render(<ProjectPage />)
+
+    const section = screen.getByRole('region', { name: 'Transcripts' })
+    expect(within(section).getAllByText(/^3/)).toHaveLength(1)
+    expect(within(section).getByRole('status')).toHaveTextContent(/^3 transcripts$/)
+    // They are all in this project.
+    expect(within(section).queryByRole('columnheader', { name: 'Project' })).not.toBeInTheDocument()
+
+    await user.type(within(section).getByRole('textbox', { name: 'Search transcripts' }), 'kickoff')
+    expect(within(section).getByRole('status')).toHaveTextContent(/^2 of 3 transcripts$/)
+  })
+
+  test('closes the sub-projects, and remembers that for this project and this account only', async () => {
+    const user = userEvent.setup()
+    // Ids as the database gives them: anything else is not kept.
+    const [here, elsewhere] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']
+    const projects = [here, elsewhere].flatMap((id) => [
+      makeProject({ id, name: id }), makeProject({ id: `in-${id}`, name: 'Child', parent_id: id }),
+    ])
+    mockData(projects, [])
+    const toggle = () => within(screen.getByRole('heading', { level: 2, name: 'Sub-projects' })).getByRole('button')
+    const open = (id: string) => { mockProjectId.current = id; return render(<ProjectPage />) }
+
+    let page = open(here)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    await user.click(toggle())
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTestId(`project-row-in-${here}`)).not.toBeInTheDocument()
+    page.unmount()
+
+    page = open(elsewhere)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    page.unmount()
+
+    page = open(here)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false')
+    page.unmount()
+
+    setTestAuth({ userId: 'app-user-b', ready: true })
+    page = open(here)
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    page.unmount()
+
+    setTestAuth({ userId: 'app-user-a', ready: true })
+    open(here)
+    await user.click(toggle())
+    expect(screen.getByTestId(`project-row-in-${here}`)).toBeInTheDocument()
   })
 
   test('renders row-height skeletons while either dataset loads', async () => {
@@ -295,9 +355,7 @@ describe('ProjectPage', () => {
 
     const skeleton = screen.getByRole('status')
     await waitFor(() => expect(skeleton).toHaveTextContent('Loading project…'))
-    const rows = skeleton.querySelectorAll('.animate-pulse.p-4')
-    expect(rows).toHaveLength(3)
-    rows.forEach((row) => expect(row).toHaveClass('min-h-18'))
+    expect(within(skeleton).getAllByTestId('skeleton-row')).toHaveLength(5)
     expect(mockNotFound).not.toHaveBeenCalled()
   })
 
@@ -342,6 +400,34 @@ describe('ProjectPage', () => {
     render(<ProjectPage />)
 
     expect(screen.getByText('Room for transcripts')).toBeInTheDocument()
+    // Offered once, not in the header as well.
+    expect(screen.getAllByRole('button', { name: /^Add transcripts$/i })).toHaveLength(1)
+  })
+
+  test('gives the keyboard back to Add Transcripts after Cancel, though a click in Safari doesn’t focus it', async () => {
+    mockData([makeCurrent(), makeProject({ id: 'child', name: 'Child', parent_id: 'current' })], [])
+    render(<ProjectPage />)
+    // A click that leaves the focus where it was, as Safari's does.
+    fireEvent.click(screen.getByRole('button', { name: 'Add Transcripts' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Transcripts' })).toHaveFocus())
+  })
+
+  test('moves the keyboard to the header’s Add Transcripts once the first ones are added', async () => {
+    const user = userEvent.setup()
+    const note = makeTranscript({ id: 'note', title: 'Loose note' })
+    const { transcriptData } = mockData([makeCurrent()], [note])
+    const view = render(<ProjectPage />)
+    transcriptData.moveTranscripts.mockImplementation(async () => {
+      mockData([makeCurrent()], [{ ...note, project_id: 'current' }])
+      view.rerender(<ProjectPage />)
+      return { moved: [{ id: 'note', from_project_id: null }], already_there: [], missing: [] }
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Add transcripts' }))
+    await user.click(screen.getByRole('checkbox', { name: /Loose note/ }))
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Transcripts' })).toHaveFocus())
   })
 
   test('creates a nested project and exposes add, project, and transcript actions', async () => {

@@ -9,12 +9,13 @@ import { EmptyState } from '@/components/EmptyState'
 import { ErrorFallback } from '@/components/ErrorFallback'
 import { useClockText } from '@/lib/clock'
 import { useModal } from '@/lib/ModalContext'
-import { ListRowSkeleton, ProjectList } from '@/components/Projects/ProjectList'
-import { TranscriptRow } from '@/components/Projects/TranscriptRow'
 import { ProjectActionDialogs } from '@/components/Projects/ProjectActionDialogs'
 import { ProjectActionsMenu } from '@/components/Projects/ProjectActionsMenu'
 import { RecentProjectsCarousel } from '@/components/Projects/RecentProjectsCarousel'
+import { TranscriptTable } from '@/components/TranscriptTable/TranscriptTable'
+import { useTranscriptColumns } from '@/components/TranscriptTable/useTranscriptColumns'
 import { LoadingStatus } from '@/components/ui/loading-status'
+import { TableSkeleton } from '@/components/ui/table'
 import { selectRecentProjects } from '@/core/projects/activity'
 import { useProjectActions } from '@/lib/projects/useProjectActions'
 import { useProjectsLoadState, useRetry } from '@/lib/projects/useProjectsLoadState'
@@ -23,12 +24,12 @@ import {
   useProjectSpeakerSummaries,
 } from '@/lib/projects/useProjectSpeakerSummaries'
 import type { RecentProjectCardViewData } from '@/components/Projects/RecentProjectCard'
-import { transcriptProjectLabel } from '@/components/Projects/format'
-import { useTags } from '@/lib/tags/TagsProvider'
 import { useTranscriptActions } from '@/lib/transcripts/useTranscriptActions'
 
 /** Cards in the carousel. The creation control is extra and never counts against it. */
 const RECENT_PROJECT_LIMIT = 6
+const RECENT_TRANSCRIPT_LIMIT = 5
+const TRANSCRIPT_COLUMNS = ['date', 'project', 'duration', 'tags', 'added'] as const
 
 function greeting(): string {
   const hour = new Date().getHours()
@@ -82,14 +83,10 @@ export default function LibraryView() {
     [recentProjectCards, speakers.loading, speakers.summaries]
   )
 
-  const tags = useTags()
-  const recentTranscripts = useMemo(
-    () => transcripts.slice(0, 5).map((transcript) => ({
-      transcript,
-      projectPath: transcriptProjectLabel(tree, transcript.project_id),
-    })),
-    [transcripts, tree]
-  )
+  // The list is held newest added first.
+  // As chosen in the Columns menu of a whole list.
+  const columns = useTranscriptColumns(TRANSCRIPT_COLUMNS)
+  const recentTranscripts = useMemo(() => transcripts.slice(0, RECENT_TRANSCRIPT_LIMIT), [transcripts])
 
   const projectsAreLoading = projectsLoading || isLoading
 
@@ -111,7 +108,7 @@ export default function LibraryView() {
           primary={{ kind: 'button', label: 'Try again', onClick: retry }}
         />
       ) : (
-      <div className="pt-(--page-top) px-6 pb-6 md:px-10 md:pb-10 space-y-10 scroll-smooth">
+      <div className="pt-(--page-top) px-3.5 pb-6 md:px-6 md:pb-10 xl:px-10 space-y-10 scroll-smooth">
       <h1 className="font-serif text-3xl text-foreground mb-6">
         <Greeting name={getUserFirstName()} />
       </h1>
@@ -141,11 +138,7 @@ export default function LibraryView() {
 
         {isLoading ? (
           <LoadingStatus message="Loading recent transcripts…">
-            <ProjectList>
-              {[0, 1, 2].map((row) => (
-                <ListRowSkeleton key={row} />
-              ))}
-            </ProjectList>
+            <TableSkeleton />
           </LoadingStatus>
         ) : transcripts.length === 0 ? (
           <EmptyState
@@ -158,18 +151,12 @@ export default function LibraryView() {
             titleAs="h3"
           />
         ) : (
-          <ProjectList>
-            {recentTranscripts.map(({ transcript, projectPath }) => (
-              <TranscriptRow
-                key={transcript.id}
-                transcript={transcript}
-                tags={tags.tagsOf(transcript.id)}
-                projectPath={projectPath}
-                onMove={transcriptActions.openMove}
-                onDelete={transcriptActions.openDelete}
-              />
-            ))}
-          </ProjectList>
+          <TranscriptTable
+            transcripts={recentTranscripts}
+            columns={columns}
+            actions={transcriptActions}
+            sortable={false}
+          />
         )}
       </section>
       </div>

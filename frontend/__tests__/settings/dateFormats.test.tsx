@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { PersonRow } from '@/components/People/PersonRow'
-import { TranscriptListItem } from '@/app/(app)/transcripts/TranscriptListItem'
+import { fitColumns } from '@/components/TranscriptTable/fit'
+import { TranscriptTableRow } from '@/components/TranscriptTable/TranscriptTableRow'
 import { makeTranscript } from '@/__tests__/projects/fixtures'
 import { writeDate, writeTime } from '@/core/dates/write'
 import { DateFormatsProvider, dateWriter } from '@/lib/settings/DateFormats'
@@ -55,15 +56,15 @@ describe('dates and times', () => {
     setTestAuth({ userId: 'date-person', user: testUser({}), ready: true })
     render(
       <TooltipProvider><DateFormatsProvider>
-        <TranscriptListItem
-          transcript={makeTranscript({ created_at: iso })} tags={[]} error={undefined} starting={false}
-          onStart={vi.fn()} onRetryErrorDetails={vi.fn()} onMove={vi.fn()} onDelete={vi.fn()}
+        <TranscriptTableRow
+          transcript={makeTranscript({ created_at: iso })} tags={[]} projectName={undefined} projectPath={undefined}
+          fit={fitColumns(1200, ['date'])} starting={false} deleting={false} onStart={vi.fn()} onMove={vi.fn()} onExport={vi.fn()} onDelete={vi.fn()}
         />
-        <PersonRow person={{ id: 'p1', name: 'Priya', preferred_color: null, organisation_name: null, hidden: false, transcript_count: 1, last_seen_at: iso } as never} href="/people/p1" onOpen={vi.fn()} />
+        <PersonRow person={{ id: 'p1', name: 'Priya', preferred_color: null, organisation_name: null, hidden: false, transcript_count: 1, last_meeting_date: null, last_undated_at: iso } as never} href="/people/p1" onOpen={vi.fn()} />
       </DateFormatsProvider></TooltipProvider>
     )
     act(() => { updatePreferences('date-person', { dateFormat: 'month-first', timeFormat: '24-hour' }) })
-    expect(screen.getByText(/03\/05\/2026, 14:07$/)).toBeVisible()
+    expect(screen.getByText('03/05/2026')).toBeVisible()
     expect(screen.getByText('Last seen 03/05/2026')).toBeVisible()
   })
 })

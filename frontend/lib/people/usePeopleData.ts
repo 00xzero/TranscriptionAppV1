@@ -5,6 +5,8 @@ import type { PeopleDirectory, PersonAppearance } from '@/contracts/db'
 import { fetchPeopleDirectory, fetchPersonAppearances } from '@/lib/supabase/queries'
 import { keepUnchanged } from '@/core/keep-unchanged'
 import { isGone } from '@/core/db-errors'
+import { sortAppearances } from '@/core/people/directory'
+import { useAfterDeletes } from '@/lib/transcripts/deleteQueue'
 
 export type ReloadingQuery<T> = {
   /** The latest data, kept while a reload runs or after a reload fails. */
@@ -73,6 +75,9 @@ export function useReloadingQuery<T>(
     return () => window.removeEventListener('focus', onFocus)
   }, [reload])
 
+  // The delete queue runs on from page to page, and may end over this one.
+  useAfterDeletes(useCallback(() => { void reload() }, [reload]))
+
   const update = useCallback((edit: (data: T) => T) => {
     setState((current) => (current.data === null ? current : { ...current, data: edit(current.data) }))
   }, [])
@@ -107,11 +112,14 @@ export function usePeopleDirectory(): ReloadingQuery<PeopleDirectory> {
   return useReloadingQuery(fetchPeopleDirectory, keepDirectory)
 }
 
-/** The transcripts one person appears in, newest first. */
+const keepAppearances = (previous: PersonAppearance[], next: PersonAppearance[]) =>
+  keepUnchanged(previous, next, (row) => row.transcript_id)
+
+/** The transcripts one person appears in, latest meeting first. */
 export function usePersonAppearances(personId: string): ReloadingQuery<PersonAppearance[]> {
   const load = useCallback(async () => {
     try {
-      return await fetchPersonAppearances(personId)
+      return sortAppearances(await fetchPersonAppearances(personId))
     } catch (error) {
       // The directory refresh shows Person not found after a merge or deletion.
       // There is no appearances read to retry for an identity that is gone.
@@ -119,5 +127,5 @@ export function usePersonAppearances(personId: string): ReloadingQuery<PersonApp
       throw error
     }
   }, [personId])
-  return useReloadingQuery(load)
+  return useReloadingQuery(load, keepAppearances)
 }

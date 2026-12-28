@@ -1,0 +1,16 @@
+What a person sees: a transcript still being transcribed is exported with its text missing.
+test: vitest run __tests__/exports/fetchExportData.test.ts
+fails: refuses one that is processing before reading its text
+
+diff --git a/lib/supabase/export-data.ts b/lib/supabase/export-data.ts
+--- a/lib/supabase/export-data.ts
++++ b/lib/supabase/export-data.ts
+@@ -92,7 +92,7 @@
+     }
+     if (!transcript) return NOT_FOUND
+     // Until it is completed its text is missing or partial.
+-    if (transcript.status !== 'completed') {
++    if (transcript.status === 'created') {
+         return {
+             success: false,
+             error: { error: 'Transcript is not finished', status: 409 },
