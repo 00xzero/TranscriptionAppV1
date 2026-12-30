@@ -8,7 +8,8 @@ Playwright drives a production build of the app in Chromium, against real Supaba
 
 - It has ports of its own (the app 3100, the stand-ins 3101, Inngest 8388, Supabase 564xx) and a Supabase project of its own, built from the migrations, so it never touches your local data and can run beside your usual stack.
 - The app is built from a copy that leaves out every `.env` file, with settings from `e2e/stack/config.mjs` only. It refuses to start if any address is not on this machine and one of these ports.
-- It rebuilds the app only when its code or settings changed, and Supabase only when the migrations or `config.toml` did.
+- It rebuilds the app only when its code or settings changed, and Supabase only when the migrations, the functions or `config.toml` did.
+- The function that receives results runs in it too, so Deepgram's and ElevenLabs's callbacks take the same way as on a deployment.
 - Every start checks that Inngest can reach the app (`host.docker.internal`, not `127.0.0.1`, from its container). Without that link every transcript stays queued.
 - On GitHub, `services` and `build` do its slow parts side by side before the first test (`.github/actions/browser-tests`).
 - Its key, build, logs and process ids are in `~/.cache/transcription-app-e2e`.

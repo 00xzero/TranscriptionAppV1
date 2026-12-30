@@ -1,0 +1,15 @@
+{
+  "extends": "../../../frontend/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "incremental": false,
+    "plugins": [],
+    "typeRoots": ["../../../frontend/node_modules/@types"],
+    "paths": {
+      "@/*": ["../../../frontend/*"],
+      "vitest": ["../../../frontend/node_modules/vitest"],
+      "zod": ["../../../frontend/node_modules/zod"]
+    }
+  },
+  "include": ["**/*.ts"]
+}

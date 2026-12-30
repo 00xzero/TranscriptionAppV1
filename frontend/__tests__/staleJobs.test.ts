@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const mockSonioxStatus = vi.fn()
 const mockAssemblyAITranscript = vi.fn()
 
+import { DeepgramCallbackDataSchema } from '@/contracts/events'
 import { EngineJobMissingError } from '@/infra/engine-errors'
 
 vi.mock('@/infra/soniox', () => ({
@@ -15,11 +16,17 @@ vi.mock('@/infra/assemblyai', () => ({
   startAssemblyAITranscription: vi.fn(),
 }))
 
+const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
+vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+
+import { FakeAdmin } from './helpers/fakeAdmin'
 import { decideStaleJob, decideStaleJobs, recoveryEvent, type StaleJob } from '@/lib/inngest/stale-jobs'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
 
+const USER = '22222222-2222-4222-8222-222222222222'
+const ran = (engine: string) => ({ engine, user_id: USER })
 const stale = (over: Partial<StaleJob> = {}): StaleJob => ({
   id: '33333333-3333-4333-8333-333333333333',
   transcript_id: '11111111-1111-4111-8111-111111111111',
@@ -28,12 +35,13 @@ const stale = (over: Partial<StaleJob> = {}): StaleJob => ({
   started_at: minutesAgo(50),
   engine_request_id: 'request-1',
   result_object_key: null,
-  transcripts: { engine: 'soniox' },
+  transcripts: ran('soniox'),
   ...over,
 })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockAdmin.db = new FakeAdmin()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
@@ -57,7 +65,7 @@ describe('decideStaleJob', () => {
 
   test("passes on an engine's own failure, so its reason is read", async () => {
     mockAssemblyAITranscript.mockResolvedValue({ transcript: { status: 'error' } })
-    await expect(decideStaleJob(stale({ transcripts: { engine: 'assemblyai' } }), NOW)).resolves.toEqual({
+    await expect(decideStaleJob(stale({ transcripts: ran('assemblyai') }), NOW)).resolves.toEqual({
       action: 'make-up-callback', engine: 'assemblyai', requestId: 'request-1', status: 'error', period: 1,
     })
   })
@@ -78,7 +86,7 @@ describe('decideStaleJob', () => {
   })
 
   test.each(['deepgram', 'soniox'])('processes a stored %s result again without asking', async (engine) => {
-    const job = stale({ result_object_key: 'u/t/j.json.gz', transcripts: { engine } })
+    const job = stale({ result_object_key: 'u/t/j.json.gz', transcripts: ran(engine) })
     const decision = await decideStaleJob(job, NOW)
 
     expect(recoveryEvent(job, decision)).toEqual({
@@ -89,14 +97,43 @@ describe('decideStaleJob', () => {
     expect(mockSonioxStatus).not.toHaveBeenCalled()
   })
 
-  test.each([
-    ['Deepgram, which cannot be asked', { transcripts: { engine: 'deepgram' } }],
-    ['a job never started', { status: 'queued', started_at: null, engine_request_id: null }],
-  ])('fails %s', async (_case, over) => {
-    const decision = await decideStaleJob(stale(over), NOW)
+  test('fails a job never started', async () => {
+    const job = stale({ status: 'queued', started_at: null, engine_request_id: null })
+    const decision = await decideStaleJob(job, NOW)
     expect(decision).toEqual({ action: 'fail' })
-    expect(recoveryEvent(stale(over), decision)).toBeNull()
+    expect(recoveryEvent(job, decision)).toBeNull()
     expect(mockSonioxStatus).not.toHaveBeenCalled()
+  })
+})
+
+// Deepgram has no job to ask about: what counts is whether its result is in Storage.
+describe.each([['past the timeout', 50, 1], ['past the limit for waiting', 181, 4]])('a Deepgram job %s', (_when, minutes, period) => {
+  const job = stale({ transcripts: ran('deepgram'), started_at: minutesAgo(minutes) })
+
+  test('is carried on when its result is stored and only the note was lost', async () => {
+    mockAdmin.db.files = [`${USER}/${job.transcript_id}/${job.id}.json.gz`]
+
+    const event = recoveryEvent(job, await decideStaleJob(job, NOW))
+
+    expect(event).toEqual({
+      name: 'deepgram/callback',
+      id: `deepgram-callback:${job.id}:stored:recovered:${period}`,
+      data: { transcriptId: job.transcript_id, jobId: job.id, userId: USER, outcome: 'stored' },
+    })
+    expect(DeepgramCallbackDataSchema.safeParse(event?.data).success).toBe(true)
+  })
+
+  test('fails when there is none, and says that it never reached us', async () => {
+    // Another attempt's is not this one's.
+    mockAdmin.db.files = [`${USER}/${job.transcript_id}/another.json.gz`]
+    const decision = await decideStaleJob(job, NOW)
+    expect(decision).toEqual({ action: 'fail', message: "Deepgram's transcript never reached us. Please try again." })
+    expect(recoveryEvent(job, decision)).toBeNull()
+  })
+
+  test('waits while Storage cannot say', async () => {
+    mockAdmin.db.infoError = { message: 'storage down' }
+    await expect(decideStaleJob(job, NOW)).resolves.toEqual({ action: 'wait' })
   })
 })
 
@@ -168,7 +205,7 @@ test('out of time to ask engines, it still settles every job it needn\'t ask abo
   const rest = [
     stale({ id: 'soniox', started_at: recent }),
     stale({ id: 'stored', started_at: recent, result_object_key: 'u/t/j.json.gz' }),
-    stale({ id: 'deepgram', started_at: recent, transcripts: { engine: 'deepgram' } }),
+    stale({ id: 'deepgram', started_at: recent, transcripts: ran('deepgram') }),
     stale({ id: 'queued', started_at: null, status: 'queued', engine_request_id: null }),
   ]
 
@@ -177,5 +214,5 @@ test('out of time to ask engines, it still settles every job it needn\'t ask abo
 
   expect(mockSonioxStatus).toHaveBeenCalledTimes(5)
   expect(decided.slice(5).map(({ id, decision }) => `${id}: ${decision.action}`))
-    .toEqual(['soniox: wait', 'stored: process-stored', 'deepgram: fail', 'queued: fail'])
+    .toEqual(['soniox: wait', 'stored: process-stored', 'deepgram: wait', 'queued: fail'])
 })

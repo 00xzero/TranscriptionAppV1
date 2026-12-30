@@ -6,11 +6,13 @@ import path from 'node:path'
 
 export const PORTS = { app: 3100, fakes: 3101, inngest: 8388, supabase: 564 }
 export const APP_URL = `http://127.0.0.1:${PORTS.app}`
-/** The same app as Inngest's container reaches it: 127.0.0.1 there is the container itself. */
-export const APP_FROM_INNGEST = `http://host.docker.internal:${PORTS.app}`
+/** The same app as a container (Inngest's, the function's) reaches it: 127.0.0.1 there is the container itself. */
+export const APP_FROM_CONTAINERS = `http://host.docker.internal:${PORTS.app}`
 export const FAKES_URL = `http://127.0.0.1:${PORTS.fakes}`
 export const INNGEST_URL = `http://127.0.0.1:${PORTS.inngest}`
 export const SUPABASE_URL = `http://127.0.0.1:${PORTS.supabase}21`
+/** The function that receives the results too big for the app's own server. */
+export const RECEIVER_URL = `${SUPABASE_URL}/functions/v1/engine-results`
 
 export const WORKOS_CLIENT_ID = 'client_e2e'
 export const WORKOS_ISSUER = `${FAKES_URL}/user_management/${WORKOS_CLIENT_ID}`
@@ -44,7 +46,7 @@ export function appEnv({ anonKey, serviceKey }) {
     NEXT_PUBLIC_WORKOS_REDIRECT_URI: `${APP_URL}/auth/callback`,
     INNGEST_DEV: '1',
     INNGEST_BASE_URL: INNGEST_URL,
-    INNGEST_SERVE_ORIGIN: APP_FROM_INNGEST,
+    INNGEST_SERVE_ORIGIN: APP_FROM_CONTAINERS,
     DEEPGRAM_API_URL: `${FAKES_URL}/deepgram/v1`,
     DEEPGRAM_API_KEY: ENGINE_KEYS.deepgram,
     DEEPGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
@@ -65,10 +67,17 @@ export function appEnv({ anonKey, serviceKey }) {
   }
 }
 
+/** What the function runs with, beside what Supabase gives it. */
+export const FUNCTION_ENV = {
+  APP_URL: APP_FROM_CONTAINERS,
+  DEEPGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
+  ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
+}
+
 /** Nothing here may ever reach a real service. */
 export function assertLocal(env) {
   for (const [name, value] of Object.entries(env)) {
-    if (!/^https?:/.test(value) || value === APP_FROM_INNGEST) continue
+    if (!/^https?:/.test(value) || value === APP_FROM_CONTAINERS) continue
     const { hostname, port } = new URL(value)
     const ours = Object.values(PORTS).map(String).includes(port) || port.startsWith(String(PORTS.supabase))
     if (hostname !== '127.0.0.1' || !ours) throw new Error(`${name}=${value} is not part of the browser-test stack`)

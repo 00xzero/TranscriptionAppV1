@@ -8,7 +8,7 @@
  */
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { DbClient } from '@/infra/supabase/types'
-import { RESULTS_BUCKET } from '@/infra/supabase/storage-files'
+import { isMissingStorageObjectError, RESULTS_BUCKET } from '@/infra/supabase/storage-files'
 
 /**
  * Store the result exactly as the engine sent it, once: a file already at the
@@ -31,6 +31,14 @@ export async function uploadTranscriptionResult(
 /** Storage answers HTTP 400 with its own code 409 when the key is taken. */
 function isAlreadyStored(error: object): boolean {
     return 'statusCode' in error && String(error.statusCode) === '409'
+}
+
+/** Whether there is a result at this key. Throws when Storage can't say. */
+export async function hasTranscriptionResult(admin: DbClient, path: string): Promise<boolean> {
+    const { error } = await admin.storage.from(RESULTS_BUCKET).info(path)
+    if (!error) return true
+    if (isMissingStorageObjectError(error)) return false
+    throw new Error(`Failed to look for engine result ${path}: ${error.message}`)
 }
 
 /** Read a stored result back as the JSON text the engine sent. */

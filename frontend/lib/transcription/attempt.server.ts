@@ -1,10 +1,10 @@
 /** Reads the rows core/transcription/attempt.ts decides from. */
 
 import type { DbClient } from '@/infra/supabase/types'
-import { classifyAttempt, type Attempt, type EngineCallback } from '@/core/transcription/attempt'
+import { classifyAttempt, type Attempt, type NamedAttempt } from '@/core/transcription/attempt'
 
 /** Throws when the rows cannot be read, so the caller is retried rather than guess. */
-export async function readAttempt(supabase: DbClient, callback: EngineCallback): Promise<Attempt> {
+export async function readAttempt(supabase: DbClient, callback: NamedAttempt): Promise<Attempt> {
     const [transcript, job] = await Promise.all([
         supabase.from('transcripts').select('user_id').eq('id', callback.transcriptId).maybeSingle(),
         supabase

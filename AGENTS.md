@@ -124,6 +124,7 @@ The layering is load-bearing. Respect it when adding code:
 - **Every write, callback and failure names its exact job.** Nothing acts on "whichever job is running". `core/transcription/attempt.ts` alone decides where an attempt stands, and the write repeats the check in its `WHERE`.
 - Change a job's status only through `lib/transcription/transition.ts`. A database trigger derives the transcript's status.
 - People see only our own sentences (`core/transcription/errors.ts`). The real cause goes to `error_detail`.
+- **A callback that brings a whole transcript goes to the Edge Function** (`infra/supabase/functions/engine-results`), never to a route: Vercel refuses more than 4.5 MB. It uses no table and imports no package, and answers 200 only when the result is stored and the app has been told.
 - Engine results are written once and kept. A result that can still be had is never given up on.
 - Speechmatics' answers about a job repeat our callback secret and the signed audio link: nothing but its status and error messages leaves `infra/speechmatics`.
 - Media preparation never blocks a transcript. It may replace the upload, so nothing opens the media until the transcript is `completed`.

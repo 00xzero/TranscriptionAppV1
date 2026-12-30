@@ -89,3 +89,9 @@ port = 54324
 # Analytics (disabled for local)
 [analytics]
 enabled = false
+
+# Receives the results that are too big for the app's own server. Its callers
+# are the engines, which can't carry a Supabase token: it checks them itself.
+# Settings: functions/.env locally (start-local.sh writes it), secrets on hosted.
+[functions.engine-results]
+verify_jwt = false

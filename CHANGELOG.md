@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-28] - Long recordings on Deepgram
+
+- A long recording's transcript is no longer refused on its way back from Deepgram. It is received by a Supabase function instead of the app's own server, which refuses anything over 4.5 MB (about three hours of speech).
+- ElevenLabs' callback goes the same way, so its long results no longer wait up to an hour.
+- Before Deepgram is asked to start, the app checks that a result could be received. One is still lost if the function goes down later and stays down for longer than Deepgram keeps trying, which was seen to be about 22 seconds.
+- When a result never arrives or is too large to save, the message says so instead of "timed out".
+- Before deploying: deploy the `engine-results` function with its three secrets (see the README), then the app, then point ElevenLabs' webhook at the function. No transcription may be running at the switch.
+
 ## [2026-12-27] - The Library, redesigned
 
 - The sidebar has a searchable tree of projects, with their sub-projects counted in, and Unfiled has its own page. The Project Archive panel, Drafts and Shared are gone.

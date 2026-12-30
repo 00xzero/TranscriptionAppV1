@@ -84,16 +84,53 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
+# What the function that receives engines' results runs with. Supabase reads it
+# as it starts, so a changed secret needs a restart of Supabase.
+write_function_env() {
+    [ -f ".env.docker" ] || return 0
+    {
+        echo "# Written by start-local.sh from .env.docker."
+        echo "APP_URL=http://host.docker.internal:3000"
+        for name in DEEPGRAM_WEBHOOK_SECRET ELEVENLABS_WEBHOOK_SECRET; do
+            # Without quotes; "unset" keeps the function running for the other engine.
+            value=$(grep "^${name}=" .env.docker | tail -1 | cut -d'=' -f2- | tr -d "\"'")
+            echo "${name}=${value:-unset-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+        done
+    } > supabase/functions/.env
+}
+
+# Deepgram sends this back as Basic Auth on every callback; hex only, so the
+# callback URL needs no encoding. Kept only when the whole value is what
+# the app accepts (32+ hex characters); anything else is replaced.
+ensure_deepgram_secret() {
+    [ -f ".env.docker" ] || return 0
+    if ! grep -Eq "^DEEPGRAM_WEBHOOK_SECRET=([0-9a-fA-F]{32,}|\"[0-9a-fA-F]{32,}\"|'[0-9a-fA-F]{32,}')$" .env.docker; then
+        if command -v openssl &> /dev/null; then
+            WEBHOOK_SECRET=$(openssl rand -hex 32)
+        else
+            WEBHOOK_SECRET=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+        fi
+        upsert_env_var ".env.docker" "DEEPGRAM_WEBHOOK_SECRET" "$WEBHOOK_SECRET"
+        echo -e "${YELLOW}Generated DEEPGRAM_WEBHOOK_SECRET in .env.docker${NC}"
+    fi
+}
+
 # Step 1: Start Supabase
 echo -e "\n${YELLOW}[1/4] Starting Supabase...${NC}"
-# This app has no Supabase Edge Functions. Excluding the unused runtime also
-# avoids its remote Deno/JSR bootstrap, which would make local startup depend on
-# external package registries.
+if [ ! -f ".env.docker" ]; then
+    echo "Creating .env.docker from template..."
+    cp .env.docker.example .env.docker
+fi
+ensure_deepgram_secret
+write_function_env
+
+# Offline there are no engines to receive results from, and the function runtime
+# downloads what it starts with.
 start_supabase() {
     if [ "$MODE" = "offline" ]; then
         (cd supabase && SUPABASE_TELEMETRY_DISABLED=1 supabase start --exclude edge-runtime)
     else
-        (cd supabase && supabase start --exclude edge-runtime)
+        (cd supabase && supabase start)
     fi
 }
 
@@ -106,12 +143,9 @@ if ! start_supabase; then
     exit 1
 fi
 
-# Step 2: Extract Supabase keys and create .env.docker if needed
+# Step 2: Put Supabase's keys in a new .env.docker
 echo -e "\n${YELLOW}[2/4] Configuring environment...${NC}"
-if [ ! -f ".env.docker" ]; then
-    echo "Creating .env.docker from template..."
-    cp .env.docker.example .env.docker
-    
+if grep -q "<paste ANON_KEY from supabase status>" .env.docker; then
     # Get keys from Supabase status
     ANON_KEY=$(cd supabase && supabase status -o env | grep "ANON_KEY" | cut -d'=' -f2)
     SERVICE_KEY=$(cd supabase && supabase status -o env | grep "SERVICE_ROLE_KEY" | cut -d'=' -f2)
@@ -127,24 +161,11 @@ if [ ! -f ".env.docker" ]; then
     
     echo -e "${YELLOW}⚠️  Please update DEEPGRAM_API_KEY in .env.docker${NC}"
 else
-    echo ".env.docker already exists, skipping..."
+    echo ".env.docker already has Supabase's keys, skipping..."
 fi
 
 # Ensure media proxy settings are present for local Deepgram proxy usage
 if [ -f ".env.docker" ]; then
-    # Deepgram sends this back as Basic Auth on every callback; hex only, so the
-    # callback URL needs no encoding. Kept only when the whole value is what
-    # getCallbackUrl accepts (32+ hex characters); anything else is replaced.
-    if ! grep -Eq "^DEEPGRAM_WEBHOOK_SECRET=([0-9a-fA-F]{32,}|\"[0-9a-fA-F]{32,}\"|'[0-9a-fA-F]{32,}')$" .env.docker; then
-        if command -v openssl &> /dev/null; then
-            WEBHOOK_SECRET=$(openssl rand -hex 32)
-        else
-            WEBHOOK_SECRET=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-        fi
-        upsert_env_var ".env.docker" "DEEPGRAM_WEBHOOK_SECRET" "$WEBHOOK_SECRET"
-        echo -e "${YELLOW}Generated DEEPGRAM_WEBHOOK_SECRET in .env.docker${NC}"
-    fi
-
     if ! grep -q '^DEEPGRAM_USE_PROXY=' .env.docker; then
         echo "DEEPGRAM_USE_PROXY=true" >> .env.docker
         echo -e "${YELLOW}Set DEEPGRAM_USE_PROXY=true in .env.docker${NC}"

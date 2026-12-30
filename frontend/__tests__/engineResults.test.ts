@@ -15,7 +15,7 @@ vi.mock('@/infra/supabase/transcription-results.server', () => ({
   removeTranscriptionResult: (...a: unknown[]) => mockRemove(...(a as [])),
 }))
 
-import { failAttempt, failRequest, failUnstartedJob, storeEngineResult } from '@/lib/transcription/engine-results.server'
+import { failAttempt, failUnstartedJob, storeEngineResult } from '@/lib/transcription/engine-results.server'
 import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 
 const userId = '22222222-2222-4222-8222-222222222222'
@@ -266,32 +266,5 @@ describe('failUnstartedJob', () => {
     const db = setup([{ id: jobA, status: 'queued' }])
     db.failingUpdates.add('jobs')
     await expect(failQueued(db)).rejects.toThrow('Failed to fail job')
-  })
-})
-
-describe('failRequest', () => {
-  const failBy = (db: FakeAdmin, requestId: string) =>
-    failRequest({ supabase: db.asClient(), requestId, message: 'Told', detail: 'cause' })
-
-  test('fails the job that carries the request, and no other', async () => {
-    const db = setup([{ id: jobA }, { id: jobB, engine_request_id: requestB }])
-
-    await expect(failBy(db, requestB)).resolves.toBe('recorded')
-    expect(job(db).status).toBe('processing')
-    expect(job(db, jobB).status).toBe('error')
-  })
-
-  test('a request no job carries yet is not ready, whatever else is running', async () => {
-    const db = setup([{ id: jobA }])
-
-    await expect(failBy(db, 'unknown')).resolves.toBe('not_ready')
-    expect(job(db).status).toBe('processing')
-  })
-
-  test('a lookup that fails throws', async () => {
-    const db = setup([{ id: jobA }])
-    db.failingReads.add('jobs')
-
-    await expect(failBy(db, requestA)).rejects.toThrow('Failed to find the job')
   })
 })

@@ -16,6 +16,12 @@ export interface EngineCallback {
 }
 
 /**
+ * The same without a request, only for a Deepgram result stored at the job's
+ * own key: it is the job's, whichever of its starts it came from.
+ */
+export type NamedAttempt = Omit<EngineCallback, 'requestId'> & { requestId?: string }
+
+/**
  * The request id of a job that runs on an earlier attempt's result
  * (lib/transcription/reuse-result.server.ts). No engine knows it.
  */
@@ -52,12 +58,12 @@ export type Attempt =
      */
     | { state: 'active'; requestId: string; ownerId: string; resultObjectKey: string | null }
 
-export function classifyAttempt({ transcript, job }: AttemptRows, callback: EngineCallback): Attempt {
+export function classifyAttempt({ transcript, job }: AttemptRows, callback: NamedAttempt): Attempt {
     if (!transcript) return { state: 'gone' }
     if (!job || job.transcript_id !== callback.transcriptId) return { state: 'stale' }
     if (callback.userId !== undefined && callback.userId !== transcript.user_id) return { state: 'stale' }
     // Before the status: an orphaned start is one even when the job has since failed.
-    if (job.engine_request_id && ![job.engine_request_id, job.engine_failure_id].includes(callback.requestId)) return { state: 'orphaned' }
+    if (callback.requestId !== undefined && job.engine_request_id && ![job.engine_request_id, job.engine_failure_id].includes(callback.requestId)) return { state: 'orphaned' }
     if (job.status === 'completed') return { state: 'done' }
     // A failed job without a request id was given up on while the engine had
     // taken the start: its answer was lost, so nothing of ours names it.

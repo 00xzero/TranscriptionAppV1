@@ -1,0 +1,16 @@
+What a person sees: they pay for a transcript that is lost, because nothing could take the result.
+test: vitest run __tests__/transcriptionRequestedHandler.test.ts
+fails: Deepgram is not asked, and so not paid, until its result could be received
+
+diff --git a/lib/inngest/functions/handle-transcription-requested.ts b/lib/inngest/functions/handle-transcription-requested.ts
+--- a/lib/inngest/functions/handle-transcription-requested.ts
++++ b/lib/inngest/functions/handle-transcription-requested.ts
+@@ -141,7 +141,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
+             if (mediaUrlResult.error || !mediaUrlResult.url) {
+                 throw new Error(mediaUrlResult.error ?? "Failed to generate media URL");
+             }
+-            await getEngine(engine).assertReady?.();
++            
+             // Asked again: looking for an earlier result can take minutes.
+             if (!(await stillQueued())) return { skipped: true };
+             return { mediaUrl: mediaUrlResult.url };

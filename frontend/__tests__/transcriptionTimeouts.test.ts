@@ -19,7 +19,7 @@ import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
 const processing = (id: string, over: Partial<Row> = {}): Row => ({
   id, transcript_id: 't-1', status: 'processing', created_at: minutesAgo(50), started_at: minutesAgo(50),
-  engine_request_id: `request-${id}`, result_object_key: null, transcripts: { engine: 'deepgram' }, ...over,
+  engine_request_id: `request-${id}`, result_object_key: null, transcripts: { engine: 'deepgram', user_id: 'owner' }, ...over,
 })
 const queued = (id: string, over: Partial<Row> = {}) =>
   processing(id, { status: 'queued', started_at: null, engine_request_id: null, ...over })
@@ -64,9 +64,12 @@ test('fails jobs past the timeout, queued or running, and leaves the rest', asyn
     'running': 'error', 'waiting': 'error', 'no-start': 'error',
     'recent': 'processing', 'just-queued': 'queued', 'done': 'completed',
   })
-  for (const id of ['running', 'waiting']) {
+  for (const [id, error_message] of [
+    ['running', "Deepgram's transcript never reached us. Please try again."],
+    ['waiting', 'Transcription timed out. Please try again.'],
+  ]) {
     expect(mockAdmin.db.rows('jobs').find((job) => job.id === id)).toEqual(expect.objectContaining({
-      error_message: 'Transcription timed out. Please try again.',
+      error_message,
       error_type: 'transcription_error',
       error_detail: 'timeout',
     }))
@@ -81,6 +84,18 @@ test('carries on a job whose result is stored instead of failing it', async () =
   expect(result).toEqual(expect.objectContaining({ timedOutJobs: 0, recoveredJobs: 1 }))
   expect(sendEvent).toHaveBeenCalledWith('recover-stale-jobs', [expect.objectContaining({ name: 'transcription/webhook' })])
   expect(recover).toHaveBeenCalledTimes(1)
+  expect(statuses()).toEqual({ 'job-1': 'processing' })
+})
+
+test('carries on a Deepgram job whose result is stored and whose note was lost', async () => {
+  setup([processing('job-1')])
+  mockAdmin.db.files = ['owner/t-1/job-1.json.gz']
+
+  const { sendEvent } = await run()
+
+  expect(sendEvent).toHaveBeenCalledWith('recover-stale-jobs', [expect.objectContaining({
+    name: 'deepgram/callback', data: { transcriptId: 't-1', jobId: 'job-1', userId: 'owner', outcome: 'stored' },
+  })])
   expect(statuses()).toEqual({ 'job-1': 'processing' })
 })
 

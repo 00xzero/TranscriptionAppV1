@@ -25,7 +25,7 @@ import {
     fetchAssemblyAITranscript,
     startAssemblyAITranscription,
 } from '@/infra/assemblyai'
-import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
+import { assertReceiverReady, getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import {
     deleteElevenLabsTranscript,
     fetchElevenLabsTranscript,
@@ -79,13 +79,14 @@ const deepgram: TranscriptionEngine = {
     start: ({ mediaUrl, transcriptId, jobId, userId, keyTerms, options }) =>
         startAsyncTranscription({
             mediaUrl,
-            callbackUrl: getCallbackUrl(),
+            callbackUrl: getCallbackUrl({ userId, transcriptId, jobId }),
             transcriptId,
             jobId,
             userId,
             keyTerms,
             transcription: options,
         }),
+    assertReady: assertReceiverReady,
     resultToWords: deepgramResultToWords,
 }
 

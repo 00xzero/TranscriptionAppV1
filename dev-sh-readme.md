@@ -20,6 +20,18 @@ The ngrok service reads the hostname from `DEEPGRAM_CALLBACK_URL` in
 `frontend/.env.local`. You can also provide `DEEPGRAM_NGROK_DOMAIN` in the
 shell. The callback URL should end with `/api/webhooks/deepgram`.
 
+With a hosted Supabase project, Deepgram's and ElevenLabs' results go to its
+`engine-results` function, which must be deployed and have the ngrok address as
+its `APP_URL`, with no path: `https://your-domain.ngrok-free.dev` (see the README).
+
+With local Supabase, set `DEEPGRAM_USE_PROXY=true`, and give the function its
+settings before Supabase starts, since it reads them only then. They go in
+`infra/supabase/functions/.env`: `APP_URL=http://host.docker.internal:3000`, and
+`DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET` as in
+`frontend/.env.local`. The function runs only when all three are set, so give one
+you don't use any value. `infra/start-local.sh` writes this file from
+`infra/.env.docker` each time it starts.
+
 ## Usage
 
 Run commands from the repository root:

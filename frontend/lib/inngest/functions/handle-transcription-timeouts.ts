@@ -13,7 +13,7 @@ import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";
 
 const STALE_JOB_COLUMNS =
-    "id, transcript_id, status, created_at, started_at, engine_request_id, result_object_key, transcripts(engine)";
+    "id, transcript_id, status, created_at, started_at, engine_request_id, result_object_key, transcripts(engine, user_id)";
 
 export const handleTranscriptionTimeouts = inngest.createFunction(
     {
@@ -99,7 +99,9 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                 try {
                     // The decision is a moment old: each write fails the job
                     // only if it has not started, or got its result, since.
-                    const told = { supabase, message: TIMED_OUT_MESSAGE, detail: "timeout" };
+                    const decision = decisionOf.get(job.id);
+                    const message = (decision?.action === "fail" && decision.message) || TIMED_OUT_MESSAGE;
+                    const told = { supabase, message, detail: "timeout" };
                     const failed = job.status === "processing" && job.engine_request_id
                         ? await failAttempt({
                             ...told,

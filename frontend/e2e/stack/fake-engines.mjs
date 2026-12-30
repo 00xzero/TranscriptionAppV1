@@ -12,7 +12,7 @@
 //   refuse    turn the job down when it is asked for
 import { createHmac, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { APP_URL, ELEVENLABS_WEBHOOK_ID, ENGINE_KEYS, WEBHOOK_SECRET } from './config.mjs'
+import { ELEVENLABS_WEBHOOK_ID, ENGINE_KEYS, RECEIVER_URL, WEBHOOK_SECRET } from './config.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../__tests__/fixtures/${name}`, import.meta.url), 'utf8'))
 const RESULTS = {
@@ -99,7 +99,11 @@ export function fakeEngines() {
     job.callback = makeCallback(job)
     if (plan === 'lose') job.status = 'completed'
     else if (plan !== 'hold') settle(job, plan)
-    while (plan === 'early' && job.callbacks.length === 0) await new Promise((resolve) => setTimeout(resolve, 20))
+    if (plan === 'early') {
+      while (job.callbacks.length === 0) await new Promise((resolve) => setTimeout(resolve, 20))
+      // Long enough for the app to have acted on it too.
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+    }
     return job
   }
 
@@ -175,7 +179,7 @@ export function fakeEngines() {
       if (body.getAll('keyterms').map((term) => term.trim().replace(/\s+/g, ' ')).some((term) => [...term].length > 50 || term.split(' ').length > 5 || /[<>{}[\]\\]/.test(term))) return refuse('Some keyword is not allowed')
       const webhook_metadata = JSON.parse(body.get('webhook_metadata'))
       const job = await start('elevenlabs', body.get('model_id'), body.get('source_url'), (made) => ({
-        url: `${APP_URL}/api/webhooks/elevenlabs`,
+        url: `${RECEIVER_URL}/elevenlabs`,
         headers: {},
         sign: (raw) => {
           const t = Math.floor(Date.now() / 1000)

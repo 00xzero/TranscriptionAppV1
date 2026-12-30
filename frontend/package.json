@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start -p 3000 -H 0.0.0.0",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p ../infra/supabase/functions",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ci": "vitest run --maxWorkers=1",

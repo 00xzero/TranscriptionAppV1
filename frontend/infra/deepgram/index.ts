@@ -32,7 +32,8 @@ import type { TranscriptionOptions } from '@/contracts/transcription-options'
 import { withoutAddresses } from '@/core/transcription/diagnosis'
 import { storedDetectSpeakers, storedFillerWords, storedProfanityMasking } from '@/core/transcription/engines/capabilities'
 import { engineAddress } from '@/infra/engine-address'
-import { ENGINE_REQUEST_TIMEOUT_MS } from '@/infra/engine-timeouts'
+import { ENGINE_REQUEST_TIMEOUT_MS, ENGINE_STATUS_TIMEOUT_MS } from '@/infra/engine-timeouts'
+import { getResultReceiverUrl } from '@/infra/public-url'
 export type { DeepgramAsyncResponse, DeepgramWord, DeepgramUtterance, DeepgramParagraph, DeepgramSentence, DeepgramResponse }
 
 /** The Basic Auth user Deepgram's callbacks carry; the password is DEEPGRAM_WEBHOOK_SECRET. */
@@ -51,12 +52,11 @@ export function withoutWebhookSecret(text: string): string {
 }
 
 /**
- * Get the callback URL for Deepgram webhooks, carrying our credentials:
- * Deepgram sends them back as Basic Auth on every callback, which the route
- * checks (https://developers.deepgram.com/docs/callback).
- * Priority: DEEPGRAM_CALLBACK_URL > NEXT_PUBLIC_APP_URL + path
+ * An address of the function that receives Deepgram's results, carrying our
+ * credentials: Deepgram sends them back as Basic Auth on every callback, which
+ * the function checks (https://developers.deepgram.com/docs/callback).
  */
-export function getCallbackUrl(): string {
+function receiverAddress(path: string): URL {
     const secret = process.env.DEEPGRAM_WEBHOOK_SECRET;
     if (!secret) {
         throw new Error("DEEPGRAM_WEBHOOK_SECRET must be configured for Deepgram webhooks");
@@ -65,19 +65,12 @@ export function getCallbackUrl(): string {
         throw new Error("DEEPGRAM_WEBHOOK_SECRET must be hex (openssl rand -hex 32)");
     }
 
-    // Explicit override takes priority (for ngrok/tunnels in local dev)
-    let url = process.env.DEEPGRAM_CALLBACK_URL;
-    if (!url) {
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-        if (!appUrl) {
-            throw new Error(
-                "NEXT_PUBLIC_APP_URL or DEEPGRAM_CALLBACK_URL must be configured for Deepgram webhooks"
-            );
-        }
-        url = `${appUrl.replace(/\/$/, "")}/api/webhooks/deepgram`;
+    const receiver = getResultReceiverUrl();
+    if (!receiver) {
+        throw new Error("NEXT_PUBLIC_SUPABASE_URL (or a public address, with DEEPGRAM_USE_PROXY) must be configured for Deepgram webhooks");
     }
 
-    const callback = new URL(url);
+    const callback = new URL(`${receiver}/deepgram${path}`);
     // The credentials travel in the clear over http, so only a machine's own
     // address may use it.
     if (callback.protocol !== "https:" && !LOOPBACK_HOSTS.has(callback.hostname)) {
@@ -85,7 +78,36 @@ export function getCallbackUrl(): string {
     }
     callback.username = DEEPGRAM_WEBHOOK_USER;
     callback.password = secret;
-    return callback.toString();
+    // Left to itself, Supabase runs a function near its caller, which is in the US.
+    const region = process.env.SUPABASE_FUNCTIONS_REGION;
+    if (region) callback.searchParams.set("forceFunctionRegion", region);
+    return callback;
+}
+
+/** Where Deepgram sends this job's result. The address says whose it is, and where it is kept. */
+export function getCallbackUrl({ userId, transcriptId, jobId }: { userId: string; transcriptId: string; jobId: string }): string {
+    return receiverAddress(`/${userId}/${transcriptId}/${jobId}`).toString();
+}
+
+/**
+ * Throws unless a result could be taken right now. Asked before every start:
+ * Deepgram keeps no result, so one that nobody takes is paid for and lost.
+ */
+export async function assertReceiverReady(): Promise<void> {
+    const address = receiverAddress("");
+    const authorization = `Basic ${btoa(`${address.username}:${address.password}`)}`;
+    address.username = address.password = "";
+    let problem: string;
+    try {
+        const response = await fetch(address, { headers: { Authorization: authorization }, redirect: "manual", signal: AbortSignal.timeout(ENGINE_STATUS_TIMEOUT_MS) });
+        const said = await response.text();
+        // Its own words: a tunnel's page can answer 200 too.
+        if (response.ok && said === '{"received":"ready"}') return;
+        problem = `answered ${response.status} - ${said.slice(0, 200)}`;
+    } catch (error) {
+        problem = error instanceof Error ? error.message : String(error);
+    }
+    throw new Error(`Deepgram's results can't be received now: ${withoutWebhookSecret(problem)}`);
 }
 
 /**
