@@ -70,7 +70,7 @@ jobs:
       # refuses our config.toml.
       - uses: supabase/setup-cli@v3
         with:
-          version: 2.114.0
+          version: 3.8.0
       - run: npm ci
       - run: npm run test:db:clean
 

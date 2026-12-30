@@ -56,7 +56,7 @@ if count != 1:
     sys.exit('test-db-clean: could not set major_version in config.toml')
 # Sections switched off in the copy: WorkOS (needs WORKOS_ISSUER_URL), the seed
 # (needs the test account), and services the tests don't use.
-for section in ('auth.third_party.workos', 'db.seed', 'studio', 'inbucket'):
+for section in ('auth.third_party.workos', 'db.seed', 'studio', 'local_smtp'):
     pattern = rf'(^\[{re.escape(section)}\]\n(?:(?!\[).*\n)*?)enabled = true'
     text, count = re.subn(pattern, r'\1enabled = false', text, flags=re.M)
     if count != 1:

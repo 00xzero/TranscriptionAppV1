@@ -47,7 +47,7 @@ type RpcArgs<N extends RpcName> = {
 // be checked only against what the functions share, so a union takes nothing.
 type ArgsPart<N extends RpcName> = true extends IsUnion<N>
     ? [arguments_need_a_single_function_name: never]
-    : [Functions[N]['Args']] extends [never] ? [] : [args: RpcArgs<N>]
+    : string extends keyof Functions[N]['Args'] ? [] : [args: RpcArgs<N>]
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never
 
 function isSchema(value: unknown): value is z.ZodType {

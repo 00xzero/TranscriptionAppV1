@@ -82,7 +82,7 @@ enable_confirmations = false
 secure_password_change = false
 
 # Inbucket (local email testing)
-[inbucket]
+[local_smtp]
 enabled = true
 port = 54324
 

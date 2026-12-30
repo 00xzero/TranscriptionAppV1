@@ -8,7 +8,7 @@ Why the dev server is set up as it is. How to start it is in `AGENTS.md` and `in
 
 ## Database tests
 
-`npm run test:db` runs `scripts/db-checks.sql` (grants, policies, `search_path`, publication), every `scripts/smoke-test-*.sql`, the concurrency tests and the generated-types check. A new browser-callable function, trigger function or published table must be added to the lists in `db-checks.sql`. `test:db:clean` pins hosted's Postgres build: a newer local image crashes when a role calls a function it may not execute. The committed types match what Supabase CLI 2.114.0 writes, the version the PR checks use; later ones lay the file out differently, and 3.x refuses `config.toml`.
+`npm run test:db` runs `scripts/db-checks.sql` (grants, policies, `search_path`, publication), every `scripts/smoke-test-*.sql`, the concurrency tests and the generated-types check. A new browser-callable function, trigger function or published table must be added to the lists in `db-checks.sql`. `test:db:clean` pins hosted's Postgres build: a newer local image crashes when a role calls a function it may not execute. The committed types match what Supabase CLI 3.8.0 writes, the version the PR checks use; others write the file differently.
 
 ## The Edge Function
 

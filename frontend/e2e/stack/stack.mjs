@@ -24,7 +24,9 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APP = path.join(STATE, 'app')
-const SUPABASE = path.join(STATE, 'supabase-stack')
+/** Holds one folder, with a new name each time: Docker Desktop loses one it had mounted that is deleted and made again. */
+const SUPABASE = path.join(STATE, 'supabase-stacks')
+const supabaseFolder = () => existsSync(SUPABASE) ? readdirSync(SUPABASE).map((name) => path.join(SUPABASE, name))[0] : undefined
 const KEY = path.join(STATE, 'workos-key.json')
 // Hosted's builds, as in scripts/test-db-clean.sh: keep the two in step.
 const POSTGRES_VERSION = '17.6.1.063'
@@ -125,14 +127,21 @@ function supabaseConfig() {
   set(/^project_id = ".*"$/m, `project_id = "${PROJECT_ID}"`)
   set(/\b543(\d\d)\b/g, `${PORTS.supabase}$1`)
   set(/^issuer_url = .*$/m, `issuer_url = "${WORKOS_ISSUER}"`)
-  for (const section of ['db.seed', 'studio', 'inbucket']) {
+  for (const section of ['db.seed', 'studio', 'local_smtp']) {
     set(new RegExp(`(^\\[${section.replace('.', '\\.')}\\]\\n(?:(?!\\[).*\\n)*?)enabled = true`, 'm'), '$1enabled = false')
   }
   return { text, migrations: path.join(source, 'migrations'), functions: path.join(source, 'functions') }
 }
 
 const supabase = (...args) =>
-  run('supabase', [...args, '--workdir', SUPABASE], { env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } })
+  run('supabase', [...args, '--workdir', supabaseFolder()], { env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } })
+
+function stopSupabase() {
+  const folder = supabaseFolder()
+  if (!folder) return
+  supabase('stop', '--no-backup')
+  rmSync(folder, { recursive: true })
+}
 
 async function database() {
   const { text, migrations, functions } = supabaseConfig()
@@ -143,9 +152,8 @@ async function database() {
   const setup = changed('supabase', hash)
   if (setup.yes || !(await answers(`${SUPABASE_URL}/storage/v1/status`))) {
     log('Starting Supabase from the migrations')
-    if (existsSync(SUPABASE)) supabase('stop', '--no-backup')
-    rmSync(SUPABASE, { recursive: true, force: true })
-    const folder = path.join(SUPABASE, 'supabase')
+    stopSupabase()
+    const folder = path.join(SUPABASE, String(Date.now()), 'supabase')
     mkdirSync(path.join(folder, '.temp'), { recursive: true })
     writeFileSync(path.join(folder, 'config.toml'), text)
     cpSync(migrations, path.join(folder, 'migrations'), { recursive: true })
@@ -259,7 +267,7 @@ export function down() {
   stop('app')
   stop('fakes')
   spawnSync('docker', ['rm', '-f', INNGEST_CONTAINER])
-  if (existsSync(SUPABASE)) supabase('stop', '--no-backup')
+  stopSupabase()
   for (const name of ['supabase', 'fakes']) rmSync(path.join(STATE, `${name}.hash`), { force: true })
 }
 
