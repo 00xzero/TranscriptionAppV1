@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
 
 /**
  * The Deepgram route takes the notes of the function that receives the results
- * (infra/supabase/functions/engine-results) and passes them to Inngest. What
+ * (infra/supabase/functions/deepgram-results) and passes them to Inngest. What
  * happens to them there is tested in deepgramCallbackHandler.test.ts.
  */
 

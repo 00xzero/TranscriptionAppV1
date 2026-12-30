@@ -84,7 +84,7 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
-# What the function that receives engines' results runs with. Supabase reads it
+# What the functions that receive engines' results run with. Supabase reads it
 # as it starts, so a changed secret needs a restart of Supabase.
 write_function_env() {
     [ -f ".env.docker" ] || return 0
@@ -92,9 +92,8 @@ write_function_env() {
         echo "# Written by start-local.sh from .env.docker."
         echo "APP_URL=http://host.docker.internal:3000"
         for name in DEEPGRAM_WEBHOOK_SECRET ELEVENLABS_WEBHOOK_SECRET; do
-            # Without quotes; "unset" keeps the function running for the other engine.
-            value=$(grep "^${name}=" .env.docker | tail -1 | cut -d'=' -f2- | tr -d "\"'")
-            echo "${name}=${value:-unset-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
+            # Without quotes. Left empty, that engine's function takes nothing.
+            echo "${name}=$(grep "^${name}=" .env.docker | tail -1 | cut -d'=' -f2- | tr -d "\"'")"
         done
     } > supabase/functions/.env
 }

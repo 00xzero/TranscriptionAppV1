@@ -29,7 +29,7 @@ vi.mock('@/infra/supabase/transcription-results.server', () => ({
 }))
 vi.mock('@/infra/deepgram', () => ({
     startAsyncTranscription: (...a: unknown[]) => startAsyncTranscriptionMock(...a),
-    getCallbackUrl: () => 'https://project.test/functions/v1/engine-results/deepgram',
+    getCallbackUrl: () => 'https://project.test/functions/v1/deepgram-results',
     assertReceiverReady: () => receiverReadyMock(),
 }))
 vi.mock('@/infra/soniox', () => ({
@@ -175,7 +175,7 @@ describe('handleTranscriptionRequested', () => {
 
         expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({
             transcription: options,
-            callbackUrl: 'https://project.test/functions/v1/engine-results/deepgram',
+            callbackUrl: 'https://project.test/functions/v1/deepgram-results',
         }))
     })
 

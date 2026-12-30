@@ -5,10 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [2026-12-28] - Long recordings on Deepgram
 
 - A long recording's transcript is no longer refused on its way back from Deepgram. It is received by a Supabase function instead of the app's own server, which refuses anything over 4.5 MB (about three hours of speech).
-- ElevenLabs' callback goes the same way, so its long results no longer wait up to an hour.
+- ElevenLabs' callback goes the same way, to a function of its own, so its long results no longer wait up to an hour. If one is still lost, the transcript is fetched within about 20 minutes, not 45 to 55. That holds for every engine that can be asked, so not for Deepgram.
 - Before Deepgram is asked to start, the app checks that a result could be received. One is still lost if the function goes down later and stays down for longer than Deepgram keeps trying, which was seen to be about 22 seconds.
 - When a result never arrives or is too large to save, the message says so instead of "timed out".
-- Before deploying: deploy the `engine-results` function with its three secrets (see the README), then the app, then point ElevenLabs' webhook at the function. No transcription may be running at the switch.
+- Before deploying: deploy the `deepgram-results` and `elevenlabs-results` functions with their three secrets (see the README), then the app, then point ElevenLabs' webhook at its function. No transcription may be running at the switch.
 
 ## [2026-12-27] - The Library, redesigned
 

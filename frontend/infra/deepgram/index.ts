@@ -70,7 +70,7 @@ function receiverAddress(path: string): URL {
         throw new Error("NEXT_PUBLIC_SUPABASE_URL (or a public address, with DEEPGRAM_USE_PROXY) must be configured for Deepgram webhooks");
     }
 
-    const callback = new URL(`${receiver}/deepgram${path}`);
+    const callback = new URL(`${receiver}${path}`);
     // The credentials travel in the clear over http, so only a machine's own
     // address may use it.
     if (callback.protocol !== "https:" && !LOOPBACK_HOSTS.has(callback.hostname)) {

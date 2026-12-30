@@ -165,45 +165,44 @@ Commonly used vars:
 - `SONIOX_API_KEY` and `SONIOX_WEBHOOK_SECRET`, `ASSEMBLYAI_API_KEY` and `ASSEMBLYAI_WEBHOOK_SECRET`, `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_ID` and `ELEVENLABS_WEBHOOK_SECRET`, `SPEECHMATICS_API_KEY` and `SPEECHMATICS_WEBHOOK_SECRET`, to use those engines
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
 - `DEEPGRAM_CALLBACK_URL` for the app's public address in development, which every engine uses
-- `SUPABASE_FUNCTIONS_REGION` to keep the function that receives results in one region
+- `SUPABASE_FUNCTIONS_REGION` to keep the function that receives Deepgram's results in one region
 - `DEEPGRAM_USE_PROXY` for the local media proxy
 - `DEEPGRAM_CONCURRENCY_LIMIT`
 - `TRANSCRIPTION_TIMEOUT_MINUTES` and `RATE_LIMIT_MODE`
 - `WEBHOOK_HEALTHCHECK_SECRET` for the webhook health endpoint
 
-### The function that receives results
+### The functions that receive results
 
 Deepgram and ElevenLabs send whole transcripts, which can be too big for the
-app's own server, to `infra/supabase/functions/engine-results`. A deployment
-needs it before the app:
+app's own server, to a function each in `infra/supabase/functions`. A deployment
+needs them before the app:
 
 ```bash
 cd infra
-supabase functions deploy engine-results
+supabase functions deploy deepgram-results elevenlabs-results
 ```
 
-It has three secrets of its own (`supabase secrets set`):
+They have three secrets of their own (`supabase secrets set`):
 
 - `APP_URL`, the app's public address with no path, such as `https://app.example.com`
 - `DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET`, the same as the app's.
-  The function runs only when both are set, so give an engine the app doesn't use
-  any random value.
+  An engine the app doesn't use needs neither its secret nor its function.
 
-One function has one app to tell, so each running app needs a Supabase project
+The functions have one app to tell, so each running app needs a Supabase project
 of its own. With `./dev.sh` and a hosted project, `APP_URL` is the ngrok address.
 
 To switch an app that is already running, let every transcription finish first
 (no job queued or running, and no Inngest run open). Then:
 
-1. Set the secrets and deploy the function, then deploy the app.
+1. Set the secrets and deploy the functions, then deploy the app.
 2. In ElevenLabs, make a webhook for speech to text that points at
-   `https://<project>.supabase.co/functions/v1/engine-results/elevenlabs`, with
+   `https://<project>.supabase.co/functions/v1/elevenlabs-results`, with
    retries on.
 3. Put its id in the app's `ELEVENLABS_WEBHOOK_ID`, and its secret in
-   `ELEVENLABS_WEBHOOK_SECRET` of both the app and the function. Then deploy the
+   `ELEVENLABS_WEBHOOK_SECRET` of both the app and the functions. Then deploy the
    app again: a running deployment keeps the settings it was built with. A
    callback signed with another secret is refused, and ElevenLabs may not send
-   it again; the timeout job then fetches the result after 45 minutes.
+   it again; the timeout job then fetches the result within 20 minutes or so.
 
 To go back to an earlier version of the app, let every transcription finish first
 too: that version doesn't look for a result it was never told of, and would show

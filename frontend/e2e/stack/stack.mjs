@@ -18,7 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyApp, FRONTEND } from '../../scripts/app-copy.mjs'
 import {
-  APP_FROM_CONTAINERS, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, RECEIVER_URL, STATE, SUPABASE_URL, WORKOS_ISSUER, FUNCTION_ENV,
+  APP_FROM_CONTAINERS, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, RECEIVERS, STATE, SUPABASE_URL, WORKOS_ISSUER, FUNCTION_ENV,
   appEnv, assertLocal,
 } from './config.mjs'
 
@@ -164,8 +164,10 @@ async function database() {
     supabase('start', '-x', 'studio,imgproxy,mailpit,logflare,vector,supavisor,postgres-meta')
     setup.done()
   }
-  // It answers 500 without its settings and 404 here with them; Supabase itself answers 503 until it runs.
-  await waitFor('The function that receives results', () => fetch(RECEIVER_URL, { signal: AbortSignal.timeout(5000) }).then((r) => r.status === 404, () => false), 60)
+  // They answer 500 without their settings; Supabase itself answers 503 until they run.
+  for (const [engine, url] of Object.entries(RECEIVERS)) {
+    await waitFor(`The function that receives ${engine}'s results`, () => fetch(url, { signal: AbortSignal.timeout(5000) }).then((r) => r.status < 500, () => false), 60)
+  }
   const status = supabase('status', '-o', 'env')
   const value = (name) => {
     const found = status.match(new RegExp(`^${name}="(.*)"$`, 'm'))?.[1]

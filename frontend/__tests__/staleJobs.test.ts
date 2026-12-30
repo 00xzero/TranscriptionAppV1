@@ -106,6 +106,34 @@ describe('decideStaleJob', () => {
   })
 })
 
+describe('before the timeout', () => {
+  const early = (over: Partial<StaleJob> = {}) => stale({ started_at: minutesAgo(11), ...over })
+
+  test('a job finished at the engine already gets the callback it missed', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'completed' } })
+    await expect(decideStaleJob(early(), NOW)).resolves.toEqual({
+      action: 'make-up-callback', engine: 'soniox', requestId: 'request-1', status: 'completed', period: 0,
+    })
+  })
+
+  test('nothing is failed, not even a job the engine does not have', async () => {
+    mockSonioxStatus.mockRejectedValue(new EngineJobMissingError('404'))
+    await expect(decideStaleJob(early(), NOW)).resolves.toEqual({ action: 'wait' })
+    await expect(decideStaleJob(early({ engine_request_id: 'reused:job' }), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('a result that is stored is left to the run that is processing it', async () => {
+    await expect(decideStaleJob(early({ result_object_key: 'u/t/j.json.gz' }), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('a Deepgram job waits, stored or not: its result may still be on its way', async () => {
+    const job = early({ transcripts: ran('deepgram') })
+    await expect(decideStaleJob(job, NOW)).resolves.toEqual({ action: 'wait' })
+    mockAdmin.db.files = [`${USER}/${job.transcript_id}/${job.id}.json.gz`]
+    await expect(decideStaleJob(job, NOW)).resolves.toEqual({ action: 'wait' })
+  })
+})
+
 // Deepgram has no job to ask about: what counts is whether its result is in Storage.
 describe.each([['past the timeout', 50, 1], ['past the limit for waiting', 181, 4]])('a Deepgram job %s', (_when, minutes, period) => {
   const job = stale({ transcripts: ran('deepgram'), started_at: minutesAgo(minutes) })

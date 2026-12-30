@@ -90,8 +90,12 @@ port = 54324
 [analytics]
 enabled = false
 
-# Receives the results that are too big for the app's own server. Its callers
-# are the engines, which can't carry a Supabase token: it checks them itself.
+# Receive the results that are too big for the app's own server, one for each
+# engine. Their callers are the engines, which can't carry a Supabase token: they
+# check them themselves.
 # Settings: functions/.env locally (start-local.sh writes it), secrets on hosted.
-[functions.engine-results]
+[functions.deepgram-results]
+verify_jwt = false
+
+[functions.elevenlabs-results]
 verify_jwt = false

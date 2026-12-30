@@ -1,7 +1,7 @@
 /**
  * Takes the notes about Deepgram's results. Deepgram itself never calls here:
  * it sends its whole result, which can be more than this server accepts, to the
- * Supabase function in infra/supabase/functions/engine-results. That stores the
+ * Supabase function in infra/supabase/functions/deepgram-results. That stores the
  * result at the job's own key and sends this note, with the credentials
  * Deepgram's callback carried.
  *

@@ -15,6 +15,12 @@ import { readPositiveIntEnv } from '@/lib/env'
  */
 export const TRANSCRIPTION_TIMEOUT_MS = readPositiveIntEnv('TRANSCRIPTION_TIMEOUT_MINUTES', 45) * 60_000
 
+/**
+ * From this long after the start, an engine that can be asked about a job is, in
+ * case its callback was lost. Nothing is failed before the timeout.
+ */
+export const ASK_ENGINE_AFTER_MS = Math.min(10 * 60_000, TRANSCRIPTION_TIMEOUT_MS)
+
 /** An engine that has not finished a job this long after it started is no longer waited for. */
 export const TRANSCRIPTION_GIVE_UP_MS = TRANSCRIPTION_TIMEOUT_MS * 4
 

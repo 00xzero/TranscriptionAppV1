@@ -13,6 +13,8 @@ import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 
 vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: () => mockAdmin.db.asClient() }))
+const elevenLabsHas = vi.fn()
+vi.mock('@/infra/elevenlabs', async (original) => ({ ...await original<object>(), hasElevenLabsTranscript: (id: string) => elevenLabsHas(id) }))
 
 import { handleTranscriptionTimeouts } from '@/lib/inngest/functions'
 
@@ -97,6 +99,25 @@ test('carries on a Deepgram job whose result is stored and whose note was lost',
     name: 'deepgram/callback', data: { transcriptId: 't-1', jobId: 'job-1', userId: 'owner', outcome: 'stored' },
   })])
   expect(statuses()).toEqual({ 'job-1': 'processing' })
+})
+
+test('an ElevenLabs transcript whose callback was lost is fetched long before the timeout', async () => {
+  const elevenlabs = { transcripts: { engine: 'elevenlabs', user_id: 'owner' } }
+  setup([
+    processing('finished', { ...elevenlabs, started_at: minutesAgo(11) }),
+    processing('running', { ...elevenlabs, started_at: minutesAgo(12) }),
+    processing('too-soon', { ...elevenlabs, started_at: minutesAgo(9) }),
+    processing('deepgram', { started_at: minutesAgo(44) }),
+  ])
+  elevenLabsHas.mockImplementation(async (id) => id !== 'request-running')
+
+  const { result, sendEvent } = await run()
+
+  expect(result).toEqual(expect.objectContaining({ timedOutJobs: 0, recoveredJobs: 1 }))
+  expect(sendEvent).toHaveBeenCalledWith('recover-stale-jobs', [expect.objectContaining({
+    name: 'elevenlabs/callback', data: { transcriptId: 't-1', jobId: 'finished', requestId: 'request-finished', status: 'completed' },
+  })])
+  expect(new Set(Object.values(statuses()))).toEqual(new Set(['processing']))
 })
 
 test('a job that moved on after it was read is left alone', async () => {

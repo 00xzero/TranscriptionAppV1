@@ -9,7 +9,7 @@ import { inngest } from "@/infra/inngest/client";
 import { createAdminClient } from "@/infra/supabase/admin";
 import { failAttempt, failUnstartedJob } from "@/lib/transcription/engine-results.server";
 import { TIMED_OUT_MESSAGE } from "@/core/transcription/errors";
-import { TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
+import { ASK_ENGINE_AFTER_MS, TRANSCRIPTION_TIMEOUT_MS } from "@/lib/inngest/job-checks";
 import { decideStaleJobs, recoveryEvent, type StaleJob } from "@/lib/inngest/stale-jobs";
 
 const STALE_JOB_COLUMNS =
@@ -36,7 +36,9 @@ export const handleTranscriptionTimeouts = inngest.createFunction(
                 .from("jobs")
                 .select(STALE_JOB_COLUMNS)
                 .eq("status", "processing")
-                .lt("started_at", cutoffIso);
+                .lt("started_at", new Date(now - ASK_ENGINE_AFTER_MS).toISOString())
+                // Those past the timeout first, should there be no time to ask about all.
+                .order("started_at");
 
             if (processingError) {
                 throw new Error(`Failed to load processing jobs for timeout check: ${processingError.message}`);
