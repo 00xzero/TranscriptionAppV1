@@ -95,6 +95,10 @@ cd infra
 docker compose -f docker-compose.dev.yml up -d --build frontend
 ```
 
+After changing a webhook secret, restart the whole stack instead
+(`./stop-local.sh`, then `./start-local.sh`): the function that receives results
+has the secret too, and reads it only as Supabase starts.
+
 Service URLs:
 
 | Service | URL |
@@ -180,8 +184,10 @@ supabase functions deploy engine-results
 
 It has three secrets of its own (`supabase secrets set`):
 
-- `APP_URL`, the app's public address
-- `DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET`, the same as the app's
+- `APP_URL`, the app's public address with no path, such as `https://app.example.com`
+- `DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET`, the same as the app's.
+  The function runs only when both are set, so give an engine the app doesn't use
+  any random value.
 
 One function has one app to tell, so each running app needs a Supabase project
 of its own. With `./dev.sh` and a hosted project, `APP_URL` is the ngrok address.
@@ -198,6 +204,11 @@ To switch an app that is already running, let every transcription finish first
    app again: a running deployment keeps the settings it was built with. A
    callback signed with another secret is refused, and ElevenLabs may not send
    it again; the timeout job then fetches the result after 45 minutes.
+
+To go back to an earlier version of the app, let every transcription finish first
+too: that version doesn't look for a result it was never told of, and would show
+the transcript as failed until someone starts it again. Then point ElevenLabs'
+webhook back at the app.
 
 ## Testing
 

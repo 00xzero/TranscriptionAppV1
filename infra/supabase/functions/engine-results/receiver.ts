@@ -31,8 +31,10 @@ export interface Settings {
 const BUCKET = 'transcription-results'
 /** Enough to recognise a Deepgram result by: its metadata comes first, in under 1 KB. */
 const HEAD_BYTES = 64 * 1024
-/** The most that is read into memory; the function has 256 MB. ElevenLabs' longest file makes about 45 MB. */
+/** The most of a Deepgram body that is read into memory; the function has 256 MB. */
 const MAX_WHOLE_BYTES = 60 * 1024 * 1024
+/** The most that is kept of an ElevenLabs callback without its words. The longest file has about 2 MB of text. */
+const MAX_KEPT_CHARACTERS = 8 * 1024 * 1024
 const NOTE_TRIES = 3
 const NOTE_TIMEOUT_MS = 10_000
 const NOTE_WAIT_MS = 1_000
@@ -141,20 +143,39 @@ function closingWatcher() {
 }
 
 /**
- * Parses an object with every list in it left empty. Its words are nearly all
- * of a transcript, and one of 45 MB takes 200 MB when they are parsed too.
+ * Reads an object as it comes in, with every list in it left empty: its words
+ * are nearly all of a transcript, and are never held. `each` sees all of it.
+ * Null when what is left is still too big.
  */
-function parseWithoutLists(whole: Uint8Array): unknown {
-  const kept: Uint8Array[] = []
-  let from = 0
-  let lists = 0
-  bracketFinder((bracket, _depth, at) => {
-    if (bracket === 0x5b && lists++ === 0) kept.push(whole.subarray(from, at + 1))
-    if (bracket === 0x5d && --lists === 0) from = at
-  })(whole)
-  kept.push(whole.subarray(from))
+async function readWithoutLists(request: Request, reader: Reader, each: (chunk: Uint8Array) => void): Promise<string | null> {
   const decoder = new TextDecoder()
-  return parseText(kept.map((piece) => decoder.decode(piece)).join(''))
+  let kept = ''
+  let tooBig = false
+  let size = 0
+  let lists = 0
+  let from = 0
+  const keep = (piece: Uint8Array) => {
+    if (!tooBig) kept += decoder.decode(piece, { stream: true })
+    if (kept.length > MAX_KEPT_CHARACTERS) {
+      tooBig = true
+      kept = ''
+    }
+  }
+  let chunk: Uint8Array
+  const find = bracketFinder((bracket, _depth, at) => {
+    if (bracket === 0x5b && lists++ === 0) keep(chunk.subarray(from, at + 1))
+    if (bracket === 0x5d && --lists === 0) from = at
+  })
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    chunk = next.value
+    size += chunk.byteLength
+    each(chunk)
+    from = 0
+    find(chunk)
+    if (lists === 0) keep(chunk.subarray(from))
+  }
+  assertWhole(request, size)
+  return tooBig ? null : kept
 }
 
 function assertWhole(request: Request, size: number) {
@@ -381,8 +402,7 @@ async function store(url: string, settings: Ready, request: Request, reader: Rea
 
 // --- ElevenLabs ---
 
-const sign = (secret: string, time: string, body: Uint8Array | string) =>
-  createHmac('sha256', secret).update(`${time}.`).update(body).digest()
+const startSigning = (secret: string, time: string) => createHmac('sha256', secret).update(`${time}.`)
 
 /** `t=<seconds>,v0=<HMAC of "seconds.body">` */
 function readSignature(request: Request) {
@@ -395,27 +415,31 @@ function readSignature(request: Request) {
 /**
  * The app gets the callback as ElevenLabs would send it, without the words and
  * signed again with the same secret, so its own route needs to know nothing of
- * this function. Anything else ElevenLabs sends is small and passed on as it is.
+ * this function. Anything else it sends is passed on as it is, but for lists.
+ *
+ * Only the whole body tells whether it is really ElevenLabs', so it is checked
+ * as it comes in: a stranger's costs no more memory than what is kept of it.
  */
 async function receiveElevenLabs(request: Request, settings: Ready): Promise<Response> {
   const signature = readSignature(request)
   if (!signature) return answer(401, 'Unauthorized')
-  const whole = await readWhole(request, readerOf(request))
-  if (!whole) return answer(413, 'Too big')
-  if (!timingSafeEqual(sign(settings.elevenLabsSecret, signature.time, whole), signature.given)) return answer(401, 'Unauthorized')
+  const signing = startSigning(settings.elevenLabsSecret, signature.time)
+  const kept = await readWithoutLists(request, readerOf(request), (chunk) => signing.update(chunk))
+  if (!timingSafeEqual(signing.digest(), signature.given)) return answer(401, 'Unauthorized')
+  if (kept === null) return answer(413, 'Too big')
 
-  const body = parseWithoutLists(whole) as Loose
+  const body = parseText(kept) as Loose
   const data = body?.data as { webhook_metadata?: unknown; transcription?: { transcription_id?: unknown } } | undefined
   const note = body?.type === 'speech_to_text_transcription'
     ? JSON.stringify({
       type: body.type,
       data: { webhook_metadata: data?.webhook_metadata, transcription: { transcription_id: data?.transcription?.transcription_id } },
     })
-    : new TextDecoder().decode(whole)
+    : kept
   const time = String(Math.floor(Date.now() / 1000))
   const status = await tellApp(
     `${settings.appUrl}/api/webhooks/elevenlabs`,
-    { 'elevenlabs-signature': `t=${time},v0=${sign(settings.elevenLabsSecret, time, note).toString('hex')}` },
+    { 'elevenlabs-signature': `t=${time},v0=${startSigning(settings.elevenLabsSecret, time).update(note).digest('hex')}` },
     note,
   )
   console.log(`[engine-results] elevenlabs: the app answered ${status}`)

@@ -21,8 +21,8 @@ The ngrok service reads the hostname from `DEEPGRAM_CALLBACK_URL` in
 shell. The callback URL should end with `/api/webhooks/deepgram`.
 
 With a hosted Supabase project, Deepgram's and ElevenLabs' results go to its
-`engine-results` function, which must be deployed and have this address as its
-`APP_URL` (see the README).
+`engine-results` function, which must be deployed and have the ngrok address as
+its `APP_URL`, with no path: `https://your-domain.ngrok-free.dev` (see the README).
 
 With local Supabase, set `DEEPGRAM_USE_PROXY=true`, and give the function its
 settings before Supabase starts, since it reads them only then. They go in

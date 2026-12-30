@@ -299,7 +299,7 @@ describe('an ElevenLabs callback', () => {
     const t = Math.floor(at / 1000)
     return { 'elevenlabs-signature': `t=${t},v0=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}` }
   }
-  const send = (body: string, headers = signed(body)) => post(`${BASE}/elevenlabs`, inPieces(body), headers)
+  const send = (body: string, headers = signed(body), size?: number) => post(`${BASE}/elevenlabs`, inPieces(body, size), headers)
 
   test('reaches the app without its words, signed so that the app\'s own check passes', async () => {
     expect((await send(completed)).status).toBe(200)
@@ -322,9 +322,17 @@ describe('an ElevenLabs callback', () => {
     parse.mockRestore()
   })
 
-  test('a failure is passed on whole, with its reason', async () => {
-    const failed = JSON.stringify({ type: 'webhook_error', request_id: 'failure-1', error_message: 'Unsupported audio.', webhook_metadata: metadata })
-    expect((await send(failed)).status).toBe(200)
+  test.each([1, 2, 50_000])('is read the same in pieces of %i bytes', async (size) => {
+    const body = JSON.stringify({ type: 'speech_to_text_transcription', data: {
+      transcription: { words: [{ text: 'é ["', characters: [] }, { text: '\\' }], text: 'é [', entities: [], transcription_id: 'made-1' }, webhook_metadata: metadata,
+    } })
+    expect((await send(body, signed(body), size)).status).toBe(200)
+    expect(sentNotes()).toEqual([{ type: 'speech_to_text_transcription', data: { webhook_metadata: metadata, transcription: { transcription_id: 'made-1' } } }])
+  })
+
+  test.each([1, 50_000])('a failure is passed on whole, with its reason, in pieces of %i bytes', async (size) => {
+    const failed = JSON.stringify({ type: 'webhook_error', request_id: 'failure-1', error_message: 'Ungültige Datei [1].', webhook_metadata: metadata })
+    expect((await send(failed, signed(failed), size)).status).toBe(200)
     expect(notes[0].body).toBe(failed)
   })
 
@@ -338,6 +346,12 @@ describe('an ElevenLabs callback', () => {
     expect(notes).toEqual([])
   })
 
+  test('one that was cut off is asked for again, not taken for a stranger\'s', async () => {
+    const headers = { ...signed(completed), 'content-length': String(new TextEncoder().encode(completed).length) }
+    expect((await send(completed.slice(0, -100), headers)).status).toBe(503)
+    expect(notes).toEqual([])
+  })
+
   test('the app being away is worth another try; its refusal is not', async () => {
     appAnswers = [503, 503, 503]
     expect((await send(completed)).status).toBe(503)
@@ -345,12 +359,33 @@ describe('an ElevenLabs callback', () => {
     expect((await send(completed)).status).toBe(400)
   })
 
-  test.each([['and says so', { 'content-length': String(62 * 1024 * 1024) }], ['without saying so', {}]])('one too big to hold, %s, is read to its end and refused', async (_what, length) => {
-    const chunk = new Uint8Array(1024 * 1024)
-    let left = 62
-    const body = new ReadableStream({ pull: (c) => { if (left-- > 0) c.enqueue(chunk); else c.close() } })
-    expect((await post(`${BASE}/elevenlabs`, body, { ...signed(''), ...length as object })).status).toBe(413)
-    expect(left).toBe(-1)
+  /** 62 MB in all: the start, a filling of one letter, and the end. */
+  const huge = (start: string, end: string) => {
+    const filling = new Uint8Array(1024 * 1024).fill(0x61)
+    const chunks = [new TextEncoder().encode(start), ...Array<Uint8Array>(62).fill(filling), new TextEncoder().encode(end)]
+    const t = Math.floor(Date.now() / 1000)
+    const hmac = createHmac('sha256', 'eleven-secret').update(`${t}.`)
+    for (const chunk of chunks) hmac.update(chunk)
+    const left = [...chunks]
+    const body = new ReadableStream({ pull: (c) => { const next = left.shift(); if (next) c.enqueue(next); else c.close() } })
+    return { left, send: (v0 = hmac.digest('hex')) => post(`${BASE}/elevenlabs`, body, { 'elevenlabs-signature': `t=${t},v0=${v0}` }) }
+  }
+  const WORDS = [`{"type":"speech_to_text_transcription","data":{"webhook_metadata":${JSON.stringify(metadata)},"transcription":{"transcription_id":"made-1","words":["`, '"]}}}'] as const
+
+  test('is taken however many words it has, since they are never held', async () => {
+    expect((await huge(...WORDS).send()).status).toBe(200)
+    expect(sentNotes()[0].data.transcription).toEqual({ transcription_id: 'made-1' })
+  })
+
+  test('one too big without its words is read to its end and refused', async () => {
+    const { left, send: sendHuge } = huge('{"text":"', '"}')
+    expect((await sendHuge()).status).toBe(413)
+    expect(left).toEqual([])
+    expect(notes).toEqual([])
+  })
+
+  test('a stranger\'s big one is refused as a stranger\'s', async () => {
+    expect((await huge(...WORDS).send('0'.repeat(64))).status).toBe(401)
     expect(notes).toEqual([])
   })
 })
