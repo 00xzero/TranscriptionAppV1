@@ -48,6 +48,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const answer = (status: number, said: string) => Response.json({ [status < 300 ? 'received' : 'error']: said }, { status })
 
 export async function receive(request: Request, given: Settings): Promise<Response> {
+  const response = await answerTo(request, given)
+  // Supabase can drop the connection, and the next request on it, when a body is refused unread.
+  if (request.body && !request.bodyUsed) await drain(readerOf(request)).catch(() => undefined)
+  return response
+}
+
+async function answerTo(request: Request, given: Settings): Promise<Response> {
   const [engine, ...rest] = new URL(request.url).pathname.split('/engine-results/')[1]?.split('/') ?? []
   const { supabaseUrl, serviceKey, appUrl, deepgramSecret, elevenLabsSecret } = given
   if (!supabaseUrl || !serviceKey || !appUrl || !deepgramSecret || !elevenLabsSecret) {

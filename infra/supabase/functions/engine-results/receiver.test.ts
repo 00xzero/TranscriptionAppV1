@@ -238,7 +238,7 @@ describe('who may call', () => {
     ['no credentials', { authorization: '' }],
     ['a wrong secret', { authorization: basic('cd'.repeat(20)) }],
     ['the secret unencoded', { authorization: `Basic deepgram:${SECRET}` }],
-  ])('%s: refused before anything is read', async (_what, headers) => {
+  ])('%s: refused, and nothing is stored or passed on', async (_what, headers) => {
     expect((await deepgram(result(), headers)).status).toBe(401)
     expect((await receive(new Request(`${BASE}/deepgram`, { headers }), settings)).status).toBe(401)
     expect(fetch).not.toHaveBeenCalled()
@@ -251,6 +251,24 @@ describe('who may call', () => {
   ])('%s: nothing is stored', async (_what, url, status) => {
     expect((await deepgram(result(), {}, url)).status).toBe(status)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['a wrong secret', AT, { authorization: basic('cd'.repeat(20)) }, settings, 401],
+    ['no signature', `${BASE}/elevenlabs`, {}, settings, 401],
+    ['an id that is none', `${BASE}/deepgram/${userId}/${transcriptId}/other`, { authorization: basic() }, settings, 400],
+    ['another engine', `${BASE}/soniox`, {}, settings, 404],
+    ['a missing setting', AT, { authorization: basic() }, { ...settings, appUrl: undefined }, 500],
+  ])('%s: the body is read to its end all the same, or the connection may break', async (_what, url, headers, given, status) => {
+    let left = 40
+    const body = new ReadableStream({ pull: (c) => { if (left-- > 0) c.enqueue(new Uint8Array(50_000)); else c.close() } })
+    const request = new Request(url, { method: 'POST', body, headers, duplex: 'half' } as RequestInit)
+    expect((await receive(request, given)).status).toBe(status)
+    expect(left).toBe(-1)
+  })
+
+  test('a refused one whose connection breaks is still refused', async () => {
+    expect((await deepgram(inPieces(LONG, 50_000, { breaks: true }), { authorization: '' })).status).toBe(401)
   })
 
   test('without one of its settings it takes nothing', async () => {
