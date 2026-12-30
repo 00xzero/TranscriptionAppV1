@@ -1,7 +1,7 @@
 /**
- * Detect stuck transcription jobs. Runs on a schedule: a job past the timeout
- * is carried on if its result can still be had (lib/inngest/stale-jobs.ts), and
- * failed otherwise.
+ * Detect stuck transcription jobs. Runs on a schedule: engines are asked early
+ * about callbacks that were lost, and a job past the timeout is carried on if its
+ * result can still be had (lib/inngest/stale-jobs.ts), and failed otherwise.
  */
 
 import { cron } from "inngest";

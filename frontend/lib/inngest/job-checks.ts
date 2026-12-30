@@ -10,14 +10,15 @@ import type { DbClient } from '@/infra/supabase/types'
 import { readPositiveIntEnv } from '@/lib/env'
 
 /**
- * The timeout reaper looks at a job still queued this long after it was
+ * The timeout reaper settles a job still queued this long after it was
  * created, or processing this long after it started (lib/inngest/stale-jobs.ts).
  */
 export const TRANSCRIPTION_TIMEOUT_MS = readPositiveIntEnv('TRANSCRIPTION_TIMEOUT_MINUTES', 45) * 60_000
 
 /**
  * From this long after the start, an engine that can be asked about a job is, in
- * case its callback was lost. Nothing is failed before the timeout.
+ * case its callback was lost. Before the timeout nothing is failed, but for a job
+ * the engine itself says has failed.
  */
 export const ASK_ENGINE_AFTER_MS = Math.min(10 * 60_000, TRANSCRIPTION_TIMEOUT_MS)
 

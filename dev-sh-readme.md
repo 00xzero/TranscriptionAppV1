@@ -28,9 +28,9 @@ With local Supabase, set `DEEPGRAM_USE_PROXY=true`, and give the functions their
 settings before Supabase starts, since they read them only then. They go in
 `infra/supabase/functions/.env`: `APP_URL=http://host.docker.internal:3000`, and
 `DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET` as in
-`frontend/.env.local`. The function runs only when all three are set, so give one
-you don't use any value. `infra/start-local.sh` writes this file from
-`infra/.env.docker` each time it starts.
+`frontend/.env.local`. An engine you don't use needs no secret.
+`infra/start-local.sh` writes this file from `infra/.env.docker` each time it
+starts.
 
 ## Usage
 

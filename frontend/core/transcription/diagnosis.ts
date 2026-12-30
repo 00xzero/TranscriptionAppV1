@@ -61,7 +61,7 @@ const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 /** What becomes of a result whose callback was lost. */
 const afterLostCallback = (engine: TranscriptionEngine) => engine === "deepgram"
     ? "Deepgram keeps no copy, so only starting the transcript again can bring it back."
-    : "The engine still has the result: the timeout job fetches it 45 to 55 minutes after the start.";
+    : "The engine still has the result: the timeout job fetches it within about 20 minutes of the start, or 10 of the engine finishing if that is later.";
 
 export function diagnose(job: JobFacts, report: EngineReport): string {
     if (job.status === "completed") return "Finished: the result came back and was saved.";

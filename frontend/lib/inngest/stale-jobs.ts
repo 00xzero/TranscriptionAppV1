@@ -1,6 +1,6 @@
 /**
  * What to do with a job whose callback has not come. Until the timeout its engine
- * is only asked whether it has finished, so that a lost callback costs minutes.
+ * is only asked whether it has ended, so that a lost callback costs minutes.
  *
  * Past the timeout it is settled. Failing it throws away
  * a transcription that is paid for, so the job is first asked about: a result
@@ -47,7 +47,8 @@ export type StaleJobAction =
 export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true): Promise<StaleJobAction> {
     const age = now - Date.parse(job.started_at ?? job.created_at);
     if (age >= TRANSCRIPTION_TIMEOUT_MS) return settle(job, age, mayAsk);
-    // Too early for anything but a lost callback, which Deepgram can't be asked about: its result may still come.
+    // Too early for anything but a callback that was lost, which Deepgram can't be asked about: its result may still come.
+    if (job.transcripts?.engine === "deepgram") return { action: "wait" };
     const decision = await settle(job, age, mayAsk);
     return decision.action === "make-up-callback" ? decision : { action: "wait" };
 }

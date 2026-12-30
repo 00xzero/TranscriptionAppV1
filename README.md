@@ -49,7 +49,7 @@ What `start-local.sh` does:
 - Creates `infra/.env.docker` from `infra/.env.docker.example` if missing.
 - Injects the local Supabase keys into `infra/.env.docker`.
 - Ensures the local media proxy settings exist.
-- Runs the Supabase function that receives Deepgram's and ElevenLabs' results, with its secrets from `.env.docker`.
+- Runs the Supabase functions that receive Deepgram's and ElevenLabs' results, with their secrets from `.env.docker`.
 - Starts the Inngest and frontend containers.
 - Starts ngrok when it is installed and writes the callback URL into `.env.docker`.
 
@@ -96,8 +96,8 @@ docker compose -f docker-compose.dev.yml up -d --build frontend
 ```
 
 After changing a webhook secret, restart the whole stack instead
-(`./stop-local.sh`, then `./start-local.sh`): the function that receives results
-has the secret too, and reads it only as Supabase starts.
+(`./stop-local.sh`, then `./start-local.sh`): the functions that receive results
+have the secrets too, and read them only as Supabase starts.
 
 Service URLs:
 
