@@ -105,12 +105,15 @@ describe('proxy', () => {
     }
   })
 
-  // The local tunnel, through which an engine fetches media (next.config.mjs).
+  // The local tunnel, through which an engine fetches media and sends results (next.config.mjs).
   test.each([
     ['true', '/storage/v1/object/sign/media/u/t/a.m4a?token=x', true],
     ['true', '/storage/v1/object/sign/waveforms/u/t/a.json?token=x', false],
     ['true', '/storage/v1/object/media/u/t/a.m4a', false],
     ['false', '/storage/v1/object/sign/media/u/t/a.m4a?token=x', false],
+    ['true', '/functions/v1/engine-results/deepgram/u/t/j', true],
+    ['true', '/functions/v1/another', false],
+    ['false', '/functions/v1/engine-results/deepgram/u/t/j', false],
   ])('with the tunnel %s, %s passes without a session: %s', async (tunnel, path, passes) => {
     vi.stubEnv('DEEPGRAM_USE_PROXY', tunnel)
 

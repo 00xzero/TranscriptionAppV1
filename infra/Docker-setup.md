@@ -40,7 +40,7 @@
    cd infra && ./start-local.sh --offline
    ```
 
-   Offline mode skips ngrok and cannot run the Deepgram transcription pipeline.
+   Offline mode skips ngrok and the function that receives results, so it cannot transcribe.
    Re-run `--prepare-offline` after dependency, Docker image, or Supabase CLI updates.
 
 4. **Access Services**

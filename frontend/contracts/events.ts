@@ -52,15 +52,16 @@ export const FetchingEngineCallbackDataSchema = z.object({
   reason: z.string().optional(),
 })
 
-// A Deepgram result, stored by its route at the job's own key and passed on:
-// the exact job attempt (named in the request's extra), the request it
-// answers, and the owner whose folder holds the file.
-export const DeepgramCallbackDataSchema = z.object({
-  transcriptId: UuidSchema,
-  jobId: UuidSchema,
-  requestId: z.string().min(1),
-  userId: UuidSchema,
-})
+const deepgramJob = { transcriptId: UuidSchema, jobId: UuidSchema, userId: UuidSchema }
+
+// What became of a Deepgram callback, for the exact job and owner in the
+// address Deepgram was given. `stored`: its result is at the job's own key.
+// Otherwise there is none, and only the request named has failed.
+export const DeepgramCallbackDataSchema = z.discriminatedUnion('outcome', [
+  z.object({ ...deepgramJob, outcome: z.literal('stored') }),
+  z.object({ ...deepgramJob, outcome: z.literal('failed'), requestId: z.string().min(1), reason: z.string(), code: z.string().optional() }),
+  z.object({ ...deepgramJob, outcome: z.literal('too_large'), requestId: z.string().min(1) }),
+])
 
 export const WaveformRequestedDataSchema = z.object({
   transcriptId: UuidSchema,

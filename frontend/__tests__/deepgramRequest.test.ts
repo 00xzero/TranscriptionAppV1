@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
+import { assertReceiverReady, getCallbackUrl, startAsyncTranscription } from '@/infra/deepgram'
 import { getEngine } from '@/lib/transcription/engines.server'
 import { DEFAULT_TRANSCRIPTION_OPTIONS, type TranscriptionOptions } from '@/contracts/transcription-options'
 
@@ -17,7 +17,7 @@ async function sentParams({
   try {
     await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',
-      callbackUrl: 'https://app.example/api/webhooks/deepgram',
+      callbackUrl: 'https://project.example/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1',
       transcriptId: 'transcript-1',
       jobId: 'job-1',
       userId: 'user-1',
@@ -63,7 +63,7 @@ describe('Deepgram request options', () => {
     expect(params.get('model')).toBe('nova-3')
     expect(params.get('smart_format')).toBe('true')
     expect(params.get('paragraphs')).toBe('true')
-    expect(params.get('callback')).toBe('https://app.example/api/webhooks/deepgram')
+    expect(params.get('callback')).toBe('https://project.example/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1')
     expect(params.getAll('extra')).toContain('transcript_id:transcript-1')
     expect(params.getAll('keyterm')).toEqual(['Acme', 'Move X'])
   })
@@ -136,8 +136,13 @@ describe('Deepgram request options', () => {
 
 describe('Deepgram callback credentials', () => {
   const SECRET = '0123456789abcdef'.repeat(4)
+  const ids = { userId: 'user-1', transcriptId: 'transcript-1', jobId: 'job-1' }
+  const PATH = '/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1'
   beforeEach(() => {
     vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', SECRET)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.example')
+    vi.stubEnv('DEEPGRAM_USE_PROXY', undefined)
+    vi.stubEnv('SUPABASE_FUNCTIONS_REGION', undefined)
     vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'https://tunnel.example/api/webhooks/deepgram')
     vi.stubEnv('NEXT_PUBLIC_APP_URL', undefined)
     fetchMock.mockReset()
@@ -145,34 +150,56 @@ describe('Deepgram callback credentials', () => {
     global.fetch = fetchMock
   })
 
-  test('the callback URL carries deepgram:<secret> for Deepgram to send back as Basic Auth', () => {
-    const url = new URL(getCallbackUrl())
-    expect(url.username).toBe('deepgram')
-    expect(url.password).toBe(SECRET)
-    expect(`${url.origin}${url.pathname}`).toBe('https://tunnel.example/api/webhooks/deepgram')
+  test('the result goes to the Supabase function, naming its owner, transcript and job, with deepgram:<secret> as Basic Auth', () => {
+    expect(getCallbackUrl(ids)).toBe(`https://deepgram:${SECRET}@project.example${PATH}`)
   })
 
-  test('without a tunnel it is built from the app URL, credentials and all', () => {
-    vi.stubEnv('DEEPGRAM_CALLBACK_URL', undefined)
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://app.example/')
-    expect(getCallbackUrl()).toBe(`https://deepgram:${SECRET}@app.example/api/webhooks/deepgram`)
+  test('with local Supabase it goes through the tunnel, which only the app has', () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://127.0.0.1:54321')
+    vi.stubEnv('DEEPGRAM_USE_PROXY', 'true')
+    expect(getCallbackUrl(ids)).toBe(`https://deepgram:${SECRET}@tunnel.example${PATH}`)
+  })
+
+  test('a region that is set is asked for: Supabase would run it near Deepgram otherwise', () => {
+    vi.stubEnv('SUPABASE_FUNCTIONS_REGION', 'eu-west-1')
+    expect(getCallbackUrl(ids)).toBe(`https://deepgram:${SECRET}@project.example${PATH}?forceFunctionRegion=eu-west-1`)
   })
 
   test('refuses plain http except on the machine itself, where the secret never leaves it', () => {
-    vi.stubEnv('DEEPGRAM_CALLBACK_URL', 'http://app.example/api/webhooks/deepgram')
-    expect(() => getCallbackUrl()).toThrow('must use https, except on localhost')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'http://project.example')
+    expect(() => getCallbackUrl(ids)).toThrow('must use https, except on localhost')
 
-    for (const local of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']) {
-      vi.stubEnv('DEEPGRAM_CALLBACK_URL', `${local}/api/webhooks/deepgram`)
-      expect(new URL(getCallbackUrl()).password).toBe(SECRET)
+    for (const local of ['http://localhost:54321', 'http://127.0.0.1:54321', 'http://[::1]:54321']) {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', local)
+      expect(new URL(getCallbackUrl(ids)).password).toBe(SECRET)
     }
+  })
+
+  describe('asking whether a result could be received', () => {
+    test('asks the function itself, with the credentials as a header: fetch refuses them in an address', async () => {
+      vi.stubEnv('SUPABASE_FUNCTIONS_REGION', 'eu-west-1')
+      fetchMock.mockResolvedValue(Response.json({ received: 'ready' }))
+      await expect(assertReceiverReady()).resolves.toBeUndefined()
+      const [address, { headers }] = fetchMock.mock.calls[0]
+      expect(String(address)).toBe('https://project.example/functions/v1/engine-results/deepgram?forceFunctionRegion=eu-west-1')
+      expect(headers).toEqual({ Authorization: `Basic ${btoa(`deepgram:${SECRET}`)}` })
+    })
+
+    test.each([
+      ['it says no', () => fetchMock.mockResolvedValue({ ok: false, status: 503, text: async () => `The app answered 401 ${SECRET}` }), 'answered 503 - The app answered 401 ***'],
+      ['a tunnel\'s page answers in its place', () => fetchMock.mockResolvedValue(new Response('<html>')), 'answered 200 - <html>'],
+      ['it does not answer', () => fetchMock.mockRejectedValue(new Error('timed out')), 'timed out'],
+    ])('throws when %s, saying why without the secret', async (_when, breakIt, why) => {
+      breakIt()
+      await expect(assertReceiverReady()).rejects.toThrow(`Deepgram's results can't be received now: ${why}`)
+    })
   })
 
   test('refuses to make one without a secret, or with one that is not hex', () => {
     vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', undefined)
-    expect(() => getCallbackUrl()).toThrow('DEEPGRAM_WEBHOOK_SECRET must be configured')
+    expect(() => getCallbackUrl(ids)).toThrow('DEEPGRAM_WEBHOOK_SECRET must be configured')
     vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', 'not%41hex'.padEnd(40, 'x'))
-    expect(() => getCallbackUrl()).toThrow('DEEPGRAM_WEBHOOK_SECRET must be hex')
+    expect(() => getCallbackUrl(ids)).toThrow('DEEPGRAM_WEBHOOK_SECRET must be hex')
   })
 
   test('the URL it makes is exactly the callback Deepgram is sent, through the engine registry', async () => {
@@ -187,26 +214,26 @@ describe('Deepgram callback credentials', () => {
     })
 
     const sent = new URL(fetchMock.mock.calls[0][0] as string).searchParams.get('callback')
-    expect(sent).toBe(getCallbackUrl())
+    expect(sent).toBe(getCallbackUrl(ids))
     expect(new URL(sent ?? '').password).toBe(SECRET)
   })
 
   test('a Deepgram error that quotes the callback URL and the signed link to the audio is logged and kept without either', async () => {
     vi.stubEnv('DEEPGRAM_API_KEY', 'test-key')
-    const quoted = `Bad callback: ${getCallbackUrl()} for https://storage.example/audio.webm?token=signed`
+    const quoted = `Bad callback: ${getCallbackUrl(ids)} for https://storage.example/audio.webm?token=signed`
     fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => quoted })
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const result = await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',
-      callbackUrl: getCallbackUrl(),
+      callbackUrl: getCallbackUrl(ids),
       transcriptId: 'transcript-1',
       jobId: 'job-1',
       userId: 'user-1',
       transcription: DEFAULT_TRANSCRIPTION_OPTIONS,
     })
 
-    expect(result.error).toContain('Bad callback: tunnel.example/… for storage.example/…')
+    expect(result.error).toContain('Bad callback: project.example/… for storage.example/…')
     expect(result.error).not.toContain(SECRET)
     expect(JSON.stringify(logged.mock.calls)).not.toContain(SECRET)
     expect(JSON.stringify([result, logged.mock.calls])).not.toContain('signed')

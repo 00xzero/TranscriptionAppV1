@@ -7,6 +7,7 @@ import { FakeAdmin, type Row } from './helpers/fakeAdmin'
 const jobQueuedMock = vi.fn()
 const getMediaUrlForEngineMock = vi.fn()
 const startAsyncTranscriptionMock = vi.fn()
+const receiverReadyMock = vi.fn()
 const transitionJobMock = vi.fn()
 const mockAdmin: { db: FakeAdmin } = { db: new FakeAdmin() }
 const mockFiles = { upload: vi.fn(), download: vi.fn(), remove: vi.fn() }
@@ -28,7 +29,8 @@ vi.mock('@/infra/supabase/transcription-results.server', () => ({
 }))
 vi.mock('@/infra/deepgram', () => ({
     startAsyncTranscription: (...a: unknown[]) => startAsyncTranscriptionMock(...a),
-    getCallbackUrl: () => 'https://app.test/api/webhooks/deepgram',
+    getCallbackUrl: () => 'https://project.test/functions/v1/engine-results/deepgram',
+    assertReceiverReady: () => receiverReadyMock(),
 }))
 vi.mock('@/infra/soniox', () => ({
     startSonioxTranscription: (...a: unknown[]) => mockSoniox.start(...a),
@@ -173,7 +175,7 @@ describe('handleTranscriptionRequested', () => {
 
         expect(startAsyncTranscriptionMock).toHaveBeenCalledWith(expect.objectContaining({
             transcription: options,
-            callbackUrl: 'https://app.test/api/webhooks/deepgram',
+            callbackUrl: 'https://project.test/functions/v1/engine-results/deepgram',
         }))
     })
 
@@ -231,6 +233,32 @@ describe('how often the engine may be started', () => {
         expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(1)
         // The id a run caught mid-deploy has saved its start under.
         expect(steps[0]).toBe('call-deepgram-async')
+    })
+
+    test('Deepgram is not asked, and so not paid, until its result could be received', async () => {
+        receiverReadyMock.mockRejectedValueOnce(new Error('not ready')).mockRejectedValueOnce(new Error('not ready'))
+        startAsyncTranscriptionMock.mockImplementation(async () => {
+            expect(receiverReadyMock).toHaveBeenCalledTimes(3)
+            return { requestId: 'dg-1' }
+        })
+        const { result } = await runToTheEnd()
+        expect(result).toMatchObject({ status: 'processing', requestId: 'dg-1' })
+        expect(startAsyncTranscriptionMock).toHaveBeenCalledTimes(1)
+    })
+
+    test('a receiver that never answers fails the job, and Deepgram is never asked', async () => {
+        receiverReadyMock.mockRejectedValue(new Error('not ready'))
+        const { error } = await runToTheEnd()
+        expect(error?.message).toBe('not ready')
+        expect(startAsyncTranscriptionMock).not.toHaveBeenCalled()
+    })
+
+    test('an engine that keeps its results does not wait for the receiver', async () => {
+        receiverReadyMock.mockRejectedValue(new Error('not ready'))
+        mockSoniox.start.mockResolvedValue({ requestId: 'sx-1', error: null })
+        const { result } = await runToTheEnd({ transcriptionOptions: { ...DEFAULT_TRANSCRIPTION_OPTIONS, engine: 'soniox' } })
+        expect(result).toMatchObject({ status: 'processing', requestId: 'sx-1' })
+        expect(receiverReadyMock).not.toHaveBeenCalled()
     })
 
     test('checks that never pass fail the job with their own reason, and start nothing', async () => {

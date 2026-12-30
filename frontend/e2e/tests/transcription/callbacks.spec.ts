@@ -1,5 +1,7 @@
 /** What the engines send back, and what happens when it comes twice, early, forged or not at all. */
-import { APP_URL, INNGEST_URL } from '../../stack/config.mjs'
+import { readFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { APP_URL, INNGEST_URL, RECEIVER_URL } from '../../stack/config.mjs'
 import { db, expect, test, type Account } from '../../fixtures'
 import {
   FIRST_LINE, openFailure, openTranscript, storedFirstParagraph, storedText, transcriptId, typeInFirstParagraph, upload,
@@ -83,14 +85,12 @@ test('a result sent twice makes one transcript, and never undoes an edit', async
   expect((await onlyJob(id)).status).toBe('completed')
 })
 
-test('a result that arrives before we know the job is asked for again', async ({ page, account }) => {
+test('a result that arrives before we know the job is kept until we do', async ({ page, account }) => {
   await account.engine('early')
   await upload(page, 'Early answer')
   const id = await transcriptId(account, 'Early answer')
   expect(await storedFirstParagraph(id)).toBe(FIRST_LINE)
-  const [{ callbacks }] = await account.engineJobs()
-  expect(callbacks[0]).toBe(503)
-  expect(callbacks.at(-1)).toBe(200)
+  expect(await account.engineJobs()).toMatchObject([{ callbacks: [200] }])
 })
 
 test('a callback with the wrong secret changes nothing', async ({ page, account }) => {
@@ -98,14 +98,22 @@ test('a callback with the wrong secret changes nothing', async ({ page, account 
   await upload(page, 'Forged')
   const id = await waitUntilStarted(account, 'Forged')
   const job = await onlyJob(id)
-  const send = (path: string, authorization: string | undefined, body: unknown) => fetch(`${APP_URL}/api/webhooks/${path}`, {
+  const sendTo = (url: string, authorization: string | undefined, body: unknown) => fetch(url, {
     method: 'POST', headers: { 'content-type': 'application/json', ...(authorization && { authorization }) }, body: JSON.stringify(body),
   }).then((answer) => answer.status)
+  const send = (path: string, authorization: string | undefined, body: unknown) => sendTo(`${APP_URL}/api/webhooks/${path}`, authorization, body)
 
+  const wrong = `Basic ${btoa('deepgram:wrong')}`
   const failed = { err_code: 'Bad Request', err_msg: 'forged', request_id: job.engine_request_id }
+  const userId = await account.id()
+  const receiver = `${RECEIVER_URL}/deepgram/${userId}/${id}/${job.id}`
+  expect(await sendTo(receiver, undefined, failed)).toBe(401)
+  expect(await sendTo(receiver, wrong, failed)).toBe(401)
+  expect(await sendTo(`${RECEIVER_URL}/elevenlabs`, undefined, { type: 'webhook_error' })).toBe(401)
+  const note = { transcriptId: id, jobId: job.id, userId, outcome: 'failed', requestId: job.engine_request_id, reason: 'forged' }
   const ids = `transcript_id=${id}&job_id=${job.id}`
-  expect(await send('deepgram', undefined, failed)).toBe(401)
-  expect(await send('deepgram', `Basic ${btoa('deepgram:wrong')}`, failed)).toBe(401)
+  expect(await send('deepgram', undefined, note)).toBe(401)
+  expect(await send('deepgram', wrong, note)).toBe(401)
   expect(await send(`soniox?${ids}`, 'wrong', { id: job.engine_request_id, status: 'error' })).toBe(401)
   expect(await send(`assemblyai?${ids}`, 'wrong', { transcript_id: job.engine_request_id, status: 'error' })).toBe(401)
   expect(await send('elevenlabs', undefined, { type: 'webhook_error', request_id: job.engine_request_id, webhook_metadata: { transcript_id: id, job_id: job.id } })).toBe(401)
@@ -125,7 +133,7 @@ test('an engine that never answers is given up on, and the person can start agai
 
   await page.goto('/transcripts')
   const why = await openFailure(page, 'No answer')
-  await expect(why.getByText('Transcription timed out. Please try again.')).toBeVisible()
+  await expect(why.getByText("Deepgram's transcript never reached us. Please try again.")).toBeVisible()
   await why.getByRole('button', { name: 'Retry' }).click()
   await transcriptId(account, 'No answer')
   expect(await account.engineJobs()).toHaveLength(2)
@@ -139,4 +147,18 @@ test('a finished result whose callback was lost is fetched, not paid for again',
   await transcriptId(account, 'Lost callback')
   expect(await storedFirstParagraph(id)).toMatch(/^Good morning, everyone\./)
   expect(await account.engineJobs()).toMatchObject([{ callbacks: [] }])
+})
+
+test('a Deepgram result that is stored is used, though we were never told of it', async ({ page, account }) => {
+  await account.engine('hold')
+  await upload(page, 'Lost note')
+  const id = await waitUntilStarted(account, 'Lost note')
+  const result = readFileSync(new URL('../../../__tests__/fixtures/deepgram/speakers-with-paragraphs.json', import.meta.url))
+  const { error } = await db.storage.from('transcription-results')
+    .upload(`${await account.id()}/${id}/${(await onlyJob(id)).id}.json.gz`, gzipSync(result), { contentType: 'application/gzip' })
+  expect(error).toBeNull()
+
+  await runTimeoutCheckLater(id)
+  await transcriptId(account, 'Lost note')
+  expect(await storedFirstParagraph(id)).toBe(FIRST_LINE)
 })

@@ -9,72 +9,14 @@
 
 import type { DbClient } from '@/infra/supabase/types'
 import type { Json } from '@/infra/supabase/database.types'
-import { sendInngestEvent } from '@/infra/inngest/client'
 import { getTranscriptionResultPath } from '@/infra/supabase/storage-files'
 import {
     removeTranscriptionResult,
     uploadTranscriptionResult,
 } from '@/infra/supabase/transcription-results.server'
-import type { Attempt, EngineCallback } from '@/core/transcription/attempt'
+import type { Attempt, EngineCallback, NamedAttempt } from '@/core/transcription/attempt'
 import { causeToKeep, withoutAddresses } from '@/core/transcription/diagnosis'
 import { readAttempt } from '@/lib/transcription/attempt.server'
-
-/**
- * A callback that carries its whole result (Deepgram's): store it at the exact
- * job attempt's own key, then pass it to Inngest (deepgram/callback), which
- * links it and hands it off with retries of its own (lib/inngest/functions/
- * handle-deepgram-callback.ts). A request cut off at any point holds nothing
- * up: the engine's retry finds the file stored and sends the same event.
- *
- * Only a callback whose request the job already carries writes the job's file
- * (two requests started for one job would otherwise compete for it): until
- * then it is `not_ready`, for the engine to retry. The job is read again after
- * the upload, so a file uploaded while its transcript was being deleted is
- * removed here; a delete after that read is caught by the delete route's own
- * sweep. Throws when a read, the upload, a removal or the send fails, so the
- * engine retries.
- */
-export async function stageDeepgramResult({ supabase, callback, rawBody }: {
-    supabase: DbClient
-    /** Names the owner too, whose folder the result goes in. */
-    callback: Required<EngineCallback>
-    /** The validated result, exactly as the engine sent it. */
-    rawBody: string
-}): Promise<'passed_on' | 'not_ready' | 'ignored'> {
-    const { transcriptId, jobId, requestId, userId } = callback
-    const resultKey = getTranscriptionResultPath(userId, transcriptId, jobId)
-
-    const { state: before } = await readAttempt(supabase, callback)
-    if (before === 'not_ready') return 'not_ready'
-    if (before === 'gone') {
-        // An earlier delivery may have uploaded before the delete and failed
-        // to clean up; removing a file that is not there is fine.
-        await removeTranscriptionResult(supabase, resultKey, 'stageDeepgramResult')
-        return 'ignored'
-    }
-    // A result that comes after its job was given up on is kept, not passed on:
-    // starting the transcript again uses it (reuse-result.server.ts).
-    if (before !== 'active' && before !== 'failed') return 'ignored'
-
-    await uploadTranscriptionResult(supabase, resultKey, rawBody)
-
-    const { state: after } = await readAttempt(supabase, callback)
-    if (after === 'gone') {
-        await removeTranscriptionResult(supabase, resultKey, 'stageDeepgramResult')
-        return 'ignored'
-    }
-    // Changed during the upload (failed, finished by another delivery): the
-    // file stays in the transcript's own folder, and nothing is passed on.
-    if (after !== 'active') return 'ignored'
-
-    await sendInngestEvent({
-        name: 'deepgram/callback',
-        // A redelivery of the same result becomes the same event.
-        id: `deepgram-callback:${requestId}`,
-        data: { transcriptId, jobId, requestId, userId },
-    })
-    return 'passed_on'
-}
 
 /** `stored`: our copy is stored and linked, by this call or an earlier one. Otherwise, why it was not. */
 export type StoreOutcome = 'stored' | Exclude<Attempt['state'], 'active' | 'not_ready'>
@@ -216,29 +158,8 @@ export async function failAttempt({ supabase, callback, message, detail }: {
     return 'recorded'
 }
 
-/**
- * The same for a callback that names only its request (Deepgram's errors): the
- * job is the one that carries it, never whichever job happens to be running.
- * `not_ready` also when no job carries it yet.
- */
-export async function failRequest({ supabase, requestId, message, detail }: {
-    supabase: DbClient
-    requestId: string
-    message: string
-    detail: string
-}): Promise<FailOutcome> {
-    const { data: job, error } = await supabase
-        .from('jobs')
-        .select('id, transcript_id')
-        .eq('engine_request_id', requestId)
-        .maybeSingle()
-    if (error) throw new Error(`Failed to find the job of request ${requestId}: ${error.message}`)
-    if (!job) return 'not_ready'
-    return failAttempt({ supabase, callback: { transcriptId: job.transcript_id, jobId: job.id, requestId }, message, detail })
-}
-
-export function notReady({ jobId, requestId }: EngineCallback): Error {
-    return new Error(`Job ${jobId} has not saved request ${requestId} yet`)
+export function notReady({ jobId, requestId }: NamedAttempt): Error {
+    return new Error(`Job ${jobId} has not saved ${requestId ? `request ${requestId}` : 'its request'} yet`)
 }
 
 /** Record trouble that fails no job, for us to look at (scripts/list-failures.ts). Never throws. */

@@ -49,6 +49,11 @@ export interface TranscriptionEngine {
     /** Ask the engine to transcribe; it calls back on its own route when done. */
     start(input: EngineStartInput): Promise<EngineStartResult>;
     /**
+     * Throws when its result could not be received now, so it must not be asked
+     * yet. Only for an engine whose result can't be had a second time (Deepgram).
+     */
+    assertReady?(): Promise<void>;
+    /**
      * How the job stands, for a callback that never came. Left out by an
      * engine that can't be asked (Deepgram keeps no job to ask about).
      */
@@ -98,7 +103,7 @@ export type FetchingEngineId = Exclude<EngineId, "deepgram">;
  * all come from this description (app/api/webhooks/[engine],
  * lib/inngest/fetching-engine-callback.ts).
  */
-export interface FetchingEngine extends Required<TranscriptionEngine> {
+export interface FetchingEngine extends Required<Omit<TranscriptionEngine, "assertReady">> {
     id: FetchingEngineId;
     /** False when the engine has nothing left of a job that failed: nothing to ask about or delete. */
     keepsFailedJobs: boolean;

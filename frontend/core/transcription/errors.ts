@@ -15,6 +15,9 @@ export type ErrorType = typeof ERROR_TYPE_KEYTERM | typeof ERROR_TYPE_GENERAL;
 export const TRANSCRIPTION_FAILED_MESSAGE = "Something went wrong while transcribing. Please try again.";
 export const START_FAILED_MESSAGE = "Failed to start transcription. Please try again.";
 export const TIMED_OUT_MESSAGE = "Transcription timed out. Please try again.";
+/** Deepgram keeps no result, so one that never came can't be fetched later. */
+export const RESULT_NEVER_CAME_MESSAGE = "Deepgram's transcript never reached us. Please try again.";
+export const RESULT_TOO_LARGE_MESSAGE = "This transcript is too large to save. Split the recording into shorter files and upload them separately.";
 
 /**
  * Why a job could not be started. It is about the key terms only when some were

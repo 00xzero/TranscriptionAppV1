@@ -18,7 +18,8 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['__tests__/**/*.test.{ts,tsx}'],
+    // The Supabase function's tests are beside it: a copy of this folder is built without them.
+    include: ['__tests__/**/*.test.{ts,tsx}', '../infra/supabase/functions/**/*.test.ts'],
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
     // Each file still gets a world of its own, at two thirds of the time the

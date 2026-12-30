@@ -49,6 +49,7 @@ What `start-local.sh` does:
 - Creates `infra/.env.docker` from `infra/.env.docker.example` if missing.
 - Injects the local Supabase keys into `infra/.env.docker`.
 - Ensures the local media proxy settings exist.
+- Runs the Supabase function that receives Deepgram's and ElevenLabs' results, with its secrets from `.env.docker`.
 - Starts the Inngest and frontend containers.
 - Starts ngrok when it is installed and writes the callback URL into `.env.docker`.
 
@@ -76,8 +77,8 @@ cd infra
 
 Offline mode starts the frontend, Inngest, and local Supabase services without
 building images, pulling images, or refreshing npm dependencies. It skips ngrok,
-the unused Supabase Edge Runtime, and its remote Deno imports, so Deepgram
-transcription and webhook callbacks are unavailable. Run
+the Supabase function that receives results (its runtime downloads what it starts
+with), so transcription is unavailable. Run
 `--prepare-offline` again after changing `package-lock.json`, the frontend Docker
 image, the Inngest image, or the Supabase CLI version.
 
@@ -159,11 +160,44 @@ Commonly used vars:
 - `NEXT_PUBLIC_APP_URL` (normally `http://localhost:3000` locally)
 - `SONIOX_API_KEY` and `SONIOX_WEBHOOK_SECRET`, `ASSEMBLYAI_API_KEY` and `ASSEMBLYAI_WEBHOOK_SECRET`, `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_ID` and `ELEVENLABS_WEBHOOK_SECRET`, `SPEECHMATICS_API_KEY` and `SPEECHMATICS_WEBHOOK_SECRET`, to use those engines
 - `DEEPGRAM_API_KEY` and `DEEPGRAM_WEBHOOK_SECRET` (hex, `openssl rand -hex 32`; a deployment needs it set before it goes live)
-- `DEEPGRAM_CALLBACK_URL` for the public Deepgram webhook URL
+- `DEEPGRAM_CALLBACK_URL` for the app's public address in development, which every engine uses
+- `SUPABASE_FUNCTIONS_REGION` to keep the function that receives results in one region
 - `DEEPGRAM_USE_PROXY` for the local media proxy
 - `DEEPGRAM_CONCURRENCY_LIMIT`
 - `TRANSCRIPTION_TIMEOUT_MINUTES` and `RATE_LIMIT_MODE`
 - `WEBHOOK_HEALTHCHECK_SECRET` for the webhook health endpoint
+
+### The function that receives results
+
+Deepgram and ElevenLabs send whole transcripts, which can be too big for the
+app's own server, to `infra/supabase/functions/engine-results`. A deployment
+needs it before the app:
+
+```bash
+cd infra
+supabase functions deploy engine-results
+```
+
+It has three secrets of its own (`supabase secrets set`):
+
+- `APP_URL`, the app's public address
+- `DEEPGRAM_WEBHOOK_SECRET` and `ELEVENLABS_WEBHOOK_SECRET`, the same as the app's
+
+One function has one app to tell, so each running app needs a Supabase project
+of its own. With `./dev.sh` and a hosted project, `APP_URL` is the ngrok address.
+
+To switch an app that is already running, let every transcription finish first
+(no job queued or running, and no Inngest run open). Then:
+
+1. Set the secrets and deploy the function, then deploy the app.
+2. In ElevenLabs, make a webhook for speech to text that points at
+   `https://<project>.supabase.co/functions/v1/engine-results/elevenlabs`, with
+   retries on.
+3. Put its id in the app's `ELEVENLABS_WEBHOOK_ID`, and its secret in
+   `ELEVENLABS_WEBHOOK_SECRET` of both the app and the function. Then deploy the
+   app again: a running deployment keeps the settings it was built with. A
+   callback signed with another secret is refused, and ElevenLabs may not send
+   it again; the timeout job then fetches the result after 45 minutes.
 
 ## Testing
 

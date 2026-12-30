@@ -10,3 +10,14 @@ export function getPublicBaseUrl(): string | null {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL
     return appUrl ? appUrl.replace(/\/$/, '') : null
 }
+
+/**
+ * Where an engine sends a result that can be too big for this app's own server:
+ * the Supabase function in infra/supabase/functions/engine-results, which tells
+ * the app. With local Supabase, the app's public address forwards to it
+ * (next.config.mjs), as it does for media links.
+ */
+export function getResultReceiverUrl(): string | null {
+    const base = process.env.DEEPGRAM_USE_PROXY === 'true' ? getPublicBaseUrl() : process.env.NEXT_PUBLIC_SUPABASE_URL
+    return base ? `${base.replace(/\/$/, '')}/functions/v1/engine-results` : null
+}

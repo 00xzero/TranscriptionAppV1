@@ -141,6 +141,7 @@ export const handleTranscriptionRequested = inngest.createFunction(
             if (mediaUrlResult.error || !mediaUrlResult.url) {
                 throw new Error(mediaUrlResult.error ?? "Failed to generate media URL");
             }
+            await getEngine(engine).assertReady?.();
             // Asked again: looking for an earlier result can take minutes.
             if (!(await stillQueued())) return { skipped: true };
             return { mediaUrl: mediaUrlResult.url };

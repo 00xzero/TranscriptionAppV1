@@ -18,7 +18,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyApp, FRONTEND } from '../../scripts/app-copy.mjs'
 import {
-  APP_FROM_INNGEST, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, STATE, SUPABASE_URL, WORKOS_ISSUER,
+  APP_FROM_CONTAINERS, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, RECEIVER_URL, STATE, SUPABASE_URL, WORKOS_ISSUER, FUNCTION_ENV,
   appEnv, assertLocal,
 } from './config.mjs'
 
@@ -128,15 +128,18 @@ function supabaseConfig() {
   for (const section of ['db.seed', 'studio', 'inbucket']) {
     set(new RegExp(`(^\\[${section.replace('.', '\\.')}\\]\\n(?:(?!\\[).*\\n)*?)enabled = true`, 'm'), '$1enabled = false')
   }
-  return { text, migrations: path.join(source, 'migrations') }
+  return { text, migrations: path.join(source, 'migrations'), functions: path.join(source, 'functions') }
 }
 
 const supabase = (...args) =>
   run('supabase', [...args, '--workdir', SUPABASE], { env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } })
 
 async function database() {
-  const { text, migrations } = supabaseConfig()
-  const hash = createHash('sha256').update(text).update(hashOf(migrations, () => true)).update(readFileSync(KEY)).digest('hex')
+  const { text, migrations, functions } = supabaseConfig()
+  const notTheirEnv = (file) => !path.basename(file).startsWith('.env')
+  const functionEnv = Object.entries(FUNCTION_ENV).map(([name, value]) => `${name}=${value}\n`).join('')
+  const hash = createHash('sha256').update(text).update(hashOf(migrations, () => true)).update(hashOf(functions, notTheirEnv))
+    .update(functionEnv).update(readFileSync(KEY)).digest('hex')
   const setup = changed('supabase', hash)
   if (setup.yes || !(await answers(`${SUPABASE_URL}/storage/v1/status`))) {
     log('Starting Supabase from the migrations')
@@ -146,11 +149,15 @@ async function database() {
     mkdirSync(path.join(folder, '.temp'), { recursive: true })
     writeFileSync(path.join(folder, 'config.toml'), text)
     cpSync(migrations, path.join(folder, 'migrations'), { recursive: true })
+    cpSync(functions, path.join(folder, 'functions'), { recursive: true, filter: notTheirEnv })
+    writeFileSync(path.join(folder, 'functions', '.env'), functionEnv)
     writeFileSync(path.join(folder, '.temp', 'postgres-version'), POSTGRES_VERSION)
     writeFileSync(path.join(folder, '.temp', 'storage-version'), STORAGE_VERSION)
-    supabase('start', '-x', 'studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta')
+    supabase('start', '-x', 'studio,imgproxy,mailpit,logflare,vector,supavisor,postgres-meta')
     setup.done()
   }
+  // It answers 500 without its settings and 404 here with them; Supabase itself answers 503 until it runs.
+  await waitFor('The function that receives results', () => fetch(RECEIVER_URL, { signal: AbortSignal.timeout(5000) }).then((r) => r.status === 404, () => false), 60)
   const status = supabase('status', '-o', 'env')
   const value = (name) => {
     const found = status.match(new RegExp(`^${name}="(.*)"$`, 'm'))?.[1]
@@ -167,7 +174,7 @@ async function inngest() {
   run('docker', [
     'run', '-d', '--name', INNGEST_CONTAINER, '-p', `127.0.0.1:${PORTS.inngest}:8288`,
     '--add-host', 'host.docker.internal:host-gateway', INNGEST_IMAGE,
-    'inngest', 'dev', '-u', `${APP_FROM_INNGEST}/api/inngest`, '--no-discovery',
+    'inngest', 'dev', '-u', `${APP_FROM_CONTAINERS}/api/inngest`, '--no-discovery',
   ])
   await waitFor('Inngest', () => answers(`${INNGEST_URL}/dev`), 60)
 }
@@ -228,7 +235,7 @@ async function register() {
       body: JSON.stringify({ query: '{ apps { url connected } }' }),
     })
     const { data } = await response.json()
-    return data.apps.length === 1 && data.apps[0].connected && data.apps[0].url.startsWith(`${APP_FROM_INNGEST}/`)
+    return data.apps.length === 1 && data.apps[0].connected && data.apps[0].url.startsWith(`${APP_FROM_CONTAINERS}/`)
   }, 20)
 }
 

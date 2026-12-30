@@ -1,0 +1,16 @@
+What a person sees: a transcript Deepgram finished fails, though we have it, because the note about it was lost.
+test: vitest run __tests__/staleJobs.test.ts
+fails: is carried on when its result is stored and only the note was lost
+
+diff --git a/lib/inngest/stale-jobs.ts b/lib/inngest/stale-jobs.ts
+--- a/lib/inngest/stale-jobs.ts
++++ b/lib/inngest/stale-jobs.ts
+@@ -72,7 +72,7 @@ export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true):
+ async function lookForStored(job: StaleJob, userId: string, period: number): Promise<StaleJobAction> {
+     try {
+         const stored = await hasTranscriptionResult(createAdminClient(), getTranscriptionResultPath(userId, job.transcript_id, job.id));
+-        return stored ? { action: "make-up-stored", userId, period } : { action: "fail", message: RESULT_NEVER_CAME_MESSAGE };
++        return !stored && stored ? { action: "make-up-stored", userId, period } : { action: "fail", message: RESULT_NEVER_CAME_MESSAGE };
+     } catch (error) {
+         // However long: a result that may be here is never given up on.
+         console.warn(`[inngest] Could not look for the result of job ${job.id}:`, error instanceof Error ? error.message : error);

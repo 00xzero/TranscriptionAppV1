@@ -158,8 +158,9 @@ function within(path: string, route: string): boolean {
 /** Requests from services, not people: no session, and their own checks. */
 function skipsSession(path: string): boolean {
   if (path === '/api/inngest' || path.startsWith('/api/webhooks/')) return true
-  // Only where next.config.mjs forwards these links to local Storage.
-  return process.env.DEEPGRAM_USE_PROXY === 'true' && path.startsWith('/storage/v1/object/sign/media/')
+  // Only where next.config.mjs forwards these to local Supabase.
+  return process.env.DEEPGRAM_USE_PROXY === 'true' &&
+    ['/storage/v1/object/sign/media/', '/functions/v1/engine-results/'].some((start) => path.startsWith(start))
 }
 
 export async function proxy(request: NextRequest) {

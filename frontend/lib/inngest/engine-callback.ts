@@ -5,9 +5,10 @@
  */
 
 import { createAdminClient } from "@/infra/supabase/admin";
+import type { DbClient } from "@/infra/supabase/types";
 import { withoutAddresses } from "@/core/transcription/diagnosis";
 import { TRANSCRIPTION_FAILED_MESSAGE } from "@/core/transcription/errors";
-import type { EngineCallback } from "@/core/transcription/attempt";
+import type { EngineCallback, NamedAttempt } from "@/core/transcription/attempt";
 import type { TranscriptionEngine } from "@/contracts/transcription-options";
 import { queueEngineCopy } from "@/lib/transcription/engine-copies.server";
 import { failAttempt, recordFailedEvent } from "@/lib/transcription/engine-results.server";
@@ -56,14 +57,23 @@ export async function onEngineCallbackFailure(
     console.error(`[inngest] The ${engine} callback for job ${jobId} gave up (${outcome}):`, cause);
     const notNeeded = held === "failed job" ? FAILED_JOB_NOT_NEEDED : COPY_NOT_NEEDED;
     if (held !== "nothing" && notNeeded.has(outcome)) await queueEngineCopy(supabase, engine, requestId);
-    if (outcome === "recorded") return;
+    if (outcome !== "recorded") await recordUnfinishedCallback(supabase, engine, callback, outcome, error);
+}
 
+/** Keeps a callback that gave up without failing its job, for us to look at. */
+export async function recordUnfinishedCallback(
+    supabase: DbClient,
+    engine: TranscriptionEngine,
+    { transcriptId, jobId, requestId }: NamedAttempt,
+    outcome: string,
+    error: Error
+): Promise<void> {
     // A record can only point at rows that exist.
     const exists = outcome !== "gone" && outcome !== "stale";
     await recordFailedEvent(supabase, {
         event_name: `${engine}/callback_unfinished`,
         event_data: { transcriptId, jobId, requestId, state: outcome },
-        error_message: cause,
+        error_message: withoutAddresses(error.message || String(error)),
         transcript_id: exists ? transcriptId : null,
         job_id: exists ? jobId : null,
     });

@@ -1,0 +1,16 @@
+What a person sees: a transcript we already hold is thrown away for a failure that came after it.
+test: vitest run __tests__/deepgramCallbackHandler.test.ts
+fails: a result that is there wins over a failure
+
+diff --git a/lib/inngest/functions/handle-deepgram-callback.ts b/lib/inngest/functions/handle-deepgram-callback.ts
+--- a/lib/inngest/functions/handle-deepgram-callback.ts
++++ b/lib/inngest/functions/handle-deepgram-callback.ts
+@@ -68,7 +68,7 @@ export const handleDeepgramCallback = inngest.createFunction(
+             const { requestId } = attempt;
+             const callback = { transcriptId, jobId, requestId, userId };
+             // A result that is there wins over any word of a failure.
+-            if (data.outcome === "stored" || await hasTranscriptionResult(supabase, resultKey)) {
++            if (data.outcome === "stored") {
+                 return { state: await storeEngineResult({ supabase, callback, fetchBody: null }), requestId };
+             }
+             const told = data.outcome === "too_large"
