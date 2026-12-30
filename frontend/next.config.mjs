@@ -41,9 +41,9 @@ const nextConfig = {
     if (process.env.DEEPGRAM_USE_PROXY !== 'true') return []
     const storage = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
     const signedMedia = '/storage/v1/object/sign/media/:path*'
-    // Results on their way in, to the function that receives them.
-    const results = '/functions/v1/engine-results/:path*'
-    return [signedMedia, results].map((source) => ({ source, destination: `${storage}${source}` }))
+    // Results on their way in, to the functions that receive them.
+    const results = ['deepgram', 'elevenlabs'].map((engine) => `/functions/v1/${engine}-results/:path*`)
+    return [signedMedia, ...results].map((source) => ({ source, destination: `${storage}${source}` }))
   },
   // For those results: Next cuts what it forwards off at 10 MB otherwise.
   ...(process.env.DEEPGRAM_USE_PROXY === 'true' && { experimental: { proxyClientMaxBodySize: '60mb' } }),

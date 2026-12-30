@@ -27,7 +27,7 @@ runs:
         cache-dependency-path: frontend/package-lock.json
     - uses: supabase/setup-cli@v3
       with:
-        version: 2.114.0
+        version: 3.8.0
     - run: npm ci
       shell: bash
       working-directory: frontend

@@ -73,7 +73,7 @@ export const DeepgramWebhookPayloadSchema = z.object({
 })
 
 // What the Supabase function that receives Deepgram's callbacks tells the app
-// (infra/supabase/functions/engine-results). `unreadable`: neither a result of
+// (infra/supabase/functions/deepgram-results). `unreadable`: neither a result of
 // the job in the address nor a failure Deepgram reports.
 export const DeepgramNoteSchema = z.discriminatedUnion('outcome', [
   ...DeepgramCallbackDataSchema.options,

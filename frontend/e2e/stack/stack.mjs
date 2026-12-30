@@ -18,13 +18,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyApp, FRONTEND } from '../../scripts/app-copy.mjs'
 import {
-  APP_FROM_CONTAINERS, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, RECEIVER_URL, STATE, SUPABASE_URL, WORKOS_ISSUER, FUNCTION_ENV,
+  APP_FROM_CONTAINERS, APP_URL, FAKES_URL, INNGEST_CONTAINER, INNGEST_URL, LOGS, PORTS, PROJECT_ID, RECEIVERS, STATE, SUPABASE_URL, WORKOS_ISSUER, FUNCTION_ENV,
   appEnv, assertLocal,
 } from './config.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APP = path.join(STATE, 'app')
-const SUPABASE = path.join(STATE, 'supabase-stack')
+/** Holds one folder, with a new name each time: Docker Desktop loses one it had mounted that is deleted and made again. */
+const SUPABASE = path.join(STATE, 'supabase-stacks')
+const supabaseFolder = () => existsSync(SUPABASE) ? readdirSync(SUPABASE).map((name) => path.join(SUPABASE, name))[0] : undefined
 const KEY = path.join(STATE, 'workos-key.json')
 // Hosted's builds, as in scripts/test-db-clean.sh: keep the two in step.
 const POSTGRES_VERSION = '17.6.1.063'
@@ -125,14 +127,21 @@ function supabaseConfig() {
   set(/^project_id = ".*"$/m, `project_id = "${PROJECT_ID}"`)
   set(/\b543(\d\d)\b/g, `${PORTS.supabase}$1`)
   set(/^issuer_url = .*$/m, `issuer_url = "${WORKOS_ISSUER}"`)
-  for (const section of ['db.seed', 'studio', 'inbucket']) {
+  for (const section of ['db.seed', 'studio', 'local_smtp']) {
     set(new RegExp(`(^\\[${section.replace('.', '\\.')}\\]\\n(?:(?!\\[).*\\n)*?)enabled = true`, 'm'), '$1enabled = false')
   }
   return { text, migrations: path.join(source, 'migrations'), functions: path.join(source, 'functions') }
 }
 
 const supabase = (...args) =>
-  run('supabase', [...args, '--workdir', SUPABASE], { env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } })
+  run('supabase', [...args, '--workdir', supabaseFolder()], { env: { ...process.env, SUPABASE_TELEMETRY_DISABLED: '1' } })
+
+function stopSupabase() {
+  const folder = supabaseFolder()
+  if (!folder) return
+  supabase('stop', '--no-backup')
+  rmSync(folder, { recursive: true })
+}
 
 async function database() {
   const { text, migrations, functions } = supabaseConfig()
@@ -143,9 +152,8 @@ async function database() {
   const setup = changed('supabase', hash)
   if (setup.yes || !(await answers(`${SUPABASE_URL}/storage/v1/status`))) {
     log('Starting Supabase from the migrations')
-    if (existsSync(SUPABASE)) supabase('stop', '--no-backup')
-    rmSync(SUPABASE, { recursive: true, force: true })
-    const folder = path.join(SUPABASE, 'supabase')
+    stopSupabase()
+    const folder = path.join(SUPABASE, String(Date.now()), 'supabase')
     mkdirSync(path.join(folder, '.temp'), { recursive: true })
     writeFileSync(path.join(folder, 'config.toml'), text)
     cpSync(migrations, path.join(folder, 'migrations'), { recursive: true })
@@ -156,8 +164,10 @@ async function database() {
     supabase('start', '-x', 'studio,imgproxy,mailpit,logflare,vector,supavisor,postgres-meta')
     setup.done()
   }
-  // It answers 500 without its settings and 404 here with them; Supabase itself answers 503 until it runs.
-  await waitFor('The function that receives results', () => fetch(RECEIVER_URL, { signal: AbortSignal.timeout(5000) }).then((r) => r.status === 404, () => false), 60)
+  // They answer 500 without their settings; Supabase itself answers 503 until they run.
+  for (const [engine, url] of Object.entries(RECEIVERS)) {
+    await waitFor(`The function that receives ${engine}'s results`, () => fetch(url, { signal: AbortSignal.timeout(5000) }).then((r) => r.status < 500, () => false), 60)
+  }
   const status = supabase('status', '-o', 'env')
   const value = (name) => {
     const found = status.match(new RegExp(`^${name}="(.*)"$`, 'm'))?.[1]
@@ -259,7 +269,7 @@ export function down() {
   stop('app')
   stop('fakes')
   spawnSync('docker', ['rm', '-f', INNGEST_CONTAINER])
-  if (existsSync(SUPABASE)) supabase('stop', '--no-backup')
+  stopSupabase()
   for (const name of ['supabase', 'fakes']) rmSync(path.join(STATE, `${name}.hash`), { force: true })
 }
 

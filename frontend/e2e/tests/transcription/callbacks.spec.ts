@@ -1,7 +1,7 @@
 /** What the engines send back, and what happens when it comes twice, early, forged or not at all. */
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { APP_URL, INNGEST_URL, RECEIVER_URL } from '../../stack/config.mjs'
+import { APP_URL, INNGEST_URL, RECEIVERS } from '../../stack/config.mjs'
 import { db, expect, test, type Account } from '../../fixtures'
 import {
   FIRST_LINE, openFailure, openTranscript, storedFirstParagraph, storedText, transcriptId, typeInFirstParagraph, upload,
@@ -106,10 +106,10 @@ test('a callback with the wrong secret changes nothing', async ({ page, account 
   const wrong = `Basic ${btoa('deepgram:wrong')}`
   const failed = { err_code: 'Bad Request', err_msg: 'forged', request_id: job.engine_request_id }
   const userId = await account.id()
-  const receiver = `${RECEIVER_URL}/deepgram/${userId}/${id}/${job.id}`
+  const receiver = `${RECEIVERS.deepgram}/${userId}/${id}/${job.id}`
   expect(await sendTo(receiver, undefined, failed)).toBe(401)
   expect(await sendTo(receiver, wrong, failed)).toBe(401)
-  expect(await sendTo(`${RECEIVER_URL}/elevenlabs`, undefined, { type: 'webhook_error' })).toBe(401)
+  expect(await sendTo(RECEIVERS.elevenlabs, undefined, { type: 'webhook_error' })).toBe(401)
   const note = { transcriptId: id, jobId: job.id, userId, outcome: 'failed', requestId: job.engine_request_id, reason: 'forged' }
   const ids = `transcript_id=${id}&job_id=${job.id}`
   expect(await send('deepgram', undefined, note)).toBe(401)

@@ -11,8 +11,8 @@ export const APP_FROM_CONTAINERS = `http://host.docker.internal:${PORTS.app}`
 export const FAKES_URL = `http://127.0.0.1:${PORTS.fakes}`
 export const INNGEST_URL = `http://127.0.0.1:${PORTS.inngest}`
 export const SUPABASE_URL = `http://127.0.0.1:${PORTS.supabase}21`
-/** The function that receives the results too big for the app's own server. */
-export const RECEIVER_URL = `${SUPABASE_URL}/functions/v1/engine-results`
+/** The functions that receive the results too big for the app's own server. */
+export const RECEIVERS = { deepgram: `${SUPABASE_URL}/functions/v1/deepgram-results`, elevenlabs: `${SUPABASE_URL}/functions/v1/elevenlabs-results` }
 
 export const WORKOS_CLIENT_ID = 'client_e2e'
 export const WORKOS_ISSUER = `${FAKES_URL}/user_management/${WORKOS_CLIENT_ID}`

@@ -8,9 +8,6 @@ declare const Deno: {
 }
 
 Deno.serve((request) => receive(request, {
-  supabaseUrl: Deno.env.get('SUPABASE_URL'),
-  serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
   appUrl: Deno.env.get('APP_URL'),
-  deepgramSecret: Deno.env.get('DEEPGRAM_WEBHOOK_SECRET'),
-  elevenLabsSecret: Deno.env.get('ELEVENLABS_WEBHOOK_SECRET'),
+  secret: Deno.env.get('ELEVENLABS_WEBHOOK_SECRET'),
 }))

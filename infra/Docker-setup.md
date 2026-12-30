@@ -40,7 +40,7 @@
    cd infra && ./start-local.sh --offline
    ```
 
-   Offline mode skips ngrok and the function that receives results, so it cannot transcribe.
+   Offline mode skips ngrok and the functions that receive results, so it cannot transcribe.
    Re-run `--prepare-offline` after dependency, Docker image, or Supabase CLI updates.
 
 4. **Access Services**

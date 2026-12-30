@@ -17,7 +17,7 @@ async function sentParams({
   try {
     await startAsyncTranscription({
       mediaUrl: 'https://storage.example/audio.webm',
-      callbackUrl: 'https://project.example/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1',
+      callbackUrl: 'https://project.example/functions/v1/deepgram-results/user-1/transcript-1/job-1',
       transcriptId: 'transcript-1',
       jobId: 'job-1',
       userId: 'user-1',
@@ -63,7 +63,7 @@ describe('Deepgram request options', () => {
     expect(params.get('model')).toBe('nova-3')
     expect(params.get('smart_format')).toBe('true')
     expect(params.get('paragraphs')).toBe('true')
-    expect(params.get('callback')).toBe('https://project.example/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1')
+    expect(params.get('callback')).toBe('https://project.example/functions/v1/deepgram-results/user-1/transcript-1/job-1')
     expect(params.getAll('extra')).toContain('transcript_id:transcript-1')
     expect(params.getAll('keyterm')).toEqual(['Acme', 'Move X'])
   })
@@ -137,7 +137,7 @@ describe('Deepgram request options', () => {
 describe('Deepgram callback credentials', () => {
   const SECRET = '0123456789abcdef'.repeat(4)
   const ids = { userId: 'user-1', transcriptId: 'transcript-1', jobId: 'job-1' }
-  const PATH = '/functions/v1/engine-results/deepgram/user-1/transcript-1/job-1'
+  const PATH = '/functions/v1/deepgram-results/user-1/transcript-1/job-1'
   beforeEach(() => {
     vi.stubEnv('DEEPGRAM_WEBHOOK_SECRET', SECRET)
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.example')
@@ -181,7 +181,7 @@ describe('Deepgram callback credentials', () => {
       fetchMock.mockResolvedValue(Response.json({ received: 'ready' }))
       await expect(assertReceiverReady()).resolves.toBeUndefined()
       const [address, { headers }] = fetchMock.mock.calls[0]
-      expect(String(address)).toBe('https://project.example/functions/v1/engine-results/deepgram?forceFunctionRegion=eu-west-1')
+      expect(String(address)).toBe('https://project.example/functions/v1/deepgram-results?forceFunctionRegion=eu-west-1')
       expect(headers).toEqual({ Authorization: `Basic ${btoa(`deepgram:${SECRET}`)}` })
     })
 

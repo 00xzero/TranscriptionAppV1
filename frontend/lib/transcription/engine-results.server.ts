@@ -165,7 +165,7 @@ export function notReady({ jobId, requestId }: NamedAttempt): Error {
 /** Record trouble that fails no job, for us to look at (scripts/list-failures.ts). Never throws. */
 export async function recordFailedEvent(supabase: DbClient, event: {
     event_name: string
-    event_data: Json
+    event_data: NonNullable<Json>
     error_message: string
     transcript_id?: string | null
     job_id?: string | null

@@ -12,7 +12,7 @@
 //   refuse    turn the job down when it is asked for
 import { createHmac, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { ELEVENLABS_WEBHOOK_ID, ENGINE_KEYS, RECEIVER_URL, WEBHOOK_SECRET } from './config.mjs'
+import { ELEVENLABS_WEBHOOK_ID, ENGINE_KEYS, RECEIVERS, WEBHOOK_SECRET } from './config.mjs'
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../__tests__/fixtures/${name}`, import.meta.url), 'utf8'))
 const RESULTS = {
@@ -179,7 +179,7 @@ export function fakeEngines() {
       if (body.getAll('keyterms').map((term) => term.trim().replace(/\s+/g, ' ')).some((term) => [...term].length > 50 || term.split(' ').length > 5 || /[<>{}[\]\\]/.test(term))) return refuse('Some keyword is not allowed')
       const webhook_metadata = JSON.parse(body.get('webhook_metadata'))
       const job = await start('elevenlabs', body.get('model_id'), body.get('source_url'), (made) => ({
-        url: `${RECEIVER_URL}/elevenlabs`,
+        url: RECEIVERS.elevenlabs,
         headers: {},
         sign: (raw) => {
           const t = Math.floor(Date.now() / 1000)

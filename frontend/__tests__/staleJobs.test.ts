@@ -106,6 +106,38 @@ describe('decideStaleJob', () => {
   })
 })
 
+describe('before the timeout', () => {
+  const early = (over: Partial<StaleJob> = {}) => stale({ started_at: minutesAgo(11), ...over })
+
+  test('a job finished at the engine already gets the callback it missed', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'completed' } })
+    await expect(decideStaleJob(early(), NOW)).resolves.toEqual({
+      action: 'make-up-callback', engine: 'soniox', requestId: 'request-1', status: 'completed', period: 0,
+    })
+  })
+
+  test('a job the engine says has failed gets the callback it missed too', async () => {
+    mockSonioxStatus.mockResolvedValue({ transcription: { status: 'error' } })
+    await expect(decideStaleJob(early(), NOW)).resolves.toMatchObject({ action: 'make-up-callback', status: 'error' })
+  })
+
+  test('nothing else is failed, not even a job the engine does not have', async () => {
+    mockSonioxStatus.mockRejectedValue(new EngineJobMissingError('404'))
+    await expect(decideStaleJob(early(), NOW)).resolves.toEqual({ action: 'wait' })
+    await expect(decideStaleJob(early({ engine_request_id: 'reused:job' }), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('a result that is stored is left to the run that is processing it', async () => {
+    await expect(decideStaleJob(early({ result_object_key: 'u/t/j.json.gz' }), NOW)).resolves.toEqual({ action: 'wait' })
+  })
+
+  test('a Deepgram job waits and is not looked for: its result may still be on its way', async () => {
+    const storage = vi.spyOn(mockAdmin.db.storage, 'from')
+    await expect(decideStaleJob(early({ transcripts: ran('deepgram') }), NOW)).resolves.toEqual({ action: 'wait' })
+    expect(storage).not.toHaveBeenCalled()
+  })
+})
+
 // Deepgram has no job to ask about: what counts is whether its result is in Storage.
 describe.each([['past the timeout', 50, 1], ['past the limit for waiting', 181, 4]])('a Deepgram job %s', (_when, minutes, period) => {
   const job = stale({ transcripts: ran('deepgram'), started_at: minutesAgo(minutes) })

@@ -1,5 +1,8 @@
 /**
- * What to do with a job that has run past the timeout. Failing it throws away
+ * What to do with a job whose callback has not come. Until the timeout its engine
+ * is only asked whether it has ended, so that a lost callback costs minutes.
+ *
+ * Past the timeout it is settled. Failing it throws away
  * a transcription that is paid for, so the job is first asked about: a result
  * we already hold is carried on from, a callback that never came is made up
  * for, and an engine still working is waited for. Only that waiting has an end
@@ -42,10 +45,18 @@ export type StaleJobAction =
 
 /** `mayAsk` false: there is no time left to ask an engine, so only a job that needs asking about waits. */
 export async function decideStaleJob(job: StaleJob, now: number, mayAsk = true): Promise<StaleJobAction> {
+    const age = now - Date.parse(job.started_at ?? job.created_at);
+    if (age >= TRANSCRIPTION_TIMEOUT_MS) return settle(job, age, mayAsk);
+    // Too early for anything but a callback that was lost, which Deepgram can't be asked about: its result may still come.
+    if (job.transcripts?.engine === "deepgram") return { action: "wait" };
+    const decision = await settle(job, age, mayAsk);
+    return decision.action === "make-up-callback" ? decision : { action: "wait" };
+}
+
+async function settle(job: StaleJob, age: number, mayAsk: boolean): Promise<StaleJobAction> {
+    const period = Math.floor(age / TRANSCRIPTION_TIMEOUT_MS);
     const requestId = job.engine_request_id;
     if (job.status !== "processing" || !requestId || !job.transcripts) return { action: "fail" };
-    const age = now - Date.parse(job.started_at ?? job.created_at);
-    const period = Math.floor(age / TRANSCRIPTION_TIMEOUT_MS);
     if (job.result_object_key) return { action: "process-stored", requestId, period };
 
     // It runs on an earlier attempt's result, which no engine can be asked for.

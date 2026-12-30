@@ -160,7 +160,7 @@ function skipsSession(path: string): boolean {
   if (path === '/api/inngest' || path.startsWith('/api/webhooks/')) return true
   // Only where next.config.mjs forwards these to local Supabase.
   return process.env.DEEPGRAM_USE_PROXY === 'true' &&
-    ['/storage/v1/object/sign/media/', '/functions/v1/engine-results/'].some((start) => path.startsWith(start))
+    (path.startsWith('/storage/v1/object/sign/media/') || ['deepgram', 'elevenlabs'].some((engine) => within(path, `/functions/v1/${engine}-results`)))
 }
 
 export async function proxy(request: NextRequest) {
