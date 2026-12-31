@@ -18,8 +18,8 @@ import {
     buildWaveformObjectKey,
     computePeaks,
     PEAK_COUNT,
-    WAVEFORM_ARTIFACT_VERSION,
 } from '@/lib/audio/compute-peaks'
+import { WAVEFORM_ARTIFACT_VERSION } from '@/contracts/waveform'
 
 const SIGNED_URL_TTL_SECONDS = 6 * 60 * 60 // long enough for multi-hour files
 

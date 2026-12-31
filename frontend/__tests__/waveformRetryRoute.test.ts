@@ -98,18 +98,45 @@ describe('one that is ready', () => {
     expect(row()).toEqual(expect.objectContaining({ waveform_status: 'pending', waveform_retries: 1 }))
   })
 
-  test('is left alone while its file is there', async () => {
-    ready()
+  const sound = JSON.stringify({ version: 1, duration_seconds: 60, points_per_second: 10, peaks: [0.1, 0.5] })
+  const stored = (content: string) => {
     mockAdmin.db.files = ['u/t/waveform.json']
+    mockAdmin.db.contents = { 'u/t/waveform.json': content }
+  }
+
+  test('is left alone while its file is sound', async () => {
+    ready()
+    stored(sound)
     expect(await post()).toEqual({ status: 200, body: { status: 'ready' } })
     expect(mockSend).not.toHaveBeenCalled()
     expect(row().waveform_retries).toBe(0)
   })
 
-  test('is left alone when Storage cannot say whether the file is there', async () => {
+  test.each([
+    ['empty', ''],
+    ['cut short', sound.slice(0, 40)],
+    ['not a waveform', '{"peaks":"none"}'],
+  ])('is made again when its file is %s, once however often pressed', async (_case, content) => {
+    ready()
+    stored(content)
+    const answers = await Promise.all([post(), post(), post()])
+    expect(answers.map(({ body }) => body.status)).toEqual(['pending', 'pending', 'pending'])
+    expect(new Set(mockSend.mock.calls.map(([event]) => event.id))).toEqual(new Set(['waveform:t:u/t/a.m4a:retry:1']))
+    expect(row()).toEqual(expect.objectContaining({ waveform_status: 'pending', waveform_retries: 1 }))
+  })
+
+  test('with a damaged file is not made again on opening once the automatic retries ran out', async () => {
+    ready({ waveform_retries: 3 })
+    stored('{')
+    expect((await post('u', '?on=open')).body).toEqual({ status: 'ready' })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  test('is left alone when Storage cannot hand the file over', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     ready()
-    mockAdmin.db.infoError = { message: 'fetch failed' }
+    stored('{')
+    mockAdmin.db.downloadError = { message: 'fetch failed' }
     expect((await post()).status).toBe(500)
     expect(mockSend).not.toHaveBeenCalled()
     expect(row()).toEqual(expect.objectContaining({ waveform_status: 'ready', waveform_retries: 0 }))

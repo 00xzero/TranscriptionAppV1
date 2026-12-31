@@ -5,6 +5,7 @@
  */
 
 import type { Readable } from 'node:stream'
+import { WAVEFORM_ARTIFACT_VERSION, type WaveformArtifact } from '@/contracts/waveform'
 
 export const PEAK_COUNT = 2048
 const INT16_MAX_ABS = 32768
@@ -89,18 +90,6 @@ export async function computePeaks(
         }
     }
 }
-
-/**
- * Wire format for the peaks artifact stored in Supabase Storage.
- */
-export type WaveformArtifact = {
-    version: 1
-    duration_seconds: number
-    points_per_second: number
-    peaks: number[]
-}
-
-export const WAVEFORM_ARTIFACT_VERSION = 1
 
 export function buildWaveformObjectKey(userId: string, transcriptId: string): string {
     return `${userId}/${transcriptId}/waveform.json`
