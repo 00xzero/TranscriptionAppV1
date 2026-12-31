@@ -32,7 +32,10 @@ export function TranscriptStatus({ transcript, title, starting, onStart }: Statu
     case 'queued': return <span className="shrink-0 text-xs">Queued</span>
     case 'processing': return <Working>Transcribing</Working>
     case 'error': return <Failed key={transcript.updated_at} transcript={transcript} title={title} onStart={onStart} />
-    case 'created': return (
+    // Not called failed: it may still be going up in another tab.
+    case 'created': return transcript.source_object_key === null ? (
+      <span className="shrink-0 text-xs">Upload not finished</span>
+    ) : (
       <Button
         variant="primary"
         className={cn('h-6 shrink-0 px-2.5 py-0 text-xs', TOUCH)}

@@ -60,7 +60,7 @@ describe('text limits apply to writes only', () => {
     const longTitle = 'x'.repeat(TEXT_LIMITS.transcriptTitle + 50)
 
     expect(TranscriptSummarySchema.safeParse({
-      id, project_id: null, title: longTitle, status: 'completed',
+      id, project_id: null, title: longTitle, source_object_key: null, status: 'completed',
       duration_seconds: 60,
       meeting_date: null, created_at: stamp, updated_at: stamp,
     }).success).toBe(true)

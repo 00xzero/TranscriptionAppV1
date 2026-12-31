@@ -49,6 +49,7 @@ describe('TranscriptSummarySchema', () => {
       project_id: null,
       title: 'Standup',
       status: 'completed',
+      source_object_key: 'user/media.webm',
       duration_seconds: 90,
       meeting_date: '2026-09-11',
       created_at: '2026-09-12T00:00:00Z',

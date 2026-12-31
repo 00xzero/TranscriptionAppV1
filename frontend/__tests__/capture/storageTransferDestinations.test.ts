@@ -14,6 +14,8 @@ let reads = 0
 let readFailures = 0
 let objectBytes = 0
 vi.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
+  // An upload that isn't finished is no file yet.
+  storage: { from: () => ({ info: async () => ({ data: null, error: { message: 'Object not found', code: 'NoSuchKey' } }) }) },
   from: () => ({
     select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: async () => {
       reads++

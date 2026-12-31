@@ -27,6 +27,7 @@ const transcriptSummary = (overrides: Partial<TranscriptSummary> = {}): Transcri
   project_id: null,
   title: 'Transcript A',
   status: 'completed',
+  source_object_key: 'user-1/a/audio.webm',
   duration_seconds: 60,
   meeting_date: null,
   created_at: '2026-09-01T00:00:00Z',

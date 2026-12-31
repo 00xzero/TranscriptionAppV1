@@ -23,7 +23,7 @@ import { createCaptureSubmission, abandonCaptureSubmission, cancelSubmissionTran
 import { withCaptureDeadline, CaptureTimeoutError } from './requestDeadline'
 import { getAccessToken } from '@/infra/workos/access-token'
 import { deleteTranscriptRequest } from '@/lib/transcripts/delete-client'
-import { getMediaPath } from '@/infra/supabase/storage-files'
+import { getMediaPath, isMissingStorageObjectError, MEDIA_BUCKET } from '@/infra/supabase/storage-files'
 import { RESUMABLE_UPLOAD_THRESHOLD_BYTES, transferToStorage, CAPTURE_TRANSFER_FAILED_MESSAGE, TransferDestinationError } from './storageTransfer'
 import { fitTranscriptTitle } from '@/core/transcripts/title'
 import type { TranscriptionOptions } from '@/contracts/transcription-options'
@@ -194,6 +194,7 @@ const TRANSCRIPT_REMOVED_MESSAGE =
 const CHECK_TRANSCRIPT_MESSAGE = 'Could not check the transcript. Try again; your audio has been kept.'
 const TOO_MANY_STARTS_MESSAGE = 'Too many transcriptions were started. Try again later.'
 const START_FAILED_MESSAGE = "Couldn't start transcription."
+const STORED_UNCONFIRMED_MESSAGE = 'Could not check the saved audio. Your audio is kept. Retry the upload.'
 const LINK_UNCONFIRMED_MESSAGE = 'The media link could not be confirmed. Retry to check the same transcript.'
 
 /** Null when the error isn't ours to show: its text is a browser's or a server's. */
@@ -282,6 +283,17 @@ export async function runCaptureUpload(
         if (isAccountChangedError(result.error)) throw new AccountChangedError()
         return result
     }, signal)
+    /** Whether an earlier attempt stored this capture already, as long as this copy or longer. */
+    const isStored = async (path: string) => {
+        const { data, error } = await withCaptureConnection(async () => {
+            await getAccessToken(userId)
+            return supabase.storage.from(MEDIA_BUCKET).info(path)
+        }, signal)
+        if (!error && Number.isSafeInteger(data.size)) return data.size! >= file.size
+        if (isAccountChangedError(error)) throw new AccountChangedError()
+        if (error && isMissingStorageObjectError(error)) return false
+        throw Object.assign(new CaptureError(STORED_UNCONFIRMED_MESSAGE), { cause: error })
+    }
     const clearCanonical = () => {
         cancelSubmissionTransfer(context)
         context.canonical = undefined
@@ -323,6 +335,7 @@ export async function runCaptureUpload(
         throwIfCaptureOffline()
         options.onProgress?.('creating')
         let linkedKey: string | null = null
+        let isNew = false
         if (!context.canonical) {
             const createController = new AbortController()
             const cancelSignal = signal
@@ -380,6 +393,7 @@ export async function runCaptureUpload(
             context.canonical = { id: transcriptId, path: storagePath,
                 pageOwned: context.source === 'file' || createData.deduped !== true }
             linkedKey = observeLink(createData.sourceObjectKey ?? null)
+            isNew = createData.deduped === false
         }
         transcriptId = context.canonical!.id
         storagePath = context.canonical!.path
@@ -401,26 +415,32 @@ export async function runCaptureUpload(
             signal = undefined
         } else {
             check()
-            options.onProgress?.('uploading')
-            options.onTransferPhase?.(file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES ? 'single_transfer' : 'uploading')
-            await transferToStorage(supabase, storagePath, file, {
-                userId, contentType: getMimeType(file), upsert: true, signal,
-                onProgress: options.onUploadBytes, context,
-                // Fresh TUS after expired/missing completion also rechecks the row.
-                beforeFreshTransfer: async () => {
-                    const { data: row, error } = await readCanonical(transcriptId!)
-                    if (error) throw new CaptureError(CHECK_TRANSCRIPT_MESSAGE)
-                    if (!row) throw new TransferDestinationError('gone')
-                    observeLink(row.source_object_key)
-                    if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId) {
-                        throw new TransferDestinationError('changed')
-                    }
-                    if (row.source_object_key !== null) throw new TransferDestinationError('linked')
-                },
-            }).catch(async error => {
-                if (error instanceof TransferDestinationError && error.reason === 'gone') return await sweepGoneCanonical()
-                throw error
-            })
+            // A recording recovered after a crash can be shorter than the copy
+            // already stored under this name: never upload over a longer one.
+            if (!isNew && await isStored(storagePath)) {
+                context.transfer = undefined
+            } else {
+                options.onProgress?.('uploading')
+                options.onTransferPhase?.(file.size <= RESUMABLE_UPLOAD_THRESHOLD_BYTES ? 'single_transfer' : 'uploading')
+                await transferToStorage(supabase, storagePath, file, {
+                    userId, contentType: getMimeType(file), upsert: true, signal,
+                    onProgress: options.onUploadBytes, context,
+                    // Fresh TUS after expired/missing completion also rechecks the row.
+                    beforeFreshTransfer: async () => {
+                        const { data: row, error } = await readCanonical(transcriptId!)
+                        if (error) throw new CaptureError(CHECK_TRANSCRIPT_MESSAGE)
+                        if (!row) throw new TransferDestinationError('gone')
+                        observeLink(row.source_object_key)
+                        if (row.id !== transcriptId || row.user_id !== userId || row.upload_intent_id !== context.uploadIntentId) {
+                            throw new TransferDestinationError('changed')
+                        }
+                        if (row.source_object_key !== null) throw new TransferDestinationError('linked')
+                    },
+                }).catch(async error => {
+                    if (error instanceof TransferDestinationError && error.reason === 'gone') return await sweepGoneCanonical()
+                    throw error
+                })
+            }
             check()
             throwIfCaptureOffline()
             signal = undefined // Link/start own deadlines, no user cancellation beyond here.

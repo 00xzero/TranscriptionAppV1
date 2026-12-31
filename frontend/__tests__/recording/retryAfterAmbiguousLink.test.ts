@@ -38,6 +38,9 @@ function fakeSupabase() {
           server.uploads.push({ path, upsert, result: 'stored' })
           return { data: { path }, error: null }
         },
+        info: async (path: string) => server.objects.has(path)
+          ? { data: { size: server.objects.get(path) }, error: null }
+          : { data: null, error: { message: 'Object not found', code: 'NoSuchKey' } },
         remove: async (paths: string[]) => {
           paths.forEach((p) => server.objects.delete(p))
           return { data: [], error: null }
@@ -447,5 +450,28 @@ describe('Retry upload after an ambiguous media link failure', () => {
     await expect(saveRecovered('Interview')).resolves.toMatchObject({ ok: true })
     expect(screen()).toEqual({ state: 'submitted' })
     expect(server.transcripts.get('transcript-1')?.sourceObjectKey).toMatch(/^user-123\/transcript-1\//)
+  })
+
+  test('a crash that lost the end of the recording on this device doesn’t cost the full one already stored', async () => {
+    server.failNextLink = 1
+    server.failNextRead = 1
+    await recordAndStop()
+    const [[path, size]] = [...server.objects]
+    expect(size).toBe(4096 + 512)
+
+    __resetForTesting()
+    __setSessionLockForTesting(new FakeSessionLock())
+    setIdentity({ userId: 'user-123', ready: true })
+    // Only the first piece was written before the crash.
+    const [{ sessionId }] = await persistence.listSessions()
+    const [first] = await persistence.readChunks(sessionId)
+    vi.spyOn(persistence, 'listChunkSeqs').mockResolvedValue([0])
+    vi.spyOn(persistence, 'readChunks').mockResolvedValue([first])
+    __setPersistenceForTesting(persistence)
+    expect(await runRecoveryProbe()).toBe(true)
+
+    await expect(saveRecovered('Interview')).resolves.toMatchObject({ ok: true })
+    expect([...server.objects]).toEqual([[path, size]])
+    expect(server.transcripts.get('transcript-1')?.sourceObjectKey).toBe(path)
   })
 })

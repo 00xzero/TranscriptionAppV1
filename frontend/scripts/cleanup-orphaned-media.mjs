@@ -1,19 +1,17 @@
 /**
- * Find storage objects that are no longer referenced by transcript rows.
+ * List storage objects that no transcript or job row links to. It only reads.
  *
- * Dry runs are safe at any time. Before using --delete, stop the Inngest worker
- * and make sure no uploads are in progress so an object cannot be removed while
- * a writer is still about to link it.
+ * Not everything it lists is rubbish: a recording that was stored but never
+ * linked, or a failed job's result that a retry will use, is listed too.
  *
  * Examples:
  *   node scripts/cleanup-orphaned-media.mjs
  *   node scripts/cleanup-orphaned-media.mjs --min-age-hours 48 --verbose
- *   node scripts/cleanup-orphaned-media.mjs --min-age-hours 24 --delete
  */
 import { createClient } from '@supabase/supabase-js'
 import cleanupCore from './cleanup-orphaned-media-core.js'
 
-const { parseCleanupOptions, runCleanup } = cleanupCore
+const { parseReportOptions, runReport } = cleanupCore
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -28,10 +26,10 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, {
 })
 
 try {
-  const options = parseCleanupOptions(process.argv.slice(2))
+  const options = parseReportOptions(process.argv.slice(2))
   const url = new URL(supabaseUrl)
-  await runCleanup(supabase, options, console, url.origin)
+  await runReport(supabase, options, console, url.origin)
 } catch (error) {
-  console.error('Cleanup failed:', error)
+  console.error('Report failed:', error)
   process.exit(1)
 }

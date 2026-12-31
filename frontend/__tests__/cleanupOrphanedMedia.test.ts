@@ -5,8 +5,8 @@ const {
   findOrphanedObjects,
   listReferencedKeys,
   listStorageObjectsFromMetadata,
-  parseCleanupOptions,
-  runCleanup,
+  parseReportOptions,
+  runReport,
   // @ts-expect-error a plain script, with no types
 } = await import('../scripts/cleanup-orphaned-media-core.js')
 
@@ -98,23 +98,18 @@ describe('cleanup orphaned media', () => {
     vi.restoreAllMocks()
   })
 
-  test('defaults to a 24-hour dry run and validates the age flag', () => {
-    expect(parseCleanupOptions([])).toEqual({
-      shouldDelete: false,
+  test('defaults to files a day old and validates the age flag', () => {
+    expect(parseReportOptions([])).toEqual({
       verbose: false,
       metadataOnly: false,
       minAgeHours: 24,
     })
-    expect(parseCleanupOptions(['--delete', '--min-age-hours', '0'])).toMatchObject({
-      shouldDelete: true,
-      minAgeHours: 0,
-    })
-    expect(() => parseCleanupOptions(['--min-age-hours', '-1'])).toThrow('non-negative')
-    expect(() => parseCleanupOptions(['--min-age-hours'])).toThrow('non-negative')
-    expect(() => parseCleanupOptions(['--min-age-hours', ''])).toThrow('non-negative')
-    expect(() => parseCleanupOptions(['--min-age-hours', '   '])).toThrow('non-negative')
-    expect(parseCleanupOptions(['--min-age-hours', ' 0 ']).minAgeHours).toBe(0)
-    expect(parseCleanupOptions(['--min-age-hours', ' 2.5 ']).minAgeHours).toBe(2.5)
+    expect(() => parseReportOptions(['--min-age-hours', '-1'])).toThrow('non-negative')
+    expect(() => parseReportOptions(['--min-age-hours'])).toThrow('non-negative')
+    expect(() => parseReportOptions(['--min-age-hours', ''])).toThrow('non-negative')
+    expect(() => parseReportOptions(['--min-age-hours', '   '])).toThrow('non-negative')
+    expect(parseReportOptions(['--min-age-hours', ' 0 ']).minAgeHours).toBe(0)
+    expect(parseReportOptions(['--min-age-hours', ' 2.5 ']).minAgeHours).toBe(2.5)
   })
 
   test('only considers unreferenced objects with a known age at or beyond the cutoff', () => {
@@ -131,7 +126,7 @@ describe('cleanup orphaned media', () => {
     ])
   })
 
-  test('scans transcript and job references and all three buckets without deleting by default', async () => {
+  test('scans transcript and job references and all three buckets and deletes nothing', async () => {
     const h = buildCleanupClient({
       transcriptRows: [{
         id: 'transcript-1',
@@ -157,7 +152,7 @@ describe('cleanup orphaned media', () => {
     })
     const logger = { log: vi.fn() }
 
-    const result = await runCleanup(h.client, parseCleanupOptions([]), logger, 'local')
+    const result = await runReport(h.client, parseReportOptions([]), logger, 'local')
 
     expect(h.from).toHaveBeenCalledWith('transcripts')
     expect(h.from).toHaveBeenCalledWith('jobs')
@@ -228,24 +223,7 @@ describe('cleanup orphaned media', () => {
     expect(range).toHaveBeenNthCalledWith(2, 1000, 1999)
   })
 
-  test('deletes eligible objects from each bucket only in destructive mode', async () => {
-    const h = buildCleanupClient({
-      storageEntries: {
-        media: [entry('media-old', '2026-09-01T00:00:00Z')],
-        waveforms: [entry('wave-old', '2026-09-01T00:00:00Z')],
-        'transcription-results': [entry('result-old', '2026-09-01T00:00:00Z')],
-      },
-    })
-
-    await runCleanup(
-      h.client,
-      parseCleanupOptions(['--delete', '--min-age-hours', '0']),
-      { log: vi.fn() },
-      'local'
-    )
-
-    expect(h.removeByBucket.media).toHaveBeenCalledWith(['media-old'])
-    expect(h.removeByBucket.waveforms).toHaveBeenCalledWith(['wave-old'])
-    expect(h.removeByBucket['transcription-results']).toHaveBeenCalledWith(['result-old'])
+  test('refuses --delete', () => {
+    expect(() => parseReportOptions(['--delete', '--min-age-hours', '0'])).toThrow('only reports')
   })
 })
