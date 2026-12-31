@@ -67,6 +67,10 @@ const jobsInsertSingleMock = vi.fn()
 const jobsInsertSelectMock = vi.fn(() => ({ single: jobsInsertSingleMock }))
 const jobsInsertMock = vi.fn(() => ({ select: jobsInsertSelectMock }))
 
+// A real request, so the route reads its body as it does when served.
+const startRequest = (body?: string) =>
+  new Request('http://localhost/start', { method: 'POST', headers: { [EXPECTED_USER_HEADER]: 'user-1' }, body }) as never
+
 describe('Start route idempotency', () => {
   const originalRateLimitMode = process.env.RATE_LIMIT_MODE
 
@@ -197,20 +201,26 @@ describe('Start route idempotency', () => {
 
   test.each([
     ['as it was saved', undefined, ['Acme']],
-    ['without its key terms when asked', { without_key_terms: true }, []],
+    ['as it was saved when the body is an empty stream', '', ['Acme']],
+    ['without its key terms when asked', '{"without_key_terms":true}', []],
   ])('starts a failed transcript %s', async (_, body, keyTerms) => {
     transcriptSingleMock.mockResolvedValue({
       data: { id: 'failed', source_object_key: 'media', status: 'error', key_terms: ['Acme'], ...STORED_OPTIONS },
       error: null,
     })
 
-    const res = await POST(
-      { headers: new Headers({ [EXPECTED_USER_HEADER]: 'user-1' }), ...(body && { body: true, json: async () => body }) } as never,
-      { params: Promise.resolve({ id: 'failed' }) }
-    )
+    const res = await POST(startRequest(body), { params: Promise.resolve({ id: 'failed' }) })
 
     expect(res.status).toBe(200)
     expect(sendInngestEvent).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ keyTerms }) }))
+  })
+
+  test('refuses a body that was cut off, rather than starting with the saved key terms', async () => {
+    const res = await POST(startRequest('{"without_key_terms":true'), { params: Promise.resolve({ id: 'failed' }) })
+
+    expect(res.status).toBe(400)
+    expect(jobsInsertMock).not.toHaveBeenCalled()
+    expect(sendInngestEvent).not.toHaveBeenCalled()
   })
 
   test.each(['new-key', null])('does not restart a completed transcript with key %s', async (key) => {

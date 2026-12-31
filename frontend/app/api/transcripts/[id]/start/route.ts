@@ -30,8 +30,9 @@ export async function POST(
     const idempotencyKey = request.headers.get("x-idempotency-key");
 
     // Most starts send nothing, which the server can hand over as an empty stream.
+    // A body that was cut off is refused: read as empty, it would send key terms it asked to leave out.
     const body = StartTranscriptionBodySchema.safeParse(
-        request.body ? await request.json().catch(() => ({})) : {}
+        request.body ? await request.text().then((sent) => JSON.parse(sent || "{}")).catch(() => null) : {}
     );
     if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 
