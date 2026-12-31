@@ -492,17 +492,23 @@ export function useTranscriptMutations({
   /**
    * The writes that would save every waiting draft, built as a save would
    * build them, and the drafts' text. Read as the editor closes, to send them
-   * once.
+   * once. While an earlier write is still out, `ifLanded` is the same writes
+   * for when that one has reached the database first.
    */
   const draftEdits = useCallback(() => {
     const edits: SegmentTextEdit[] = []
+    const ifLanded: SegmentTextEdit[] = []
     const texts: string[] = []
+    let writeOut = false
     for (const [segId, draft] of drafts.current) {
       texts.push(draft.text)
       const known = baseline.current.get(segId)
-      if (known) edits.push(guardedEdit(segId, draft, known.text))
+      if (!known) continue
+      edits.push(guardedEdit(segId, draft, known.text))
+      ifLanded.push(guardedEdit(segId, draft, known.unconfirmed ?? known.text))
+      if (known.unconfirmed !== undefined) writeOut = true
     }
-    return { edits, texts }
+    return { edits, texts, ifLanded: writeOut ? ifLanded : undefined }
   }, [])
 
   /** Open the editor on a segment with the caret at an offset, or a selection. */

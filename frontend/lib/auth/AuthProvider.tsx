@@ -59,8 +59,9 @@ interface AuthIdentity {
   ready: boolean
   /**
    * Set once the browser's session no longer belongs to this page's account
-   * (another tab signed out or switched). The page has stopped for good:
-   * `user` and `userId` stay the old account's, and nothing more is sent.
+   * (another tab signed out or switched), or when whoever is signed in has no
+   * account here. The page has stopped for good: `user` and `userId` stay the
+   * old account's, if it had one, and nothing more is sent.
    */
   accountChange: AccountChange | null
 }
@@ -194,6 +195,8 @@ interface PageAccount {
  * proxy says so when AuthKit asks for the next token. A page that has not
  * settled on an account yet goes to sign in, unless it holds unsaved text: the
  * editor can load, and be typed in, while the account is still being looked up.
+ * One whose sign-in has no app_users row stops too, rather than look empty:
+ * signing in again makes the row.
  *
  * Pages are prerendered, so AuthKit learns the user only after the page has
  * loaded, while pages start their reads at once. Until AuthKit knows, the
@@ -432,12 +435,19 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     let current = true
     void (async () => {
       const supabase = createClient()
+      const markBefore = readAccountMarker(document.cookie)
       const userId = await getCurrentUserId(supabase)
       if (!current) return
       stage = 'token'
       const token = await getSupabaseAccessToken()
       if (!current) return
       if (!token || accessTokenSubject(token) !== workosUserId) throw new AccountChangedError()
+      if (!userId) {
+        // Another tab signed in meanwhile, which makes the row: look again.
+        if (readAccountMarker(document.cookie) !== markBefore) throw new AccountChangedError()
+        freeze('no-account')
+        return
+      }
       // A channel joins with Realtime's cached token, even when its token
       // callback already returns the new account. Set that cache before
       // exposing this identity to any subscription effects. Passing the
@@ -459,7 +469,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     return () => {
       current = false
     }
-  }, [workosUserId, lookupRun, settled])
+  }, [workosUserId, lookupRun, settled, freeze])
 
   // A failed lookup reruns the lookup above, which only counts for the
   // WorkOS user it was made for.

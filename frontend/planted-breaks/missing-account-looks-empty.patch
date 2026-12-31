@@ -1,0 +1,15 @@
+What a person sees: signed in with no account here, the app never opens and never says why.
+test: vitest run __tests__/auth/authProvider.test.tsx
+fails: stops for a WorkOS user with no account here, rather than look signed out and empty
+
+diff --git a/lib/auth/AuthProvider.tsx b/lib/auth/AuthProvider.tsx
+--- a/lib/auth/AuthProvider.tsx
++++ b/lib/auth/AuthProvider.tsx
+@@ -445,7 +445,6 @@
+       if (!userId) {
+         // Another tab signed in meanwhile, which makes the row: look again.
+         if (readAccountMarker(document.cookie) !== markBefore) throw new AccountChangedError()
+-        freeze('no-account')
+         return
+       }
+       // A channel joins with Realtime's cached token, even when its token

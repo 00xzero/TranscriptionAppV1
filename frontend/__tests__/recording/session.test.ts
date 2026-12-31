@@ -1152,7 +1152,7 @@ describe('recording session singleton', () => {
     expect(hasUnsavedRecording()).toBe(false)
   })
 
-  test('resume publishes presence with the refreshed capture-health baseline', async () => {
+  test('resume publishes presence without passing the pause off as audio received', async () => {
     const presence = new FakeRecordingPresence()
     __setPresenceForTesting(presence)
     const now = vi.spyOn(Date, 'now')
@@ -1167,15 +1167,14 @@ describe('recording session singleton', () => {
     pause()
     expect(presence.read()?.lastChunkReceivedAt).toBe(1_000_500)
 
-    now.mockReturnValue(1_002_000)
+    now.mockReturnValue(1_062_000)
     resume()
-    expect(presence.read()?.lastChunkReceivedAt).toBe(1_002_000)
+    expect(presence.read()).toMatchObject({ state: 'recording', lastResumeAt: 1_062_000, lastChunkReceivedAt: 1_000_500 })
 
-    // The refreshed baseline remains in subsequent presence updates until a new
-    // chunk arrives.
-    now.mockReturnValue(1_003_000)
+    now.mockReturnValue(1_063_000)
+    recordChunk(new Blob([new Uint8Array(4096)]))
     pause()
-    expect(presence.read()?.lastChunkReceivedAt).toBe(1_002_000)
+    expect(presence.read()?.lastChunkReceivedAt).toBe(1_063_000)
   })
 
   test('markInterrupted from a non-interruptible state does not run recovery', async () => {

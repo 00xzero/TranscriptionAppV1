@@ -56,9 +56,9 @@ export const TRUNCATION_THRESHOLD_MS = 30_000
  * Preferred signal: the presence snapshot (localStorage, independent of the IDB
  * write queue) records `lastChunkReceivedAt` for the last chunk the live recorder
  * *received*, which keeps advancing past a persistence downgrade. The persisted
- * row's `lastChunkReceivedAt` freezes at the last *durable* chunk, so their
- * difference is the dropped tail in audio time — pause- and upload-proof (unlike
- * `heartbeatAt`, which advances on wall-clock through pauses/uploads).
+ * row's `lastChunkReceivedAt` freezes at the last *durable* chunk, so a
+ * difference means chunks were dropped (unlike `heartbeatAt`, which advances on
+ * wall-clock through pauses/uploads). A pause between dropped chunks counts too.
  *
  * Fallback when no matching snapshot survived (private mode, a soft interruption
  * cleared it, or a newer session overwrote it): the durability downgrade flag is the

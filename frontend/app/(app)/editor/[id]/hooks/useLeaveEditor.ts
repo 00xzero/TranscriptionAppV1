@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { isConflict } from '@/core/db-errors'
 import { setSegmentTexts } from '@/lib/supabase/queries'
 import { useAfterUnmount } from '@/lib/hooks/useAfterUnmount'
 import { setLeaveGuard, type LeaveTarget } from '@/lib/editor/leaveGuard'
@@ -23,7 +24,8 @@ type Drafts = {
   /** Starts saving every waiting draft now. */
   saveNow(): void
   hasDrafts(): boolean
-  draftEdits(): { edits: SegmentTextEdit[]; texts: string[] }
+  /** `ifLanded`: the same writes, for when a write still out has landed first. */
+  draftEdits(): { edits: SegmentTextEdit[]; texts: string[]; ifLanded?: SegmentTextEdit[] }
 }
 
 /**
@@ -87,12 +89,12 @@ export function useLeaveEditor({ queue, editing, unsavedTitle, reconnecting }: {
   // settles the queue.
   const mounted = useAfterUnmount(useCallback(() => {
     const cutOff = queue.actionsPending()
-    const { edits } = draftEdits()
+    const { edits, ifLanded } = draftEdits()
     const texts = unsavedTexts()
     const title = unsavedTitle()
     return () => {
       endHold()
-      if (!abandoned.current && !deleted.current) void sendOnce(cutOff, edits, texts, title)
+      if (!abandoned.current && !deleted.current) void sendLast({ cutOff, edits, ifLanded, texts, title })
     }
   }, [queue, draftEdits, unsavedTexts, unsavedTitle, endHold]))
 
@@ -200,9 +202,23 @@ export function useLeaveEditor({ queue, editing, unsavedTitle, reconnecting }: {
  * The editor has closed without being held: its waiting drafts are sent once,
  * not again if that fails. A draft whose save was already out is safe to send
  * again: the write recognises its own earlier success. A title is not sent.
+ *
+ * Text typed on top of a save still out is refused if that save lands first:
+ * the database then holds the editor's own earlier text. Only then are the
+ * drafts sent a second time, expecting that text. They don't wait for the
+ * earlier save instead: nothing would warn of closing the tab meanwhile.
  */
-async function sendOnce(cutOff: boolean, edits: SegmentTextEdit[], texts: string[], title: string | null) {
-  const saved = edits.length ? await setSegmentTexts(edits).then(() => true, () => false) : true
+async function sendLast({ cutOff, edits, ifLanded, texts, title }: {
+  cutOff: boolean
+  edits: SegmentTextEdit[]
+  ifLanded?: SegmentTextEdit[]
+  texts: string[]
+  title: string | null
+}) {
+  const send = (writes: SegmentTextEdit[]) => setSegmentTexts(writes).then(() => true)
+  const saved = !edits.length || await send(edits)
+    .catch((error) => ifLanded && isConflict(error) ? send(ifLanded) : false)
+    .catch(() => false)
   if (!saved) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, texts)
   else if (cutOff || title !== null) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, title === null ? [] : [title])
 }

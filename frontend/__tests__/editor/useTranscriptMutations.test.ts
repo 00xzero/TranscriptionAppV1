@@ -765,5 +765,28 @@ describe('useTranscriptMutations', () => {
         texts: ['typed'],
       })
     })
+
+    it('also builds them over a save still out, each line expecting what the database would then hold', async () => {
+      let answer!: () => void
+      mockSetSegmentTexts.mockImplementationOnce((edits: SegmentTextEdit[]) => new Promise((resolve) => {
+        answer = () => resolve(written(edits))
+      }))
+      const { result } = setup([seg('a', 'first'), seg('b', 'second')])
+      act(() => { result.current.scheduleSave('a', 'first, sent') })
+      await settle()
+      act(() => {
+        result.current.scheduleSave('a', 'first, sent, and typed on')
+        result.current.scheduleSave('b', 'second, typed')
+      })
+      const edit = (id: string, expected: string, text: string) =>
+        ({ segment_id: id, expected_revision: 0, expected_text: expected, text })
+      expect(result.current.draftEdits()).toEqual({
+        edits: [edit('a', 'first', 'first, sent, and typed on'), edit('b', 'second', 'second, typed')],
+        ifLanded: [edit('a', 'first, sent', 'first, sent, and typed on'), edit('b', 'second', 'second, typed')],
+        texts: ['first, sent, and typed on', 'second, typed'],
+      })
+      await act(async () => { answer() })
+      expect(result.current.draftEdits().ifLanded).toBeUndefined()
+    })
   })
 })

@@ -30,12 +30,12 @@ async function settle(ms = 0) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 }
 
-function setup({ drafts = false, title = null as string | null, strict = false } = {}) {
+function setup({ drafts = false, title = null as string | null, strict = false, ifLanded = undefined as SegmentTextEdit[] | undefined } = {}) {
   const state = { drafts, title }
   const editing = {
     saveNow: vi.fn(),
     hasDrafts: vi.fn(() => state.drafts),
-    draftEdits: vi.fn(() => state.drafts ? { edits: [EDIT], texts: ['typed'] } : { edits: [], texts: [] }),
+    draftEdits: vi.fn(() => state.drafts ? { edits: [EDIT], texts: ['typed'], ifLanded } : { edits: [], texts: [] }),
   }
   const unsavedTitle = () => state.title
   const hook = renderHook(({ reconnecting }: { reconnecting: boolean }) => {
@@ -311,6 +311,41 @@ describe('leaving the editor', () => {
       expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
         title: LEFT_UNSAVED_TOAST, action: expect.objectContaining({ label: 'Copy text' }),
       }))
+    })
+
+    describe('while an earlier save is still out', () => {
+      const LANDED: SegmentTextEdit = { ...EDIT, expected_text: 'saved meanwhile' }
+      const CONFLICT = { code: 'SP002', message: 'segment text changed since it was read' }
+
+      it('sends the drafts over that save once it has landed first, saying nothing', async () => {
+        mockSetSegmentTexts.mockRejectedValueOnce(CONFLICT)
+        const { unmount } = setup({ drafts: true, ifLanded: [LANDED] })
+        unmount()
+        await settle(1)
+        expect(mockSetSegmentTexts.mock.calls).toEqual([[[EDIT]], [[LANDED]]])
+        expect(mockToast).not.toHaveBeenCalled()
+      })
+
+      it('says so once, and stops, when the text was changed elsewhere', async () => {
+        mockSetSegmentTexts.mockRejectedValue(CONFLICT)
+        const { unmount } = setup({ drafts: true, ifLanded: [LANDED] })
+        unmount()
+        await settle(60000)
+        expect(mockSetSegmentTexts).toHaveBeenCalledTimes(2)
+        expect(mockToast).toHaveBeenCalledTimes(1)
+        expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({
+          title: LEFT_UNSAVED_TOAST, action: expect.objectContaining({ label: 'Copy text' }),
+        }))
+      })
+
+      it('does not send again after a failure that is not a refusal', async () => {
+        mockSetSegmentTexts.mockRejectedValue({ code: '', message: 'TypeError: Failed to fetch' })
+        const { unmount } = setup({ drafts: true, ifLanded: [LANDED] })
+        unmount()
+        await settle(60000)
+        expect(mockSetSegmentTexts).toHaveBeenCalledTimes(1)
+        expect(mockToast).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('says so when an action was cut off', async () => {

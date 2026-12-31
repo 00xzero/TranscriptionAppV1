@@ -8,7 +8,7 @@ const SIGNED_OUT_IDENTITY: ResolvedIdentity = { userId: null, ready: true }
 
 /** The outcome of resolving one WorkOS user to our own user id. */
 export type Lookup =
-  | { workosUserId: string; status: 'resolved'; userId: string | null }
+  | { workosUserId: string; status: 'resolved'; userId: string }
   | { workosUserId: string; status: 'failed'; attempt: number }
 
 /**
@@ -26,8 +26,7 @@ export function resolveIdentity(
   if (!loading && !workosUserId && !sessionRead) return INITIAL_IDENTITY
   // A lookup only counts for the WorkOS user it was made for.
   if (workosUserId && lookup?.workosUserId === workosUserId && lookup.status === 'resolved') {
-    // A WorkOS user with no app_users row has no account here yet.
-    return lookup.userId ? { userId: lookup.userId, ready: true } : SIGNED_OUT_IDENTITY
+    return { userId: lookup.userId, ready: true }
   }
   if (loading) return INITIAL_IDENTITY
   if (!workosUserId) return SIGNED_OUT_IDENTITY
@@ -35,8 +34,11 @@ export function resolveIdentity(
   return INITIAL_IDENTITY
 }
 
-/** Why a page stopped: its account is no longer the browser's session. */
-export type AccountChange = 'switched' | 'signed-out' | 'sign-in-again'
+/**
+ * Why a page stopped: its account is no longer the browser's session, or
+ * (`no-account`) whoever is signed in has no app_users row.
+ */
+export type AccountChange = 'switched' | 'signed-out' | 'sign-in-again' | 'no-account'
 
 /**
  * What the account cookie (account-marker.ts) means for a page that settled

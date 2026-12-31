@@ -158,6 +158,47 @@ describe('AccountChangedScreen', () => {
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 
+  describe('a sign-in with no account here', () => {
+    /** The cookie still names the account that is gone. */
+    const cover = () => {
+      setTestAuth({ userId: null, ready: false, accountChange: 'no-account' })
+      markAccount('app-user-gone')
+      render(<AccountChangedScreen />)
+    }
+    const button = () => screen.getByRole('button', { name: 'Sign in again' })
+
+    test('says so, and signs out first: the sign-in page would send them straight back', () => {
+      cover()
+      expect(screen.getByRole('alertdialog')).toHaveTextContent("We couldn't find your account")
+      fireEvent.click(button())
+      expect(mockSignOut).toHaveBeenCalledTimes(1)
+    })
+
+    test('does not sign out an account another tab has signed in since', () => {
+      // jsdom can't reload; the point is what does not happen.
+      const navigation = vi.spyOn(console, 'error').mockImplementation(() => {})
+      cover()
+      markAccount('app-user-new')
+      fireEvent.click(button())
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
+      navigation.mockRestore()
+    })
+
+    test('offers Sign in once another tab has signed out', () => {
+      vi.useFakeTimers()
+      try {
+        cover()
+        markAccount('none')
+        act(() => vi.advanceTimersByTime(1000))
+        expect(screen.getByRole('alertdialog')).toHaveTextContent("You're signed out")
+        expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   test('follows another tab signing in after the page stopped: it offers Reload, never a sign-out', () => {
     vi.useFakeTimers()
     try {
