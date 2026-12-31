@@ -1,7 +1,8 @@
 /**
  * A failed transcript started again: the result an earlier attempt already had
  * is copied to the new job, so the engine is neither asked nor paid twice. The
- * options are fixed on the transcript, so the result is always the right one.
+ * options are fixed on the transcript, but a start can leave out its key terms:
+ * a result made then lacks them, and is still used rather than paid for again.
  *
  * Whatever can't be read throws. Not knowing whether there is a result is no
  * reason to pay for another, so the caller tries again, or fails the start.
