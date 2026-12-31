@@ -141,12 +141,34 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('name')).toHaveTextContent('Ada Lovelace')
   })
 
-  test('treats a WorkOS user with no account here as signed out', async () => {
+  test('stops for a WorkOS user with no account here, rather than look signed out and empty', async () => {
     setAuthKitState({ user: workosUser('user_unlinked') })
 
     renderProvider()
 
-    await waitFor(() => expectIdentity('', true))
+    await waitFor(() => expectChange('no-account'))
+    expectIdentity('', false)
+    await expect(getAccessToken()).rejects.toThrow(ACCOUNT_CHANGED_MESSAGE)
+  })
+
+  test('looks again when another tab signed in while it was finding no account', async () => {
+    vi.useFakeTimers()
+    try {
+      setAuthKitState({ user: workosUser('user_A') })
+      mockRpc.mockImplementationOnce(async () => {
+        markAccount('app-user-new')
+        return resolvesTo(null)
+      }).mockResolvedValue(resolvesTo('app-user-new'))
+
+      renderProvider()
+      await act(async () => {})
+      expectChange('')
+      await act(async () => vi.advanceTimersByTime(1000))
+      expectIdentity('app-user-new', true)
+      expectChange('')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('a failed lookup stays unresolved rather than signed out, and retries with backoff', async () => {
@@ -512,9 +534,11 @@ describe('AuthProvider', () => {
 
     test('a page that never settled on an account ignores the cookie', async () => {
       markAccount(null)
-      setAuthKitState({ user: workosUser('user_unlinked') })
+      setAuthKitState({ user: workosUser('user_A') })
+      mockRpc.mockReturnValue(new Promise(() => {}))
       renderProvider()
-      await waitFor(() => expectIdentity('', true))
+      await act(async () => {})
+      expectIdentity('', false)
 
       act(() => {
         window.dispatchEvent(new Event('focus'))

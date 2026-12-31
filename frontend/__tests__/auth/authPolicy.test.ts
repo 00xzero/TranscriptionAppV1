@@ -12,7 +12,6 @@ import {
 
 describe('resolveIdentity', () => {
   const resolved: Lookup = { workosUserId: 'workos-a', status: 'resolved', userId: 'app-a' }
-  const unprovisioned: Lookup = { ...resolved, userId: null }
   const failed: Lookup = { workosUserId: 'workos-a', status: 'failed', attempt: 1 }
   const unknown = { userId: null, ready: false }
   const signedOut = { userId: null, ready: true }
@@ -31,8 +30,6 @@ describe('resolveIdentity', () => {
     { name: 'loading remains unresolved after a prior session read', workosUserId: null, loading: true, lookup: null, sessionRead: true, expected: unknown },
     { name: 'current lookup resolves the app user', workosUserId: 'workos-a', loading: false, lookup: resolved, sessionRead: false, expected: { userId: 'app-a', ready: true } },
     { name: 'current lookup takes precedence over loading', workosUserId: 'workos-a', loading: true, lookup: resolved, sessionRead: false, expected: { userId: 'app-a', ready: true } },
-    { name: 'unprovisioned user is signed out', workosUserId: 'workos-a', loading: false, lookup: unprovisioned, sessionRead: true, expected: signedOut },
-    { name: 'unprovisioned lookup also takes precedence over loading', workosUserId: 'workos-a', loading: true, lookup: unprovisioned, sessionRead: true, expected: signedOut },
     { name: 'old account’s lookup cannot resolve a replacement', workosUserId: 'workos-b', loading: false, lookup: resolved, sessionRead: true, expected: unknown },
     { name: 'pending lookup stays unresolved', workosUserId: 'workos-a', loading: false, lookup: null, sessionRead: true, expected: unknown },
     { name: 'failed lookup stays unresolved', workosUserId: 'workos-a', loading: false, lookup: failed, sessionRead: true, expected: unknown },

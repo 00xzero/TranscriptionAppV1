@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { readAccountMarker } from '@/lib/auth/account-marker'
+import { readAccountMarker, SIGNED_OUT_MARKER } from '@/lib/auth/account-marker'
 import { accountChangeFromMarker, type AccountChange } from '@/lib/auth/auth-policy'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
 import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
@@ -35,6 +35,10 @@ const TEXT: Record<SessionNow, { heading: string; description: string }> = {
     heading: 'Please sign in again',
     description: 'Your session needs a fresh sign-in.',
   },
+  'no-account': {
+    heading: "We couldn't find your account",
+    description: "You're signed in, but there is no account here for you. Signing in again starts a new, empty one.",
+  },
   back: {
     heading: 'This tab needs a reload',
     description: 'Reload to continue.',
@@ -51,9 +55,15 @@ const COOKIE_CHECK_MS = 1_000
  *
  * The cookie naming this page's account means it is back, unless it already
  * did when the page stopped and hasn't changed since: a session can end
- * without its cookie changing.
+ * without its cookie changing. For a sign-in with no account the cookie still
+ * names the one that is gone, so only a change to it says anything.
  */
 function sessionNow(pageUserId: string | null, stoppedAs: AccountChange, markUnchanged: boolean): SessionNow {
+  if (stoppedAs === 'no-account' && !markUnchanged) {
+    const mark = readAccountMarker(document.cookie)
+    if (mark === null) return stoppedAs
+    return mark === SIGNED_OUT_MARKER ? 'signed-out' : 'back'
+  }
   if (!pageUserId) return stoppedAs
   return accountChangeFromMarker(pageUserId, readAccountMarker(document.cookie))
     ?? (markUnchanged ? stoppedAs : 'back')
@@ -75,12 +85,13 @@ export function CurrentAccountOnly({ children }: { children: ReactNode }) {
 
 /**
  * Shown on a page whose account is no longer the browser's session (another
- * tab signed out or signed in as someone else, or the session is over; see
- * AuthProvider). The page has stopped for good and its content is gone
- * (CurrentAccountOnly), so this never closes: it offers what can still be kept
- * from this tab (the editor's unsaved text, read before the editor unmounts
- * and still guarded against leaving; a recording in progress, or its audio as
- * a file when the device can't keep it) before reloading or signing in.
+ * tab signed out or signed in as someone else, or the session is over), or
+ * whose sign-in has no account here; see AuthProvider. The page has stopped
+ * for good and its content is gone (CurrentAccountOnly), so this never closes:
+ * it offers what can still be kept from this tab (the editor's unsaved text,
+ * read before the editor unmounts and still guarded against leaving; a
+ * recording in progress, or its audio as a file when the device can't keep it)
+ * before reloading or signing in.
  */
 export default function AccountChangedScreen() {
   const { accountChange } = useAuth()
@@ -156,8 +167,9 @@ function Covered({ change }: { change: AccountChange }) {
   const carryOn = () => {
     const current = readSession()
     setNow(current)
-    // A session from before the account cookie: end it, then sign in.
-    if (current === 'sign-in-again') return void signOut()
+    // A session from before the account cookie, or with no account: end it,
+    // then sign in. The sign-in page sends anyone still signed in back here.
+    if (current === 'sign-in-again' || current === 'no-account') return void signOut()
     if (current === 'signed-out') return goToSignIn()
     window.location.reload()
   }
@@ -200,7 +212,7 @@ function Covered({ change }: { change: AccountChange }) {
             </Button>
           )}
           <Button type="button" variant="transcribe" onClick={carryOn}>
-            {signsIn ? 'Sign in' : 'Reload'}
+            {now === 'no-account' ? 'Sign in again' : signsIn ? 'Sign in' : 'Reload'}
           </Button>
         </div>
       </AlertDialogContent>

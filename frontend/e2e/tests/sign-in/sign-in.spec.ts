@@ -1,4 +1,4 @@
-import { Account, expect, fillSignIn, signIn, test } from '../../fixtures'
+import { Account, db, expect, fillSignIn, signIn, test } from '../../fixtures'
 
 test('a wrong password, then the right one, lands on the page first asked for', async ({ signedOut: page, account }) => {
   await page.goto('/projects')
@@ -40,4 +40,21 @@ test('signing out in one tab covers the other', async ({ page, context }) => {
 
   await expect(second.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(second.getByRole('navigation', { name: 'Main' })).toBeHidden()
+})
+
+test('a sign-in whose account is gone says so, and signing in again starts a new one', async ({ page, account }) => {
+  const gone = await account.id()
+  // Nothing here may delete an account, so its row is made someone else's.
+  await db.from('app_users').update({ workos_user_id: `${account.workosId}_gone` }).eq('id', gone).throwOnError()
+
+  await page.goto('/projects')
+  const cover = page.getByRole('alertdialog', { name: "We couldn't find your account" })
+  await expect(cover).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden()
+
+  await cover.getByRole('button', { name: 'Sign in again' }).click()
+  await expect(page).toHaveURL('/auth')
+  await signIn(page, account)
+  await expect(cover).toBeHidden()
+  expect(await account.id()).not.toBe(gone)
 })
