@@ -18,8 +18,14 @@ export class FakeAdmin {
     /** Reads of these tables fail. */
     failingReads = new Set<string>()
 
-    /** Files in Storage, by their whole key; `listError` makes listing them fail, `infoError` looking at one. */
+    /**
+     * Files in Storage, by their whole key, and what is in those that are read.
+     * `listError` makes listing them fail, `infoError` looking at one and
+     * `downloadError` reading one.
+     */
     files: string[] = []
+    contents: Record<string, string> = {}
+    downloadError: { message: string } | null = null
     listError: { message: string } | null = null
     infoError: { message: string } | null = null
     storage = {
@@ -29,6 +35,12 @@ export class FakeAdmin {
                 return this.files.includes(key)
                     ? { data: { name: key }, error: null }
                     : { data: null, error: { message: 'Object not found', code: 'NoSuchKey', statusCode: '404' } }
+            },
+            download: async (key: string) => {
+                if (this.downloadError) return { data: null, error: this.downloadError }
+                return this.files.includes(key)
+                    ? { data: new Blob([this.contents[key] ?? '']), error: null }
+                    : { data: null, error: { message: 'Object not found', statusCode: '404' } }
             },
             list: async (folder: string) => this.listError
                 ? { data: null, error: this.listError }

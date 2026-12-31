@@ -9,13 +9,14 @@ import type { TranscriptSummary } from '@/contracts/db'
 import { ERROR_TYPE_KEYTERM, TRANSCRIPTION_FAILED_MESSAGE } from '@/core/transcription/errors'
 import { useBusyAction } from '@/lib/hooks/useBusyAction'
 import { fetchJobErrors, type JobError } from '@/lib/supabase/queries'
+import type { StartOptions } from '@/lib/transcripts/useStartTranscript'
 import { cn } from '@/lib/utils'
 
 type StatusProps = {
   transcript: TranscriptSummary
   title: string
   starting: boolean
-  onStart: (transcript: TranscriptSummary) => void
+  onStart: (transcript: TranscriptSummary, options?: StartOptions) => void
 }
 
 /** Easier to hit than it looks: a finger gets the whole height of the row. */
@@ -96,20 +97,14 @@ function Failed({ transcript, title, onStart }: Omit<StatusProps, 'starting'>) {
           focusNext.current = null
         }}
       >
-        <WhyItFailed transcriptId={transcript.id} />
-        <Button
-          variant="primary"
-          size="sm"
-          className="mt-3 gap-1.5"
-          onClick={() => {
+        <WhyItFailed
+          transcriptId={transcript.id}
+          onRetry={(options) => {
             focusNext.current = rowMenuOf(trigger.current) ?? null
             setOpen(false)
-            onStart(transcript)
+            onStart(transcript, options)
           }}
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          Retry
-        </Button>
+        />
       </PopoverContent>
     </Popover>
   )
@@ -118,8 +113,11 @@ function Failed({ transcript, title, onStart }: Omit<StatusProps, 'starting'>) {
 /** Null when no reason was stored. */
 type Reason = 'reading' | 'unread' | JobError | null
 
-/** The reason, read when the box opens, in our own words. */
-function WhyItFailed({ transcriptId }: { transcriptId: string }) {
+/**
+ * The reason, read when the box opens, in our own words, and the Retry that
+ * suits it: one refused over its key terms is tried again without them.
+ */
+function WhyItFailed({ transcriptId, onRetry }: { transcriptId: string; onRetry: (options?: StartOptions) => void }) {
   const [reason, setReason] = useState<Reason>('reading')
   const read = useCallback(() => fetchJobErrors([transcriptId]).then(
     (errors) => setReason(errors.get(transcriptId) ?? null),
@@ -130,30 +128,46 @@ function WhyItFailed({ transcriptId }: { transcriptId: string }) {
   ), [transcriptId])
   useEffect(() => { void read() }, [read])
   const again = useBusyAction(read)
+  const keyTerms = typeof reason === 'object' && reason?.error_type === ERROR_TYPE_KEYTERM
 
   return (
-    <div role="status" className="min-h-5">
-      {reason === 'reading' ? <p className="text-muted">Finding out why…</p>
-        : reason === 'unread' ? (
-          <p>
-            We couldn’t load the reason.{' '}
-            <button
-              type="button"
-              aria-disabled={again.busy || undefined}
-              className="text-accent underline underline-offset-2 aria-disabled:cursor-default"
-              onClick={again.run}
-            >
-              <BusyLabel busy={again.busy}>Load it again</BusyLabel>
-            </button>
-          </p>
-        ) : (
-          <>
-            <p>{reason?.error ?? TRANSCRIPTION_FAILED_MESSAGE}</p>
-            {reason?.error_type === ERROR_TYPE_KEYTERM && (
-              <p className="mt-1 text-muted">Try adjusting key terms and re-uploading.</p>
-            )}
-          </>
-        )}
-    </div>
+    <>
+      <div role="status" className="min-h-5">
+        {reason === 'reading' ? <p className="text-muted">Finding out why…</p>
+          : reason === 'unread' ? (
+            <p>
+              We couldn’t load the reason.{' '}
+              <button
+                type="button"
+                aria-disabled={again.busy || undefined}
+                className="text-accent underline underline-offset-2 aria-disabled:cursor-default"
+                onClick={again.run}
+              >
+                <BusyLabel busy={again.busy}>Load it again</BusyLabel>
+              </button>
+            </p>
+          ) : (
+            <>
+              <p>{reason?.error ?? TRANSCRIPTION_FAILED_MESSAGE}</p>
+              {keyTerms && (
+                <p className="mt-1 text-muted">To keep using key terms, change them and upload the file again.</p>
+              )}
+            </>
+          )}
+      </div>
+      {/* There from the start, to take the keyboard; it waits to know which Retry it is. */}
+      <Button
+        variant="primary"
+        size="sm"
+        className="mt-3 gap-1.5"
+        aria-disabled={reason === 'reading' || undefined}
+        onClick={() => {
+          if (reason !== 'reading') onRetry(keyTerms ? { withoutKeyTerms: true } : undefined)
+        }}
+      >
+        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+        {keyTerms ? 'Retry without key terms' : 'Retry'}
+      </Button>
+    </>
   )
 }

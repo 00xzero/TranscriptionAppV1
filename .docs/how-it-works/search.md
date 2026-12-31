@@ -43,7 +43,7 @@ The reader's time zone is always needed: a transcript without a meeting date has
 - The box keeps the focus and points at the chosen row. Only totals are announced.
 - A project page sets its project as the filter once per visit to the page.
 - Popovers in it are `modal`, or the dialog's scroll lock would stop the wheel in their lists.
-- Projects, people and organisations are matched by name in the browser (`core/search/names.ts`), and offered only while no filter is on, because no filter applies to them.
+- Projects, people and organisations are matched by name in the browser (`core/search/names.ts`), and offered only while no filter is on, because no filter applies to them. Names are split into words as lines are, and 0 to 9 match as a digit or a word there whatever has been said.
 - When filters leave nothing, it says what there is without them: the matches in what was said, or else that a title (`title_match`) or one of those names matches.
 - The date filter is a draft until Apply. Ready-made ranges are kept by name, so "Last 7 days" moves on with the calendar.
 - The editor's own shortcuts, and ⌘K, do nothing while another dialog is open (`lib/dialogOpen.ts`). The browser's own undo reaches the text field behind a dialog too, so the field refuses it then.

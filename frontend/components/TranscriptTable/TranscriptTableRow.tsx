@@ -12,6 +12,7 @@ import { calendarDay, meetingDay } from '@/core/transcripts/meeting-date'
 import { GuardedLink as Link } from '@/lib/recording/guardedNavigation'
 import { useDates } from '@/lib/settings/DateFormats'
 import { transcriptActionTarget, type TranscriptActionTarget } from '@/lib/transcripts/actions'
+import type { StartOptions } from '@/lib/transcripts/useStartTranscript'
 import { cn } from '@/lib/utils'
 import type { ColumnFit, TranscriptColumn } from './fit'
 import { hasStatus, TranscriptStatus } from './TranscriptStatus'
@@ -26,7 +27,7 @@ export type TranscriptTableRowProps = {
   starting: boolean
   /** Under way or waiting: nothing can be done with it, and it says so. */
   deleting: boolean
-  onStart: (transcript: TranscriptSummary) => void
+  onStart: (transcript: TranscriptSummary, options?: StartOptions) => void
   onMove: (target: TranscriptActionTarget) => void
   onExport: (target: TranscriptActionTarget) => void
   onDelete: (target: TranscriptActionTarget) => void

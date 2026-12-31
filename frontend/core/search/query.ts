@@ -20,6 +20,9 @@ const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', '
 /** The digit of a word that is one digit alone, whatever punctuation is around it: "5", "#5", "5?". */
 export const loneDigit = (word: string) => /^[^\p{L}\p{N}]*([0-9])[^\p{L}\p{N}]*$/u.exec(word)?.[1]
 
+/** Whether this is a number from 0 to 9, as a digit or as its word. */
+export const isSmallNumber = (word: string) => /^[0-9]$/.test(word) || DIGITS.includes(word)
+
 /** Whether a word is too common to be searched for beside others, given in lower case. */
 export const isCommonWord = (word: string) => COMMON.has(word)
 

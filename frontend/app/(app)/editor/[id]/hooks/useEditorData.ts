@@ -15,7 +15,7 @@ import {
   type WaveformStatus,
 } from '@/contracts/db'
 import { EditorTranscriptSchema, EditorSpeakerSchema, type EditorTranscript } from '@/contracts/editor'
-import { WAVEFORM_ARTIFACT_VERSION } from '@/lib/audio/compute-peaks'
+import { WaveformArtifactSchema } from '@/contracts/waveform'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { isAccountChangedError } from '@/lib/auth/account-boundary'
 import { WaveformRetryResponseSchema } from '@/contracts/api'
@@ -24,13 +24,6 @@ import type { Seg, Speaker, WordsBySegment } from '../types'
 import { groupEmbeddedWords, revisionsMatch } from '../utils'
 import { audioFailedToast, fetchAudioUrl } from './useAudioSessionRecovery'
 import type { TranscriptionEngine, TranscriptionModel } from '@/contracts/transcription-options'
-
-const WaveformArtifactSchema = z.object({
-  version: z.literal(WAVEFORM_ARTIFACT_VERSION),
-  duration_seconds: z.number(),
-  points_per_second: z.number(),
-  peaks: z.array(z.number()),
-})
 
 const WAVEFORM_POLL_INTERVAL_MS = 3000
 /** After this the reads slow down: a long recording, or one tried again after a failure, takes minutes. */
@@ -288,7 +281,7 @@ export function useEditorData(transcriptId: string, reloadContent: () => void, r
 
     // For the status the row had when it was read. Unless a waveform loads, it
     // is asked for again, once per visit. For a ready one the server makes it
-    // again only if the file is gone, not when it was just slow to load.
+    // again only if the file is gone or damaged, not when it was just slow to load.
     let askedOnOpen = false
     const openWaveform = async (status: WaveformStatus) => {
       if (askedOnOpen || status === 'ready') await showWaveform(status)

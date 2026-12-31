@@ -46,7 +46,7 @@ function textAt(line: string, wanted: string): Span[] {
   return spans
 }
 
-const words = (text: string) => tokens(text).map((token) => token.text)
+export const words = (text: string) => tokens(text).map((token) => token.text)
 
 function spansOf(meaning: SearchMeaning, line: string, lineTokens: Token[]): Span[] {
   if ('plain' in meaning) return textAt(line, meaning.plain)

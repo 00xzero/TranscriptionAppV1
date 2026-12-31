@@ -10,6 +10,7 @@ import { createClient } from "@/infra/supabase/server";
 import { getCurrentUser } from "@/lib/auth/current-user.server";
 import { startTranscription } from "@/lib/transcription/start";
 import { getAccountChangeError } from '@/lib/auth/account-boundary.server'
+import { StartTranscriptionBodySchema } from '@/contracts/api'
 
 export async function POST(
     request: NextRequest,
@@ -28,11 +29,19 @@ export async function POST(
 
     const idempotencyKey = request.headers.get("x-idempotency-key");
 
+    // Most starts send nothing, which the server can hand over as an empty stream.
+    // A body that was cut off is refused: read as empty, it would send key terms it asked to leave out.
+    const body = StartTranscriptionBodySchema.safeParse(
+        request.body ? await request.text().then((sent) => JSON.parse(sent || "{}")).catch(() => null) : {}
+    );
+    if (!body.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+
     const result = await startTranscription({
         supabase,
         transcriptId: id,
         userId: user.id,
         idempotencyKey,
+        withoutKeyTerms: body.data.without_key_terms,
     });
 
     switch (result.outcome) {

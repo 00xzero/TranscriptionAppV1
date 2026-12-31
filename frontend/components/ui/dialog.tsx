@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { IconButton } from '@/components/ui/icon-button'
+import { NoteOpener, useReturnToOpener } from '@/components/ui/use-dialog-focus-restore'
 import { cn } from '@/lib/utils'
 
 const Dialog = DialogPrimitive.Root
@@ -24,7 +25,8 @@ type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, overlayClassName, focusSelfOnOpen = false, onOpenAutoFocus, ...props }, ref) => {
+>(({ className, children, overlayClassName, focusSelfOnOpen = false, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const opener = useReturnToOpener(onCloseAutoFocus)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const setRefs = React.useCallback((node: HTMLDivElement | null) => {
     contentRef.current = node
@@ -51,6 +53,7 @@ const DialogContent = React.forwardRef<
           contentRef.current?.focus()
         }
       }}
+      onCloseAutoFocus={opener.onCloseAutoFocus}
       className={cn(
         'fixed left-1/2 top-[20vh] z-[100] w-[500px] max-w-[90vw] -translate-x-1/2 rounded-xl border border-border [background:color-mix(in_oklab,var(--surface)_45%,transparent)] text-foreground shadow-2xl backdrop-blur-md',
         'data-[state=closed]:animate-[fadeOut_150ms_ease-in] data-[state=open]:animate-[scaleIn_180ms_ease-out]',
@@ -59,6 +62,7 @@ const DialogContent = React.forwardRef<
       )}
       {...props}
     >
+      <NoteOpener note={opener.note} />
       {children}
     </DialogPrimitive.Content>
   </DialogPortal>

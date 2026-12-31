@@ -266,7 +266,21 @@ describe('TranscriptsPage', () => {
       await open(user)
       const box = within(screen.getByRole('dialog', { name: 'Why it failed' }))
       expect(await box.findByText('Too many key terms.')).toBeInTheDocument()
-      expect(box.getByText('Try adjusting key terms and re-uploading.')).toBeInTheDocument()
+      expect(box.getByText('To keep using key terms, change them and upload the file again.')).toBeInTheDocument()
+      expect(box.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    })
+
+    test('one refused over its key terms is retried without them', async () => {
+      const user = userEventLib.setup()
+      vi.mocked(fetchJobErrors).mockResolvedValueOnce(new Map([[failed.id, { error: 'Too many key terms.', error_type: 'keyterm_error' }]]))
+      const fetchMock = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}))
+      Object.defineProperty(global, 'fetch', { configurable: true, writable: true, value: fetchMock })
+      renderTranscriptsPage()
+      await open(user)
+      await user.click(await screen.findByRole('button', { name: 'Retry without key terms' }))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      expect(fetchMock.mock.calls[0][0]).toBe(`/api/transcripts/${failed.id}/start`)
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ without_key_terms: true })
     })
 
     test('says something went wrong when no reason was kept', async () => {

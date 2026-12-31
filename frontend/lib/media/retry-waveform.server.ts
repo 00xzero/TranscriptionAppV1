@@ -1,5 +1,5 @@
 /**
- * Ask again for a waveform that failed, never came or whose file is gone: when
+ * Ask again for a waveform that failed, never came or whose file is gone or damaged: when
  * a person presses Retry, or, `onOpen`, when they open the transcript. It reads
  * only the file we hold: no engine is called and no transcription runs.
  *
@@ -14,13 +14,15 @@
  * retry: Inngest drops it if the first was accepted. So a send whose answer was
  * lost leaves the row `pending`, for the next press or retry-waveforms.
  *
- * One that is `ready` is made again only when Storage says its file isn't there.
- * Any other trouble reaching it is no reason to.
+ * One that is `ready` is made again only when Storage says its file isn't there,
+ * or hands over one the editor would refuse. Any other trouble reaching it is no
+ * reason to.
  */
 
 import 'server-only'
 
 import type { WaveformStatus } from '@/contracts/db'
+import { WaveformArtifactSchema } from '@/contracts/waveform'
 import { sendInngestEvent } from '@/infra/inngest/client'
 import { isMissingStorageObjectError, WAVEFORM_BUCKET } from '@/infra/supabase/storage-files'
 import type { DbClient } from '@/infra/supabase/types'
@@ -41,11 +43,19 @@ export type WaveformRetry =
     /** Not finished, so preparation may still replace the file, or it has no file. */
     | { outcome: 'not_possible' }
 
-async function isFileGone(admin: DbClient, objectKey: string): Promise<boolean> {
-    const { error } = await admin.storage.from(WAVEFORM_BUCKET).info(objectKey)
-    if (!error) return false
-    if (isMissingStorageObjectError(error)) return true
-    throw new Error(`Failed to look for the waveform file ${objectKey}: ${error.message}`)
+/** Whether the file is missing or damaged. Throws when Storage can't hand it over, which says neither. */
+async function isFileUnusable(admin: DbClient, objectKey: string): Promise<boolean> {
+    const { data, error } = await admin.storage.from(WAVEFORM_BUCKET).download(objectKey)
+    if (error) {
+        if (isMissingStorageObjectError(error)) return true
+        throw new Error(`Failed to read the waveform file ${objectKey}: ${error.message}`)
+    }
+    const text = await data.text()
+    try {
+        return !WaveformArtifactSchema.safeParse(JSON.parse(text)).success
+    } catch {
+        return true
+    }
 }
 
 export async function retryWaveform(admin: DbClient, ids: { transcriptId: string; userId: string }, onOpen = false): Promise<WaveformRetry> {
@@ -77,7 +87,7 @@ export async function retryWaveform(admin: DbClient, ids: { transcriptId: string
         return { outcome: 'status', status }
     }
 
-    if (status === 'ready' && !(await isFileGone(admin, buildWaveformObjectKey(userId, transcriptId)))) {
+    if (status === 'ready' && !(await isFileUnusable(admin, buildWaveformObjectKey(userId, transcriptId)))) {
         return { outcome: 'status', status }
     }
 
