@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog'
+import { NoteOpener, useReturnToOpener } from '@/components/ui/use-dialog-focus-restore'
 import { cn } from '@/lib/utils'
 
 const AlertDialog = AlertDialogPrimitive.Root
@@ -16,7 +17,10 @@ type AlertDialogContentProps =
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   AlertDialogContentProps
->(({ className, children, overlayClassName, ...props }, ref) => (
+>(({ className, children, overlayClassName, onCloseAutoFocus, ...props }, ref) => {
+  const opener = useReturnToOpener(onCloseAutoFocus)
+
+  return (
   <AlertDialogPortal>
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
@@ -34,11 +38,14 @@ const AlertDialogContent = React.forwardRef<
         className
       )}
       {...props}
+      onCloseAutoFocus={opener.onCloseAutoFocus}
     >
+      <NoteOpener note={opener.note} />
       {children}
     </AlertDialogPrimitive.Content>
   </AlertDialogPortal>
-))
+  )
+})
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
 const AlertDialogTitle = React.forwardRef<

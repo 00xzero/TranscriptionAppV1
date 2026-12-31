@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 /**
  * Gives focus back to what had it before a dialog opened, or, once that has
@@ -31,5 +31,37 @@ export function useDialogFocusRestore(fallback?: () => HTMLElement | null) {
     }, 0)
   }, [fallback])
 
-  return { captureFocus, restoreFocus }
+  const hasCaptured = useCallback(() => previousFocusRef.current !== null, [])
+
+  return { captureFocus, restoreFocus, hasCaptured }
+}
+
+/**
+ * The same for every dialog, built into both dialog contents. Radix only returns
+ * focus to a DialogTrigger, and ours are opened from state, menus and addresses.
+ * A dialog that says where focus goes, by preventing the default on closing, keeps
+ * its own way.
+ *
+ * `note` is for `NoteOpener`; the rest goes on the content.
+ */
+export function useReturnToOpener(onCloseAutoFocus?: (event: Event) => void) {
+  const { captureFocus, restoreFocus, hasCaptured } = useDialogFocusRestore()
+  return {
+    note: captureFocus,
+    onCloseAutoFocus: (event: Event) => {
+      onCloseAutoFocus?.(event)
+      if (event.defaultPrevented || !hasCaptured()) return
+      event.preventDefault()
+      restoreFocus()
+    },
+  }
+}
+
+/**
+ * Put inside a dialog's content: it reads the focus as the content is first drawn,
+ * before a field with `autoFocus` can take it.
+ */
+export function NoteOpener({ note }: { note: () => void }) {
+  useState(note)
+  return null
 }
