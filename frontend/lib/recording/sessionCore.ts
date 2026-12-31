@@ -225,9 +225,6 @@ const resumeController: TransitionEffect = () => {
 const resetFlushRequested: TransitionEffect = () => {
   store.runtime.flushRequested = false
 }
-const rebaselineChunkClock: TransitionEffect = () => {
-  store.runtime.lastChunkReceivedAt = Date.now()
-}
 const beginTerminalCleanup: TransitionEffect = () => {
   void finalizeTerminalCleanup()
 }
@@ -268,11 +265,8 @@ const TRANSITION_EFFECTS = {
   },
   resume: {
     before: [resumeController],
-    // Rebaseline before publishing so same-browser presence reflects the fresh
-    // capture-health baseline established by resume.
     after: [
       startIntervalIfNeeded,
-      rebaselineChunkClock,
       publishPresence,
       resetFlushRequested,
       persistTimingPatch,
@@ -322,10 +316,9 @@ export function pause(): void {
 }
 
 export function resume(): void {
-  // The flush-reset, capture-health rebaseline, and timing-persist effects live
-  // in the resume transition's after-list (see TRANSITION_EFFECTS). Re-baselining
-  // capture health on resume stops a long pause from registering as a capture
-  // stall the instant recording resumes (no chunk has arrived yet).
+  // The flush-reset and timing-persist effects live in the resume transition's
+  // after-list (see TRANSITION_EFFECTS). `lastResumeAt` also stops a long pause
+  // from registering as a capture stall (see checkCaptureHealth).
   dispatch('resume', { lastResumeAt: Date.now(), captureHealthWarning: null })
 }
 

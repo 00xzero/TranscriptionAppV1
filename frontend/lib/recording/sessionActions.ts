@@ -505,11 +505,11 @@ export function checkCaptureHealth(now: number = Date.now()): void {
   const controller = store.runtime.controller
   if (!controller) return
 
-  const baseline =
-    store.runtime.lastChunkReceivedAt ??
-    store.snapshot.lastResumeAt ??
-    store.snapshot.startedAt
-  if (baseline == null) return
+  // The last chunk or the last resume, whichever is later. Resuming never counts
+  // as a chunk: recovery would take the pause for audio that was not saved.
+  const resumedAt = store.snapshot.lastResumeAt ?? store.snapshot.startedAt
+  if (resumedAt == null) return
+  const baseline = Math.max(store.runtime.lastChunkReceivedAt ?? 0, resumedAt)
   if (now - baseline < CAPTURE_STALE_MS) return
 
   // Confirmed audio loss takes priority over a soft warning.

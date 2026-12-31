@@ -254,9 +254,17 @@ describe('capture-health watchdog', () => {
     expect(getSnapshot().captureHealthWarning).toBeNull()
 
     resume()
-    // A tick right after resume must not register the long pause as a stall.
+    // Ticks right after resume must not register the long pause as a stall: the
+    // first would ask for a flush, the second would warn.
+    checkCaptureHealth()
     checkCaptureHealth()
     expect(getSnapshot().captureHealthWarning).toBeNull()
     expect(getSnapshot().state).toBe('recording')
+
+    // But no audio at all since the resume still does.
+    now.mockReturnValue(START + 60_000 + STALE_MS + 100)
+    checkCaptureHealth()
+    checkCaptureHealth()
+    expect(getSnapshot().captureHealthWarning).not.toBeNull()
   })
 })
