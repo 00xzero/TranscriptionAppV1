@@ -78,6 +78,14 @@ describe('names', () => {
     expect(match('Kestrel Advisory', 'kestrle', 'kestrel')).toBe(true)
   })
 
+  // Capitals lower-cased one letter at a time never give the sigma that ends a word.
+  test('a Greek name is found however its sigma was written', () => {
+    expect(match('ΠΑΠΑΣ', 'παπας')).toBe(true)
+    expect(match('Παπας', 'ΠΑΠΑΣ')).toBe(true)
+    expect(match('ΠΑΠΑΣ Group', '"παπας group"')).toBe(true)
+    expect(match('ΠΑΠΑΣ', 'pappas', 'παπας')).toBe(true)
+  })
+
   test('nothing typed matches no name', () => expect(match('Kestrel', '')).toBe(false))
 
   test('names that start with it come first', () => {
