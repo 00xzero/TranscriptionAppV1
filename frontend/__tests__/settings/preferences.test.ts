@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PREFERENCES } from '@/contracts/preferences'
 import { defaultTranscriptionOptions } from '@/core/transcription/default-options'
-import { preferencesKey, readPreferences, subscribeToPreferences, updatePreferences } from '@/lib/settings/preferences'
+import { hasUnsaved, preferencesKey, readPreferences, subscribeToPreferences, updatePreferences } from '@/lib/settings/preferences'
 
 // The store keeps what a page couldn't save, so each test uses an account of its own.
 let person = 0
@@ -94,9 +94,54 @@ describe('preferences', () => {
     const refused = refuseWrites()
     updatePreferences(me, { keyTerms: ['Acme', 'Priya'] })
     refused.mockRestore()
-    otherTab({ keyTerms: [], textSize: 'large' })
+    otherTab({ textSize: 'large' })
     updatePreferences(me, { skipSeconds: 5 })
     expect(stored()).toMatchObject({ keyTerms: ['Acme', 'Priya'], textSize: 'large', skipSeconds: 5 })
+  })
+
+  it('drops a refused change once another tab stores a newer value for that setting', () => {
+    updatePreferences(me, { keyTerms: ['Acme', 'Priya'] })
+    const refused = refuseWrites()
+    updatePreferences(me, { keyTerms: ['Acme', 'Priya', 'Chen'], textFont: 'serif' })
+    refused.mockRestore()
+
+    otherTab({ keyTerms: ['Acme'] })
+    updatePreferences(me, { skipSeconds: 5 })
+    expect(stored()).toMatchObject({ keyTerms: ['Acme'], textFont: 'serif', skipSeconds: 5 })
+    expect(readPreferences(me).keyTerms).toEqual(['Acme'])
+  })
+
+  it('keeps the latest of two refused changes to one setting', () => {
+    updatePreferences(me, { skipSeconds: 5 })
+    const refused = refuseWrites()
+    updatePreferences(me, { skipSeconds: 10 })
+    updatePreferences(me, { skipSeconds: 15 })
+    expect(readPreferences(me).skipSeconds).toBe(15)
+    refused.mockRestore()
+    updatePreferences(me, { textSize: 'large' })
+    expect(stored()).toMatchObject({ skipSeconds: 15, textSize: 'large' })
+  })
+
+  it('does not take a read that failed for another tab\'s change', () => {
+    updatePreferences(me, { keyTerms: ['Acme'] })
+    const refused = refuseWrites()
+    updatePreferences(me, { keyTerms: ['Acme', 'Priya'] })
+    const unreadable = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    expect(readPreferences(me).keyTerms).toEqual(['Acme', 'Priya'])
+    unreadable.mockRestore()
+    refused.mockRestore()
+    expect(readPreferences(me).keyTerms).toEqual(['Acme', 'Priya'])
+  })
+
+  it('has nothing left unsaved once another tab has replaced all of it', () => {
+    const refused = refuseWrites()
+    updatePreferences(me, { skipSeconds: 5 })
+    refused.mockRestore()
+    expect(hasUnsaved(me)).toBe(true)
+
+    otherTab({ skipSeconds: 10 })
+    expect(hasUnsaved(me)).toBe(false)
+    expect(readPreferences(me).skipSeconds).toBe(10)
   })
 
   it('works on the defaults when the browser blocks storage', () => {

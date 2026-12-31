@@ -37,6 +37,11 @@ function chooseInAnotherTab(deviceId: string) {
   localStorage.setItem(PREFERRED_DEVICE_KEY, deviceId)
   act(() => { window.dispatchEvent(new StorageEvent('storage', { key: PREFERRED_DEVICE_KEY })) })
 }
+/** The default is kept as no choice at all. */
+function chooseDefaultInAnotherTab() {
+  localStorage.removeItem(PREFERRED_DEVICE_KEY)
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: PREFERRED_DEVICE_KEY })) })
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -124,6 +129,39 @@ describe('a choice made in another tab during a test', () => {
     chooseInAnotherTab('headset')
     await act(async () => { answer.resolve(streamFrom({ audio: { deviceId: { exact: 'desk' } } }, plugged)); await test })
     expect(saved()).toBe('headset')
+  })
+
+  it.each([
+    ['finds its microphone', 'headset'],
+    ['has to fall back', 'unplugged'],
+  ])('keeps the default, chosen while a test that %s was starting', async (_, before) => {
+    localStorage.setItem(PREFERRED_DEVICE_KEY, before)
+    const answer = Promise.withResolvers<MediaStream>()
+    getUserMedia.mockReturnValueOnce(answer.promise)
+    render(<Mic name="Settings" />)
+    let test!: Promise<unknown>
+    act(() => { test = mics.Settings.request() })
+    chooseDefaultInAnotherTab()
+    await act(async () => {
+      if (before === 'unplugged') answer.reject(missing())
+      else answer.resolve(streamFrom({ audio: { deviceId: { exact: before } } }, plugged))
+      await test
+    })
+    expect(mics.Settings.stream).not.toBeNull()
+    expect(saved()).toBeNull()
+  })
+
+  it('keeps one that is not among the microphones the test lists', async () => {
+    localStorage.setItem(PREFERRED_DEVICE_KEY, 'desk')
+    const list = Promise.withResolvers<unknown[]>()
+    enumerateDevices.mockReturnValueOnce(list.promise)
+    render(<Mic name="Settings" />)
+    let test!: Promise<unknown>
+    await act(async () => { test = mics.Settings.request() })
+    chooseInAnotherTab('just-plugged-in')
+    await act(async () => { list.resolve(plugged); await test })
+    expect(mics.Settings.stream).not.toBeNull()
+    expect(saved()).toBe('just-plugged-in')
   })
 
   it('outlives a stopped test, after which the browser no longer names the microphones', async () => {

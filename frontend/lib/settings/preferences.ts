@@ -15,11 +15,23 @@ const listeners = new Set<() => void>()
 /**
  * Changes the browser refused to store: only the settings changed, so the next
  * write that succeeds stores them too and leaves the rest as another tab saved it.
- * The key terms are one setting: a refused change to them stores the whole list.
+ * A held setting is dropped once what is stored for it changes, since another tab
+ * has saved something newer. The key terms are one setting.
  */
-const unsaved = new Map<string, Partial<Preferences>>()
+interface Refused {
+  patch: Partial<Preferences>
+  /** What was stored for each of those settings when it was refused. */
+  over: Partial<Record<keyof Preferences, string>>
+}
+const unsaved = new Map<string, Refused>()
 /** The last answer for each account, so nothing new gives the same object. */
-const last = new Map<string, { raw: string | null; patch: Partial<Preferences> | undefined; value: Preferences }>()
+const last = new Map<string, {
+  /** Undefined when storage couldn't be read. */
+  raw: string | null | undefined
+  held: Refused | undefined
+  stored: Preferences
+  value: Preferences
+}>()
 
 function parse(raw: string | null): Preferences {
   if (raw === null) return DEFAULT_PREFERENCES
@@ -31,32 +43,62 @@ function parse(raw: string | null): Preferences {
   }
 }
 
-export function readPreferences(userId: string): Preferences {
-  let raw: string | null = null
+/** Drops each held setting that has been stored anew since. */
+function dropReplaced(userId: string, stored: Preferences): Refused | undefined {
+  const held = unsaved.get(userId)
+  if (!held) return
+  const keys = Object.keys(held.patch) as (keyof Preferences)[]
+  const kept = keys.filter((key) => JSON.stringify(stored[key]) === held.over[key])
+  if (kept.length === keys.length) return held
+  if (kept.length === 0) {
+    unsaved.delete(userId)
+    return
+  }
+  const rest: Refused = {
+    patch: Object.fromEntries(kept.map((key) => [key, held.patch[key]])),
+    over: Object.fromEntries(kept.map((key) => [key, held.over[key]])),
+  }
+  unsaved.set(userId, rest)
+  return rest
+}
+
+function read(userId: string) {
+  let raw: string | null | undefined
   try {
     raw = window.localStorage.getItem(preferencesKey(userId))
   } catch {
     // Storage is blocked: the defaults, and whatever was changed on this page.
   }
-  const patch = unsaved.get(userId)
   const known = last.get(userId)
-  if (known && known.raw === raw && known.patch === patch) return known.value
-  const value = patch ? { ...parse(raw), ...patch } : parse(raw)
-  last.set(userId, { raw, patch, value })
-  return value
+  if (known && known.raw === raw && known.held === unsaved.get(userId)) return known
+  const stored = parse(raw ?? null)
+  // A read that failed says nothing about what another tab saved.
+  const held = raw === undefined ? unsaved.get(userId) : dropReplaced(userId, stored)
+  const next = { raw, held, stored, value: held ? { ...stored, ...held.patch } : stored }
+  last.set(userId, next)
+  return next
 }
 
+export const readPreferences = (userId: string): Preferences => read(userId).value
+
 /** Whether something chosen on this page is still not stored. */
-export const hasUnsaved = (userId: string) => unsaved.has(userId)
+export function hasUnsaved(userId: string): boolean {
+  read(userId)
+  return unsaved.has(userId)
+}
 
 /** Returns false when the browser refused to store it: it then lasts only as long as this page. */
 export function updatePreferences(userId: string, patch: Partial<Preferences>): boolean {
+  const { stored, value } = read(userId)
   let saved = true
   try {
-    window.localStorage.setItem(preferencesKey(userId), JSON.stringify({ ...readPreferences(userId), ...patch }))
+    window.localStorage.setItem(preferencesKey(userId), JSON.stringify({ ...value, ...patch }))
     unsaved.delete(userId)
   } catch {
-    unsaved.set(userId, { ...unsaved.get(userId), ...patch })
+    const held = unsaved.get(userId)
+    const over = { ...held?.over }
+    for (const key of Object.keys(patch) as (keyof Preferences)[]) over[key] ??= JSON.stringify(stored[key])
+    unsaved.set(userId, { patch: { ...held?.patch, ...patch }, over })
     saved = false
   }
   for (const listener of listeners) listener()
