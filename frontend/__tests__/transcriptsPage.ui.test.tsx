@@ -40,7 +40,7 @@ const makeTranscript = (overrides: Partial<Transcript> = {}): Transcript => ({
   project_id: null,
   title: 'Transcript Alpha',
   status: 'completed',
-  source_object_key: null,
+  source_object_key: 'user/media.webm',
   capture_source: null,
   upload_intent_id: null,
   engine: 'deepgram',
@@ -143,6 +143,16 @@ describe('TranscriptsPage', () => {
     const headers = new Headers(fetchMock.mock.calls[0][1].headers)
     expect(headers.get(EXPECTED_USER_HEADER)).toBe('account-a')
     expect(headers.get('x-idempotency-key')).toBeTruthy()
+  })
+
+  test('an upload that never finished says so, with nothing to start', () => {
+    mockUseProjectsData.mockReturnValue({
+      transcripts: [makeTranscript({ status: 'created', source_object_key: null })], transcriptsLoading: false,
+      transcriptConnectionStatus: 'connected', refetchTranscripts: mockRefetch,
+    })
+    renderTranscriptsPage()
+    expect(screen.getByText('Upload not finished')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Start transcribing/ })).not.toBeInTheDocument()
   })
 
   test('retry-start without an available account sends nothing', async () => {

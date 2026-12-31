@@ -10,7 +10,7 @@ import { z } from 'zod'
 
 // A literal so Supabase can type the projection; tests pin it to the schema's keys.
 const TRANSCRIPT_SUMMARY_COLUMNS =
-    'id, project_id, title, status, duration_seconds, meeting_date, created_at, updated_at'
+    'id, project_id, title, status, source_object_key, duration_seconds, meeting_date, created_at, updated_at'
 const TranscriptSummariesSchema = z.array(TranscriptSummarySchema)
 
 /**

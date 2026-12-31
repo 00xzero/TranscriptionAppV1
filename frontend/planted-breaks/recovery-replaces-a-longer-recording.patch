@@ -1,0 +1,16 @@
+What a person sees: after a crash, recovering what their device still had loses the end of a recording that was already saved whole.
+test: vitest run __tests__/recording/retryAfterAmbiguousLink.test.ts
+fails: a crash that lost the end of the recording on this device doesn’t cost the full one already stored
+
+diff --git a/lib/capture/upload.ts b/lib/capture/upload.ts
+--- a/lib/capture/upload.ts
++++ b/lib/capture/upload.ts
+@@ -417,7 +417,7 @@
+             check()
+             // A recording recovered after a crash can be shorter than the copy
+             // already stored under this name: never upload over a longer one.
+-            if (!isNew && await isStored(storagePath)) {
++            if (!isNew && await isStored(storagePath) && file.size === 0) {
+                 context.transfer = undefined
+             } else {
+                 options.onProgress?.('uploading')

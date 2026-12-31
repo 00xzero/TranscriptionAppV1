@@ -62,6 +62,7 @@ export const TranscriptSummarySchema = TranscriptSchema.pick({
   project_id: true,
   title: true,
   status: true,
+  source_object_key: true,
   duration_seconds: true,
   meeting_date: true,
   created_at: true,

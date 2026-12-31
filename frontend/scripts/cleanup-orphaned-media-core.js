@@ -1,5 +1,4 @@
 const PAGE_SIZE = 1000
-const DELETE_BATCH_SIZE = 100
 const DEFAULT_MIN_AGE_HOURS = 24
 
 const TARGETS = [
@@ -8,7 +7,7 @@ const TARGETS = [
   { bucket: 'transcription-results' },
 ]
 
-function parseCleanupOptions(args) {
+function parseReportOptions(args) {
   const minAgeIndex = args.indexOf('--min-age-hours')
   let minAgeHours = DEFAULT_MIN_AGE_HOURS
   if (minAgeIndex !== -1) {
@@ -22,8 +21,11 @@ function parseCleanupOptions(args) {
     }
   }
 
+  if (args.includes('--delete')) {
+    throw new Error('This script only reports. A file nothing links to can be the only copy of a recording.')
+  }
+
   return {
-    shouldDelete: args.includes('--delete'),
     verbose: args.includes('--verbose'),
     metadataOnly: args.includes('--metadata-only'),
     minAgeHours,
@@ -156,24 +158,9 @@ function formatBytes(bytes) {
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
 }
 
-async function deleteObjects(supabase, bucket, paths, logger) {
-  let deleted = 0
-
-  for (let offset = 0; offset < paths.length; offset += DELETE_BATCH_SIZE) {
-    const batch = paths.slice(offset, offset + DELETE_BATCH_SIZE)
-    const { data, error } = await supabase.storage.from(bucket).remove(batch)
-    if (error) throw error
-    deleted += data?.length ?? 0
-    logger.log(`Deleted ${deleted}/${paths.length} orphaned ${bucket} object(s)...`)
-  }
-
-  return deleted
-}
-
-async function runCleanup(supabase, options, logger = console, origin = 'configured Supabase') {
+async function runReport(supabase, options, logger = console, origin = 'configured Supabase') {
   const cutoffMs = Date.now() - options.minAgeHours * 60 * 60 * 1000
   logger.log(`Scanning Supabase project: ${origin}`)
-  logger.log(`Mode: ${options.shouldDelete ? 'DELETE' : 'DRY RUN'}`)
   logger.log(`Minimum object age: ${options.minAgeHours} hour(s)`)
   if (options.metadataOnly) logger.log('Storage scan: metadata-only')
 
@@ -213,38 +200,18 @@ async function runCleanup(supabase, options, logger = console, origin = 'configu
     results.push({ bucket: target.bucket, storageObjects, orphaned })
   }
 
-  if (!options.shouldDelete) {
-    logger.log('Dry run only. Re-run with --delete to remove these objects.')
-    return results
-  }
-
-  if (options.metadataOnly) {
-    throw new Error(
-      'Refusing to delete in --metadata-only mode. Use this mode to identify orphans only; delete through the Storage API or Supabase dashboard.'
-    )
-  }
-
-  for (const result of results) {
-    await deleteObjects(
-      supabase,
-      result.bucket,
-      result.orphaned.map((object) => object.path),
-      logger
-    )
-  }
-  logger.log('Cleanup complete.')
+  logger.log('Report only: nothing was deleted. A file listed here can still be needed.')
   return results
 }
 
 module.exports = {
   DEFAULT_MIN_AGE_HOURS,
   TARGETS,
-  deleteObjects,
   findOrphanedObjects,
   formatBytes,
   listReferencedKeys,
   listStorageObjects,
   listStorageObjectsFromMetadata,
-  parseCleanupOptions,
-  runCleanup,
+  parseReportOptions,
+  runReport,
 }

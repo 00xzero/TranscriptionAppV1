@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2026-12-31] - Recovering a recording keeps the longer copy
+
+- Recovering a recording after a crash no longer replaces a longer copy that was already uploaded.
+- An upload that never finished says "Upload not finished" instead of offering a Start that couldn't work.
+- `cleanup-orphaned-media.mjs` only reports now. Its `--delete` could remove recordings and results that were still needed.
+
 ## [2026-12-28] - Long recordings on Deepgram
 
 - A long recording's transcript is no longer refused on its way back from Deepgram. It is received by a Supabase function instead of the app's own server, which refuses anything over 4.5 MB (about three hours of speech).

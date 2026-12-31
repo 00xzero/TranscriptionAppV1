@@ -19,6 +19,8 @@ const remove = vi.fn()
 const deleteRequest = vi.fn(async (_id: string, _userId: string): Promise<void> => {})
 vi.mock('@/lib/transcripts/delete-client', () => ({ deleteTranscriptRequest: (id: string, userId: string) => deleteRequest(id, userId) }))
 const upload = vi.fn(async () => ({ error: null as null | { message: string } }))
+const NOT_STORED = { data: null, error: { message: 'Object not found', code: 'NoSuchKey' } }
+const info = vi.fn(async (_path: string): Promise<{ data: { size?: number | null } | null; error: { message: string } | null }> => NOT_STORED)
 let row: { id: string; user_id: string; upload_intent_id: string; source_object_key: string | null; project_id: string | null; title: string } | null
 const read = vi.fn(async () => ({ data: row, error: null as null | { message: string } }))
 // A gone row is "not found", as link_transcript_source answers.
@@ -34,7 +36,7 @@ const rpc = vi.fn((_name: string, args: LinkArgs) => ({
   abortSignal: () => link({ source_object_key: args.p_key, ...(args.p_title !== undefined ? { title: args.p_title } : {}) }),
 }))
 vi.mock('@/infra/supabase/client', () => ({ createClientForUser: () => ({
-  storage: { from: () => ({ upload, remove }) },
+  storage: { from: () => ({ upload, remove, info }) },
   rpc,
   from: () => ({ select: () => ({ eq: () => ({ abortSignal: () => ({ maybeSingle: read }) }) }) }),
 }) }))
@@ -56,6 +58,7 @@ beforeEach(() => {
   read.mockReset().mockImplementation(async () => ({ data: row, error: null }))
   link.mockReset().mockImplementation(linkRow)
   upload.mockReset().mockResolvedValue({ error: null })
+  info.mockReset().mockResolvedValue(NOT_STORED)
   deleteRequest.mockReset().mockResolvedValue(undefined)
   vi.mocked(getAccessToken).mockReset().mockResolvedValue('token')
   fetchMock.mockReset().mockResolvedValueOnce(createResponse()).mockResolvedValue(response(200, { jobId: 'j1' }))
@@ -72,6 +75,34 @@ test('required intent keys both create and start; own unlinked object may be rep
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).upload_intent_id).toBe('intent-1')
   expect(new Headers(fetchMock.mock.calls[1][1].headers).get('x-idempotency-key')).toBe('start:intent-1')
   expect(upload).toHaveBeenCalledWith('u/p1/rec.webm', file, expect.objectContaining({ upsert: true }))
+})
+describe('when an earlier attempt already stored a copy', () => {
+  beforeEach(() => {
+    fetchMock.mockReset().mockResolvedValueOnce(createResponse({ deduped: true })).mockResolvedValue(response(200, { jobId: 'j1' }))
+  })
+  test.each([['longer', 40], ['as long', 16]])('one that is %s is linked, and nothing is sent', async (_, size) => {
+    info.mockResolvedValue({ data: { size }, error: null })
+    expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+    expect(info).toHaveBeenCalledWith('u/p1/rec.webm')
+    expect(upload).not.toHaveBeenCalled()
+    expect(row?.source_object_key).toBe('u/p1/rec.webm')
+  })
+  test('a shorter one makes way for the longer', async () => {
+    info.mockResolvedValue({ data: { size: 8 }, error: null })
+    expect(await run()).toMatchObject({ kind: 'success', outcome: 'started' })
+    expect(upload).toHaveBeenCalledTimes(1)
+  })
+  test.each([
+    ['the check fails', { data: null, error: { message: 'down' } }],
+    ['its size is missing', { data: {}, error: null }],
+    ['its size is empty', { data: { size: null }, error: null }],
+  ])('nothing is sent over it when %s', async (_, answer) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    info.mockResolvedValue(answer)
+    expect(await run()).toMatchObject({ kind: 'failure', message: expect.stringContaining('Your audio is kept') })
+    expect(upload).not.toHaveBeenCalled(); expect(link).not.toHaveBeenCalled()
+    logged.mockRestore()
+  })
 })
 test('a small file with a wrong reported type uploads, and retries, with the type its name gives', async () => {
   file = new File([new Uint8Array(16)], 'rec.webm', { type: 'application/octet-stream' })
