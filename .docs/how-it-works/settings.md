@@ -35,7 +35,7 @@ A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming
 
 `contracts/preferences.ts` holds the values and their defaults, and a value that can't be read falls back alone. `usePreferences` gives the defaults, with `ready` false, until it is known who is signed in.
 
-Each write starts from what it reads in storage, so a tab that changes one setting keeps what another tab saved for the rest. Writes that overlap can still overwrite each other. If the browser refuses a write, the change lasts until that tab is reloaded and the dialog says so. Only the refused settings are held, and the next write that works stores them too, including the whole list of key terms if that was one of them.
+Each write starts from what it reads in storage, so a tab that changes one setting keeps what another tab saved for the rest. Writes that overlap can still overwrite each other. If the browser refuses a write, the dialog says so, and the tab holds the refused settings, and only those, until a write that works stores them too or the tab is reloaded. A held setting is dropped as soon as the tab reads a different stored value for it, because another tab has saved something newer. The key terms are one setting.
 
 ## How they take effect
 

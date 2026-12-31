@@ -135,7 +135,7 @@ export function useMicTest(): MicTestApi {
     clearPrewarm()
   }, [clearPrewarm, stopTracks])
 
-  const enumerate = useCallback(async (currentDeviceId: string | null, isCurrent: () => boolean) => {
+  const enumerate = useCallback(async (currentDeviceId: string | null, expected: string | null, isCurrent: () => boolean) => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
       return
     }
@@ -154,7 +154,8 @@ export function useMicTest(): MicTestApi {
     let resolvedId = currentDeviceId
     if (saved && inputs.some((d) => d.deviceId === saved)) {
       resolvedId = resolvedId ?? saved
-    } else if (saved && !inputs.some((d) => d.deviceId === saved)) {
+    } else if (saved && saved === expected) {
+      // Forget one that is gone, but not one chosen since the test began.
       saveDeviceId(null)
     }
     if (resolvedId == null && inputs.length > 0) {
@@ -191,21 +192,26 @@ export function useMicTest(): MicTestApi {
 
   // Wraps acquireRaw with stale-deviceId fallback: if a saved id no longer
   // matches an available device, clear it and retry without a constraint.
+  // `expected` is what stays saved unless another microphone is chosen meanwhile.
   const acquireWithFallback = useCallback(
     async (
       deviceId: string | null,
       isCurrent: () => boolean
-    ): Promise<{ stream: MediaStream; deviceId: string | null }> => {
+    ): Promise<{ stream: MediaStream; deviceId: string | null; expected: string | null }> => {
       try {
         const stream = await acquireRaw(deviceId)
-        return { stream, deviceId }
+        return { stream, deviceId, expected: deviceId }
       } catch (err) {
         const e = err as MicTestError
         if (e.kind === 'no_devices' && deviceId && isCurrent()) {
           // Another one may have been chosen since, in another tab.
-          if (readSavedDeviceId() === deviceId) saveDeviceId(null)
+          let expected: string | null = deviceId
+          if (readSavedDeviceId() === deviceId) {
+            saveDeviceId(null)
+            expected = null
+          }
           const stream = await acquireRaw(null)
-          return { stream, deviceId: null }
+          return { stream, deviceId: null, expected }
         }
         throw err
       }
@@ -247,7 +253,7 @@ export function useMicTest(): MicTestApi {
     dropCurrentStream()
     try {
       const savedId = readSavedDeviceId()
-      const { stream: s } = await acquireWithFallback(savedId, isCurrent)
+      const { stream: s, expected } = await acquireWithFallback(savedId, isCurrent)
       if (!isCurrent()) {
         stopTracks(s)
         return {
@@ -263,7 +269,7 @@ export function useMicTest(): MicTestApi {
       const firstTrack = s.getAudioTracks()[0]
       const actualId = firstTrack?.getSettings?.().deviceId ?? null
       setLiveDeviceId(actualId ?? savedId)
-      await enumerate(actualId, isCurrent)
+      await enumerate(actualId, expected, isCurrent)
       if (!isCurrent()) {
         return {
           ok: false,
@@ -271,8 +277,8 @@ export function useMicTest(): MicTestApi {
         }
       }
       // A test isn't a choice: it doesn't replace one made meanwhile in another tab.
-      const savedNow = readSavedDeviceId()
-      if (actualId && (savedNow === savedId || savedNow === null)) saveDeviceId(actualId)
+      // An empty slot may be one: the default is saved as nothing.
+      if (actualId && readSavedDeviceId() === expected) saveDeviceId(actualId)
       startMeter(s)
       return { ok: true, acquired: { stream: s, deviceId: actualId } }
     } catch (err) {
