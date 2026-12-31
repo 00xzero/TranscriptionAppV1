@@ -58,6 +58,21 @@ describe('names', () => {
     expect(match('The Phase-2 site', '"phase 2"')).toBe(true)
   })
 
+  test('a decimal is one number, as in the lines', () => {
+    expect(match('Phase 2.5', 'phase 2')).toBe(false)
+    expect(match('Phase 2', 'phase 2')).toBe(true)
+    expect(match('Phase 2.5', '2.5')).toBe(true)
+    expect(match('Phase 2.5', '"phase 2.5"')).toBe(true)
+  })
+
+  test('0 to 9 match as a digit or a word, whatever has been said', () => {
+    expect(match('Phase Two', 'phase 2')).toBe(true)
+    expect(match('Phase 2', 'phase two')).toBe(true)
+    expect(match('Zero Trust', '0 trust')).toBe(true)
+    expect(match('Phase Twenty', 'phase 2')).toBe(false)
+    expect(match('Phase 2.5', 'phase two')).toBe(false)
+  })
+
   test('a spelling the search settled on finds the name too', () => {
     expect(match('Kestrel Advisory', 'kestrle')).toBe(false)
     expect(match('Kestrel Advisory', 'kestrle', 'kestrel')).toBe(true)
