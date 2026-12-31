@@ -35,6 +35,12 @@ export const CreateTranscriptBodySchema = z.object({
   transcription_options: SavedTranscriptionOptionsSchema.optional(),
 })
 
+// POST /api/transcripts/[id]/start. A request with no body starts as the transcript was saved.
+export const StartTranscriptionBodySchema = z.object({
+  // The saved key terms stay on the transcript, and this start sends none of them.
+  without_key_terms: z.boolean().optional(),
+})
+
 export const CreateTranscriptWarningSchema = z.literal('project_missing')
 
 // A large project takes several requests: until `done`, the caller sends another.

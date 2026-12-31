@@ -53,8 +53,10 @@ export async function startTranscription(opts: {
     transcriptId: string
     userId: string
     idempotencyKey: string | null
+    /** For one the engine refused over its key terms: the same ones would fail again. */
+    withoutKeyTerms?: boolean
 }): Promise<StartTranscriptionResult> {
-    const { supabase, transcriptId, userId, idempotencyKey } = opts
+    const { supabase, transcriptId, userId, idempotencyKey, withoutKeyTerms } = opts
 
     // Rate limiting
     const rateLimitMode =
@@ -206,7 +208,7 @@ export async function startTranscription(opts: {
                 transcriptId,
                 jobId: job.id,
                 userId,
-                keyTerms: transcript.key_terms,
+                keyTerms: withoutKeyTerms ? [] : transcript.key_terms,
                 transcriptionOptions,
             },
         })

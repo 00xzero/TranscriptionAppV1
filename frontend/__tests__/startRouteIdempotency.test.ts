@@ -195,6 +195,24 @@ describe('Start route idempotency', () => {
     })
   })
 
+  test.each([
+    ['as it was saved', undefined, ['Acme']],
+    ['without its key terms when asked', { without_key_terms: true }, []],
+  ])('starts a failed transcript %s', async (_, body, keyTerms) => {
+    transcriptSingleMock.mockResolvedValue({
+      data: { id: 'failed', source_object_key: 'media', status: 'error', key_terms: ['Acme'], ...STORED_OPTIONS },
+      error: null,
+    })
+
+    const res = await POST(
+      { headers: new Headers({ [EXPECTED_USER_HEADER]: 'user-1' }), ...(body && { body: true, json: async () => body }) } as never,
+      { params: Promise.resolve({ id: 'failed' }) }
+    )
+
+    expect(res.status).toBe(200)
+    expect(sendInngestEvent).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ keyTerms }) }))
+  })
+
   test.each(['new-key', null])('does not restart a completed transcript with key %s', async (key) => {
     transcriptSingleMock.mockResolvedValue({ data: { id: 'done', source_object_key: 'media', status: 'completed', ...STORED_OPTIONS }, error: null })
     jobsMaybeSingleMock.mockResolvedValue({ data: null, error: null })

@@ -9,6 +9,8 @@ import { isBeingDeleted } from './deleteQueue'
 
 type Startable = Pick<TranscriptSummary, 'id' | 'status' | 'title'>
 
+export type StartOptions = { withoutKeyTerms?: boolean }
+
 /** What the start route answered, in its own words where it has some. */
 class StartRefused extends Error {}
 
@@ -41,7 +43,7 @@ export function useStartTranscript(refetch: () => Promise<void>) {
     return () => { mounted.current = false }
   }, [])
 
-  const startTranscript = useCallback(async ({ id, status, title }: Startable) => {
+  const startTranscript = useCallback(async ({ id, status, title }: Startable, { withoutKeyTerms }: StartOptions = {}) => {
     const expectedUserId = userId
     if (underWay.current.has(id) || isBeingDeleted(id)) return
     underWay.current.add(id)
@@ -56,6 +58,7 @@ export function useStartTranscript(refetch: () => Promise<void>) {
       const res = await accountBoundFetch(`/api/transcripts/${id}/start`, {
         method: 'POST',
         headers: { 'x-idempotency-key': idempotencyKey },
+        ...(withoutKeyTerms && { body: JSON.stringify({ without_key_terms: true }) }),
       }, expectedUserId)
       if (!res.ok) {
         const answer = await res.json().catch(() => null) as { error?: string; status?: string } | null
