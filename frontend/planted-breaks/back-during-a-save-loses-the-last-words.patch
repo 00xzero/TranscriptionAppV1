@@ -1,0 +1,16 @@
+What a person sees: the last words typed before pressing Back are not saved when an earlier save was still on its way.
+test: vitest run __tests__/editor/useLeaveEditor.test.ts
+fails: sends the drafts over that save once it has landed first, saying nothing
+
+diff --git a/app/(app)/editor/[id]/hooks/useLeaveEditor.ts b/app/(app)/editor/[id]/hooks/useLeaveEditor.ts
+--- a/app/(app)/editor/[id]/hooks/useLeaveEditor.ts
++++ b/app/(app)/editor/[id]/hooks/useLeaveEditor.ts
+@@ -217,7 +217,7 @@
+ }) {
+   const send = (writes: SegmentTextEdit[]) => setSegmentTexts(writes).then(() => true)
+   const saved = !edits.length || await send(edits)
+-    .catch((error) => ifLanded && isConflict(error) ? send(ifLanded) : false)
++    .catch((error) => false)
+     .catch(() => false)
+   if (!saved) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, texts)
+   else if (cutOff || title !== null) toastUnsaved(LEFT_UNSAVED_TOAST, LEFT_UNSAVED_MESSAGE, title === null ? [] : [title])
