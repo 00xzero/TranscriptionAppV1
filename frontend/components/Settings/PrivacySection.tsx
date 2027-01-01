@@ -46,7 +46,7 @@ export function PrivacySection() {
               <div className="py-3">
                 <dt className="text-sm text-foreground">Deleting your account</dt>
                 <dd className="mt-0.5 text-[13px] leading-snug text-muted">
-                  Removes your transcripts, audio, results, projects, people and tags from Olivetti, usually within minutes, and your sign-in at WorkOS. A marker without your name or email stays for a day. Database backups keep the text, but not the audio, for about a week. WorkOS doesn&apos;t say how long its own backups keep deleted accounts. Settings saved in your other browsers stay there until you clear them.
+                  Removes your transcripts, audio, results, projects, people and tags from Olivetti, usually within minutes, and your sign-in at WorkOS. Your Google or Microsoft account may still list the connection until you remove it there. A marker without your name or email stays for a day. Database backups keep the text, but not the audio, for about a week. WorkOS doesn&apos;t say how long its own backups keep deleted accounts. Settings saved in your other browsers stay there until you clear them.
                 </dd>
               </div>
             </dl>
