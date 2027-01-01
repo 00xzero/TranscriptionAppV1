@@ -9,8 +9,8 @@ diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
        return
      }
      dismiss()
--    // Asks again: a recording may have begun meanwhile.
--    leave(false)
+-    // Asks again: a recording may have begun, or the account changed, meanwhile.
+-    leave(false, true)
 +    void signOut()
    }
  

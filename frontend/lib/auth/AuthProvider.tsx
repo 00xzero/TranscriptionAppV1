@@ -490,10 +490,17 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     form.method = 'POST'
     form.action = '/auth/sign-out'
     form.hidden = true
+    // Whose page this is: the route signs out nobody else.
+    if (userId) {
+      const account = document.createElement('input')
+      account.name = 'account'
+      account.value = userId
+      form.append(account)
+    }
     document.body.appendChild(form)
     form.submit()
     return new Promise<void>(() => {})
-  }, [])
+  }, [userId])
 
   const showName = useCallback((name: string) => {
     setAccount((current) => current && { ...current, name })

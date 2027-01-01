@@ -43,15 +43,18 @@ const dismiss = vi.fn()
 // Sign out now lives inside the account dropdown, so we render, confirm the
 // provider user is shown (its email appears in the account trigger), open the
 // menu, and activate the "Sign out" menu item.
+const page = (remote: RemotePresenceStatus) => (
+  <RemotePresenceProvider value={remote}>
+    <TooltipProvider>
+      <Sidebar />
+    </TooltipProvider>
+  </RemotePresenceProvider>
+)
+let rerender: (ui: React.ReactElement) => void
+
 async function openAccountMenu(remote: RemotePresenceStatus) {
   const user = userEvent.setup()
-  render(
-    <RemotePresenceProvider value={remote}>
-      <TooltipProvider>
-        <Sidebar />
-      </TooltipProvider>
-    </RemotePresenceProvider>
-  )
+  ;({ rerender } = render(page(remote)))
   await screen.findByText('a@b.com')
   await user.click(screen.getByRole('button', { name: /account menu/i }))
   return user
@@ -135,6 +138,14 @@ describe('sign-out auth-boundary guard', () => {
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1))
   })
 
+  test('a page whose account has changed signs nobody out', async () => {
+    const user = await openAccountMenu({ kind: 'none' })
+    setTestAuth({ userId: 'u1', ready: true, user: testUser({ email: 'a@b.com' }), accountChange: 'switched' })
+    await user.click(await screen.findByRole('menuitem', { name: /sign out/i }))
+
+    expect(mockSignOut).not.toHaveBeenCalled()
+  })
+
   test('signs out normally when idle', async () => {
     await renderAndClickSignOut()
 
@@ -145,10 +156,10 @@ describe('sign-out auth-boundary guard', () => {
 
   describe('everywhere', () => {
     test('signs the other devices out first, then this one', async () => {
-      signOutOthers.mockImplementation(async () => expect(mockSignOut).not.toHaveBeenCalled())
       await renderAndSignOutEverywhere()
       await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1))
       expect(signOutOthers.mock.calls).toEqual([['u1']])
+      expect(signOutOthers).toHaveBeenCalledBefore(mockSignOut)
     })
 
     test('ends nobody\'s session while recording', async () => {
@@ -170,7 +181,30 @@ describe('sign-out auth-boundary guard', () => {
     test('keeps a recording that began while the others were being signed out', async () => {
       signOutOthers.mockImplementation(async () => act(() => startMock()))
       await renderAndSignOutEverywhere()
-      await waitFor(() => expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Finish your recording first' })))
+      await waitFor(() => expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: 'Finish your recording first',
+        description: expect.stringMatching(/^Your other devices are signed out\./),
+      })))
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
+
+    test('keeps a recording that began in another tab meanwhile', async () => {
+      signOutOthers.mockImplementation(async () => act(() => rerender(page({ kind: 'lock-only' }))))
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1))
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: 'Finish your recording first',
+        description: expect.stringMatching(/^Your other devices are signed out\..*another tab/),
+      }))
+    })
+
+    test('leaves whoever signed in meanwhile signed in', async () => {
+      signOutOthers.mockImplementation(async () => {
+        setTestAuth({ userId: 'u1', ready: true, user: testUser({ email: 'a@b.com' }), accountChange: 'switched' })
+      })
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1))
       expect(mockSignOut).not.toHaveBeenCalled()
     })
   })

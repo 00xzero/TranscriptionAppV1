@@ -104,9 +104,12 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [theme, setTheme] = useState<AppTheme>('light')
   const [supportsSystemTheme, setSupportsSystemTheme] = useState(false)
-  const { user, userId, signOut } = useAuth()
+  const { user, userId, signOut, hasStopped } = useAuth()
   const { transcripts, transcriptsLoading, transcriptError } = useTranscriptsData()
   const remoteRecording = useRemotePresenceStatus()
+  // For a sign-out that waited: another tab may have begun recording since.
+  const latestRemoteRecording = useRef(remoteRecording)
+  useEffect(() => { latestRemoteRecording.current = remoteRecording }, [remoteRecording])
   const [mounted, setMounted] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const accountButton = useRef<HTMLButtonElement>(null)
@@ -163,39 +166,36 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     return () => mql.removeEventListener('change', handler)
   }, [theme, mounted, supportsSystemTheme])
 
-  const leave = (everywhere: boolean) => {
+  const leave = (everywhere: boolean, othersAreOut = false) => {
+    // Another tab has signed in as someone else, or out: the session isn't this
+    // page's to end. The page is covered, and says so itself.
+    if (hasStopped()) return
+    const stay = (title: string, description: string) =>
+      toast({ title, description: othersAreOut ? `Your other devices are signed out. ${description}` : description })
     // Auth-boundary guard (Phase 3): a recording artifact must be resolved before
     // leaving the user/context it belongs to. Block sign-out and tell the user to
     // finish or discard first — never silently discard their audio.
     if (hasUnresolvedRecordingArtifact()) {
-      toast({
-        title: 'Finish your recording first',
-        description:
-          'Save & transcribe or discard your in-progress recording before signing out.',
-      })
+      stay('Finish your recording first', 'Save & transcribe or discard your in-progress recording before signing out.')
       return
     }
     // The session is shared by every tab: signing out here would stop another
     // tab's recording from uploading, so the same rule holds across tabs.
-    if (isRemoteRecordingBlocking(remoteRecording)) {
-      toast({
-        title: 'Finish your recording first',
-        description:
-          'A recording is in progress in another tab. Save & transcribe or discard it there before signing out.',
-      })
+    if (isRemoteRecordingBlocking(latestRemoteRecording.current)) {
+      stay(
+        'Finish your recording first',
+        'A recording is in progress in another tab. Save & transcribe or discard it there before signing out.',
+      )
       return
     }
     // Signing out would stop it partway, with no page left to say so. In
     // another tab nothing holds it: the queue stops, and the rest are kept.
     if (deleteQueue.getState().run) {
-      toast({
-        title: 'Transcripts are still being deleted',
-        description: 'Wait until that finishes, or stop it, before signing out.',
-      })
+      stay('Transcripts are still being deleted', 'Wait until that finishes, or stop it, before signing out.')
       return
     }
     // Changes the editor has not saved yet are saved first, while still signed in.
-    if (holdLeave(() => leave(everywhere))) return
+    if (holdLeave(() => leave(everywhere, othersAreOut))) return
     if (everywhere) {
       void signOutEverywhere()
       return
@@ -223,8 +223,8 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       return
     }
     dismiss()
-    // Asks again: a recording may have begun meanwhile.
-    leave(false)
+    // Asks again: a recording may have begun, or the account changed, meanwhile.
+    leave(false, true)
   }
 
   // SSR placeholder

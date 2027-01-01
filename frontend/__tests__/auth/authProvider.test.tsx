@@ -262,11 +262,11 @@ describe('AuthProvider', () => {
   test('signOut leaves the page with a form POST to /auth/sign-out, showing the page as it was', async () => {
     setAuthKitState({ user: workosUser('user_A') })
     mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
-    const submitted: Array<{ method: string; action: string }> = []
+    const submitted: Array<{ method: string; action: string; fields: unknown }> = []
     const submit = vi
       .spyOn(HTMLFormElement.prototype, 'submit')
       .mockImplementation(function (this: HTMLFormElement) {
-        submitted.push({ method: this.method, action: new URL(this.action).pathname })
+        submitted.push({ method: this.method, action: new URL(this.action).pathname, fields: Object.fromEntries(new FormData(this)) })
       })
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
     await waitFor(() => expect(result.current.userId).toBe('app-user-a'))
@@ -279,7 +279,8 @@ describe('AuthProvider', () => {
     })
     await act(async () => {})
 
-    expect(submitted).toEqual([{ method: 'post', action: '/auth/sign-out' }])
+    // It names its account, so that the server signs out nobody else.
+    expect(submitted).toEqual([{ method: 'post', action: '/auth/sign-out', fields: { account: 'app-user-a' } }])
     // No signed-out flash while the browser leaves: the page keeps its user.
     expect(result.current.userId).toBe('app-user-a')
     expect(result.current.ready).toBe(true)
