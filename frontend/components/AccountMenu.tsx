@@ -29,8 +29,9 @@ interface AccountMenuProps {
   buttonRef?: React.Ref<HTMLButtonElement>
 }
 
-// Whole characters: cut by length, an emoji would be halved.
-const firstOf = (text: string, count: number) => Array.from(text).slice(0, count).join('')
+// Characters as people see them: an emoji can be several joined together.
+const firstOf = (text: string, count: number) =>
+  Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment).slice(0, count).join('')
 
 // Derive up-to-two-letter initials, falling back to '?' when there is no user yet.
 function getUserInitials(user: AppUser | null): string {

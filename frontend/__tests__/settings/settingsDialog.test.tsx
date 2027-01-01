@@ -362,6 +362,15 @@ describe('Settings', () => {
     expect(within(dialog()).getByRole('button', { name: 'Change name' })).toHaveFocus()
   })
 
+  it('gives the focus back to Change name in Safari, which gives a clicked button none', async () => {
+    render(<Page />)
+    const change = within(dialog()).getByRole('button', { name: 'Change name' })
+    act(() => dialog().focus())
+    fireEvent.click(change)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Change name' })).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(change).toHaveFocus())
+  })
+
   it('says which accounts are connected, with nothing to press', async () => {
     account.fetchAccountAccess.mockResolvedValue({ connected: ['google'], devices: [] })
     render(<Page />)

@@ -77,7 +77,16 @@ function NameRow() {
     <Row id="name">
       <div className="flex min-w-0 items-center gap-4">
         <span className={VALUE}>{user ? user.name ?? 'No name set' : '…'}</span>
-        <Button aria-label="Change name" disabled={!user || !userId} onClick={() => setChanging(true)} className="shrink-0">
+        <Button
+          aria-label="Change name"
+          disabled={!user || !userId}
+          onClick={(event) => {
+            // Safari doesn't, and the dialog gives the focus back to what had it.
+            event.currentTarget.focus()
+            setChanging(true)
+          }}
+          className="shrink-0"
+        >
           Change
         </Button>
       </div>

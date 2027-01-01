@@ -150,7 +150,7 @@ describe('Sidebar', () => {
     expect(within(trigger).getByText('AL')).toBeInTheDocument()
   })
 
-  it.each([['😀🎉🌱', '😀🎉'], ['A😀B', 'A😀'], ['😀 Vale', '😀V'], ['Ada King Lovelace', 'AL'], ['Ada', 'AD']])(
+  it.each([['😀🎉🌱', '😀🎉'], ['A😀B', 'A😀'], ['😀 Vale', '😀V'], ['👨‍👩‍👧 Vale', '👨‍👩‍👧V'], ['👍🏽🇬🇧❤️', '👍🏽🇬🇧'], ['Ada King Lovelace', 'AL'], ['Ada', 'AD']])(
     'shows %s as %s in the avatar', async (name, initials) => {
       setTestAuth({ userId: 'user-a', ready: true, user: testUser({ name }) })
       await renderSidebar()
