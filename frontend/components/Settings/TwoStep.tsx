@@ -183,14 +183,18 @@ export function TwoStepRow({ access, failed, onRetry, onChanged, onUnsure }: Acc
     setShowing((was) => ({ ...was, open: false }))
   }
 
-  const failedWith = (error: unknown) => {
+  /** `scanned`: this set-up's entry may be in their app by now, and is of no use. */
+  const failedWith = (error: unknown, scanned: boolean) => {
     const problem = error instanceof TwoStepError ? error.problem : null
     if (problem === null || problem === 'ALREADY_ON') onUnsure()
     if (problem !== 'ALREADY_ON') return
     close()
     toast({
       title: 'Two-step verification was already turned on',
-      description: 'It was done in another tab or on another device. If you just added Olivetti to your app, delete that new entry.',
+      // Before a new QR code there is no such entry. The one they have may be the one that works.
+      description: scanned
+        ? 'It was done in another tab or on another device. If you just added Olivetti to your app, delete that new entry.'
+        : 'Keep Olivetti in your authenticator app: you need its codes to sign in.',
     })
   }
 
@@ -203,7 +207,7 @@ export function TwoStepRow({ access, failed, onRetry, onChanged, onUnsure }: Acc
       if (mine === asked.current) setSetup(got)
     } catch (error) {
       if (mine !== asked.current) return
-      if (error instanceof TwoStepError && error.problem === 'ALREADY_ON') failedWith(error)
+      if (error instanceof TwoStepError && error.problem === 'ALREADY_ON') failedWith(error, false)
       else setSetup('failed')
     }
   }
@@ -227,7 +231,7 @@ export function TwoStepRow({ access, failed, onRetry, onChanged, onUnsure }: Acc
       close()
       return null
     } catch (error) {
-      failedWith(error)
+      failedWith(error, true)
       if (!(error instanceof TwoStepError)) {
         return refuse(`We couldn't confirm that it's ${panel}. Enter a new code to try again.`, 'form')
       }

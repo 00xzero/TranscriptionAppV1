@@ -140,6 +140,16 @@ describe('turning it on', () => {
     elsewhere.remove()
   })
 
+  it('another tab finished first: the entry just added is the one to delete', async () => {
+    await openCode()
+    confirm.mockRejectedValue(new TwoStepError('ALREADY_ON'))
+    read.mockResolvedValue(access(true))
+    await userEvent.keyboard('123456')
+    expect(await screen.findByText(/delete that new entry/)).toBeInTheDocument()
+    await closed()
+    expect(await screen.findByText('On')).toBeInTheDocument()
+  })
+
   it('what was wrong with a code is gone after going back', async () => {
     await openCode()
     confirm.mockRejectedValue(new TwoStepError('WRONG_CODE'))
@@ -202,6 +212,9 @@ describe('turning it on', () => {
     read.mockResolvedValue(access(true))
     await userEvent.click(screen.getByRole('button'))
     expect(await screen.findByText('Two-step verification was already turned on')).toBeInTheDocument()
+    // No new QR code was given, so the entry in their app may be the one that works.
+    expect(screen.getByText(/^Keep Olivetti in your authenticator app/)).toBeInTheDocument()
+    expect(screen.queryByText(/delete that new entry/)).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /two-step/ })).not.toBeInTheDocument()
     expect(await screen.findByText('On')).toBeInTheDocument()
   })
