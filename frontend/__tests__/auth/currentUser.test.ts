@@ -50,7 +50,7 @@ describe('getCurrentUser', () => {
 describe('provisionAppUser', () => {
   // A tiny app_users table with the real constraint: one row per WorkOS id.
   function fakeAdmin() {
-    const rows: Array<{ id: string; workos_user_id: string }> = []
+    const rows: Array<{ id: string; workos_user_id: string; deleting_at?: string }> = []
     let nextId = 0
     const upsert = vi.fn(
       async (row: { workos_user_id: string }, options: unknown) => {
@@ -67,7 +67,7 @@ describe('provisionAppUser', () => {
         eq: (_column: string, workosUserId: string) => ({
           single: async () => {
             const row = rows.find((candidate) => candidate.workos_user_id === workosUserId)
-            return row ? { data: { id: row.id }, error: null } : { data: null, error: { message: 'none' } }
+            return row ? { data: row, error: null } : { data: null, error: { message: 'none' } }
           },
         }),
       }),
@@ -78,9 +78,9 @@ describe('provisionAppUser', () => {
   test('creates a row on first sign-in, without overwriting on conflict', async () => {
     const { admin, rows, upsert } = fakeAdmin()
 
-    await expect(provisionAppUser(admin, 'user_01A')).resolves.toBe(
-      'app-user-1'
-    )
+    await expect(provisionAppUser(admin, 'user_01A')).resolves.toEqual({
+      id: 'app-user-1', deleting: false,
+    })
     expect(rows).toEqual([{ id: 'app-user-1', workos_user_id: 'user_01A' }])
     expect(upsert).toHaveBeenCalledWith(
       { workos_user_id: 'user_01A' },
@@ -94,8 +94,17 @@ describe('provisionAppUser', () => {
     const first = await provisionAppUser(admin, 'user_01A')
     const again = await provisionAppUser(admin, 'user_01A')
 
-    expect(again).toBe(first)
+    expect(again).toEqual(first)
     expect(rows).toHaveLength(1)
+  })
+
+  test('says when the account is being deleted, and leaves it so', async () => {
+    const { admin, rows } = fakeAdmin()
+    await provisionAppUser(admin, 'user_01A')
+    Object.assign(rows[0], { deleting_at: '2027-01-01T00:00:00Z' })
+
+    await expect(provisionAppUser(admin, 'user_01A')).resolves.toEqual({ id: 'app-user-1', deleting: true })
+    expect(rows).toEqual([expect.objectContaining({ deleting_at: '2027-01-01T00:00:00Z' })])
   })
 
   test('two sign-ins at once resolve to one id', async () => {
@@ -106,7 +115,7 @@ describe('provisionAppUser', () => {
       provisionAppUser(admin, 'user_01A'),
     ])
 
-    expect(new Set(ids).size).toBe(1)
+    expect(new Set(ids.map(({ id }) => id)).size).toBe(1)
     expect(rows).toHaveLength(1)
   })
 

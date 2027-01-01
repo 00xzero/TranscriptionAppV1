@@ -56,7 +56,7 @@ describe('completeSignIn', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockJar.clear()
-    ;(provisionAppUser as Mock).mockResolvedValue('app-user-a')
+    ;(provisionAppUser as Mock).mockResolvedValue({ id: 'app-user-a', deleting: false })
   })
 
   test('says which account the session is now, in a cookie every tab can read', async () => {
@@ -68,17 +68,25 @@ describe('completeSignIn', () => {
     })
   })
 
+  test('an account that is being deleted gets no session', async () => {
+    ;(provisionAppUser as Mock).mockResolvedValue({ id: 'app-user-a', deleting: true })
+
+    await expect(completeSignIn(NORMAL, '/')).resolves.toEqual({ error: 'account_deleted' })
+    expect(save).not.toHaveBeenCalled()
+    expect(mockJar.names()).toEqual([])
+  })
+
   test('a session that could not be saved names no account', async () => {
     save.mockRejectedValueOnce(new Error('cookie too large'))
 
-    await expect(completeSignIn(NORMAL, '/')).resolves.toBeNull()
+    await expect(completeSignIn(NORMAL, '/')).resolves.toEqual({ error: 'not_finished' })
     expect(mockJar.names()).toEqual([])
   })
 
   test('saves only the session AuthKit keeps: no provider tokens, no extra fields', async () => {
-    await expect(completeSignIn(WITH_PROVIDER_TOKENS, '/projects')).resolves.toBe(
-      'http://localhost:3000/auth/finish?to=%2Fprojects'
-    )
+    await expect(completeSignIn(WITH_PROVIDER_TOKENS, '/projects')).resolves.toEqual({
+      url: 'http://localhost:3000/auth/finish?to=%2Fprojects',
+    })
 
     const saved = save.mock.calls[0][0]
     expect(Object.keys(saved).sort()).toEqual(['accessToken', 'authenticationMethod', 'impersonator', 'refreshToken', 'user'])
@@ -103,7 +111,7 @@ describe('completeSignIn', () => {
   })
 
   test('an answer without session tokens writes no session', async () => {
-    await expect(completeSignIn({ ...NORMAL, refreshToken: '' }, '/')).resolves.toBeNull()
+    await expect(completeSignIn({ ...NORMAL, refreshToken: '' }, '/')).resolves.toEqual({ error: 'not_finished' })
     expect(save).not.toHaveBeenCalled()
     expect(provisionAppUser).not.toHaveBeenCalled()
     expect(mockJar.names()).toEqual([])

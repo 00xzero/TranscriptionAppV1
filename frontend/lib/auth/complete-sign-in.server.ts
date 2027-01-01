@@ -2,6 +2,7 @@ import 'server-only'
 
 import { saveSession, type Session } from '@workos-inc/authkit-nextjs'
 import type { AuthenticationResponse } from '@workos-inc/node'
+import type { SignInError } from '@/contracts/auth'
 import { createAdminClient } from '@/infra/supabase/admin'
 import { markAccount } from './account-marker.server'
 import { finishUrl, redirectUri } from './origin.server'
@@ -20,33 +21,35 @@ const PROVISION_TRIES = 3
  * token), so giving up means the person signs in again.
  *
  * Returns the URL the browser loads next: /auth/finish, which checks the
- * cookie stuck before going on to `next`. Null when it could not finish.
+ * cookie stuck before going on to `next`. Or why it could not finish; an
+ * account that is being deleted gets no session.
  */
-export async function completeSignIn(auth: AuthenticationResponse, next: string): Promise<string | null> {
+export async function completeSignIn(auth: AuthenticationResponse, next: string): Promise<{ url: string } | { error: SignInError }> {
   const diagnose = authDiagnostics('sign-in-completion', PROVISION_TRIES)
   if (!auth.accessToken || !auth.refreshToken) {
     diagnose('failed', undefined, { stage: 'tokens', category: 'missing-tokens' })
-    return null
+    return { error: 'not_finished' }
   }
-  let userId: string | null = null
-  for (let tries = 1; tries <= PROVISION_TRIES && !userId; tries++) {
+  let person: Awaited<ReturnType<typeof provisionAppUser>> | null = null
+  for (let tries = 1; tries <= PROVISION_TRIES && !person; tries++) {
     try {
-      userId = await provisionAppUser(createAdminClient(), auth.user.id)
+      person = await provisionAppUser(createAdminClient(), auth.user.id)
     } catch (error) {
       diagnose('failed', error, { stage: 'provisioning' })
     }
   }
-  if (!userId) return null
+  if (!person) return { error: 'not_finished' }
   diagnose('recovered', undefined, { stage: 'provisioning' })
+  if (person.deleting) return { error: 'account_deleted' }
 
   try {
     await saveSession(sessionOf(auth), redirectUri ?? finishUrl('/'))
-    await markAccount(userId)
+    await markAccount(person.id)
   } catch (error) {
     diagnose('failed', error, { stage: 'save-session' })
-    return null
+    return { error: 'not_finished' }
   }
-  return finishUrl(next)
+  return { url: finishUrl(next) }
 }
 
 /**

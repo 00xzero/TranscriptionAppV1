@@ -1,0 +1,15 @@
+What a person sees: someone who signs in while the old account is being deleted is signed out.
+test: vitest run __tests__/recording/signOutGuard.test.tsx
+fails: leaves whoever signed in during the delete signed in
+
+diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
+--- a/components/Sidebar.tsx
++++ b/components/Sidebar.tsx
+@@ -248,7 +248,6 @@
+     await deleteAccount(user.email, userId)
+     forgetPreferences(userId)
+     // Someone else has signed in meanwhile: they stay signed in.
+-    if (hasStopped()) return
+     await signOut({ gone: 'deleted' })
+   }
+ 

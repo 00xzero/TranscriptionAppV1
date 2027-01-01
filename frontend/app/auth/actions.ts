@@ -57,8 +57,8 @@ async function withSignInLimit(run: () => Promise<AuthActionResult>): Promise<Au
 /** Where a WorkOS answer leads: finish signing in, a code step, or an error. */
 async function after(outcome: Authenticated, next: string, email: string): Promise<AuthActionResult> {
   if (outcome.kind === 'signed-in') {
-    const url = await completeSignIn(outcome.auth, next)
-    return url ? { kind: 'finish', url } : { kind: 'error', error: 'not_finished' }
+    const finish = await completeSignIn(outcome.auth, next)
+    return 'url' in finish ? { kind: 'finish', url: finish.url } : { kind: 'error', error: finish.error }
   }
   if (outcome.kind === 'challenge') {
     const shownEmail = outcome.attempt.email || email

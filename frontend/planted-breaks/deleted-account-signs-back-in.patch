@@ -1,0 +1,15 @@
+What a person sees: an account they have just deleted lets them back in, to an app that is broken and empty.
+test: vitest run __tests__/auth/completeSignIn.test.ts
+fails: an account that is being deleted gets no session
+
+diff --git a/lib/auth/complete-sign-in.server.ts b/lib/auth/complete-sign-in.server.ts
+--- a/lib/auth/complete-sign-in.server.ts
++++ b/lib/auth/complete-sign-in.server.ts
+@@ -40,7 +40,6 @@
+   }
+   if (!person) return { error: 'not_finished' }
+   diagnose('recovered', undefined, { stage: 'provisioning' })
+-  if (person.deleting) return { error: 'account_deleted' }
+ 
+   try {
+     await saveSession(sessionOf(auth), redirectUri ?? finishUrl('/'))

@@ -6,8 +6,8 @@ at: accountMenu(page)
 diff --git a/lib/auth/provision-app-user.server.ts b/lib/auth/provision-app-user.server.ts
 --- a/lib/auth/provision-app-user.server.ts
 +++ b/lib/auth/provision-app-user.server.ts
-@@ -17,9 +17,8 @@
- ): Promise<string> {
+@@ -19,9 +19,8 @@
+ ): Promise<{ id: string; deleting: boolean }> {
    const { error: insertError } = await admin
      .from('app_users')
 -    .upsert(

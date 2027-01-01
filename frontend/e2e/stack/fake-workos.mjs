@@ -17,6 +17,8 @@ export function fakeWorkos(privateJwk) {
   const pending = new Map()
   const oauthCodes = new Map()
   const resets = new Map()
+  /** Sessions of people who were deleted. */
+  const goneSessions = new Set()
 
   const byId = (id) => [...accounts.values()].find((account) => account.user.id === id)
 
@@ -136,7 +138,18 @@ export function fakeWorkos(privateJwk) {
       for (const part of ['first_name', 'last_name']) if (body[part] !== undefined) found.user[part] = body[part] || null
       return [200, found.user]
     }
+    if (person && !person[2] && method === 'DELETE') {
+      if (!found) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      if (found.sessions === 'down') return [503, { message: 'Service unavailable' }]
+      // Their sessions go too, and the address is free again.
+      for (const sid of found.signedIn.keys()) goneSessions.add(sid)
+      found.signedIn.clear()
+      accounts.delete(found.user.email)
+      return [200, null]
+    }
     if (path === '/user_management/sessions/logout') {
+      // A blank page, as WorkOS answers for someone it has deleted.
+      if (goneSessions.has(url.searchParams.get('session_id'))) return [200, null]
       for (const { signedIn } of accounts.values()) signedIn.delete(url.searchParams.get('session_id'))
       return { redirect: url.searchParams.get('return_to') }
     }

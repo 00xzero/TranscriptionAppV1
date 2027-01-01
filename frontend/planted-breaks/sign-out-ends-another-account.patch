@@ -5,9 +5,9 @@ fails: leaves someone who has signed in since signed in, and takes the page to t
 diff --git a/app/auth/sign-out/route.ts b/app/auth/sign-out/route.ts
 --- a/app/auth/sign-out/route.ts
 +++ b/app/auth/sign-out/route.ts
-@@ -33,7 +33,7 @@
-   if (request.headers.get('origin') !== origin) return new NextResponse(null, { status: 403 })
-   const account = (await request.formData()).get('account')
+@@ -37,7 +37,7 @@
+   const form = await request.formData()
+   const account = form.get('account')
    const mark = (await cookies()).get(ACCOUNT_MARKER_COOKIE)?.value ?? null
 -  if (typeof account === 'string' && accountChangeFromMarker(account, mark) === 'switched') {
 +  if (typeof account === 'string' && accountChangeFromMarker(account, mark) === 'no-account') {

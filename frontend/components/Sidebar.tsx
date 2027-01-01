@@ -7,7 +7,7 @@ import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
 import { isRemoteRecordingBlocking, useRemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
-import { signOutOtherDevices } from '@/lib/account/client'
+import { deleteAccount, signOutOtherDevices } from '@/lib/account/client'
 import { isAccountChangedError } from '@/lib/auth/account-boundary'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { toast } from '@/components/ui/toaster'
@@ -24,9 +24,11 @@ import {
   NavRowContent,
   type NavItem,
 } from '@/components/SidebarRow'
+import { DeleteAccountDialog } from '@/components/Settings/DeleteAccountDialog'
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { SIDEBAR_COLLAPSED_KEY } from '@/lib/constants'
 import { useTranscriptsData } from '@/lib/projects/ProjectsProvider'
+import { forgetPreferences } from '@/lib/settings/preferences'
 import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 import {
   DARK_MODE_MEDIA_QUERY,
@@ -112,6 +114,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   useEffect(() => { latestRemoteRecording.current = remoteRecording }, [remoteRecording])
   const [mounted, setMounted] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
   const accountButton = useRef<HTMLButtonElement>(null)
   // Gates transition classes so the first real-DOM paint (at the persisted
   // width) never animates in from the SSR placeholder width. Flipped a frame
@@ -166,34 +169,40 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     return () => mql.removeEventListener('change', handler)
   }, [theme, mounted, supportsSystemTheme])
 
-  const leave = (everywhere: boolean, othersAreOut = false) => {
+  /** Whether something under way must end before `doing`, having said so. */
+  const mustWait = (doing: string, othersAreOut = false): boolean => {
     // Another tab has signed in as someone else, or out: the session isn't this
     // page's to end. The page is covered, and says so itself.
-    if (hasStopped()) return
+    if (hasStopped()) return true
     const stay = (title: string, description: string) =>
       toast({ title, description: othersAreOut ? `Your other devices are signed out. ${description}` : description })
     // Auth-boundary guard (Phase 3): a recording artifact must be resolved before
-    // leaving the user/context it belongs to. Block sign-out and tell the user to
+    // leaving the user/context it belongs to. Block it and tell the user to
     // finish or discard first — never silently discard their audio.
     if (hasUnresolvedRecordingArtifact()) {
-      stay('Finish your recording first', 'Save & transcribe or discard your in-progress recording before signing out.')
-      return
+      stay('Finish your recording first', `Save & transcribe or discard your in-progress recording before ${doing}.`)
+      return true
     }
     // The session is shared by every tab: signing out here would stop another
     // tab's recording from uploading, so the same rule holds across tabs.
     if (isRemoteRecordingBlocking(latestRemoteRecording.current)) {
       stay(
         'Finish your recording first',
-        'A recording is in progress in another tab. Save & transcribe or discard it there before signing out.',
+        `A recording is in progress in another tab. Save & transcribe or discard it there before ${doing}.`,
       )
-      return
+      return true
     }
-    // Signing out would stop it partway, with no page left to say so. In
+    // Leaving would stop it partway, with no page left to say so. In
     // another tab nothing holds it: the queue stops, and the rest are kept.
     if (deleteQueue.getState().run) {
-      stay('Transcripts are still being deleted', 'Wait until that finishes, or stop it, before signing out.')
-      return
+      stay('Transcripts are still being deleted', `Wait until that finishes, or stop it, before ${doing}.`)
+      return true
     }
+    return false
+  }
+
+  const leave = (everywhere: boolean, othersAreOut = false) => {
+    if (mustWait('signing out', othersAreOut)) return
     // Changes the editor has not saved yet are saved first, while still signed in.
     if (holdLeave(() => leave(everywhere, othersAreOut))) return
     if (everywhere) {
@@ -225,6 +234,22 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     dismiss()
     // Asks again: a recording may have begun, or the account changed, meanwhile.
     leave(false, true)
+  }
+
+  const askToDeleteAccount = () => {
+    if (mustWait('deleting your account')) return
+    if (holdLeave(askToDeleteAccount)) return
+    setDeletingAccount(true)
+  }
+
+  const handleDeleteAccount = async () => {
+    // Asks again: a recording may have begun in another tab since.
+    if (!user || !userId || mustWait('deleting your account')) return
+    await deleteAccount(user.email, userId)
+    forgetPreferences(userId)
+    // Someone else has signed in meanwhile: they stay signed in.
+    if (hasStopped()) return
+    await signOut({ gone: 'deleted' })
   }
 
   // SSR placeholder
@@ -447,7 +472,16 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           supportsSystemTheme={supportsSystemTheme}
           onSetTheme={setThemePreference}
           onSignOutEverywhere={() => leave(true)}
+          onDeleteAccount={askToDeleteAccount}
         />
+        {user && (
+          <DeleteAccountDialog
+            open={deletingAccount}
+            onOpenChange={setDeletingAccount}
+            email={user.email}
+            onDelete={handleDeleteAccount}
+          />
+        )}
       </div>
     </nav>
   )

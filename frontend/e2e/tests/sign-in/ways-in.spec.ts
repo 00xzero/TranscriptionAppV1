@@ -36,6 +36,7 @@ async function signUp(page: Page) {
 }
 
 test('a new account is confirmed by the emailed code, and only the newest one', { tag: '@full' }, async ({ signedOut: page }) => {
+  await page.clock.install()
   const email = await signUp(page)
   const first = (await inbox(email)).code!
   await lateFrames(page)
@@ -43,7 +44,10 @@ test('a new account is confirmed by the emailed code, and only the newest one', 
   await enterCode(page, anotherCode(first))
   await expect(page.getByText("That code isn't right. Check the email and try again.")).toBeVisible()
 
-  await page.getByRole('button', { name: 'Send a new code' }).click()
+  // One was just sent, so another waits a minute.
+  await expect(page.getByRole('button', { name: /^Send a new code in/ })).toBeDisabled()
+  await page.clock.fastForward(60_000)
+  await page.getByRole('button', { name: 'Send a new code', exact: true }).click()
   await expect(page.getByText("We've sent a new code.")).toBeVisible()
   const second = (await inbox(email)).code!
   expect(second).not.toBe(first)

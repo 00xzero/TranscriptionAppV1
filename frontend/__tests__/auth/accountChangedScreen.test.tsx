@@ -171,7 +171,8 @@ describe('AccountChangedScreen', () => {
       cover()
       expect(screen.getByRole('alertdialog')).toHaveTextContent("We couldn't find your account")
       fireEvent.click(button())
-      expect(mockSignOut).toHaveBeenCalledTimes(1)
+      // Not by way of WorkOS, whose page is blank for someone it has deleted.
+      expect(mockSignOut.mock.calls).toEqual([[{ gone: 'missing' }]])
     })
 
     test('does not sign out an account another tab has signed in since', () => {

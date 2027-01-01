@@ -18,7 +18,8 @@ function one(value: string | string[] | undefined): string | undefined {
  * Signed-in visitors never reach it (proxy.ts sends them to the Library).
  *
  * `next` is where to go afterwards; `error` a message from the callback or
- * /auth/finish; `mode=sign-up` opens account creation; `attempt` reopens a
+ * /auth/finish; `notice=account_deleted` the goodbye after deleting an
+ * account, the only notice an address may ask for; `mode=sign-up` opens account creation; `attempt` reopens a
  * pending code step (after Google/Microsoft, or a refresh), read from that
  * attempt's own cookie.
  */
@@ -43,6 +44,7 @@ export default async function AuthPage({ searchParams }: { searchParams: SearchP
         clientId={process.env.WORKOS_CLIENT_ID}
         initialMode={one(params.mode) === 'sign-up' ? 'sign-up' : 'sign-in'}
         initialError={initialError}
+        initialNotice={one(params.notice) === 'account_deleted' ? 'account_deleted' : undefined}
         pendingCode={pendingCode}
       />
     </AuthFrame>

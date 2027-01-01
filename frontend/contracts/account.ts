@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { OAuthProviderSchema } from './auth'
+import { EmailSchema, OAuthProviderSchema } from './auth'
 import { TEXT_LIMITS } from './limits'
 
 // What Settings > Account reads and changes through /api/account.
@@ -11,6 +11,11 @@ const AccountNameSchema = z.string()
 
 /** POST /api/account/name, and its answer: the name as it was saved. */
 export const AccountNameBodySchema = z.object({ name: AccountNameSchema })
+
+/** POST /api/account/delete: the account's own email, typed to confirm. */
+export const AccountDeleteBodySchema = z.object({ email: EmailSchema })
+/** Its answer. */
+export const AccountDeletedSchema = z.object({ deleted: z.literal(true) })
 
 const SignedInDeviceSchema = z.object({
   /** Null when the browser said nothing we know. */

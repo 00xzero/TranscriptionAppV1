@@ -15,6 +15,7 @@ import type {
     WaveformRequestedData,
     FetchingEngineCallbackData,
     DeepgramCallbackData,
+    AccountDeleteRequestedData,
 } from '@/contracts/events'
 import {
     TranscriptionRequestedDataSchema,
@@ -25,6 +26,7 @@ import {
     WaveformRequestedDataSchema,
     FetchingEngineCallbackDataSchema,
     DeepgramCallbackDataSchema,
+    AccountDeleteRequestedDataSchema,
 } from '@/contracts/events'
 import type { FetchingEngineId } from '@/core/transcription/engines/types'
 
@@ -61,6 +63,10 @@ export const deepgramCallbackTrigger = eventType("deepgram/callback", {
     schema: DeepgramCallbackDataSchema,
 })
 
+export const accountDeleteRequestedTrigger = eventType("account/delete-requested", {
+    schema: AccountDeleteRequestedDataSchema,
+})
+
 export type TranscriptionEvents = {
     "transcription/requested": {
         data: TranscriptionRequestedData;
@@ -82,6 +88,9 @@ export type TranscriptionEvents = {
     };
     "deepgram/callback": {
         data: DeepgramCallbackData;
+    };
+    "account/delete-requested": {
+        data: AccountDeleteRequestedData;
     };
 } & {
     [Name in `${FetchingEngineId}/callback`]: {

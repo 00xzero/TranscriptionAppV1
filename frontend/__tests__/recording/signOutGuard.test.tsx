@@ -10,13 +10,16 @@ import { RemotePresenceProvider, type RemotePresenceStatus } from '@/lib/recordi
 import { mockSignOut, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
 import { holdDeletes } from '@/__tests__/helpers/deletes'
 import { deleteQueue } from '@/lib/transcripts/deleteQueue'
+import { preferencesKey } from '@/lib/settings/preferences'
 
 const pushMock = vi.fn()
 const refreshMock = vi.fn()
 const toastMock = vi.fn()
 const signOutOthers = vi.hoisted(() => vi.fn())
+const deleteAccount = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/account/client', () => ({
   signOutOtherDevices: signOutOthers,
+  deleteAccount,
   fetchAccountAccess: async () => ({ connected: [], devices: [] }),
   changeAccountName: vi.fn(),
 }))
@@ -86,6 +89,7 @@ describe('sign-out auth-boundary guard', () => {
     toastMock.mockReset().mockReturnValue(dismiss)
     dismiss.mockReset()
     signOutOthers.mockReset().mockResolvedValue(undefined)
+    deleteAccount.mockReset().mockResolvedValue(undefined)
   })
 
   test('predicate flags active, retryable, and recoverable artifacts', () => {
@@ -205,6 +209,74 @@ describe('sign-out auth-boundary guard', () => {
       })
       await renderAndSignOutEverywhere()
       await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1))
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('deleting the account', () => {
+    async function openDelete(remote: RemotePresenceStatus = { kind: 'none' }) {
+      const user = await openAccountMenu(remote)
+      await user.click(await screen.findByRole('menuitem', { name: 'Settings' }))
+      await user.click(await screen.findByRole('button', { name: 'Delete account' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      return user
+    }
+    const confirm = () => screen.getByRole('button', { name: 'Delete account' })
+
+    test('waits for the account\'s own email, then deletes it, forgets its settings and signs out', async () => {
+      localStorage.setItem(preferencesKey('u1'), '{}')
+      localStorage.setItem(preferencesKey('u2'), '{}')
+      const user = await openDelete()
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('0 transcripts and 0 projects')
+      expect(confirm()).toBeDisabled()
+      await user.type(screen.getByRole('textbox'), 'a@b.co')
+      expect(confirm()).toBeDisabled()
+      await user.clear(screen.getByRole('textbox'))
+      await user.type(screen.getByRole('textbox'), ' A@B.com')
+      await user.click(confirm())
+
+      await waitFor(() => expect(mockSignOut).toHaveBeenCalledWith({ gone: 'deleted' }))
+      expect(deleteAccount.mock.calls).toEqual([['a@b.com', 'u1']])
+      expect(localStorage.getItem(preferencesKey('u1'))).toBeNull()
+      expect(localStorage.getItem(preferencesKey('u2'))).toBe('{}')
+    })
+
+    test('says when it could not be confirmed, and stays signed in', async () => {
+      localStorage.setItem(preferencesKey('u1'), '{}')
+      deleteAccount.mockRejectedValue(new Error('Not confirmed.'))
+      const user = await openDelete()
+      await user.type(screen.getByRole('textbox'), 'a@b.com')
+      await user.click(confirm())
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not confirmed.')
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(localStorage.getItem(preferencesKey('u1'))).toBe('{}')
+    })
+
+    test('is not offered while another tab is recording', async () => {
+      await openDelete({ kind: 'lock-only' })
+      await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({
+        title: 'Finish your recording first', description: expect.stringContaining('before deleting your account'),
+      })))
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+
+    test('deletes nothing when a recording began in another tab since it asked', async () => {
+      const user = await openDelete()
+      await user.type(screen.getByRole('textbox'), 'a@b.com')
+      rerender(page({ kind: 'lock-only' }))
+      await user.click(confirm())
+      await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Finish your recording first' })))
+      expect(deleteAccount).not.toHaveBeenCalled()
+    })
+
+    test('leaves whoever signed in during the delete signed in', async () => {
+      deleteAccount.mockImplementation(async () => {
+        setTestAuth({ userId: 'u1', ready: true, user: testUser({ email: 'a@b.com' }), accountChange: 'switched' })
+      })
+      const user = await openDelete()
+      await user.type(screen.getByRole('textbox'), 'a@b.com')
+      await user.click(confirm())
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
       expect(mockSignOut).not.toHaveBeenCalled()
     })
   })

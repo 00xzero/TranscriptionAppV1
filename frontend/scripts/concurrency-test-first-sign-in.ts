@@ -31,7 +31,7 @@ async function main() {
       const signIns = await Promise.allSettled(Array.from({ length: TABS }, () => provisionAppUser(admin, person)))
       const ids = signIns.map((result) => {
         if (result.status === 'rejected') throw result.reason
-        return result.value
+        return result.value.id
       })
       assert.equal(new Set(ids).size, 1, 'the tabs were given different accounts')
       const { data, error } = await admin.from('app_users').select('id').eq('workos_user_id', person)

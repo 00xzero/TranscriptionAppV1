@@ -13,5 +13,5 @@ diff --git a/app/auth/callback/route.ts b/app/auth/callback/route.ts
 -    const finish = await completeSignIn(outcome.auth, attempt.next)
 +    const finish = await completeSignIn(outcome.auth, '/')
      return noStore(
-       NextResponse.redirect(finish ?? authUrl({ error: 'not_finished', next: attempt.next }, request))
+       NextResponse.redirect('url' in finish ? finish.url : authUrl({ error: finish.error, next: attempt.next }, request))
      )

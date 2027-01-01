@@ -5,7 +5,7 @@ fails: keeps a recording that began in another tab meanwhile
 diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
 --- a/components/Sidebar.tsx
 +++ b/components/Sidebar.tsx
-@@ -181,7 +181,7 @@
+@@ -185,7 +185,7 @@
      }
      // The session is shared by every tab: signing out here would stop another
      // tab's recording from uploading, so the same rule holds across tabs.
@@ -13,4 +13,4 @@ diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
 +    if (isRemoteRecordingBlocking(remoteRecording)) {
        stay(
          'Finish your recording first',
-         'A recording is in progress in another tab. Save & transcribe or discard it there before signing out.',
+         `A recording is in progress in another tab. Save & transcribe or discard it there before ${doing}.`,
