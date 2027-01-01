@@ -1,0 +1,16 @@
+What a person sees: someone signed in on very many devices is told they are all signed out, and some are not.
+test: vitest run __tests__/account/accountRoutes.test.ts
+fails: ends every session but this one, however many there are
+
+diff --git a/lib/account/account.server.ts b/lib/account/account.server.ts
+--- a/lib/account/account.server.ts
++++ b/lib/account/account.server.ts
+@@ -22,7 +22,7 @@
+ 
+ async function activeSessions(workosUserId: string) {
+   // Never with a limit: the SDK would then stop after the first page.
+-  const sessions = await (await userManagement().listSessions(workosUserId)).autoPagination()
++  const sessions = await (await userManagement().listSessions(workosUserId, { limit: 100 })).autoPagination()
+   return sessions.filter(({ status }) => status === 'active')
+ }
+ 

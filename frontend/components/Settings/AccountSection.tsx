@@ -2,8 +2,13 @@
 
 import { useState } from 'react'
 import { requestPasswordReset } from '@/app/auth/actions'
+import { NameDialog } from '@/components/NameDialog'
 import { Button } from '@/components/ui/button'
+import { TEXT_LIMITS } from '@/contracts/limits'
+import { changeAccountName } from '@/lib/account/client'
+import { useAccountAccess } from '@/lib/account/useAccountAccess'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { ConnectedAccounts, Devices } from './AccountAccess'
 import { Group, Hint, Row } from './parts'
 
 function PasswordRow({ email }: { email: string | null }) {
@@ -41,15 +46,46 @@ function PasswordRow({ email }: { email: string | null }) {
   )
 }
 
-export function AccountSection({ onSignOut }: { onSignOut: () => void }) {
-  const { user } = useAuth()
-  const value = (text: string) => <span className="min-w-0 text-sm text-muted wrap-anywhere">{text}</span>
+const VALUE = 'min-w-0 text-sm text-muted wrap-anywhere'
+
+function NameRow() {
+  const { user, userId, showName } = useAuth()
+  const [changing, setChanging] = useState(false)
+  return (
+    <Row id="name">
+      <div className="flex min-w-0 items-center gap-4">
+        <span className={VALUE}>{user ? user.name ?? 'No name set' : '…'}</span>
+        <Button aria-label="Change name" disabled={!user || !userId} onClick={() => setChanging(true)} className="shrink-0">
+          Change
+        </Button>
+      </div>
+      <NameDialog
+        open={changing}
+        onOpenChange={setChanging}
+        title="Change name"
+        description="This is how you appear in the app."
+        label="Name"
+        initialName={user?.name ?? ''}
+        maxLength={TEXT_LIMITS.accountName}
+        errorText={() => "Couldn't change your name. Try again."}
+        submitLabel={() => 'Save'}
+        pendingLabel="Saving…"
+        onSubmit={async (name) => {
+          if (userId) showName(await changeAccountName(name, userId))
+        }}
+      />
+    </Row>
+  )
+}
+
+export function AccountSection({ onSignOutEverywhere }: { onSignOutEverywhere: () => void }) {
+  const { user, userId } = useAuth()
+  const { access, failed, load } = useAccountAccess(Boolean(userId))
   return (
     <>
       <Group title="Profile">
-        <Row id="name">{value(user ? user.name ?? 'No name set' : '…')}</Row>
-        <Row id="changeName" hint="You can't change your name here yet." />
-        <Row id="email">{value(user?.email ?? '…')}</Row>
+        <NameRow />
+        <Row id="email"><span className={VALUE}>{user?.email ?? '…'}</span></Row>
         <Row
           id="changeEmail"
           hint="You can't change your email here yet. We'll send a code to the new address to check it's yours."
@@ -57,23 +93,17 @@ export function AccountSection({ onSignOut }: { onSignOut: () => void }) {
       </Group>
       <Group title="Signing in">
         <PasswordRow email={user?.email ?? null} />
-        <Row
-          id="connectedAccounts"
-          hint="You'll be able to see whether you can also sign in to this account with Google or Microsoft."
-        />
+        <ConnectedAccounts access={access} failed={failed} onRetry={load} />
         <Row
           id="twoStep"
           hint="Setup and status aren't available here yet. You'll be able to use a code from an authenticator app when signing in."
         />
       </Group>
       <Group title="Where you're signed in">
-        <Row id="thisBrowser" hint="Every Olivetti tab in it is signed out together.">
-          <Button onClick={onSignOut} className="shrink-0">Sign out</Button>
+        <Devices access={access} failed={failed} onRetry={load} />
+        <Row id="signOutEverywhere" hint="Signs out every device, including this one. The others can take up to five minutes.">
+          <Button onClick={onSignOutEverywhere} disabled={!userId} className="shrink-0">Sign out everywhere</Button>
         </Row>
-        <Row
-          id="otherSessions"
-          hint="You'll be able to see where else you're signed in, and sign out of one of them or everywhere, including here."
-        />
       </Group>
       <Group>
         <Row

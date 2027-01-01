@@ -14,14 +14,21 @@ A row marked `comingSoon` in `sections.ts` is a placeholder: `Row` shows "Coming
 
 | Placeholder | What it needs first |
 | --- | --- |
-| Change name | A route that updates the name at WorkOS |
 | Change email address | Two calls to WorkOS (`/email_change/send`, `/email_change/confirm`), which the installed SDK doesn't have. WorkOS unlinks a Google or Microsoft sign-in whose email no longer matches, so warn first: using it again would open a new, empty account |
-| Connected accounts | A route that reads `getUserIdentities`. It can only show them: WorkOS links Google and Microsoft itself, by email, and has no documented call to link one with another email or to unlink one |
 | Two-step verification | Sign-in that asks for the code. Today an account with it on can't sign in (`UNSUPPORTED` in `lib/auth/sign-in.server.ts`), so never offer the set-up alone |
-| Other sessions | Routes that list and end WorkOS sessions |
 | Delete account | A delete that covers files, engine copies, rows and the WorkOS account, and can be repeated |
 | Notifications | A choice of how to tell people, and something to send with |
 | Export your data | A background job that builds the download |
+
+## The account
+
+WorkOS keeps the name, the linked sign-ins and the sessions, and we hold no copy. Settings reads and changes them through `/api/account/*`, which all go through `forAccount` (`lib/account/request.server.ts`); the WorkOS calls are in `lib/account/account.server.ts`. WorkOS failing is a 502, never a 401.
+
+- **Name.** WorkOS keeps a first and a last name, so the first word is one and the rest the other. Its separate `name` field is not used: setting it leaves those two as they were. The session cookie holds a copy of the person, so the route renews the session after saving; the page shows the new name itself (`showName`), since AuthKit learns it only at its next renewal. Another open tab shows the old one until it is reloaded.
+- **Connected accounts** can only be shown. WorkOS links Google and Microsoft itself, by email, when someone signs in with one, and has no documented call to link or unlink. So nothing there may look pressable. Whether an account has a password can't be read at all.
+- **Devices** are WorkOS's active sessions, named from their user agent (`core/account/device.ts`). WorkOS doesn't say when one was last used. Every sign-in is one, so a browser can be listed more than once. Their ids stay on the server.
+- **Sign out everywhere** ends the other sessions first and this one last, through the sidebar's usual sign-out and its guards (a recording, a delete, unsaved text). If any other is left, this browser stays signed in to say so. An ended session's token works until it runs out, up to five minutes, and then the page there covers itself as for any session that is over (`sign-in.md`).
+- List sessions without a `limit`: given one, the SDK's `autoPagination` stops after the first page.
 
 ## What is saved, and where
 

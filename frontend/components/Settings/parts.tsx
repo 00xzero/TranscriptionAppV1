@@ -6,9 +6,12 @@ import { settingEntry, type SettingId } from './sections'
 export const rowId = (id: SettingId) => `setting-${id}`
 export const rowLabelId = (id: SettingId) => `setting-${id}-label`
 
+/** A small word about the thing beside it. */
+export const TAG = 'shrink-0 rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted'
+
 export function ComingSoon({ id }: { id?: string }) {
   return (
-    <span id={id} className="shrink-0 rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted">
+    <span id={id} className={TAG}>
       Coming soon
     </span>
   )

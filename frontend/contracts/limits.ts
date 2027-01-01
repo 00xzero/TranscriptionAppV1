@@ -13,7 +13,7 @@
  * changing it needs a migration too; person names use the same limit.
  * organisationName is enforced by organisations_name_valid and the directory
  * functions, tagName by tags_name_valid and the tag functions. transcriptTitle
- * is app-only.
+ * and accountName are app-only.
  */
 export const TEXT_LIMITS = {
   projectName: 80,
@@ -21,6 +21,7 @@ export const TEXT_LIMITS = {
   speakerName: 50,
   organisationName: 50,
   tagName: 50,
+  accountName: 80,
 } as const
 
 /**

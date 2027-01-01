@@ -56,6 +56,10 @@ export const mockWorkOS = {
     sendVerificationEmail: vi.fn(),
     createPasswordReset: vi.fn(),
     resetPassword: vi.fn(),
+    updateUser: vi.fn(),
+    getUserIdentities: vi.fn(),
+    listSessions: vi.fn(),
+    revokeSession: vi.fn(),
     getAuthorizationUrl: vi.fn(
       (options: { provider: string; state: string; codeChallenge: string }) =>
         `https://api.workos.test/authorize?provider=${options.provider}&state=${options.state}&code_challenge=${options.codeChallenge}`

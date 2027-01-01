@@ -75,6 +75,8 @@ export interface AuthContextValue extends AuthIdentity {
    * is replaced, and the promise never settles; callers do nothing after it.
    */
   signOut: () => Promise<void>
+  /** Shows a name that has just been saved. AuthKit learns it at its next renewal. */
+  showName: (name: string) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -493,6 +495,10 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     return new Promise<void>(() => {})
   }, [])
 
+  const showName = useCallback((name: string) => {
+    setAccount((current) => current && { ...current, name })
+  }, [])
+
   const email = account?.email ?? ''
   const name = account?.name ?? null
   const value = useMemo<AuthContextValue>(
@@ -503,8 +509,9 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       accountChange,
       hasStopped,
       signOut,
+      showName,
     }),
-    [account, userId, ready, email, name, accountChange, hasStopped, signOut]
+    [account, userId, ready, email, name, accountChange, hasStopped, signOut, showName]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

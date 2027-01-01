@@ -7,6 +7,8 @@ import { GuardedLink } from '@/lib/recording/guardedNavigation'
 import { holdLeave } from '@/lib/editor/leaveGuard'
 import { hasUnresolvedRecordingArtifact } from '@/lib/recording/session'
 import { isRemoteRecordingBlocking, useRemotePresenceStatus } from '@/lib/recording/RemotePresenceContext'
+import { signOutOtherDevices } from '@/lib/account/client'
+import { isAccountChangedError } from '@/lib/auth/account-boundary'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { toast } from '@/components/ui/toaster'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
@@ -102,7 +104,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false)
   const [theme, setTheme] = useState<AppTheme>('light')
   const [supportsSystemTheme, setSupportsSystemTheme] = useState(false)
-  const { user, signOut } = useAuth()
+  const { user, userId, signOut } = useAuth()
   const { transcripts, transcriptsLoading, transcriptError } = useTranscriptsData()
   const remoteRecording = useRemotePresenceStatus()
   const [mounted, setMounted] = useState(false)
@@ -161,7 +163,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
     return () => mql.removeEventListener('change', handler)
   }, [theme, mounted, supportsSystemTheme])
 
-  const handleSignOut = () => {
+  const leave = (everywhere: boolean) => {
     // Auth-boundary guard (Phase 3): a recording artifact must be resolved before
     // leaving the user/context it belongs to. Block sign-out and tell the user to
     // finish or discard first — never silently discard their audio.
@@ -193,9 +195,36 @@ export default function Sidebar({ className = '' }: SidebarProps) {
       return
     }
     // Changes the editor has not saved yet are saved first, while still signed in.
-    if (holdLeave(() => { void handleSignOut() })) return
+    if (holdLeave(() => leave(everywhere))) return
+    if (everywhere) {
+      void signOutEverywhere()
+      return
+    }
     // Leaves the page: sign-out ends the session and lands on the sign-in page.
     void signOut()
+  }
+  const handleSignOut = () => leave(false)
+
+  /** The other devices first: this one must stay signed in to say that it didn't work. */
+  const signOutEverywhere = async () => {
+    if (!userId) return
+    const dismiss = toast({ title: 'Signing out everywhere…', durationMs: Infinity })
+    try {
+      await signOutOtherDevices(userId)
+    } catch (error) {
+      dismiss()
+      // The page is being covered, and says why itself.
+      if (isAccountChangedError(error)) return
+      toast({
+        title: "Couldn't sign out everywhere",
+        description: "You're still signed in here, and may be on other devices. Try again.",
+        variant: 'error',
+      })
+      return
+    }
+    dismiss()
+    // Asks again: a recording may have begun meanwhile.
+    leave(false)
   }
 
   // SSR placeholder
@@ -417,7 +446,7 @@ export default function Sidebar({ className = '' }: SidebarProps) {
           theme={theme}
           supportsSystemTheme={supportsSystemTheme}
           onSetTheme={setThemePreference}
-          onSignOut={handleSignOut}
+          onSignOutEverywhere={() => leave(true)}
         />
       </div>
     </nav>
