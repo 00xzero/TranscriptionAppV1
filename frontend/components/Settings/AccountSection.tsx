@@ -1,47 +1,69 @@
 'use client'
 
 import { useState } from 'react'
-import { requestPasswordReset } from '@/app/auth/actions'
 import { NameDialog } from '@/components/NameDialog'
+import { BusyLabel } from '@/components/ui/busy-label'
 import { Button } from '@/components/ui/button'
 import { TEXT_LIMITS } from '@/contracts/limits'
 import { changeAccountName } from '@/lib/account/client'
 import { useAccountAccess } from '@/lib/account/useAccountAccess'
+import type { PasswordReset, ResetAnswer } from '@/lib/account/usePasswordReset'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { useSecondsUntil } from '@/lib/clock'
 import { ConnectedAccounts, Devices } from './AccountAccess'
-import { Group, Hint, Row } from './parts'
+import { Group, Row } from './parts'
 
-function PasswordRow({ email }: { email: string | null }) {
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
-
-  const request = async () => {
-    if (!email) return
-    setState('sending')
-    const form = new FormData()
-    form.set('email', email)
-    try {
-      const answer = await requestPasswordReset({ kind: 'idle' }, form)
-      setState(answer.kind === 'notice' ? 'sent' : 'failed')
-    } catch {
-      setState('failed')
-    }
+function resetText(answer: ResetAnswer, email: string | null) {
+  if (answer === 'failed') return <span className="text-foreground">We couldn&apos;t request a link. Try again.</span>
+  // Whether the account has a password is not known here, so nothing is promised.
+  if (answer === 'sent') {
+    return (
+      <>
+        A link may arrive at <span className="text-foreground wrap-anywhere">{email}</span> shortly. If it doesn&apos;t, send it again.
+      </>
+    )
   }
+  return 'If you use an Olivetti password, you can request a link to change it. Change a Google or Microsoft password in that account.'
+}
+
+function ResetButton({ email, reset }: { email: string | null; reset: PasswordReset }) {
+  const wait = useSecondsUntil(reset.againAt)
+  const again = wait > 0 ? `Send again in ${wait}s` : 'Send again'
+  return (
+    <Button
+      onClick={() => { if (email) void reset.request(email) }}
+      disabled={!email || reset.sending || wait > 0}
+      aria-busy={reset.sending}
+      // As wide as its longest words, so it stays put while it counts.
+      className="min-w-40 shrink-0 tabular-nums"
+    >
+      <BusyLabel busy={reset.sending}>{reset.answer === 'sent' ? again : 'Request reset link'}</BusyLabel>
+    </Button>
+  )
+}
+
+function PasswordRow({ email, reset }: { email: string | null; reset: PasswordReset }) {
+  // What was said before, to fade out. Nothing when the page opens on an answer.
+  const [{ answer, before }, setSaid] = useState<{ answer: ResetAnswer; before?: ResetAnswer }>({ answer: reset.answer })
+  if (answer !== reset.answer) setSaid({ answer: reset.answer, before: answer })
 
   return (
     <Row
       id="password"
-      hint="If you use an Olivetti password, you can request a link to change it. Change a Google or Microsoft password in that account."
-      below={
-        // Whether the account has a password is not known here, so nothing is promised.
-        <p role="status" className="text-[13px] text-foreground empty:hidden">
-          {state === 'sent' && `A link may arrive at ${email} shortly. If it doesn't, try again in a few minutes.`}
-          {state === 'failed' && "We couldn't request a link. Try again."}
-        </p>
+      // The answer takes the description's place: one fades out, then the other in, both in
+      // one grid cell so the row stays as tall as the longer.
+      hint={
+        <span role="status" className="grid *:[grid-area:1/1]">
+          {before && (
+            <span key={before} aria-hidden="true" className="pointer-events-none select-none animate-[fadeOut_150ms_ease-in_forwards]">
+              {resetText(before, email)}
+            </span>
+          )}
+          <span key={answer} className={before && 'animate-[slideUp_300ms_ease-out_150ms_backwards]'}>{resetText(answer, email)}</span>
+        </span>
       }
     >
-      <Button onClick={() => { void request() }} disabled={!email || state === 'sending'} className="shrink-0">
-        {state === 'sending' ? 'Requesting…' : 'Request reset link'}
-      </Button>
+      <ResetButton email={email} reset={reset} />
     </Row>
   )
 }
@@ -78,7 +100,7 @@ function NameRow() {
   )
 }
 
-export function AccountSection({ onSignOutEverywhere }: { onSignOutEverywhere: () => void }) {
+export function AccountSection({ passwordReset, onSignOutEverywhere }: { passwordReset: PasswordReset; onSignOutEverywhere: () => void }) {
   const { user, userId } = useAuth()
   const { access, failed, load } = useAccountAccess(Boolean(userId))
   return (
@@ -92,7 +114,7 @@ export function AccountSection({ onSignOutEverywhere }: { onSignOutEverywhere: (
         />
       </Group>
       <Group title="Signing in">
-        <PasswordRow email={user?.email ?? null} />
+        <PasswordRow email={user?.email ?? null} reset={passwordReset} />
         <ConnectedAccounts access={access} failed={failed} onRetry={load} />
         <Row
           id="twoStep"
@@ -110,7 +132,6 @@ export function AccountSection({ onSignOutEverywhere }: { onSignOutEverywhere: (
           id="deleteAccount"
           hint="You can't delete your account here yet. It will remove your transcripts, saved audio and people."
         />
-        <Hint className="pt-3">You can delete single transcripts in Library.</Hint>
       </Group>
     </>
   )

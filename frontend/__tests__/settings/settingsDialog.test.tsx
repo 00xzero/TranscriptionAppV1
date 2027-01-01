@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRef, useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -279,18 +279,64 @@ describe('Settings', () => {
     expect(within(dialog()).getByRole('textbox')).toBeDisabled()
   })
 
-  it('asks for a reset link for the signed-in email, and promises nothing', async () => {
-    render(<Page />)
-    resetLink.mockResolvedValueOnce({ kind: 'notice', notice: 'reset_sent' })
-    const button = within(dialog()).getByRole('button', { name: 'Request reset link' })
-    await userEvent.click(button)
-    expect(resetLink.mock.calls[0][1].get('email')).toBe('me@example.test')
-    expect(await within(dialog()).findByText(/A link may arrive at me@example.test shortly/)).toBeVisible()
+  describe('the reset link', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    const password = () => within(dialog()).getByRole('group', { name: 'Password' })
+    const button = () => within(password()).getByRole('button')
+    const SENT = "A link may arrive at me@example.test shortly. If it doesn't, send it again."
 
-    resetLink.mockRejectedValueOnce(new Error('offline'))
-    await userEvent.click(button)
-    expect(await within(dialog()).findByText("We couldn't request a link. Try again.")).toBeVisible()
-    expect(button).toBeEnabled()
+    it('goes to the signed-in email, is seen to be working, and promises nothing', async () => {
+      render(<Page />)
+      resetLink.mockResolvedValueOnce({ kind: 'notice', notice: 'reset_sent' })
+      expect(button()).toHaveAccessibleName('Request reset link')
+      fireEvent.click(button())
+      expect(resetLink.mock.calls[0][1].get('email')).toBe('me@example.test')
+      // The answer is already here.
+      await pass(1400)
+      expect(button()).toBeDisabled()
+      expect(password()).toHaveAccessibleDescription(/^If you use an Olivetti password/)
+      await pass(200)
+      expect(password()).toHaveAccessibleDescription(SENT)
+    })
+
+    it('can be sent again after a minute, which closing Settings does not shorten', async () => {
+      render(<Page />)
+      resetLink.mockResolvedValue({ kind: 'notice', notice: 'reset_sent' })
+      fireEvent.click(button())
+      await pass(1500)
+      expect(button()).toHaveAccessibleName('Send again in 60s')
+      await pass(20_000)
+      expect(button()).toHaveAccessibleName('Send again in 40s')
+      expect(button()).toBeDisabled()
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+      await pass(10_000)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+      expect(button()).toHaveAccessibleName('Send again in 30s')
+      expect(password()).toHaveAccessibleDescription(SENT)
+
+      await pass(29_000)
+      expect(button()).toBeDisabled()
+      await pass(1_250)
+      expect(button()).toHaveAccessibleName('Send again')
+      fireEvent.click(button())
+      await pass(1500)
+      expect(resetLink).toHaveBeenCalledTimes(2)
+      expect(button()).toHaveAccessibleName('Send again in 60s')
+    })
+
+    it('can be tried again at once when it could not be asked for', async () => {
+      render(<Page />)
+      resetLink.mockRejectedValueOnce(new Error('offline'))
+      fireEvent.click(button())
+      await pass(1500)
+      expect(password()).toHaveAccessibleDescription("We couldn't request a link. Try again.")
+      expect(button()).toHaveAccessibleName('Request reset link')
+      expect(button()).toBeEnabled()
+    })
   })
 
   it('changes the name, and shows it only once it is saved', async () => {

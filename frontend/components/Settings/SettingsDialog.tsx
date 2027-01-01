@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
 import { Search } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { usePasswordReset, type PasswordReset } from '@/lib/account/usePasswordReset'
 import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { cn } from '@/lib/utils'
 import { AccountSection } from './AccountSection'
@@ -33,6 +34,7 @@ interface SettingsDialogProps extends ThemeControl {
 
 export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEverywhere, ...theme }: SettingsDialogProps) {
   const signingOut = useRef(false)
+  const passwordReset = usePasswordReset()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -49,6 +51,7 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEve
       >
         <Settings
           theme={theme}
+          passwordReset={passwordReset}
           onSignOutEverywhere={() => {
             signingOut.current = true
             onOpenChange(false)
@@ -60,7 +63,11 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEve
 }
 
 /** Mounted with the dialog, so it always opens on Account. */
-function Settings({ theme, onSignOutEverywhere }: { theme: ThemeControl; onSignOutEverywhere: () => void }) {
+function Settings({ theme, passwordReset, onSignOutEverywhere }: {
+  theme: ThemeControl
+  passwordReset: PasswordReset
+  onSignOutEverywhere: () => void
+}) {
   const [section, setSection] = useState<SectionId>('account')
   const [query, setQuery] = useState('')
   /** The row to go to once its section is drawn. A new object each time, so the same row can be asked for twice. */
@@ -186,7 +193,7 @@ function Settings({ theme, onSignOutEverywhere }: { theme: ThemeControl; onSignO
             </p>
           )}
           <div ref={body} role="region" aria-label={sectionLabel(section)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 md:px-8 md:py-6">
-            {section === 'account' && <AccountSection onSignOutEverywhere={onSignOutEverywhere} />}
+            {section === 'account' && <AccountSection passwordReset={passwordReset} onSignOutEverywhere={onSignOutEverywhere} />}
             {section === 'appearance' && <AppearanceSection {...theme} settings={settings} />}
             {section === 'notifications' && <NotificationsSection />}
             {section === 'privacy' && <PrivacySection />}
