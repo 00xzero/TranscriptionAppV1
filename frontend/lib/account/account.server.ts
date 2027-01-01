@@ -6,6 +6,7 @@ import type { OAuthProvider } from '@/contracts/auth'
 import { readDevice } from '@/core/account/device'
 import { renewAccountMark } from '@/lib/auth/account-marker.server'
 import { authDiagnostics } from '@/lib/auth/diagnostics'
+import { hasTwoStep } from './two-step.server'
 
 /**
  * What Settings > Account asks of WorkOS, which keeps the name, the linked
@@ -27,12 +28,14 @@ async function activeSessions(workosUserId: string) {
 }
 
 export async function readAccountAccess(workosUserId: string, sessionId: string): Promise<AccountAccess> {
-  const [identities, sessions] = await Promise.all([
+  const [identities, sessions, twoStep] = await Promise.all([
     userManagement().getUserIdentities(workosUserId),
     activeSessions(workosUserId),
+    hasTwoStep(workosUserId),
   ])
   return {
     connected: [...new Set(identities.flatMap(({ provider }) => PROVIDERS[provider] ?? []))],
+    twoStep,
     devices: sessions
       .map(({ id, userAgent, createdAt }) => ({
         ...readDevice(userAgent),

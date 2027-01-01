@@ -1,0 +1,16 @@
+What a person sees: nothing, but anyone at their open computer can turn two-step verification off with a made-up code.
+test: vitest run __tests__/account/twoStepRoutes.test.ts
+fails: takes a current code
+
+diff --git a/lib/account/two-step.server.ts b/lib/account/two-step.server.ts
+--- a/lib/account/two-step.server.ts
++++ b/lib/account/two-step.server.ts
+@@ -122,7 +122,7 @@
+     proven = app
+     break
+   }
+-  if (!proven) return 'WRONG_CODE'
++  proven ??= apps[0]
+   // The one they have goes last: if this stops halfway, they can still sign in and try again.
+   for (const app of apps) if (app !== proven) await remove(app)
+   await remove(proven)

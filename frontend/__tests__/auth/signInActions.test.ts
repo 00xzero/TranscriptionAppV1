@@ -28,6 +28,7 @@ vi.mock('@/infra/supabase/admin', () => ({ createAdminClient: vi.fn(() => ({})) 
 vi.mock('@/lib/auth/provision-app-user.server', () => ({ provisionAppUser: vi.fn() }))
 
 const um = mockWorkOS.userManagement as unknown as Record<string, Mock>
+const apps = mockWorkOS.multiFactorAuth as unknown as Record<string, Mock>
 const provision = provisionAppUser as Mock
 const save = saveSession as Mock
 const IDLE: AuthActionResult = { kind: 'idle' }
@@ -49,6 +50,15 @@ const radarChallenge = () =>
     pendingAuthenticationToken: 'pending-radar',
     radarChallengeId: 'radar_challenge_1',
     rawData: { code: 'radar_email_challenge', user: { id: 'user_01A', email: 'ada@example.com' } },
+  })
+/** As WorkOS staging answered for someone with an authenticator app. */
+const authenticatorAsked = () =>
+  workosError({
+    name: 'AuthenticationException',
+    status: 403,
+    code: 'mfa_challenge',
+    pendingAuthenticationToken: 'pending-app',
+    rawData: { code: 'mfa_challenge', user: { id: 'user_01A', email: 'ada@example.com' }, authentication_factors: [{ id: 'auth_factor_1', type: 'totp' }] },
   })
 
 function form(fields: Record<string, string>) {
@@ -332,6 +342,88 @@ describe('the code step', () => {
 
     await expect(resendCode(IDLE, form({ attempt }))).resolves.toEqual({ kind: 'error', error: 'code_expired' })
     expect(um.sendVerificationEmail).not.toHaveBeenCalled()
+  })
+})
+
+describe('the authenticator step', () => {
+  beforeEach(() => { apps.challengeFactor.mockReset().mockResolvedValue({ id: 'auth_challenge_1' }) })
+  const wrong = (code: string, status = 400) => workosError({ name: 'GenericServerException', status, code })
+
+  test('opens for someone who turned it on, without telling the browser WorkOS’s token or ids', async () => {
+    const result = await startCode(authenticatorAsked())
+
+    expect(result).toEqual({ kind: 'code', attempt: expect.any(String), challenge: 'authenticator', email: 'ada@example.com' })
+    expect(JSON.stringify(result)).not.toMatch(/pending-app|auth_factor|auth_challenge/)
+    expect(apps.challengeFactor).toHaveBeenCalledWith({ authenticationFactorId: 'auth_factor_1' })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  test('the right code signs in', async () => {
+    const { attempt } = await startCode(authenticatorAsked())
+    um.authenticateWithTotp.mockResolvedValue(AUTH)
+
+    await expect(verifyCode(IDLE, form({ attempt, code: '123456' }))).resolves.toMatchObject({ kind: 'finish' })
+    expect(um.authenticateWithTotp).toHaveBeenCalledWith(
+      expect.objectContaining({ code: '123456', pendingAuthenticationToken: 'pending-app', authenticationChallengeId: 'auth_challenge_1' })
+    )
+    expect(mockJar.names()).toEqual(['olivetti-account'])
+  })
+
+  test('a wrong code can be tried again without WorkOS being asked anew, so its three tries count', async () => {
+    const { attempt } = await startCode(authenticatorAsked())
+    um.authenticateWithTotp.mockRejectedValue(wrong('invalid_one_time_code'))
+
+    for (let n = 0; n < 3; n++) {
+      await expect(verifyCode(IDLE, form({ attempt, code: '000000' }))).resolves.toEqual({ kind: 'error', error: 'invalid_code' })
+    }
+    expect(mockJar.names()).toEqual([`olivetti-code-${attempt}`])
+    expect(apps.challengeFactor).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    ['too many wrong codes', wrong('one_time_code_too_many_attempts'), 'too_many_codes'],
+    ['a newer sign-in having asked', wrong('one_time_code_expired'), 'code_expired'],
+    ['two-step verification turned off meanwhile', wrong('entity_not_found', 404), 'code_expired'],
+    ['a sign-in WorkOS has forgotten', wrong('invalid_pending_authentication_token'), 'code_expired'],
+  ])('%s ends the attempt', async (_name, refusal, error) => {
+    const { attempt } = await startCode(authenticatorAsked())
+    um.authenticateWithTotp.mockRejectedValue(refusal)
+
+    await expect(verifyCode(IDLE, form({ attempt, code: '123456' }))).resolves.toEqual({ kind: 'error', error })
+    expect(mockJar.names()).toEqual([])
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  test('an emailed code can be followed by the app’s', async () => {
+    const { attempt } = await startCode()
+    um.authenticateWithEmailVerification.mockRejectedValue(authenticatorAsked())
+
+    const result = await verifyCode(IDLE, form({ attempt, code: '123456' }))
+
+    expect(result).toMatchObject({ kind: 'code', challenge: 'authenticator' })
+    expect(mockJar.names()).toEqual([`olivetti-code-${(result as { attempt: string }).attempt}`])
+  })
+
+  test('WorkOS failing to ask: the password can be sent again, a used emailed code cannot', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { attempt } = await startCode()
+    apps.challengeFactor.mockRejectedValue(workosError({ name: 'GenericServerException', status: 503 }))
+
+    um.authenticateWithPassword.mockRejectedValueOnce(authenticatorAsked())
+    await expect(signIn(IDLE, passwordForm())).resolves.toEqual({ kind: 'error', error: 'service' })
+
+    um.authenticateWithEmailVerification.mockRejectedValue(authenticatorAsked())
+    await expect(verifyCode(IDLE, form({ attempt, code: '123456' }))).resolves.toEqual({ kind: 'error', error: 'not_finished' })
+    expect(mockJar.names()).toEqual([])
+  })
+
+  test('a new password is said to be saved before the app’s code is asked for', async () => {
+    um.resetPassword.mockResolvedValue({ user: { id: 'user_01A', email: 'ada@example.com' } })
+    um.authenticateWithPassword.mockRejectedValue(authenticatorAsked())
+
+    await expect(resetPassword(IDLE, form({ token: 'reset-token', password: 'a brand new passphrase', next: '/' })))
+      .resolves.toMatchObject({ kind: 'code', challenge: 'authenticator', notice: 'password_saved' })
+    expect(save).not.toHaveBeenCalled()
   })
 })
 

@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { useSecondsUntil } from '@/lib/clock'
 import { ConnectedAccounts, Devices } from './AccountAccess'
 import { Group, Row } from './parts'
+import { TwoStepRow } from './TwoStep'
 
 function resetText(answer: ResetAnswer, email: string | null) {
   if (answer === 'failed') return <span className="text-foreground">We couldn&apos;t request a link. Try again.</span>
@@ -117,7 +118,7 @@ interface AccountSectionProps {
 
 export function AccountSection({ passwordReset, onSignOutEverywhere, onDeleteAccount }: AccountSectionProps) {
   const { user, userId } = useAuth()
-  const { access, failed, load } = useAccountAccess(Boolean(userId))
+  const { access, failed, load, showTwoStep, readAfresh } = useAccountAccess(Boolean(userId))
   return (
     <>
       <Group title="Profile">
@@ -131,10 +132,7 @@ export function AccountSection({ passwordReset, onSignOutEverywhere, onDeleteAcc
       <Group title="Signing in">
         <PasswordRow email={user?.email ?? null} reset={passwordReset} />
         <ConnectedAccounts access={access} failed={failed} onRetry={load} />
-        <Row
-          id="twoStep"
-          hint="Setup and status aren't available here yet. You'll be able to use a code from an authenticator app when signing in."
-        />
+        <TwoStepRow access={access} failed={failed} onRetry={load} onChanged={showTwoStep} onUnsure={readAfresh} />
       </Group>
       <Group title="Where you're signed in">
         <Devices access={access} failed={failed} onRetry={load} />

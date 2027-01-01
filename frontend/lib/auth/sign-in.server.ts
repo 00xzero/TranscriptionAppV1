@@ -18,7 +18,8 @@ import { authDiagnostics } from './diagnostics'
 
 export type Authenticated =
   | { kind: 'signed-in'; auth: AuthenticationResponse }
-  // An emailed code is needed first: confirming a new address, or Radar asking.
+  // A code is needed first: emailed, to confirm a new address or because Radar
+  // asks, or from their authenticator app.
   | { kind: 'challenge'; attempt: PendingCodeAttempt }
   | { kind: 'error'; error: SignInError; detail?: string }
 
@@ -34,6 +35,7 @@ interface WorkOSError {
     email?: unknown
     email_verification_id?: unknown
     user?: { email?: unknown }
+    authentication_factors?: Array<{ id?: unknown; type?: unknown }>
   }
   pendingAuthenticationToken?: string
   radarChallengeId?: string
@@ -41,7 +43,6 @@ interface WorkOSError {
 
 const UNSUPPORTED = new Set([
   'mfa_enrollment',
-  'mfa_challenge',
   'mfa_verification',
   'organization_selection_required',
   'sso_required',
@@ -105,6 +106,11 @@ function describe(raw: unknown, during: 'password' | 'sign-up' | 'code' | 'oauth
   }
 
   if (code && UNSUPPORTED.has(code)) return failure('unsupported')
+  if (during === 'code') {
+    if (code === 'one_time_code_too_many_attempts') return failure('too_many_codes')
+    // Too late, asked again by a newer sign-in, or two-step verification was turned off meanwhile.
+    if (code === 'one_time_code_expired' || code === 'entity_not_found') return failure('code_expired')
+  }
   // Radar's block, a text-message challenge (not enabled here), or too many tries.
   if (code === 'policy_denied' || code === 'radar_sms_challenge' || e.name === 'RateLimitExceededException') {
     return failure('blocked')
@@ -138,6 +144,34 @@ function failure(error: SignInError): Failure {
   return { kind: 'error', error }
 }
 
+/**
+ * Asks their authenticator app's code, when WorkOS says one is needed. Once for
+ * each sign-in and never again for a new try: WorkOS counts three wrong codes
+ * for each time it is asked.
+ */
+async function askForAuthenticator(raw: unknown, during: Parameters<typeof describe>[1]): Promise<Authenticated | null> {
+  const e = (raw ?? {}) as WorkOSError
+  if (e.code !== 'mfa_challenge' || !e.pendingAuthenticationToken) return null
+  const factor = e.rawData?.authentication_factors?.find(({ type }) => type === 'totp')
+  const email = e.rawData?.user?.email
+  try {
+    const { id } = await getWorkOS().multiFactorAuth.challengeFactor({ authenticationFactorId: String(factor?.id) })
+    return {
+      kind: 'challenge',
+      attempt: {
+        challenge: 'authenticator',
+        pendingAuthenticationToken: e.pendingAuthenticationToken,
+        email: typeof email === 'string' ? email : '',
+        authenticationChallengeId: id,
+      },
+    }
+  } catch (error) {
+    authDiagnostics('authenticator')('failed', error)
+    // The emailed code before this one is used up, so that step can't be tried again.
+    return failure(during === 'code' ? 'not_finished' : 'service')
+  }
+}
+
 async function attempt(
   during: Parameters<typeof describe>[1],
   call: () => Promise<AuthenticationResponse>
@@ -146,6 +180,8 @@ async function attempt(
   try {
     return { kind: 'signed-in', auth: await call() }
   } catch (error) {
+    const asked = await askForAuthenticator(error, during)
+    if (asked) return asked
     const outcome = describe(error, during)
     if (outcome.kind === 'error' && outcome.error === 'service') diagnose('failed', error)
     return outcome
@@ -187,11 +223,16 @@ export async function createAccount(input: {
 export async function verifyCode(pending: PendingCodeAttempt, code: string): Promise<Authenticated> {
   const who = await visitor()
   const base = { clientId: clientId(), code, pendingAuthenticationToken: pending.pendingAuthenticationToken, ...who }
-  return attempt('code', () =>
-    pending.challenge === 'radar'
-      ? userManagement().authenticateWithRadarEmailChallenge({ ...base, radarChallengeId: pending.radarChallengeId })
-      : userManagement().authenticateWithEmailVerification(base)
-  )
+  return attempt('code', () => {
+    switch (pending.challenge) {
+      case 'radar':
+        return userManagement().authenticateWithRadarEmailChallenge({ ...base, radarChallengeId: pending.radarChallengeId })
+      case 'authenticator':
+        return userManagement().authenticateWithTotp({ ...base, authenticationChallengeId: pending.authenticationChallengeId })
+      case 'email-verification':
+        return userManagement().authenticateWithEmailVerification(base)
+    }
+  })
 }
 
 export async function exchangeOAuthCode(input: {

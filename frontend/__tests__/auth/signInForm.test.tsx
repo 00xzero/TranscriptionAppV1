@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { SignInForm } from '@/components/auth/SignInForm'
+import { SUPPORT_EMAIL } from '@/lib/support'
 import { requestPasswordReset, resendCode, resetPassword, signIn, signUp, verifyCode } from '@/app/auth/actions'
 
 vi.mock('@/app/auth/actions', () => ({
@@ -486,6 +487,88 @@ describe('SignInForm', () => {
       await user.click(screen.getByRole('button', { name: 'Use a different email' }))
 
       expect(query()).toEqual({ next: '/editor/abc' })
+    })
+  })
+
+  describe('the authenticator step', () => {
+    const PENDING = { attempt: ATTEMPT_A, challenge: 'authenticator', email: 'ada@example.com' } as const
+    beforeEach(() => { window.history.replaceState(null, '', `/auth?attempt=${ATTEMPT_A}`) })
+
+    test('asks for the app’s code, with no email to look in and nothing to send again', () => {
+      render(<SignInForm next="/" pendingCode={PENDING} />)
+      expect(screen.getByRole('heading', { name: 'One more step.' })).toBeInTheDocument()
+      expect(screen.getByText('Enter the code from your authenticator app.')).toBeInTheDocument()
+      expect(screen.queryByText(/We sent/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /new code|different email/ })).not.toBeInTheDocument()
+    })
+
+    test('a refused code says what to do, and every refusal empties the boxes for the next', async () => {
+      const user = userEvent.setup()
+      verifyMock.mockResolvedValue({ kind: 'error', error: 'invalid_code' })
+      render(<SignInForm next="/" pendingCode={PENDING} />)
+      const boxes = screen.getAllByRole('textbox')
+      for (const sent of [1, 2]) {
+        await enterCode(user)
+        await waitFor(() => expect(verifyMock).toHaveBeenCalledTimes(sent))
+        expect(await screen.findByRole('alert')).toHaveTextContent("That code didn't work. Wait for a new one in your app, then try again.")
+        await waitFor(() => expect(boxes[0]).toHaveFocus())
+        for (const box of boxes) expect(box).toHaveValue('')
+      }
+      expect((verifyMock.mock.calls[1][1] as FormData).get('code')).toBe('123456')
+    })
+
+    test('a code being checked can’t be left behind: its answer would land on another step', async () => {
+      const user = userEvent.setup()
+      let answer!: (result: unknown) => void
+      verifyMock.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+      render(<SignInForm next="/" pendingCode={PENDING} />)
+      await enterCode(user)
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Start again' })).toBeDisabled())
+      expect(screen.getByRole('button', { name: "I've lost my phone" })).toBeDisabled()
+      await act(async () => answer({ kind: 'error', error: 'invalid_code' }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled())
+    })
+
+    test('too many wrong codes go back to the start, and say so', async () => {
+      const user = userEvent.setup()
+      verifyMock.mockResolvedValue({ kind: 'error', error: 'too_many_codes' })
+      render(<SignInForm next="/" pendingCode={PENDING} />)
+      await enterCode(user)
+      expect(await screen.findByRole('alert')).toHaveTextContent('Too many wrong codes. Sign in again.')
+      expect(screen.getByLabelText('Email')).toBeInTheDocument()
+      expect(query()).toEqual({})
+    })
+
+    test('a lost phone is told whom to write to, and the way back keeps the sign-in', async () => {
+      const user = userEvent.setup()
+      render(<SignInForm next="/" pendingCode={PENDING} />)
+      await user.click(screen.getByRole('button', { name: "I've lost my phone" }))
+      expect(screen.getByRole('heading', { name: 'Lost your phone?' })).toBeInTheDocument()
+      expect(screen.getByText(SUPPORT_EMAIL)).toBeInTheDocument()
+      // A refresh here comes back to the code.
+      expect(query()).toEqual({ attempt: ATTEMPT_A })
+      await user.click(screen.getByRole('button', { name: 'Back to the code' }))
+      expect(screen.getByRole('heading', { name: 'One more step.' })).toBeInTheDocument()
+    })
+
+    test('after a reset link, the new password is said to be saved', async () => {
+      const user = userEvent.setup()
+      resetMock.mockResolvedValue({ kind: 'code', ...PENDING, notice: 'password_saved' })
+      render(<SignInForm next="/" resetToken="reset-token" />)
+      await user.type(screen.getByLabelText('New password'), 'a brand new passphrase')
+      await user.click(screen.getByRole('button', { name: 'Save and sign in' }))
+      expect(await screen.findByRole('heading', { name: 'One more step.' })).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent('Your new password is saved.')
+    })
+
+    test('one code after another starts with empty boxes', async () => {
+      const user = userEvent.setup()
+      verifyMock.mockResolvedValue({ kind: 'code', ...PENDING, attempt: ATTEMPT_B })
+      render(<SignInForm next="/" pendingCode={{ ...PENDING, challenge: 'email-verification' }} />)
+      await enterCode(user)
+      expect(await screen.findByRole('heading', { name: 'One more step.' })).toBeInTheDocument()
+      for (const box of screen.getAllByRole('textbox')) expect(box).toHaveValue('')
+      expect(screen.getAllByRole('textbox')[0]).toHaveFocus()
     })
   })
 

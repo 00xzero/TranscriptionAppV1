@@ -14,8 +14,8 @@ export const CodeSchema = z.string().trim().regex(/^\d{6}$/)
 export const OAuthProviderSchema = z.enum(['google', 'microsoft'])
 export type OAuthProvider = z.infer<typeof OAuthProviderSchema>
 
-/** Which kind of emailed code a pending sign-in waits for. */
-const ChallengeSchema = z.enum(['email-verification', 'radar'])
+/** Which code a pending sign-in waits for: an emailed one (the first two), or their authenticator app's. */
+const ChallengeSchema = z.enum(['email-verification', 'radar', 'authenticator'])
 export type Challenge = z.infer<typeof ChallengeSchema>
 
 /** Names a pending code attempt; the page only ever holds this, never the token. */
@@ -39,6 +39,8 @@ export const SignInErrorSchema = z.enum([
   'invalid_code',
   // The pending attempt is gone (expired, used, or never ours): start again.
   'code_expired',
+  // WorkOS takes three wrong authenticator codes, then no more for this attempt: start again.
+  'too_many_codes',
   'reset_link',
   'blocked',
   'unsupported',
@@ -53,7 +55,7 @@ export const SignInErrorSchema = z.enum([
 ])
 export type SignInError = z.infer<typeof SignInErrorSchema>
 
-const AuthNoticeSchema = z.enum(['account_created', 'password_updated', 'reset_sent', 'code_sent', 'account_deleted'])
+const AuthNoticeSchema = z.enum(['account_created', 'password_updated', 'password_saved', 'reset_sent', 'code_sent', 'account_deleted'])
 export type AuthNotice = z.infer<typeof AuthNoticeSchema>
 
 const AuthActionResultSchema = z.discriminatedUnion('kind', [

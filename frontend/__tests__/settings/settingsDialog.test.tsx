@@ -50,7 +50,7 @@ describe('Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    account.fetchAccountAccess.mockReset().mockResolvedValue({ connected: [], devices: [device('Chrome', '2026-10-02T12:00:00.000Z', true)] })
+    account.fetchAccountAccess.mockReset().mockResolvedValue({ connected: [], twoStep: false, devices: [device('Chrome', '2026-10-02T12:00:00.000Z', true)] })
     account.changeAccountName.mockReset()
     me = `settings-person-${++person}`
   })
@@ -77,12 +77,12 @@ describe('Settings', () => {
   it('goes to what was searched for, working or not, from the keyboard', async () => {
     render(<Page />)
     const search = within(dialog()).getByRole('searchbox', { name: 'Search settings' })
-    await userEvent.type(search, '2fa')
-    expect(within(dialog()).getByRole('button', { name: /Two-step verification/ })).toHaveTextContent('Coming soon')
+    await userEvent.type(search, 'change email')
+    expect(within(dialog()).getByRole('button', { name: /Change email/ })).toHaveTextContent('Coming soon')
     await userEvent.keyboard('{Enter}')
-    expect(row('twoStep')).toHaveFocus()
-    expect(row('twoStep')).toHaveAccessibleName('Two-step verification')
-    expect(row('twoStep')).toHaveAccessibleDescription(/^Coming soon Setup and status aren't available here yet/)
+    expect(row('changeEmail')).toHaveFocus()
+    expect(row('changeEmail')).toHaveAccessibleName('Change email address')
+    expect(row('changeEmail')).toHaveAccessibleDescription(/^Coming soon You can't change your email here yet/)
     await userEvent.type(search, 'starting speed{Enter}')
     expect(row('startingSpeed')).toHaveFocus()
     expect(search).toHaveValue('')

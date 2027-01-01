@@ -44,12 +44,13 @@ export const signOut = vi.fn(async (_options?: { returnTo?: string }) => undefin
 
 export const saveSession = vi.fn(async (_session: unknown, _url: string) => undefined)
 
-/** The WorkOS client; suites stub the calls they need on `userManagement` and `pkce`. */
+/** The WorkOS client; suites stub the calls they need. */
 export const mockWorkOS = {
   userManagement: {
     authenticateWithPassword: vi.fn(),
     authenticateWithEmailVerification: vi.fn(),
     authenticateWithRadarEmailChallenge: vi.fn(),
+    authenticateWithTotp: vi.fn(),
     authenticateWithCode: vi.fn(),
     createUser: vi.fn(),
     getEmailVerification: vi.fn(),
@@ -64,6 +65,13 @@ export const mockWorkOS = {
       (options: { provider: string; state: string; codeChallenge: string }) =>
         `https://api.workos.test/authorize?provider=${options.provider}&state=${options.state}&code_challenge=${options.codeChallenge}`
     ),
+  },
+  multiFactorAuth: {
+    createUserAuthFactor: vi.fn(),
+    listUserAuthFactors: vi.fn(async () => ({ autoPagination: async () => [] as { id: string }[] })),
+    challengeFactor: vi.fn(),
+    verifyChallenge: vi.fn(),
+    deleteFactor: vi.fn(),
   },
   pkce: {
     generate: vi.fn(async () => ({

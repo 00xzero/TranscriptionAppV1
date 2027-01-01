@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { Check } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { settingEntry, type SettingId } from './sections'
@@ -8,6 +9,18 @@ export const rowLabelId = (id: SettingId) => `setting-${id}-label`
 
 /** A small word about the thing beside it. */
 export const TAG = 'shrink-0 rounded-full border border-border px-2.5 py-0.5 text-[11px] font-medium text-muted'
+
+/** Something that is set up: a green tick and its word. */
+export function Ticked({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-[13px] text-foreground">
+      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-700 text-solid-foreground">
+        <Check className="h-2.5 w-2.5" strokeWidth={3.5} aria-hidden="true" />
+      </span>
+      {children}
+    </span>
+  )
+}
 
 export function ComingSoon({ id }: { id?: string }) {
   return (

@@ -1,4 +1,7 @@
-import { AccountAccessSchema, AccountDeletedSchema, AccountNameBodySchema, type AccountAccess } from '@/contracts/account'
+import {
+  AccountAccessSchema, AccountDeletedSchema, AccountNameBodySchema, TwoStepProblemSchema, TwoStepSetupSchema, TwoStepStateSchema,
+  type AccountAccess, type TwoStepProblem, type TwoStepSetup,
+} from '@/contracts/account'
 import { accountBoundFetch, pageAccountFetch } from '@/lib/auth/account-bound-fetch'
 import { isAccountChangedError } from '@/lib/auth/account-boundary'
 import { withinLimit } from '@/lib/withinLimit'
@@ -60,3 +63,38 @@ export async function deleteAccount(email: string, userId: string): Promise<void
   })
   if (!deleted) throw new Error(DELETE_SIGNED_OUT)
 }
+
+/** Two-step verification was not changed, and why. Any other failure leaves it unknown. */
+export class TwoStepError extends Error {
+  constructor(readonly problem: TwoStepProblem) {
+    super(`Two-step verification was not changed (${problem}).`)
+    this.name = 'TwoStepError'
+  }
+}
+
+function askTwoStep(step: 'start' | 'confirm' | 'turn-off', body: Record<string, string>, userId: string): Promise<unknown> {
+  return withinLimit(LIMIT_MS, late, async (signal) => {
+    const response = await accountBoundFetch(`/api/account/two-step/${step}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal,
+    }, userId)
+    if (!response.ok) {
+      const said = await response.clone().json().catch(() => null) as { code?: unknown } | null
+      const problem = TwoStepProblemSchema.safeParse(said?.code)
+      if (problem.success) throw new TwoStepError(problem.data)
+    }
+    return answered(response)
+  })
+}
+
+/** A new key for an authenticator app. Nothing is on until its first code comes back. */
+export const startTwoStep = async (userId: string): Promise<TwoStepSetup> =>
+  TwoStepSetupSchema.parse(await askTwoStep('start', {}, userId))
+
+/** Both resolve to whether it is on now, and can be sent again. */
+export const confirmTwoStep = async (setup: string, code: string, userId: string): Promise<boolean> =>
+  TwoStepStateSchema.parse(await askTwoStep('confirm', { setup, code }, userId)).twoStep
+export const turnOffTwoStep = async (code: string, userId: string): Promise<boolean> =>
+  TwoStepStateSchema.parse(await askTwoStep('turn-off', { code }, userId)).twoStep
