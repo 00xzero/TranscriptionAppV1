@@ -13,10 +13,10 @@ async function openAccount(page: Page) {
 test('a changed name shows at once, and is still there after a reload', async ({ page }) => {
   const settings = await openAccount(page)
   await settings.getByRole('button', { name: 'Change name' }).click()
-  const naming = page.getByRole('dialog', { name: 'Change name' })
+  const naming = settings.getByRole('group', { name: 'Name', exact: true })
   await naming.getByRole('textbox', { name: 'Name' }).fill('Robin Vale')
   await naming.getByRole('button', { name: 'Save' }).click()
-  await expect(naming).toBeHidden()
+  await expect(naming.getByRole('textbox')).toBeHidden()
   await expect(settings.getByText('Robin Vale')).toBeVisible()
   await settings.getByRole('button', { name: 'Close' }).click()
   await expect(accountMenu(page)).toContainText('Robin Vale')

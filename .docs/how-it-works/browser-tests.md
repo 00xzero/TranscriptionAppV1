@@ -18,7 +18,7 @@ Supabase reads the WorkOS stand-in's signing keys while it starts, from the mach
 
 ## The stand-ins
 
-- `fake-workos.mjs` knows accounts, names, linked providers, passwords, emailed codes, resets and sessions, and answers errors in WorkOS's own shapes. A test can put one account's session in an outage or end it. A browser that went through Google or Microsoft is remembered there, so going again is a returning person. Once a person is deleted their address is free again, and their logout page is blank, as at WorkOS.
+- `fake-workos.mjs` knows accounts, names, linked providers, passwords, emailed codes, resets, authenticator apps and sessions, and answers errors in WorkOS's own shapes. A test can put one account's session in an outage or end it. A browser that went through Google or Microsoft is remembered there, so going again is a returning person. Once a person is deleted their address is free again, and their logout page is blank, as at WorkOS.
 - `fake-engines.mjs` checks each request carries that engine's own key, fetches the audio from its link, then calls back with a result captured from the real engine (`__tests__/fixtures`), trying again for about 22 seconds as Deepgram does. `account.engine('fail', 'complete')` says what that account's next jobs do.
 - `DEEPGRAM_API_URL`, `SONIOX_API_URL`, `ELEVENLABS_API_URL` and `SPEECHMATICS_API_URL` point the app at them. They accept only this machine's own address and are refused on any deployment (`infra/engine-address.ts`).
 

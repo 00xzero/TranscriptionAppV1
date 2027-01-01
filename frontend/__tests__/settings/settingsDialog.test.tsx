@@ -50,7 +50,7 @@ describe('Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    account.fetchAccountAccess.mockReset().mockResolvedValue({ connected: [], devices: [device('Chrome', '2026-10-02T12:00:00.000Z', true)] })
+    account.fetchAccountAccess.mockReset().mockResolvedValue({ connected: [], twoStep: false, devices: [device('Chrome', '2026-10-02T12:00:00.000Z', true)] })
     account.changeAccountName.mockReset()
     me = `settings-person-${++person}`
   })
@@ -77,12 +77,12 @@ describe('Settings', () => {
   it('goes to what was searched for, working or not, from the keyboard', async () => {
     render(<Page />)
     const search = within(dialog()).getByRole('searchbox', { name: 'Search settings' })
-    await userEvent.type(search, '2fa')
-    expect(within(dialog()).getByRole('button', { name: /Two-step verification/ })).toHaveTextContent('Coming soon')
+    await userEvent.type(search, 'change email')
+    expect(within(dialog()).getByRole('button', { name: /Change email/ })).toHaveTextContent('Coming soon')
     await userEvent.keyboard('{Enter}')
-    expect(row('twoStep')).toHaveFocus()
-    expect(row('twoStep')).toHaveAccessibleName('Two-step verification')
-    expect(row('twoStep')).toHaveAccessibleDescription(/^Coming soon Setup and status aren't available here yet/)
+    expect(row('changeEmail')).toHaveFocus()
+    expect(row('changeEmail')).toHaveAccessibleName('Change email address')
+    expect(row('changeEmail')).toHaveAccessibleDescription(/^Coming soon You can't change your email here yet/)
     await userEvent.type(search, 'starting speed{Enter}')
     expect(row('startingSpeed')).toHaveFocus()
     expect(search).toHaveValue('')
@@ -342,9 +342,12 @@ describe('Settings', () => {
   it('changes the name, and shows it only once it is saved', async () => {
     render(<Page />)
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Change name' }))
-    const naming = screen.getByRole('dialog', { name: 'Change name' })
+    const naming = row('name')
     const field = within(naming).getByRole('textbox', { name: 'Name' })
     expect(field).toHaveValue('Ada Byron')
+    expect(field).toHaveFocus()
+    // Nothing opens on top of Settings.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     await userEvent.clear(field)
     await userEvent.type(field, '  Ada Lovelace ')
 
@@ -352,10 +355,12 @@ describe('Settings', () => {
     await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
     expect(await within(naming).findByText("Couldn't change your name. Try again.")).toBeVisible()
     expect(mockShowName).not.toHaveBeenCalled()
+    expect(field).toHaveValue('  Ada Lovelace ')
+    expect(field).toHaveFocus()
 
     account.changeAccountName.mockResolvedValueOnce('Ada Lovelace')
     await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change name' })).toBeNull())
+    await waitFor(() => expect(within(naming).queryByRole('textbox')).toBeNull())
     expect(account.changeAccountName).toHaveBeenLastCalledWith('Ada Lovelace', me)
     expect(mockShowName).toHaveBeenCalledWith('Ada Lovelace')
     // Settings is still there, where the button was.
@@ -367,8 +372,19 @@ describe('Settings', () => {
     const change = within(dialog()).getByRole('button', { name: 'Change name' })
     act(() => dialog().focus())
     fireEvent.click(change)
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Change name' })).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(change).toHaveFocus())
+    await userEvent.click(within(row('name')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Change name' })).toHaveFocus())
+  })
+
+  it('Escape closes what is open in a row first, and then Settings', async () => {
+    render(<Page />)
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Change name' }))
+    await userEvent.keyboard('Someone else{Escape}')
+    expect(within(row('name')).queryByRole('textbox')).toBeNull()
+    expect(row('name')).toHaveTextContent('Ada Byron')
+    expect(account.changeAccountName).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('says which accounts are connected, with nothing to press', async () => {

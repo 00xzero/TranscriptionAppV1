@@ -1,0 +1,16 @@
+What a person sees: a set-up begun by one account can be finished in another, which then asks for codes they never had.
+test: vitest run __tests__/account/twoStepRoutes.test.ts
+fails: someone else’s set-up
+
+diff --git a/lib/account/two-step.server.ts b/lib/account/two-step.server.ts
+--- a/lib/account/two-step.server.ts
++++ b/lib/account/two-step.server.ts
+@@ -83,7 +83,7 @@
+ async function openSetup(sealed: string, workosUserId: string, sessionId: string): Promise<string | null> {
+   // A seal that was changed or is too old opens as {} or throws.
+   const opened = SetupSchema.safeParse(await unsealData(sealed, { password: sealPassword(), ttl: SETUP_SECONDS }).catch(() => null))
+-  return opened.success && opened.data.workosUserId === workosUserId && opened.data.sessionId === sessionId ? opened.data.factorId : null
++  return opened.success && opened.data.sessionId === sessionId ? opened.data.factorId : null
+ }
+ 
+ /**

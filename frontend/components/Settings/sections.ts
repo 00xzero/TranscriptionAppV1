@@ -32,7 +32,7 @@ export const SETTINGS = {
   changeEmail: { section: 'account', label: 'Change email address', keywords: 'new update', comingSoon: true },
   password: { section: 'account', label: 'Password', keywords: 'change reset link' },
   connectedAccounts: { section: 'account', label: 'Connected accounts', keywords: 'google microsoft linked social sign in log in' },
-  twoStep: { section: 'account', label: 'Two-step verification', keywords: '2fa mfa two-factor authenticator code security', comingSoon: true },
+  twoStep: { section: 'account', label: 'Two-step verification', keywords: '2fa mfa two-factor authenticator code security turn on off' },
   signOutEverywhere: { section: 'account', label: 'Sign out everywhere', keywords: 'log out all other devices sessions browsers where signed in' },
   deleteAccount: { section: 'account', label: 'Delete account', keywords: 'remove close' },
   theme: { section: 'appearance', label: 'Theme', keywords: 'dark light system mode colour' },

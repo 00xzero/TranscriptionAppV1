@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Laptop, Smartphone } from 'lucide-react'
+import { Laptop, Smartphone } from 'lucide-react'
 import { GoogleMark, MicrosoftMark } from '@/components/auth/ProviderMarks'
 import { formatPeopleDate } from '@/components/People/format'
 import { LoadingStatus } from '@/components/ui/loading-status'
@@ -10,10 +10,10 @@ import type { AccountAccess, SignedInDevice } from '@/contracts/account'
 import { deviceName } from '@/core/account/device'
 import { useDates } from '@/lib/settings/DateFormats'
 import { cn } from '@/lib/utils'
-import { Row, TAG } from './parts'
+import { Row, TAG, Ticked } from './parts'
 
-/** What the two lists below show: what was read, or that it couldn't be. */
-interface AccessProps {
+/** What was read for a row, or that it couldn't be. */
+export interface AccessProps {
   access: AccountAccess | null
   failed: boolean
   onRetry: () => Promise<unknown>
@@ -24,7 +24,7 @@ const PROVIDERS = [
   { id: 'microsoft', name: 'Microsoft', Mark: MicrosoftMark },
 ] as const
 
-function CouldNotLoad({ what, onRetry }: { what: string; onRetry: AccessProps['onRetry'] }) {
+export function CouldNotLoad({ what, onRetry }: { what: string; onRetry: AccessProps['onRetry'] }) {
   return (
     <p role="status" className="text-[13px] text-muted">
       Couldn&apos;t load {what}. <TryAgainLink onRetry={onRetry} />
@@ -53,14 +53,7 @@ export function ConnectedAccounts({ access, failed, onRetry }: AccessProps) {
                   <Mark className={cn('h-[15px] w-[15px]', !connected && 'opacity-55')} />
                 </span>
                 <span className={cn('flex-1', connected ? 'text-foreground' : 'text-muted')}>{name}</span>
-                {connected && (
-                  <span className="flex items-center gap-1.5 text-[13px] text-foreground">
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-700 text-solid-foreground">
-                      <Check className="h-2.5 w-2.5" strokeWidth={3.5} aria-hidden="true" />
-                    </span>
-                    Connected
-                  </span>
-                )}
+                {connected && <Ticked>Connected</Ticked>}
                 {connected === false && <span className="text-[13px] italic text-muted">Not connected</span>}
               </li>
             )

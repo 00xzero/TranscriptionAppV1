@@ -1,13 +1,14 @@
 import type { FormEvent, ReactNode, Ref } from 'react'
-import { CircleAlert, Info } from 'lucide-react'
 import { GoogleMark, MicrosoftMark } from '@/components/auth/ProviderMarks'
 import { Button } from '@/components/ui/button'
 import { CodeField } from '@/components/ui/code-field'
+import { FieldMessage } from '@/components/ui/field-message'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordField } from '@/components/ui/password-field'
 import { Spinner } from '@/components/ui/spinner'
 import { useSecondsUntil } from '@/lib/clock'
+import { SUPPORT_EMAIL } from '@/lib/support'
 import { cn } from '@/lib/utils'
 import type { Message, Mode, PendingCode } from './sign-in-types'
 
@@ -169,7 +170,7 @@ export function PasswordStep({
 
 export function CodeStep({
   code, top, below, busy, verifying, resending, againAt, fieldError, shakeRef,
-  verifyAction, resendAction, onStartAgain, onChangeEmail,
+  verifyAction, resendAction, onStartAgain, onChangeEmail, onLostPhone,
 }: StepProps & Pick<FieldProps, 'fieldError' | 'shakeRef'> & {
   code: PendingCode
   verifying: boolean
@@ -180,15 +181,17 @@ export function CodeStep({
   resendAction: FormAction
   onStartAgain: () => void
   onChangeEmail: () => void
+  onLostPhone: () => void
 }) {
+  const fromApp = code.challenge === 'authenticator'
   const radar = code.challenge === 'radar'
   const at = code.email.lastIndexOf('@')
   const localPart = at < 0 ? code.email : code.email.slice(0, at)
   const domain = at < 0 ? '' : code.email.slice(at)
   return (
     <Column
-      title={radar ? "Confirm it's you." : 'Check your email.'}
-      lede={
+      title={fromApp ? 'One more step.' : radar ? "Confirm it's you." : 'Check your email.'}
+      lede={fromApp ? 'Enter the code from your authenticator app.' : (
         <>
           We sent a 6-digit code to{' '}
           <span className="inline-flex max-w-full align-bottom text-foreground" title={code.email}>
@@ -197,7 +200,7 @@ export function CodeStep({
           </span>
           {radar && ' to confirm it’s you.'}
         </>
-      }
+      )}
     >
       {top}
       <form action={verifyAction} className="flex flex-col gap-3">
@@ -219,16 +222,34 @@ export function CodeStep({
       </form>
       {below}
       <div className="flex items-center justify-center gap-4 text-sm">
-        {radar ? (
-          <TextButton onClick={onStartAgain}>Start again</TextButton>
+        {fromApp && <TextButton onClick={onLostPhone} disabled={busy}>I&apos;ve lost my phone</TextButton>}
+        {fromApp || radar ? (
+          <TextButton onClick={onStartAgain} disabled={busy}>Start again</TextButton>
         ) : (
           <form action={resendAction}>
             <input type="hidden" name="attempt" value={code.attempt} />
             <ResendButton waiting={resending} disabled={busy} againAt={againAt} />
           </form>
         )}
-        <TextButton onClick={onChangeEmail}>Use a different email</TextButton>
+        {!fromApp && <TextButton onClick={onChangeEmail} disabled={busy}>Use a different email</TextButton>}
       </div>
+    </Column>
+  )
+}
+
+/** There are no backup codes: only we can let them in again, from the WorkOS dashboard. */
+export function LostPhoneStep({ onBack }: { onBack: () => void }) {
+  return (
+    <Column title="Lost your phone?" lede="We can turn off two-step verification for you.">
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-field/50 px-5 py-4 text-[15px] leading-relaxed">
+        <p>Write to us from the email address you sign in with:</p>
+        <p className="font-semibold wrap-anywhere">{SUPPORT_EMAIL}</p>
+        <p>Once we&apos;ve checked it&apos;s you, we&apos;ll turn it off and you can sign in without a code.</p>
+      </div>
+      <p className="text-center text-[0.8125rem] text-muted">Any device that&apos;s still signed in keeps working.</p>
+      <Footer>
+        <TextButton onClick={onBack}>Back to the code</TextButton>
+      </Footer>
     </Column>
   )
 }
@@ -357,41 +378,12 @@ function Field({
 
 const FIELD_ERROR_ID = 'sign-in-field-error'
 
-/** Every message's look: an icon and a line of text, red for an error. */
-function Line({
-  tone,
-  id,
-  className,
-  children,
-}: {
-  tone: Message['tone']
-  id?: string
-  className?: string
-  children: ReactNode
-}) {
-  const Icon = tone === 'error' ? CircleAlert : Info
-  return (
-    <p
-      id={id}
-      role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-1.5 text-[0.8125rem] text-foreground', className)}
-    >
-      <Icon
-        aria-hidden="true"
-        strokeWidth={2}
-        className={cn('mt-[2px] h-3.5 w-3.5 shrink-0', tone === 'error' ? 'text-ember-red' : 'text-accent')}
-      />
-      <span>{children}</span>
-    </p>
-  )
-}
-
 /** A message about the field above it, named by that field's aria-describedby. */
 function FieldError({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <Line tone="error" id={FIELD_ERROR_ID} className={className}>
+    <FieldMessage tone="error" id={FIELD_ERROR_ID} className={className}>
       {children}
-    </Line>
+    </FieldMessage>
   )
 }
 
@@ -426,7 +418,7 @@ export function MessageLine({
   onSignIn: () => void
 }) {
   return (
-    <Line tone={message.tone} className={className}>
+    <FieldMessage tone={message.tone} className={className}>
       {message.text}
       {message.switchToSignIn && (
         <>
@@ -434,7 +426,7 @@ export function MessageLine({
           <TextButton onClick={onSignIn}>Sign in instead</TextButton>
         </>
       )}
-    </Line>
+    </FieldMessage>
   )
 }
 

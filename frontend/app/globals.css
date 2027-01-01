@@ -404,6 +404,19 @@ body {
   }
 }
 
+/* DoneTick: the circle pops in, then the tick draws itself */
+@keyframes tickPop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes tickDraw {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+
 /* CharacterCount: a single soft pulse as the count crosses its limit */
 @keyframes limitPulse {
   0% { transform: scale(1); }

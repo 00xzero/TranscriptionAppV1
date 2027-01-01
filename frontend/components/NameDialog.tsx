@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input'
 import { useDialogFocusRestore } from '@/components/ui/use-dialog-focus-restore'
 import { nameLength, nameProblem } from '@/core/names'
+import { useNameForm } from '@/lib/hooks/useNameForm'
 
 type NameDialogProps = {
   /** Leave out when it is mounted only while open. */
@@ -60,9 +61,8 @@ export function NameDialog({
   returnFocus,
   children,
 }: NameDialogProps) {
-  const [name, setName] = useState(initialName)
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const close = () => onOpenChange(false)
+  const { name, change, pending, error, restart, submit } = useNameForm({ initialName, check, errorText, onSubmit, onDone: close })
   const counterId = useId()
   const field = useRef<HTMLInputElement>(null)
   const { captureFocus, restoreFocus } = useDialogFocusRestore(returnFocus)
@@ -71,40 +71,12 @@ export function NameDialog({
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
-    if (open) {
-      setName(initialName)
-      setError(null)
-    }
+    if (open) restart()
   }
-  const close = () => onOpenChange(false)
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) onOpenChange(true)
     else if (!pending) close()
-  }
-
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const trimmed = name.trim()
-    const problem = check(trimmed)
-    if (problem) {
-      setError(problem)
-      return
-    }
-    if (trimmed === initialName) {
-      close()
-      return
-    }
-    setPending(true)
-    setError(null)
-    try {
-      await onSubmit(trimmed)
-      close()
-    } catch (caught) {
-      setError(errorText(caught))
-    } finally {
-      setPending(false)
-    }
   }
 
   return (
@@ -123,7 +95,7 @@ export function NameDialog({
           restoreFocus()
         }}
       >
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={submit}>
           <div className="space-y-4 px-6 pb-5 pt-6">
             <div>
               <DialogTitle>{title}</DialogTitle>
@@ -136,13 +108,10 @@ export function NameDialog({
               aria-describedby={counterId}
               aria-invalid={error ? true : undefined}
               disabled={pending}
-              onChange={(event) => {
-                setName(event.target.value)
-                setError(null)
-              }}
+              onChange={(event) => change(event.target.value)}
             />
             <div className="-mt-2 flex items-start justify-between gap-3">
-              {error ? <p role="alert" className="text-sm text-ember-red">{error}</p> : <span />}
+              {error ? <p role="alert" className="text-sm text-ember-red">{error.text}</p> : <span />}
               <CharacterCount id={counterId} length={lengthOf(name)} max={maxLength} />
             </div>
             {children?.(name)}
