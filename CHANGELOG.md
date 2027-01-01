@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2027-01-01] - Your account in Settings
+
+- Change your name, and see whether Google and Microsoft are connected and which devices are signed in. Sign out everywhere ends them all.
+- Two-step verification: a code from an authenticator app at every sign-in, Google and Microsoft included. There are no backup codes; someone who loses their phone writes to us.
+- Delete your account, confirmed by typing its email. It is locked at once, its transcripts, audio, projects, people and tags go in the background, and signing up again starts an empty one.
+- Signing out only ends the page's own account, never one signed in from another tab since. Reset links and new codes each wait a minute before another can be sent.
+- Known limits: another device can take up to five minutes to notice that it was signed out. Google or Microsoft may still list the connection after a delete. Changing your email is still "Coming soon".
+- Before deploying, push the `account_delete` migration, set Multi-factor auth to Optional in WorkOS, and replace the placeholder address for lost phones (#278).
+
 ## [2026-12-31] - Recovering a recording keeps the longer copy
 
 - Recovering a recording after a crash no longer replaces a longer copy that was already uploaded.
