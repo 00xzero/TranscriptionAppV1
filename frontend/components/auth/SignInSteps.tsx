@@ -168,12 +168,14 @@ export function PasswordStep({
 }
 
 export function CodeStep({
-  code, top, below, busy, verifying, resending, fieldError, shakeRef,
+  code, top, below, busy, verifying, resending, againAt, fieldError, shakeRef,
   verifyAction, resendAction, onStartAgain, onChangeEmail,
 }: StepProps & Pick<FieldProps, 'fieldError' | 'shakeRef'> & {
   code: PendingCode
   verifying: boolean
   resending: boolean
+  /** When another code can be asked for. */
+  againAt: number
   verifyAction: FormAction
   resendAction: FormAction
   onStartAgain: () => void
@@ -222,11 +224,7 @@ export function CodeStep({
         ) : (
           <form action={resendAction}>
             <input type="hidden" name="attempt" value={code.attempt} />
-            <TextButton type="submit" disabled={busy} aria-busy={resending || undefined}>
-              <WithSpinner on={resending} className="h-3 w-3">
-                Send a new code
-              </WithSpinner>
-            </TextButton>
+            <ResendButton waiting={resending} disabled={busy} againAt={againAt} />
           </form>
         )}
         <TextButton onClick={onChangeEmail}>Use a different email</TextButton>
@@ -507,6 +505,24 @@ function SendLinkButton({ waiting, disabled, againAt }: { waiting: boolean; disa
         {againAt === 0 ? 'Send reset link' : wait > 0 ? `Send again in ${wait}s` : 'Send again'}
       </span>
     </SubmitButton>
+  )
+}
+
+/** The same for a code. */
+function ResendButton({ waiting, disabled, againAt }: { waiting: boolean; disabled: boolean; againAt: number }) {
+  const wait = useSecondsUntil(againAt)
+  return (
+    <TextButton
+      type="submit"
+      disabled={disabled || wait > 0}
+      aria-busy={waiting || undefined}
+      // Not faded: how long is left is there to be read.
+      className="tabular-nums disabled:cursor-default disabled:text-muted disabled:no-underline disabled:opacity-100"
+    >
+      <WithSpinner on={waiting} className="h-3 w-3">
+        {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
+      </WithSpinner>
+    </TextButton>
   )
 }
 

@@ -5,13 +5,13 @@ import { requestPasswordReset } from '@/app/auth/actions'
 const ASKING_MS = 1500
 /**
  * How long until another link can be asked for. WorkOS sends an address three a
- * minute and refuses the rest, which we can't say: we would be promising a link
+ * minute, of links and of codes, and refuses the rest, which we can't say: we would be promising a link
  * that isn't coming.
  */
 const WAIT_MS = 60_000
 
-/** When another can be asked for, if one was just sent. The sign-in page waits as long. */
-export const nextResetAt = () => Date.now() + WAIT_MS
+/** When another email can be asked for, if one was just sent. The sign-in page waits as long, for links and codes. */
+export const nextEmailAt = () => Date.now() + WAIT_MS
 
 export type ResetAnswer = 'none' | 'sent' | 'failed'
 
@@ -43,7 +43,7 @@ export function usePasswordReset(): PasswordReset {
     await shown
     setSending(false)
     setAnswer(next)
-    if (next === 'sent') setAgainAt(nextResetAt())
+    if (next === 'sent') setAgainAt(nextEmailAt())
   }
 
   return { sending, answer, againAt, request }

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { SignInForm } from '@/components/auth/SignInForm'
-import { requestPasswordReset, resetPassword, signIn, signUp, verifyCode } from '@/app/auth/actions'
+import { requestPasswordReset, resendCode, resetPassword, signIn, signUp, verifyCode } from '@/app/auth/actions'
 
 vi.mock('@/app/auth/actions', () => ({
   signIn: vi.fn(),
@@ -24,6 +24,7 @@ const signInMock = signIn as Mock
 const verifyMock = verifyCode as Mock
 const resetMock = resetPassword as Mock
 const forgotMock = requestPasswordReset as Mock
+const resendMock = resendCode as Mock
 
 const ATTEMPT_A = 'mabc1234-0123456789abcdef01234567'
 const ATTEMPT_B = 'mabc1235-89abcdef0123456701234567'
@@ -37,6 +38,12 @@ async function submitPassword() {
   // Found by its label: the password box must keep the id its <label> names.
   await user.type(screen.getByLabelText('Password'), 'not my password')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
+}
+
+/** The sixth digit submits it. */
+async function enterCode(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getAllByRole('textbox')[0])
+  await user.keyboard('123456')
 }
 
 describe('SignInForm', () => {
@@ -139,7 +146,7 @@ describe('SignInForm', () => {
 
     expect(screen.getByRole('heading', { name: "Confirm it's you." })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start again' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Send a new code' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Send a new code/ })).not.toBeInTheDocument()
   })
 
   test('Back from Google restores the page with its buttons working again', async () => {
@@ -178,7 +185,7 @@ describe('SignInForm', () => {
 
   describe('the button that was pressed spins until its answer comes', () => {
     beforeEach(() => { mockGetToken.mockResolvedValue('radar-token') })
-    const spins = (name: string) => {
+    const spins = (name: string | RegExp) => {
       const button = screen.getByRole('button', { name })
       return button.getAttribute('aria-busy') === 'true' && button.querySelector('svg.animate-spin') !== null
     }
@@ -234,10 +241,10 @@ describe('SignInForm', () => {
       const user = userEvent.setup()
       render(<SignInForm next="/" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
 
       await waitFor(() => expect(spins('Continue')).toBe(true))
-      expect(spins('Send a new code')).toBe(false)
+      expect(spins(/^Send a new code/)).toBe(false)
       // Let the check finish, so nothing is left waiting into the next test.
       await act(async () => answer.settle({ kind: 'error', error: 'invalid_code' }))
       await waitFor(() => expect(spins('Continue')).toBe(false))
@@ -334,7 +341,7 @@ describe('SignInForm', () => {
       verifyMock.mockResolvedValue({ kind: 'error', error: 'invalid_code' })
       render(<SignInForm next="/" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
 
       const alert = await screen.findByRole('alert')
       expect(alert).toHaveTextContent("That code isn't right.")
@@ -354,7 +361,6 @@ describe('SignInForm', () => {
       const boxes = screen.getAllByRole('textbox')
       await user.click(boxes[0])
       await user.keyboard('123456')
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
 
       await screen.findByRole('alert')
       await waitFor(() => expect(boxes[0]).toHaveFocus())
@@ -431,11 +437,11 @@ describe('SignInForm', () => {
         .mockResolvedValueOnce({ kind: 'finish', url: 'http://localhost/auth/finish?to=%2Feditor%2Fabc' })
       render(<SignInForm next="/editor/abc" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
       expect(await screen.findByRole('alert')).toHaveTextContent("That code isn't right.")
       expect(query()).toEqual({ next: '/editor/abc', attempt: ATTEMPT_A })
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
       await waitFor(() => expect(verifyMock).toHaveBeenCalledTimes(2))
       expect((verifyMock.mock.calls[1][1] as FormData).get('attempt')).toBe(ATTEMPT_A)
     })
@@ -445,7 +451,7 @@ describe('SignInForm', () => {
       verifyMock.mockResolvedValue({ kind: 'code', attempt: ATTEMPT_B, challenge: 'radar', email: 'ada@example.com' })
       render(<SignInForm next="/editor/abc" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
 
       expect(await screen.findByRole('heading', { name: "Confirm it's you." })).toBeInTheDocument()
       expect(query()).toEqual({ next: '/editor/abc', attempt: ATTEMPT_B })
@@ -456,7 +462,7 @@ describe('SignInForm', () => {
       verifyMock.mockResolvedValue({ kind: 'error', error: 'code_expired' })
       render(<SignInForm next="/editor/abc" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
 
-      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await enterCode(user)
 
       expect(await screen.findByRole('alert')).toHaveTextContent('That code has expired. Sign in again.')
       expect(screen.getByRole('button', { name: 'Continue with email' })).toBeInTheDocument()
@@ -480,6 +486,64 @@ describe('SignInForm', () => {
       await user.click(screen.getByRole('button', { name: 'Use a different email' }))
 
       expect(query()).toEqual({ next: '/editor/abc' })
+    })
+  })
+
+  test('a code that is not complete is never sent, however often Continue is pressed', async () => {
+    const user = userEvent.setup()
+    render(<SignInForm next="/" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
+    await user.click(screen.getAllByRole('textbox')[0])
+    await user.keyboard('123')
+    for (let n = 0; n < 3; n++) await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("That code isn't right.")
+    expect(verifyMock).not.toHaveBeenCalled()
+  })
+
+  describe('asking for another code', () => {
+    const ANSWER = { kind: 'code', attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    const button = () => screen.getByRole('button', { name: /^Send a new code/ })
+    const ask = async () => {
+      fireEvent.click(button())
+      await pass(0)
+    }
+
+    test('waits a minute after every code, the first one included', async () => {
+      resendMock.mockResolvedValue({ ...ANSWER, notice: 'code_sent' })
+      signInMock.mockResolvedValue(ANSWER)
+      render(<SignInForm next="/" />)
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with email' }))
+      await pass(0)
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'a long passphrase' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+      await pass(0)
+      expect(button()).toHaveAccessibleName('Send a new code in 60s')
+      await ask()
+      expect(resendMock).not.toHaveBeenCalled()
+
+      await pass(60_250)
+      expect(button()).toHaveAccessibleName('Send a new code')
+      await ask()
+      expect(screen.getByRole('status')).toHaveTextContent("We've sent a new code.")
+      // Under Continue, which a message above would push under the pointer.
+      expect(screen.getByRole('button', { name: 'Continue' }).compareDocumentPosition(screen.getByRole('status')))
+        .toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(button()).toHaveAccessibleName('Send a new code in 60s')
+      await ask()
+      expect(resendMock).toHaveBeenCalledTimes(1)
+    })
+
+    test('waits when the page opens on the step, and a refusal speaks of the code and has no wait', async () => {
+      resendMock.mockResolvedValue({ kind: 'error', error: 'blocked' })
+      render(<SignInForm next="/" pendingCode={{ attempt: ATTEMPT_A, challenge: 'email-verification', email: 'ada@example.com' }} />)
+      expect(button()).toBeDisabled()
+      await pass(60_250)
+      await ask()
+      expect(screen.getByRole('alert')).toHaveTextContent("We couldn't send a code right now. Try again later.")
+      expect(button()).toBeEnabled()
     })
   })
 

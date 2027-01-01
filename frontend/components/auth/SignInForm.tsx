@@ -20,6 +20,7 @@ import {
 } from 'react'
 import { RadarSignalsProvider, useRadarToken } from '@workos/radar-signals/react'
 import {
+  CodeSchema,
   EmailSchema,
   type AuthActionResult,
   type AuthNotice,
@@ -33,7 +34,7 @@ import {
   signUp,
   verifyCode,
 } from '@/app/auth/actions'
-import { nextResetAt } from '@/lib/account/usePasswordReset'
+import { nextEmailAt } from '@/lib/account/usePasswordReset'
 import { CodeStep, ForgotStep, MessageLine, PasswordStep, ResetStep, StartStep } from './SignInSteps'
 import type { Message, Mode, PendingCode, Placement } from './sign-in-types'
 
@@ -78,8 +79,11 @@ const ERRORS: Record<SignInError, string> = {
     "You signed in, but your browser didn't keep the sign-in. Check that cookies are allowed for this site, then try again.",
 }
 
-/** `blocked`, when it was a reset link that was asked for. */
-const RESET_BLOCKED = "We couldn't send a link right now. Try again later."
+/** `blocked`, when it was an email that was asked for. */
+const EMAIL_BLOCKED: Partial<Record<Waiting, string>> = {
+  forgot: "We couldn't send a link right now. Try again later.",
+  resend: "We couldn't send a code right now. Try again later.",
+}
 
 /** A submit that got no answer, so nothing happened: the same step can simply try again. */
 const CONNECTION_ERROR = "We couldn't reach the server. Check your connection and try again."
@@ -162,6 +166,8 @@ function Steps({
   const [leaving, setLeaving] = useState<Waiting | null>(null)
   // When another reset link can be asked for. Kept here, so leaving the step doesn't end the wait.
   const [resetAgainAt, setResetAgainAt] = useState(0)
+  // And another code. One has just been sent whenever the code step opens, also as the page does.
+  const [codeAgainAt, setCodeAgainAt] = useState(() => (pendingCode ? nextEmailAt() : 0))
   // The field a `field` message is about, and what shakes: its box (with its
   // eye) or the code boxes.
   const fieldRef = useRef<HTMLInputElement>(null)
@@ -205,7 +211,9 @@ function Steps({
         return
       case 'code':
         setCode({ attempt: result.attempt, challenge: result.challenge, email: result.email })
-        go('code', result.notice ? { tone: 'notice', text: NOTICES[result.notice], at: 'top' } : null)
+        setCodeAgainAt(nextEmailAt())
+        // Not at the top: it would push Continue under a pointer still on Send a new code.
+        go('code', result.notice ? { tone: 'notice', text: NOTICES[result.notice], at: 'action' } : null)
         return
       case 'notice':
         if (result.notice === 'account_created') {
@@ -215,7 +223,7 @@ function Steps({
           setMode('sign-in')
           go('start', { tone: 'notice', text: NOTICES.password_updated, at: 'top' })
         } else {
-          if (result.notice === 'reset_sent') setResetAgainAt(nextResetAt())
+          if (result.notice === 'reset_sent') setResetAgainAt(nextEmailAt())
           setMessage({ tone: 'notice', text: NOTICES[result.notice], at: 'action' })
         }
         return
@@ -230,8 +238,7 @@ function Steps({
           setMessage({
             tone: 'error',
             text: result.error === 'weak_password' && result.detail ? result.detail
-              : result.error === 'blocked' && from === 'forgot' ? RESET_BLOCKED
-              : ERRORS[result.error],
+              : (result.error === 'blocked' && EMAIL_BLOCKED[from]) || ERRORS[result.error],
             at: FIELD_ERRORS.has(result.error) ? 'field' : 'action',
             switchToSignIn: result.error === 'email_taken',
           })
@@ -243,6 +250,11 @@ function Steps({
   }
 
   const run = (from: Waiting, action: ServerAction) => async (previous: AuthActionResult, formData: FormData) => {
+    // Not worth asking about, and each ask counts towards the sign-in limit.
+    if (from === 'verify' && !CodeSchema.safeParse(formData.get('code')).success) {
+      apply({ kind: 'error', error: 'invalid_code' }, from)
+      return previous
+    }
     // React empties the form after an action; this keeps the address for Send again.
     if (from === 'forgot') setEmail(String(formData.get('email') ?? ''))
     formData.set('signalsId', (await getSignals()) ?? '')
@@ -338,6 +350,7 @@ function Steps({
         busy={busy}
         verifying={waiting('verify')}
         resending={waiting('resend')}
+        againAt={codeAgainAt}
         fieldError={fieldError}
         shakeRef={shakeRef}
         verifyAction={verifyAction}
