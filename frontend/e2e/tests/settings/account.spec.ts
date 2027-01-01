@@ -131,7 +131,12 @@ test('deleting an account leaves whoever signs in meanwhile signed in', async ({
     await held
     await route.fulfill({ response })
   })
-  await (await askToDelete(old, account.email)).click()
+  const signOuts: string[] = []
+  old.on('request', (request) => { if (request.url().endsWith('/auth/sign-out')) signOuts.push(request.url()) })
+  const settings = `settings:${await account.id()}`
+  const confirm = await askToDelete(old, account.email)
+  await old.evaluate((key) => localStorage.setItem(key, '{}'), settings)
+  await confirm.click()
   await expect(old.getByRole('button', { name: 'Deleting…' })).toBeVisible()
 
   const tab = await context.newPage()
@@ -142,12 +147,11 @@ test('deleting an account leaves whoever signs in meanwhile signed in', async ({
   await signIn(tab, other)
   await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
 
-  const answered = old.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/account/delete'))
   answer()
-  await answered
-  // Long enough for the old tab to have left, if it were going to.
-  await old.waitForTimeout(1_000)
-  await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
+  // The old tab forgets the account's settings once it has the answer, right before it would sign out.
+  await expect.poll(() => old.evaluate((key) => localStorage.getItem(key), settings)).toBeNull()
   await tab.goto('/projects')
   await expect(accountMenu(tab)).toContainText(other.email)
+  expect(signOuts).toEqual([])
+  await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
 })

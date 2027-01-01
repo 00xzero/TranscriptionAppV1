@@ -30,7 +30,7 @@ This takes as many requests as it needs. The route marks the branch (`begin_proj
 
 ## Deleting an account
 
-`POST /api/account/delete` only sets `app_users.deleting_at` and starts the `delete-accounts` job. From then on `current_user_id()` is NULL for that person, so every policy and function refuses them, on every device. The job, which also runs every hour for whatever is left, then removes three things that don't wait for each other: the person at WorkOS, the rows (`delete_account_rows`, 4 transcripts a call) and the files (`account_files_to_delete`). Both functions are server only and refuse an account that isn't marked.
+`POST /api/account/delete` only sets `app_users.deleting_at` and starts the `delete-accounts` job. From then on `current_user_id()` is NULL for that person, so every policy and function refuses them, on every device. A playback link already handed out works on for up to an hour, or until its file is removed. The job, which also runs every hour for whatever is left, then removes three things that don't wait for each other: the person at WorkOS, the rows (`delete_account_rows`, 4 transcripts a call) and the files (`account_files_to_delete`). Both functions are server only and refuse an account that isn't marked.
 
 - **Rows go before files**, the other way round from deleting a transcript. There the transcript's row is what says files are left; here the account's row is, and it goes last.
 - **The account's row stays for a day**, and until all three have gone through in the same run, to catch a file that lands late: the address of a resumable upload can work for 24 hours. It holds two ids, no name or email.
