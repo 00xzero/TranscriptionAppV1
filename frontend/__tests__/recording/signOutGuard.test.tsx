@@ -14,6 +14,13 @@ import { deleteQueue } from '@/lib/transcripts/deleteQueue'
 const pushMock = vi.fn()
 const refreshMock = vi.fn()
 const toastMock = vi.fn()
+const signOutOthers = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/account/client', () => ({
+  signOutOtherDevices: signOutOthers,
+  fetchAccountAccess: async () => ({ connected: [], devices: [] }),
+  changeAccountName: vi.fn(),
+}))
+vi.mock('@/app/auth/actions', () => ({ requestPasswordReset: vi.fn() }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
@@ -31,21 +38,38 @@ vi.mock('@/lib/projects/ProjectsProvider', async () => {
   return { useProjectsData: () => projectProviderData([]), useTranscriptsData: () => transcriptProviderData([]) }
 })
 
+const dismiss = vi.fn()
+
 // Sign out now lives inside the account dropdown, so we render, confirm the
 // provider user is shown (its email appears in the account trigger), open the
 // menu, and activate the "Sign out" menu item.
-async function renderAndClickSignOut(remote: RemotePresenceStatus = { kind: 'none' }) {
+const page = (remote: RemotePresenceStatus) => (
+  <RemotePresenceProvider value={remote}>
+    <TooltipProvider>
+      <Sidebar />
+    </TooltipProvider>
+  </RemotePresenceProvider>
+)
+let rerender: (ui: React.ReactElement) => void
+
+async function openAccountMenu(remote: RemotePresenceStatus) {
   const user = userEvent.setup()
-  render(
-    <RemotePresenceProvider value={remote}>
-      <TooltipProvider>
-        <Sidebar />
-      </TooltipProvider>
-    </RemotePresenceProvider>
-  )
+  ;({ rerender } = render(page(remote)))
   await screen.findByText('a@b.com')
   await user.click(screen.getByRole('button', { name: /account menu/i }))
+  return user
+}
+
+async function renderAndClickSignOut(remote: RemotePresenceStatus = { kind: 'none' }) {
+  const user = await openAccountMenu(remote)
   await user.click(await screen.findByRole('menuitem', { name: /sign out/i }))
+}
+
+async function renderAndSignOutEverywhere() {
+  const user = await openAccountMenu({ kind: 'none' })
+  await user.click(await screen.findByRole('menuitem', { name: 'Settings' }))
+  await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 }
 
 describe('sign-out auth-boundary guard', () => {
@@ -59,7 +83,9 @@ describe('sign-out auth-boundary guard', () => {
       ready: true,
       user: testUser({ email: 'a@b.com' }),
     })
-    toastMock.mockReset()
+    toastMock.mockReset().mockReturnValue(dismiss)
+    dismiss.mockReset()
+    signOutOthers.mockReset().mockResolvedValue(undefined)
   })
 
   test('predicate flags active, retryable, and recoverable artifacts', () => {
@@ -112,10 +138,74 @@ describe('sign-out auth-boundary guard', () => {
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1))
   })
 
+  test('a page whose account has changed signs nobody out', async () => {
+    const user = await openAccountMenu({ kind: 'none' })
+    setTestAuth({ userId: 'u1', ready: true, user: testUser({ email: 'a@b.com' }), accountChange: 'switched' })
+    await user.click(await screen.findByRole('menuitem', { name: /sign out/i }))
+
+    expect(mockSignOut).not.toHaveBeenCalled()
+  })
+
   test('signs out normally when idle', async () => {
     await renderAndClickSignOut()
 
     await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1))
     expect(toastMock).not.toHaveBeenCalled()
+    expect(signOutOthers).not.toHaveBeenCalled()
+  })
+
+  describe('everywhere', () => {
+    test('signs the other devices out first, then this one', async () => {
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(mockSignOut).toHaveBeenCalledTimes(1))
+      expect(signOutOthers.mock.calls).toEqual([['u1']])
+      expect(signOutOthers).toHaveBeenCalledBefore(mockSignOut)
+    })
+
+    test('ends nobody\'s session while recording', async () => {
+      startMock()
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Finish your recording first' })))
+      expect(signOutOthers).not.toHaveBeenCalled()
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
+
+    test('stays signed in here, and says so, when the others could not be signed out', async () => {
+      signOutOthers.mockRejectedValue(new Error('down'))
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Couldn't sign out everywhere" })))
+      expect(dismiss).toHaveBeenCalledTimes(1)
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
+
+    test('keeps a recording that began while the others were being signed out', async () => {
+      signOutOthers.mockImplementation(async () => act(() => startMock()))
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: 'Finish your recording first',
+        description: expect.stringMatching(/^Your other devices are signed out\./),
+      })))
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
+
+    test('keeps a recording that began in another tab meanwhile', async () => {
+      signOutOthers.mockImplementation(async () => act(() => rerender(page({ kind: 'lock-only' }))))
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1))
+      expect(mockSignOut).not.toHaveBeenCalled()
+      expect(toastMock).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: 'Finish your recording first',
+        description: expect.stringMatching(/^Your other devices are signed out\..*another tab/),
+      }))
+    })
+
+    test('leaves whoever signed in meanwhile signed in', async () => {
+      signOutOthers.mockImplementation(async () => {
+        setTestAuth({ userId: 'u1', ready: true, user: testUser({ email: 'a@b.com' }), accountChange: 'switched' })
+      })
+      await renderAndSignOutEverywhere()
+      await waitFor(() => expect(dismiss).toHaveBeenCalledTimes(1))
+      expect(mockSignOut).not.toHaveBeenCalled()
+    })
   })
 })

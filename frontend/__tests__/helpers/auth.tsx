@@ -26,6 +26,7 @@ const DEFAULT_IDENTITY: TestAuthIdentity = { user: null, userId: null, ready: fa
 let currentIdentity: TestAuthIdentity = DEFAULT_IDENTITY
 
 export const mockSignOut = vi.fn(async () => undefined)
+export const mockShowName = vi.fn()
 
 export function setTestAuth(identity: TestAuthIdentity): void {
   currentIdentity = identity
@@ -35,6 +36,7 @@ export function resetTestAuth(): void {
   currentIdentity = DEFAULT_IDENTITY
   mockSignOut.mockReset()
   mockSignOut.mockImplementation(async () => undefined)
+  mockShowName.mockReset()
 }
 
 /** Minimal `AppUser` for account-name assertions. */
@@ -50,6 +52,7 @@ export function useTestAuth(): AuthContextValue {
     accountChange: currentIdentity.accountChange ?? null,
     hasStopped: () => Boolean(currentIdentity.accountChange),
     signOut: mockSignOut,
+    showName: mockShowName,
   }
 }
 

@@ -75,6 +75,8 @@ export interface AuthContextValue extends AuthIdentity {
    * is replaced, and the promise never settles; callers do nothing after it.
    */
   signOut: () => Promise<void>
+  /** Shows a name that has just been saved. AuthKit learns it at its next renewal. */
+  showName: (name: string) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -488,9 +490,20 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     form.method = 'POST'
     form.action = '/auth/sign-out'
     form.hidden = true
+    // Whose page this is: the route signs out nobody else.
+    if (userId) {
+      const account = document.createElement('input')
+      account.name = 'account'
+      account.value = userId
+      form.append(account)
+    }
     document.body.appendChild(form)
     form.submit()
     return new Promise<void>(() => {})
+  }, [userId])
+
+  const showName = useCallback((name: string) => {
+    setAccount((current) => current && { ...current, name })
   }, [])
 
   const email = account?.email ?? ''
@@ -503,8 +516,9 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       accountChange,
       hasStopped,
       signOut,
+      showName,
     }),
-    [account, userId, ready, email, name, accountChange, hasStopped, signOut]
+    [account, userId, ready, email, name, accountChange, hasStopped, signOut, showName]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

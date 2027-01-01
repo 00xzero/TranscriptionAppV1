@@ -1,0 +1,17 @@
+What a person sees: a recording begun while the other devices were being signed out is cut off.
+test: vitest run __tests__/recording/signOutGuard.test.tsx
+fails: keeps a recording that began while the others were being signed out
+
+diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
+--- a/components/Sidebar.tsx
++++ b/components/Sidebar.tsx
+@@ -223,8 +223,7 @@
+       return
+     }
+     dismiss()
+-    // Asks again: a recording may have begun, or the account changed, meanwhile.
+-    leave(false, true)
++    void signOut()
+   }
+ 
+   // SSR placeholder

@@ -150,6 +150,13 @@ describe('Sidebar', () => {
     expect(within(trigger).getByText('AL')).toBeInTheDocument()
   })
 
+  it.each([['😀🎉🌱', '😀🎉'], ['A😀B', 'A😀'], ['😀 Vale', '😀V'], ['👨‍👩‍👧 Vale', '👨‍👩‍👧V'], ['👍🏽🇬🇧❤️', '👍🏽🇬🇧'], ['Ada King Lovelace', 'AL'], ['Ada', 'AD']])(
+    'shows %s as %s in the avatar', async (name, initials) => {
+      setTestAuth({ userId: 'user-a', ready: true, user: testUser({ name }) })
+      await renderSidebar()
+      expect(within(screen.getByRole('button', { name: /account menu/i })).getByText(initials)).toBeInTheDocument()
+    })
+
   it('keeps the account menu usable when identity is cached but unverified', async () => {
     setTestAuth({ userId: 'user-a', ready: false, user: null })
     await renderSidebar()

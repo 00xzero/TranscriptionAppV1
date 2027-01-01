@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRef, useState } from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SettingsDialog } from '@/components/Settings/SettingsDialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SECTIONS, SETTINGS, searchSettings, settingEntry, type SettingId } from '@/components/Settings/sections'
 import { preferencesKey, updatePreferences } from '@/lib/settings/preferences'
-import { resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
+import { mockShowName, resetTestAuth, setTestAuth, testUser } from '@/__tests__/helpers/auth'
 import { makeProject, projectProviderData } from '@/__tests__/projects/fixtures'
+import type { SignedInDevice } from '@/contracts/account'
 
 vi.mock('@/lib/auth/AuthProvider', async () => (await import('@/__tests__/helpers/auth')).authProviderMock)
 const CLIENTS = '3b0a5c3e-6f0b-4c55-9d0a-0f6f5a1f7b11'
@@ -15,21 +16,25 @@ const projects = projectProviderData([makeProject({ id: CLIENTS, name: 'Clients'
 vi.mock('@/lib/projects/ProjectsProvider', () => ({ useProjectsData: () => projects }))
 const resetLink = vi.fn()
 vi.mock('@/app/auth/actions', () => ({ requestPasswordReset: (...args: unknown[]) => resetLink(...args) }))
+const account = vi.hoisted(() => ({ fetchAccountAccess: vi.fn(), changeAccountName: vi.fn() }))
+vi.mock('@/lib/account/client', () => account)
+const device = (browser: string, signedInAt: string, current = false): SignedInDevice =>
+  ({ browser, system: 'Mac', handheld: false, signedInAt, current })
 
 let person = 0
 let me = ''
-const onSignOut = vi.fn()
+const onSignOutEverywhere = vi.fn()
 
 function Page({ ready = true }: { ready?: boolean }) {
   const [open, setOpen] = useState(true)
   const button = useRef<HTMLButtonElement>(null)
-  setTestAuth({ userId: ready ? me : null, user: ready ? testUser({ email: 'me@example.test' }) : null, ready })
+  setTestAuth({ userId: ready ? me : null, user: ready ? testUser({ email: 'me@example.test', name: 'Ada Byron' }) : null, ready })
   return (
     <TooltipProvider>
       <button ref={button} onClick={() => setOpen(true)}>Account menu</button>
       <SettingsDialog
         open={open} onOpenChange={setOpen} returnFocusTo={button}
-        theme="light" supportsSystemTheme onSetTheme={vi.fn()} onSignOut={onSignOut}
+        theme="light" supportsSystemTheme onSetTheme={vi.fn()} onSignOutEverywhere={onSignOutEverywhere}
       />
     </TooltipProvider>
   )
@@ -45,6 +50,8 @@ describe('Settings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    account.fetchAccountAccess.mockReset().mockResolvedValue({ connected: [], devices: [device('Chrome', '2026-10-02T12:00:00.000Z', true)] })
+    account.changeAccountName.mockReset()
     me = `settings-person-${++person}`
   })
   afterEach(() => {
@@ -84,7 +91,7 @@ describe('Settings', () => {
   })
 
   it('finds a setting by any of its words', () => {
-    expect(searchSettings('LOG out')).toEqual(['thisBrowser', 'otherSessions'])
+    expect(searchSettings('LOG out')).toEqual(['signOutEverywhere'])
     expect(searchSettings('   ')).toEqual([])
   })
 
@@ -262,37 +269,157 @@ describe('Settings', () => {
 
   it('offers nothing to change until it knows whose settings these are', async () => {
     render(<Page ready={false} />)
-    expect(within(dialog()).getByRole('button', { name: 'Request reset link' })).toBeDisabled()
+    for (const name of ['Request reset link', 'Change name', 'Sign out everywhere']) {
+      expect(within(dialog()).getByRole('button', { name })).toBeDisabled()
+    }
+    expect(account.fetchAccountAccess).not.toHaveBeenCalled()
     await openSection('Editor')
     expect(within(dialog()).getByRole('switch')).toBeDisabled()
     await openSection('Transcription')
     expect(within(dialog()).getByRole('textbox')).toBeDisabled()
   })
 
-  it('asks for a reset link for the signed-in email, and promises nothing', async () => {
-    render(<Page />)
-    resetLink.mockResolvedValueOnce({ kind: 'notice', notice: 'reset_sent' })
-    const button = within(dialog()).getByRole('button', { name: 'Request reset link' })
-    await userEvent.click(button)
-    expect(resetLink.mock.calls[0][1].get('email')).toBe('me@example.test')
-    expect(await within(dialog()).findByText(/A link may arrive at me@example.test shortly/)).toBeVisible()
+  describe('the reset link', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    const password = () => within(dialog()).getByRole('group', { name: 'Password' })
+    const button = () => within(password()).getByRole('button')
+    const SENT = "A link may arrive at me@example.test shortly. If it doesn't, send it again."
 
-    resetLink.mockRejectedValueOnce(new Error('offline'))
-    await userEvent.click(button)
-    expect(await within(dialog()).findByText("We couldn't request a link. Try again.")).toBeVisible()
-    expect(button).toBeEnabled()
+    it('goes to the signed-in email, is seen to be working, and promises nothing', async () => {
+      render(<Page />)
+      resetLink.mockResolvedValueOnce({ kind: 'notice', notice: 'reset_sent' })
+      expect(button()).toHaveAccessibleName('Request reset link')
+      fireEvent.click(button())
+      expect(resetLink.mock.calls[0][1].get('email')).toBe('me@example.test')
+      // The answer is already here.
+      await pass(1400)
+      expect(button()).toBeDisabled()
+      expect(password()).toHaveAccessibleDescription(/^If you use an Olivetti password/)
+      await pass(200)
+      expect(password()).toHaveAccessibleDescription(SENT)
+    })
+
+    it('can be sent again after a minute, which closing Settings does not shorten', async () => {
+      render(<Page />)
+      resetLink.mockResolvedValue({ kind: 'notice', notice: 'reset_sent' })
+      fireEvent.click(button())
+      await pass(1500)
+      expect(button()).toHaveAccessibleName('Send again in 60s')
+      await pass(20_000)
+      expect(button()).toHaveAccessibleName('Send again in 40s')
+      expect(button()).toBeDisabled()
+
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+      await pass(10_000)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+      expect(button()).toHaveAccessibleName('Send again in 30s')
+      expect(password()).toHaveAccessibleDescription(SENT)
+
+      await pass(29_000)
+      expect(button()).toBeDisabled()
+      await pass(1_250)
+      expect(button()).toHaveAccessibleName('Send again')
+      fireEvent.click(button())
+      await pass(1500)
+      expect(resetLink).toHaveBeenCalledTimes(2)
+      expect(button()).toHaveAccessibleName('Send again in 60s')
+    })
+
+    it('can be tried again at once when it could not be asked for', async () => {
+      render(<Page />)
+      resetLink.mockRejectedValueOnce(new Error('offline'))
+      fireEvent.click(button())
+      await pass(1500)
+      expect(password()).toHaveAccessibleDescription("We couldn't request a link. Try again.")
+      expect(button()).toHaveAccessibleName('Request reset link')
+      expect(button()).toBeEnabled()
+    })
   })
 
-  it('signs out once, after it has closed', async () => {
+  it('changes the name, and shows it only once it is saved', async () => {
     render(<Page />)
-    onSignOut.mockImplementation(() => expect(screen.queryByRole('dialog')).toBeNull())
-    await userEvent.click(within(dialog()).getByRole('button', { name: 'Sign out' }))
-    await waitFor(() => expect(onSignOut).toHaveBeenCalledTimes(1))
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Change name' }))
+    const naming = screen.getByRole('dialog', { name: 'Change name' })
+    const field = within(naming).getByRole('textbox', { name: 'Name' })
+    expect(field).toHaveValue('Ada Byron')
+    await userEvent.clear(field)
+    await userEvent.type(field, '  Ada Lovelace ')
+
+    account.changeAccountName.mockRejectedValueOnce(new Error('offline'))
+    await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
+    expect(await within(naming).findByText("Couldn't change your name. Try again.")).toBeVisible()
+    expect(mockShowName).not.toHaveBeenCalled()
+
+    account.changeAccountName.mockResolvedValueOnce('Ada Lovelace')
+    await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change name' })).toBeNull())
+    expect(account.changeAccountName).toHaveBeenLastCalledWith('Ada Lovelace', me)
+    expect(mockShowName).toHaveBeenCalledWith('Ada Lovelace')
+    // Settings is still there, where the button was.
+    expect(within(dialog()).getByRole('button', { name: 'Change name' })).toHaveFocus()
+  })
+
+  it('gives the focus back to Change name in Safari, which gives a clicked button none', async () => {
+    render(<Page />)
+    const change = within(dialog()).getByRole('button', { name: 'Change name' })
+    act(() => dialog().focus())
+    fireEvent.click(change)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Change name' })).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(change).toHaveFocus())
+  })
+
+  it('says which accounts are connected, with nothing to press', async () => {
+    account.fetchAccountAccess.mockResolvedValue({ connected: ['google'], devices: [] })
+    render(<Page />)
+    const provider = (name: string) => within(row('connectedAccounts')).getByText(name).closest('li')!
+    // Not said to be unconnected before it is known.
+    expect(within(row('connectedAccounts')).queryByText('Not connected')).toBeNull()
+    await waitFor(() => expect(provider('Google')).toHaveTextContent('GoogleConnected'))
+    expect(provider('Microsoft')).toHaveTextContent('MicrosoftNot connected')
+    expect(row('connectedAccounts').querySelector('button, a, input, [role=switch]')).toBeNull()
+  })
+
+  it('lists the devices signed in, a few at first', async () => {
+    account.fetchAccountAccess.mockResolvedValue({
+      connected: [],
+      devices: [
+        device('Chrome', '2026-10-02T12:00:00.000Z', true),
+        ...['Safari', 'Edge', 'Firefox', 'Opera', 'Samsung Internet', 'Chromium'].map((name) => device(name, '2026-09-01T12:00:00.000Z')),
+      ],
+    })
+    render(<Page />)
+    const devices = await within(dialog()).findByRole('list', { name: 'Devices signed in' })
+    const names = () => within(devices).getAllByRole('listitem').map((item) => item.textContent)
+    expect(names()).toHaveLength(5)
+    expect(names()[0]).toMatch(/^Chrome on MacThis browserSigned in .*2026/)
+    expect(within(devices).getAllByText('This browser')).toHaveLength(1)
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Show all 7' }))
+    expect(names()).toHaveLength(7)
+  })
+
+  it('offers another try when the accounts and devices could not be read', async () => {
+    account.fetchAccountAccess.mockRejectedValueOnce(new Error('down'))
+    render(<Page />)
+    expect(await within(dialog()).findByText(/Couldn't load your devices/)).toBeVisible()
+    expect(row('connectedAccounts')).toHaveTextContent("Couldn't load these.")
+    await userEvent.click(within(row('connectedAccounts')).getByRole('button', { name: 'Try again' }))
+    expect(await within(dialog()).findByText('Chrome on Mac')).toBeVisible()
+    expect(within(dialog()).queryByText(/Couldn't load/)).toBeNull()
+  })
+
+  it('signs out everywhere once, after it has closed', async () => {
+    render(<Page />)
+    onSignOutEverywhere.mockImplementation(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Sign out everywhere' }))
+    await waitFor(() => expect(onSignOutEverywhere).toHaveBeenCalledTimes(1))
     // Opened again and closed as usual, it signs nobody out.
     await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByRole('button', { name: 'Account menu' })).toHaveFocus()
-    expect(onSignOut).toHaveBeenCalledTimes(1)
+    expect(onSignOutEverywhere).toHaveBeenCalledTimes(1)
   })
 })

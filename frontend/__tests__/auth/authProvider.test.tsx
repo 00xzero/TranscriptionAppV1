@@ -43,7 +43,7 @@ function deferred<T>() {
 }
 
 function Probe() {
-  const { user, userId, ready, accountChange } = useAuth()
+  const { user, userId, ready, accountChange, showName } = useAuth()
   return (
     <div>
       <span data-testid="user-id">{userId ?? ''}</span>
@@ -51,6 +51,7 @@ function Probe() {
       <span data-testid="change">{accountChange ?? ''}</span>
       <span data-testid="email">{user?.email ?? ''}</span>
       <span data-testid="name">{user?.name ?? ''}</span>
+      <button onClick={() => showName('Ada King')}>Name saved</button>
     </div>
   )
 }
@@ -139,6 +140,11 @@ describe('AuthProvider', () => {
     expect(mockRpc).toHaveBeenCalledWith('current_user_id')
     expect(screen.getByTestId('email')).toHaveTextContent('ada@example.com')
     expect(screen.getByTestId('name')).toHaveTextContent('Ada Lovelace')
+
+    // A name just saved shows at once: AuthKit still has the old one.
+    act(() => screen.getByRole('button', { name: 'Name saved' }).click())
+    expect(screen.getByTestId('name')).toHaveTextContent('Ada King')
+    expectIdentity('app-user-a', true)
   })
 
   test('stops for a WorkOS user with no account here, rather than look signed out and empty', async () => {
@@ -256,11 +262,11 @@ describe('AuthProvider', () => {
   test('signOut leaves the page with a form POST to /auth/sign-out, showing the page as it was', async () => {
     setAuthKitState({ user: workosUser('user_A') })
     mockRpc.mockResolvedValue(resolvesTo('app-user-a'))
-    const submitted: Array<{ method: string; action: string }> = []
+    const submitted: Array<{ method: string; action: string; fields: unknown }> = []
     const submit = vi
       .spyOn(HTMLFormElement.prototype, 'submit')
       .mockImplementation(function (this: HTMLFormElement) {
-        submitted.push({ method: this.method, action: new URL(this.action).pathname })
+        submitted.push({ method: this.method, action: new URL(this.action).pathname, fields: Object.fromEntries(new FormData(this)) })
       })
     const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
     await waitFor(() => expect(result.current.userId).toBe('app-user-a'))
@@ -273,7 +279,8 @@ describe('AuthProvider', () => {
     })
     await act(async () => {})
 
-    expect(submitted).toEqual([{ method: 'post', action: '/auth/sign-out' }])
+    // It names its account, so that the server signs out nobody else.
+    expect(submitted).toEqual([{ method: 'post', action: '/auth/sign-out', fields: { account: 'app-user-a' } }])
     // No signed-out flash while the browser leaves: the page keeps its user.
     expect(result.current.userId).toBe('app-user-a')
     expect(result.current.ready).toBe(true)
