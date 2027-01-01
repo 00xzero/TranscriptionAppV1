@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { hasMovedOn } from '@/lib/hasMovedOn'
 
 const SHAKE: Keyframe[] = [
   { transform: 'translateX(0)' },
@@ -21,7 +22,8 @@ function shake(element: HTMLElement | null) {
  * What was typed was refused: the cursor goes back in for a fresh try, and the
  * field shakes. `refusal` is a new object for each, or null. It waits until the
  * form is no longer `busy`: a disabled field can't take the cursor, and by then
- * React has emptied the form.
+ * React has emptied the form. Someone who has
+ * gone to something outside the form meanwhile keeps the cursor there.
  *
  * Put `shakeRef` around the field. `fieldRef` is for one that isn't the first inside it.
  */
@@ -37,7 +39,7 @@ export function useRefusedField(refusal: object | null, busy: boolean): {
     if (busy || !refusal || answeredRef.current === refusal) return
     answeredRef.current = refusal
     const box = fieldRef.current ?? shakeRef.current?.querySelector<HTMLInputElement>('input:not([type="hidden"])')
-    box?.focus()
+    if (!hasMovedOn(shakeRef.current?.closest('form'))) box?.focus()
     shake(shakeRef.current)
   }, [refusal, busy])
 

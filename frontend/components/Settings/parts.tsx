@@ -1,8 +1,17 @@
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Check } from 'lucide-react'
+import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { hasMovedOn } from '@/lib/hasMovedOn'
 import { cn } from '@/lib/utils'
 import { settingEntry, type SettingId } from './sections'
+
+/** Marks what closes by itself on Escape, which Settings then leaves alone. */
+export const OWN_ESCAPE = 'data-own-escape'
+export const ownEscape = (close: () => void) => ({
+  [OWN_ESCAPE]: '',
+  onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Escape') close() },
+})
 
 export const rowId = (id: SettingId) => `setting-${id}`
 export const rowLabelId = (id: SettingId) => `setting-${id}-label`
@@ -50,7 +59,7 @@ export function Group({ title, hint, children }: { title?: string; hint?: ReactN
  * A placeholder shows "Coming soon" where the control would be, whatever it is
  * given, so nothing that doesn't work can look as if it does.
  */
-export function Row({ id, hint, children, below, decidedBy }: {
+export function Row({ id, hint, children, below, decidedBy, onEscape }: {
   id: SettingId
   hint?: ReactNode
   /** The control. */
@@ -59,6 +68,8 @@ export function Row({ id, hint, children, below, decidedBy }: {
   below?: ReactNode
   /** The setting that decides this one for now. Greyed out, like its control, and a screen reader says why. */
   decidedBy?: SettingId | false
+  /** Given while something is open in the row: Escape closes that, not Settings. */
+  onEscape?: () => void
 }) {
   const { label, comingSoon } = settingEntry(id)
   // A screen reader says these of the row a search led to.
@@ -71,6 +82,7 @@ export function Row({ id, hint, children, below, decidedBy }: {
       role="group"
       aria-labelledby={rowLabelId(id)}
       aria-describedby={about || undefined}
+      {...(onEscape && ownEscape(onEscape))}
       className="rounded-sm py-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-trust-blue/50"
     >
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-2 sm:flex-nowrap">
@@ -84,6 +96,44 @@ export function Row({ id, hint, children, below, decidedBy }: {
       {!comingSoon && below}
     </div>
   )
+}
+
+/** What opens under a row's name, in place of a window on top of Settings. */
+export function RowPanel({ open, label, children }: { open: boolean; label: string; children: ReactNode }) {
+  return (
+    <Accordion type="single" value={open ? 'panel' : ''}>
+      <AccordionItem value="panel" className="border-b-0">
+        <AccordionContent
+          // While it folds away, nothing in it can be pressed.
+          inert={!open}
+          aria-label={label}
+          aria-labelledby={undefined}
+          className="pb-1 pt-3"
+          // Opened near the bottom of the list, it would be out of sight.
+          onAnimationEnd={(event) => { if (open && event.target === event.currentTarget) event.currentTarget.scrollIntoView({ block: 'nearest' }) }}
+        >
+          <div className="rounded-lg bg-subtle p-4">{children}</div>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  )
+}
+
+/** The button that opens something in its row. It has the focus again once that closes, unless someone has moved on. */
+export function useRowButton(id: SettingId, open: boolean): RefObject<HTMLButtonElement | null> {
+  const button = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    const closed = wasOpen.current && !open
+    wasOpen.current = open
+    if (!closed) return
+    const row = document.getElementById(rowId(id))
+    if (hasMovedOn(row)) return
+    button.current?.focus()
+    // It can't take it while the setting is being read again.
+    if (document.activeElement !== button.current) row?.focus()
+  }, [id, open])
+  return button
 }
 
 /** The look of a drop-down here: no box, only its value and an arrow. */

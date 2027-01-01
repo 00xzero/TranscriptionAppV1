@@ -19,7 +19,12 @@ async function answered(response: Response): Promise<unknown> {
   return response.json()
 }
 
-export function fetchAccountAccess(): Promise<AccountAccess> {
+/** Two-step verification being turned on or off, whether or not that goes well. */
+let changingTwoStep: Promise<unknown> = Promise.resolve()
+
+/** Waits for a change on its way: Settings can be closed and opened again meanwhile, and would show what is about to be untrue. */
+export async function fetchAccountAccess(): Promise<AccountAccess> {
+  await changingTwoStep
   return withinLimit(LIMIT_MS, late, async (signal) =>
     AccountAccessSchema.parse(await answered(await pageAccountFetch('/api/account/access', { signal }))))
 }
@@ -93,8 +98,14 @@ function askTwoStep(step: 'start' | 'confirm' | 'turn-off', body: Record<string,
 export const startTwoStep = async (userId: string): Promise<TwoStepSetup> =>
   TwoStepSetupSchema.parse(await askTwoStep('start', {}, userId))
 
+function changeTwoStep(step: 'confirm' | 'turn-off', body: Record<string, string>, userId: string): Promise<unknown> {
+  const change = askTwoStep(step, body, userId)
+  changingTwoStep = change.catch(() => {})
+  return change
+}
+
 /** Both resolve to whether it is on now, and can be sent again. */
 export const confirmTwoStep = async (setup: string, code: string, userId: string): Promise<boolean> =>
-  TwoStepStateSchema.parse(await askTwoStep('confirm', { setup, code }, userId)).twoStep
+  TwoStepStateSchema.parse(await changeTwoStep('confirm', { setup, code }, userId)).twoStep
 export const turnOffTwoStep = async (code: string, userId: string): Promise<boolean> =>
-  TwoStepStateSchema.parse(await askTwoStep('turn-off', { code }, userId)).twoStep
+  TwoStepStateSchema.parse(await changeTwoStep('turn-off', { code }, userId)).twoStep

@@ -31,16 +31,20 @@ async function enterCode(page: Page, code: string) {
 async function openTwoStep(page: Page) {
   await accountMenu(page).click()
   await page.getByRole('menuitem', { name: 'Settings' }).click()
-  return page.getByRole('dialog', { name: 'Settings' }).getByRole('group', { name: 'Two-step verification' })
+  return page.getByRole('dialog', { name: 'Settings' }).getByRole('group', { name: 'Two-step verification', exact: true })
 }
 
-/** As far as the first code: the window is open, and the phone has the key. */
+/** As far as the first code: the boxes wait for it, and the phone has the key. */
 async function setUp(page: Page) {
   const row = await openTwoStep(page)
   await row.getByRole('button', { name: 'Turn on' }).click()
-  const setup = page.getByRole('dialog', { name: 'Turn on two-step verification' })
+  const setup = row.getByRole('region', { name: 'Turn on two-step verification' })
+  await expect(setup.getByRole('link', { name: /^Google Authenticator for iPhone/ })).toBeVisible()
+  await setup.getByRole('button', { name: 'Next' }).click()
   await expect(setup.getByRole('img', { name: /QR code/ })).toBeVisible()
   const key = (await setup.getByText(/^([A-Z2-7]{4} ?){8}$/).innerText()).replace(/\s/g, '')
+  await setup.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByLabel('Character 1 of 6')).toBeFocused()
   return { row, setup, phone: new Phone(key) }
 }
 
@@ -49,6 +53,7 @@ async function turnOn(page: Page) {
   await enterCode(page, phone.code())
   await expect(setup).toBeHidden()
   await expect(row.getByText('On', { exact: true })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Turn off' })).toBeFocused()
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()
   return phone
 }
@@ -86,7 +91,7 @@ test('once on, signing in takes a code from the app, until it is turned off', as
 
   const row = await openTwoStep(page)
   await row.getByRole('button', { name: 'Turn off' }).click()
-  const asking = page.getByRole('dialog', { name: 'Turn off two-step verification?' })
+  const asking = row.getByRole('region', { name: 'Turn off two-step verification' })
   await enterCode(page, phone.wrongCode())
   await asking.getByRole('button', { name: 'Turn off' }).click()
   await expect(asking.getByText(WRONG)).toBeVisible()

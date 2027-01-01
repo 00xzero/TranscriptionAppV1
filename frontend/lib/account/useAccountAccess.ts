@@ -6,6 +6,8 @@ import { fetchAccountAccess } from './client'
 export function useAccountAccess(enabled: boolean) {
   const [access, setAccess] = useState<AccountAccess | null>(null)
   const [failed, setFailed] = useState(false)
+  /** What was last read may no longer be true, so it isn't shown. */
+  const [unsure, setUnsure] = useState(false)
   /** The last change to two-step verification made here. */
   const change = useRef<{ twoStep: boolean } | null>(null)
 
@@ -21,6 +23,7 @@ export function useAccountAccess(enabled: boolean) {
         // Changed here since this was asked: the change is the newer word.
         setAccess(before === change.current ? read : { ...read, ...change.current })
         setFailed(false)
+        setUnsure(false)
       },
       () => { if (mine === asked.current) setFailed(true) }
     )
@@ -29,11 +32,12 @@ export function useAccountAccess(enabled: boolean) {
   const showTwoStep = useCallback((twoStep: boolean) => {
     change.current = { twoStep }
     setAccess((shown) => shown && { ...shown, twoStep })
+    setUnsure(false)
   }, [])
 
-  /** What was shown may no longer be true, so it isn't shown until it has been read again. */
+  /** What was shown may no longer be true, so it isn't shown until it has been read again, or changed here. */
   const readAfresh = useCallback(() => {
-    setAccess(null)
+    setUnsure(true)
     setFailed(false)
     void load()
   }, [load])
@@ -42,5 +46,5 @@ export function useAccountAccess(enabled: boolean) {
     if (enabled) void load()
   }, [enabled, load])
 
-  return { access, failed, load, showTwoStep, readAfresh }
+  return { access: unsure ? null : access, failed, load, showTwoStep, readAfresh }
 }

@@ -11,6 +11,8 @@ interface CodeFieldProps {
   name: string
   disabled?: boolean
   invalid?: boolean
+  /** It was right: the boxes turn green. */
+  accepted?: boolean
   /** Send the form once all six digits are in. Off where pressing the button is the decision. */
   autoSubmit?: boolean
   /** Put the cursor in the first box as they appear. Off where a dialog places it, or a phone's keyboard would cover what is above. `in place` doesn't scroll to it. */
@@ -24,7 +26,7 @@ interface CodeFieldProps {
  * unstable preview: this wrapper is the one place to change if its API
  * moves). It takes a pasted code and the phone's one-time-code autofill.
  */
-export function CodeField({ name, disabled, invalid, autoSubmit = true, focusOnOpen = true, ...rest }: CodeFieldProps) {
+export function CodeField({ name, disabled, invalid, accepted, autoSubmit = true, focusOnOpen = true, ...rest }: CodeFieldProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const openedRef = useRef(false)
 
@@ -72,7 +74,8 @@ export function CodeField({ name, disabled, invalid, autoSubmit = true, focusOnO
             // Narrower where six don't fit.
             'h-12 w-11 min-w-0 rounded-sm border border-border bg-field/50 text-center font-mono text-xl text-foreground transition-colors',
             'focus:border-accent focus:bg-field focus:outline-hidden disabled:opacity-50',
-            'aria-invalid:border-ember-red'
+            'aria-invalid:border-ember-red',
+            accepted && 'selection:bg-transparent border-emerald-700 bg-emerald-700/10 text-emerald-700 disabled:opacity-100 dark:border-emerald-300 dark:text-emerald-300'
           )}
         />
       ))}

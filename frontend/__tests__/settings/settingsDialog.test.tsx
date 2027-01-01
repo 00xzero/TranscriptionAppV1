@@ -342,9 +342,12 @@ describe('Settings', () => {
   it('changes the name, and shows it only once it is saved', async () => {
     render(<Page />)
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Change name' }))
-    const naming = screen.getByRole('dialog', { name: 'Change name' })
+    const naming = row('name')
     const field = within(naming).getByRole('textbox', { name: 'Name' })
     expect(field).toHaveValue('Ada Byron')
+    expect(field).toHaveFocus()
+    // Nothing opens on top of Settings.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     await userEvent.clear(field)
     await userEvent.type(field, '  Ada Lovelace ')
 
@@ -352,10 +355,12 @@ describe('Settings', () => {
     await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
     expect(await within(naming).findByText("Couldn't change your name. Try again.")).toBeVisible()
     expect(mockShowName).not.toHaveBeenCalled()
+    expect(field).toHaveValue('  Ada Lovelace ')
+    expect(field).toHaveFocus()
 
     account.changeAccountName.mockResolvedValueOnce('Ada Lovelace')
     await userEvent.click(within(naming).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change name' })).toBeNull())
+    await waitFor(() => expect(within(naming).queryByRole('textbox')).toBeNull())
     expect(account.changeAccountName).toHaveBeenLastCalledWith('Ada Lovelace', me)
     expect(mockShowName).toHaveBeenCalledWith('Ada Lovelace')
     // Settings is still there, where the button was.
@@ -367,8 +372,19 @@ describe('Settings', () => {
     const change = within(dialog()).getByRole('button', { name: 'Change name' })
     act(() => dialog().focus())
     fireEvent.click(change)
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Change name' })).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(change).toHaveFocus())
+    await userEvent.click(within(row('name')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Change name' })).toHaveFocus())
+  })
+
+  it('Escape closes what is open in a row first, and then Settings', async () => {
+    render(<Page />)
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Change name' }))
+    await userEvent.keyboard('Someone else{Escape}')
+    expect(within(row('name')).queryByRole('textbox')).toBeNull()
+    expect(row('name')).toHaveTextContent('Ada Byron')
+    expect(account.changeAccountName).not.toHaveBeenCalled()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   it('says which accounts are connected, with nothing to press', async () => {
