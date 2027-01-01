@@ -28,12 +28,17 @@ interface SettingsDialogProps extends ThemeControl {
   onOpenChange: (open: boolean) => void
   /** The button that leads here: focus goes back to it. */
   returnFocusTo: RefObject<HTMLElement | null>
-  /** Signs out on every device, or says why it can't yet. Runs once the dialog has gone, as it may open one of its own. */
+  // Each does it, or says why it can't yet. They run once the dialog has gone, as they may open one of their own.
   onSignOutEverywhere: () => void
+  onDeleteAccount: () => void
 }
 
-export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEverywhere, ...theme }: SettingsDialogProps) {
-  const signingOut = useRef(false)
+export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEverywhere, onDeleteAccount, ...theme }: SettingsDialogProps) {
+  const onceClosed = useRef<(() => void) | null>(null)
+  const closeThen = (action: () => void) => {
+    onceClosed.current = action
+    onOpenChange(false)
+  }
   const passwordReset = usePasswordReset()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,18 +49,16 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEve
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnFocusTo.current?.focus()
-          if (!signingOut.current) return
-          signingOut.current = false
-          onSignOutEverywhere()
+          const action = onceClosed.current
+          onceClosed.current = null
+          action?.()
         }}
       >
         <Settings
           theme={theme}
           passwordReset={passwordReset}
-          onSignOutEverywhere={() => {
-            signingOut.current = true
-            onOpenChange(false)
-          }}
+          onSignOutEverywhere={() => closeThen(onSignOutEverywhere)}
+          onDeleteAccount={() => closeThen(onDeleteAccount)}
         />
       </DialogContent>
     </Dialog>
@@ -63,10 +66,11 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEve
 }
 
 /** Mounted with the dialog, so it always opens on Account. */
-function Settings({ theme, passwordReset, onSignOutEverywhere }: {
+function Settings({ theme, passwordReset, onSignOutEverywhere, onDeleteAccount }: {
   theme: ThemeControl
   passwordReset: PasswordReset
   onSignOutEverywhere: () => void
+  onDeleteAccount: () => void
 }) {
   const [section, setSection] = useState<SectionId>('account')
   const [query, setQuery] = useState('')
@@ -193,7 +197,9 @@ function Settings({ theme, passwordReset, onSignOutEverywhere }: {
             </p>
           )}
           <div ref={body} role="region" aria-label={sectionLabel(section)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 md:px-8 md:py-6">
-            {section === 'account' && <AccountSection passwordReset={passwordReset} onSignOutEverywhere={onSignOutEverywhere} />}
+            {section === 'account' && (
+              <AccountSection passwordReset={passwordReset} onSignOutEverywhere={onSignOutEverywhere} onDeleteAccount={onDeleteAccount} />
+            )}
             {section === 'appearance' && <AppearanceSection {...theme} settings={settings} />}
             {section === 'notifications' && <NotificationsSection />}
             {section === 'privacy' && <PrivacySection />}

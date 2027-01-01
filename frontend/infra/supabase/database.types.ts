@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "app_users": {
                   Row: {
-                    "created_at": string,"id": string,"workos_user_id": string | null
+                    "created_at": string,"deleting_at": string | null,"id": string,"workos_user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"workos_user_id"?: string | null
+                    "created_at"?: string,"deleting_at"?: string | null,"id"?: string,"workos_user_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"workos_user_id"?: string | null
+                    "created_at"?: string,"deleting_at"?: string | null,"id"?: string,"workos_user_id"?: string | null
                   }
                   Relationships: [
                     
@@ -347,7 +347,12 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "add_transcript_tag":
+            "account_files_to_delete":
+{ Args: { "p_user_id": string }; Returns: {
+              "media_keys": (string)[],"result_keys": (string)[],"waveform_keys": (string)[]
+            }[]
+                           },
+"add_transcript_tag":
 { Args: { "p_tag_id": string,"p_transcript_id": string }; Returns: undefined
                            },
 "apply_segment_speaker_changes":
@@ -409,6 +414,9 @@ isOneToOne: false
                            },
 "current_user_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"delete_account_rows":
+{ Args: { "p_user_id": string }; Returns: boolean
                            },
 "delete_organisation":
 { Args: { "p_organisation_id": string }; Returns: undefined

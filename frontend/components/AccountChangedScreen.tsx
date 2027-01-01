@@ -169,7 +169,8 @@ function Covered({ change }: { change: AccountChange }) {
     setNow(current)
     // A session from before the account cookie, or with no account: end it,
     // then sign in. The sign-in page sends anyone still signed in back here.
-    if (current === 'sign-in-again' || current === 'no-account') return void signOut()
+    if (current === 'sign-in-again') return void signOut()
+    if (current === 'no-account') return void signOut({ gone: 'missing' })
     if (current === 'signed-out') return goToSignIn()
     window.location.reload()
   }

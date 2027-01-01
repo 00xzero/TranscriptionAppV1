@@ -44,7 +44,7 @@ test('signing out in one tab covers the other', async ({ page, context }) => {
 
 test('a sign-in whose account is gone says so, and signing in again starts a new one', async ({ page, account }) => {
   const gone = await account.id()
-  // Nothing here may delete an account, so its row is made someone else's.
+  // Only its own row goes, so that the same person can sign in again at once.
   await db.from('app_users').update({ workos_user_id: `${account.workosId}_gone` }).eq('id', gone).throwOnError()
 
   await page.goto('/projects')

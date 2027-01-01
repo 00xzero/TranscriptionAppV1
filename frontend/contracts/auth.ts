@@ -46,12 +46,14 @@ export const SignInErrorSchema = z.enum([
   // WorkOS signed the person in, but we could not finish (app_users or the
   // session cookie): the attempt is spent, so they sign in again.
   'not_finished',
+  // Theirs is marked as deleted, and WorkOS has not let go of it yet.
+  'account_deleted',
   'oauth',
   'session',
 ])
 export type SignInError = z.infer<typeof SignInErrorSchema>
 
-const AuthNoticeSchema = z.enum(['account_created', 'password_updated', 'reset_sent', 'code_sent'])
+const AuthNoticeSchema = z.enum(['account_created', 'password_updated', 'reset_sent', 'code_sent', 'account_deleted'])
 export type AuthNotice = z.infer<typeof AuthNoticeSchema>
 
 const AuthActionResultSchema = z.discriminatedUnion('kind', [

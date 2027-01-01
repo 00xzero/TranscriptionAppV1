@@ -5,7 +5,7 @@ fails: keeps a recording that began while the others were being signed out
 diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
 --- a/components/Sidebar.tsx
 +++ b/components/Sidebar.tsx
-@@ -223,8 +223,7 @@
+@@ -232,8 +232,7 @@
        return
      }
      dismiss()
@@ -14,4 +14,4 @@ diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
 +    void signOut()
    }
  
-   // SSR placeholder
+   const askToDeleteAccount = () => {

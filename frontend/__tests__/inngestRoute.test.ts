@@ -30,6 +30,7 @@ test('every scheduled job runs as often as it should, all year', () => {
   expect(Object.fromEntries(schedules)).toEqual({
     'handle-transcription-timeouts': '*/10 * * * *',
     'delete-engine-copies': '20 * * * *',
+    'delete-accounts': '5 * * * *',
     'retry-waveforms': '40 * * * *',
     'expire-failed-events': '0 3 * * *',
   })

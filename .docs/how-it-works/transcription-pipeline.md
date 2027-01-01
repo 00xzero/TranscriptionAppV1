@@ -82,6 +82,7 @@ Handlers live in `lib/inngest/functions/` (one file per handler, barrel-exported
 - `handle-waveform-requested` — generates waveform peaks
 - `expire-failed-events` — once a day, deletes `failed_events` older than 30 days
 - `delete-engine-copies` — once an hour, deletes the copies at the engines that nothing needs any more
+- `delete-accounts` — when someone deletes their account, and once an hour for whatever is left: removes the person at WorkOS, their rows and their files (see `database.md`)
 - `retry-waveforms` — once an hour, asks again for waveforms that failed or never came
 - `handle-soniox-callback`, `handle-assemblyai-callback`, `handle-elevenlabs-callback`, `handle-speechmatics-callback` — fetch, store and hand off a result, then delete it at the engine (`handle-fetching-engine-callbacks.ts` builds one for each fetching engine)
 - `handle-deepgram-callback` — hands off a Deepgram result the function stored, or fails the job when there is none

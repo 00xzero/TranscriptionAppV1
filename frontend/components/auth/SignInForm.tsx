@@ -50,6 +50,7 @@ export interface SignInFormProps {
   clientId?: string
   initialMode?: Mode
   initialError?: SignInError
+  initialNotice?: AuthNotice
   pendingCode?: PendingCode | null
   /** On the reset page: the token from WorkOS's reset email. */
   resetToken?: string
@@ -70,6 +71,7 @@ const ERRORS: Record<SignInError, string> = {
   unsupported: "This account can't sign in here.",
   service: 'Something went wrong on our side. Try again in a moment.',
   not_finished: "We couldn't finish signing you in. Sign in again.",
+  account_deleted: 'This account is being deleted. To start a new one, try again in a few minutes.',
   oauth: "That sign-in didn't finish. Try again.",
   session:
     "You signed in, but your browser didn't keep the sign-in. Check that cookies are allowed for this site, then try again.",
@@ -84,6 +86,7 @@ const NOTICES: Record<AuthNotice, string> = {
   reset_sent:
     "If there's an account for that email, a reset link may arrive shortly. If it doesn't, try again in a few minutes.",
   code_sent: "We've sent a new code.",
+  account_deleted: "Your account has been deleted. We're removing your files now.",
 }
 
 /** Answers about what was typed in the step's one field, which shakes, as a login window does. */
@@ -135,6 +138,7 @@ function Steps({
   next,
   initialMode = 'sign-in',
   initialError,
+  initialNotice,
   pendingCode,
   resetToken,
   getSignals,
@@ -146,7 +150,8 @@ function Steps({
   const [email, setEmail] = useState(pendingCode?.email ?? '')
   const [code, setCode] = useState<PendingCode | null>(pendingCode ?? null)
   const [message, setMessage] = useState<Message | null>(
-    initialError ? { tone: 'error', text: ERRORS[initialError], at: 'top' } : null
+    initialError ? { tone: 'error', text: ERRORS[initialError], at: 'top' }
+      : initialNotice ? { tone: 'notice', text: NOTICES[initialNotice], at: 'top' } : null
   )
   // Set once the page is on its way out (a sign-in finished, or off to Google
   // or Microsoft): the button that was pressed keeps spinning until it goes.
@@ -208,7 +213,7 @@ function Steps({
         }
         return
       case 'error':
-        if (result.error === 'code_expired' || result.error === 'not_finished') {
+        if (result.error === 'code_expired' || result.error === 'not_finished' || result.error === 'account_deleted') {
           setCode(null)
           go('start', { tone: 'error', text: ERRORS[result.error], at: 'top' })
         } else if (result.error === 'reset_link') {

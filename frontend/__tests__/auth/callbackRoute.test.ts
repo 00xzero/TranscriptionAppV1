@@ -43,7 +43,7 @@ describe('GET /auth/callback', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockJar.clear()
-    provision.mockResolvedValue('app-user-a')
+    provision.mockResolvedValue({ id: 'app-user-a', deleting: false })
     withAuthMock.mockResolvedValue({ user: null })
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })

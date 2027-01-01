@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
   if (outcome.kind === 'signed-in') {
     const finish = await completeSignIn(outcome.auth, attempt.next)
     return noStore(
-      NextResponse.redirect(finish ?? authUrl({ error: 'not_finished', next: attempt.next }, request))
+      NextResponse.redirect('url' in finish ? finish.url : authUrl({ error: finish.error, next: attempt.next }, request))
     )
   }
   if (outcome.kind === 'challenge') {

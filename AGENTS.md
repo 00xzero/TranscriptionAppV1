@@ -77,7 +77,7 @@ Use this development test account to log in to the app:
 - Email: `ui5nvlw97q@mkzaso.com`
 - Password: `4qdGNrheWHR25Js`
 
-Keep these credentials available for UI testing. Do not use them as production credentials or move them into committed environment files.
+Never delete this account, not even to test Delete account: make a throwaway person for that. Keep these credentials available for UI testing. Do not use them as production credentials or move them into committed environment files.
 
 ## Layers
 
@@ -101,7 +101,7 @@ The layering is load-bearing. Respect it when adding code:
 - **Guarantees belong in the database, not the route.** The browser has the same database role as a route, so it can call the same functions. It writes directly only in single steps the database fully guards. Use a route for anything that needs a secret, touches Storage and the database together, or starts background work.
 - **Pipeline state is written only by the admin client:** jobs, transcript status and duration, waveform fields, and segment and word rows. The editor's text saves, splits and title changes go through guarded functions, never table updates.
 - Browser queries live by area in `lib/supabase/queries/`, and database functions are called through its `callRpc`. Read what a failed call means from its code (`core/db-errors.ts`).
-- **Files:** a transcript owns everything under `{user_id}/{transcript_id}/` in the `media`, `waveforms` and `transcription-results` buckets. Delete transcripts only through `lib/transcripts/delete.server.ts`, so no file is left behind.
+- **Files:** a transcript owns everything under `{user_id}/{transcript_id}/` in the `media`, `waveforms` and `transcription-results` buckets. Delete transcripts only through `lib/transcripts/delete.server.ts`, so no file is left behind. The one exception is a whole account, which the `delete-accounts` job removes.
 - A delete that fails partway has already removed something: no message may say that nothing was deleted. Every delete step must be safe to repeat.
 - **Migrations:** one that creates a table in `public` also enables RLS and adds its policies and explicit least-privilege grants, including sequences and callable functions. Don't rely on Supabase's defaults. Then run `npm run db:types`, and add any new browser-callable function, trigger function or published table to `scripts/db-checks.sql`.
 - Policies and functions identify the person with `public.current_user_id()`, never `auth.uid()`, which is NULL here.

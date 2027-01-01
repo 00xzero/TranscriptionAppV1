@@ -109,7 +109,13 @@ function NameRow() {
   )
 }
 
-export function AccountSection({ passwordReset, onSignOutEverywhere }: { passwordReset: PasswordReset; onSignOutEverywhere: () => void }) {
+interface AccountSectionProps {
+  passwordReset: PasswordReset
+  onSignOutEverywhere: () => void
+  onDeleteAccount: () => void
+}
+
+export function AccountSection({ passwordReset, onSignOutEverywhere, onDeleteAccount }: AccountSectionProps) {
   const { user, userId } = useAuth()
   const { access, failed, load } = useAccountAccess(Boolean(userId))
   return (
@@ -137,10 +143,9 @@ export function AccountSection({ passwordReset, onSignOutEverywhere }: { passwor
         </Row>
       </Group>
       <Group>
-        <Row
-          id="deleteAccount"
-          hint="You can't delete your account here yet. It will remove your transcripts, saved audio and people."
-        />
+        <Row id="deleteAccount" hint="Permanently deletes your account and everything in it.">
+          <Button onClick={onDeleteAccount} disabled={!userId} className="shrink-0">Delete account</Button>
+        </Row>
       </Group>
     </>
   )

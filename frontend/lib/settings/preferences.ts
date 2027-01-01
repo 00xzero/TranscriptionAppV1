@@ -105,6 +105,17 @@ export function updatePreferences(userId: string, patch: Partial<Preferences>): 
   return saved
 }
 
+/** For an account that has been deleted. Settings kept in other browsers stay there. */
+export function forgetPreferences(userId: string): void {
+  unsaved.delete(userId)
+  last.delete(userId)
+  try {
+    window.localStorage.removeItem(preferencesKey(userId))
+  } catch {
+    // Storage is blocked, so nothing was kept in it.
+  }
+}
+
 export function subscribeToPreferences(listener: () => void): () => void {
   listeners.add(listener)
   // Another tab's change; a null key means everything was cleared.

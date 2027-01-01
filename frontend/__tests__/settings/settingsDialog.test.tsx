@@ -34,7 +34,7 @@ function Page({ ready = true }: { ready?: boolean }) {
       <button ref={button} onClick={() => setOpen(true)}>Account menu</button>
       <SettingsDialog
         open={open} onOpenChange={setOpen} returnFocusTo={button}
-        theme="light" supportsSystemTheme onSetTheme={vi.fn()} onSignOutEverywhere={onSignOutEverywhere}
+        theme="light" supportsSystemTheme onSetTheme={vi.fn()} onSignOutEverywhere={onSignOutEverywhere} onDeleteAccount={vi.fn()}
       />
     </TooltipProvider>
   )

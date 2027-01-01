@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
-import { Account, expect, fillSignIn, signIn, test } from '../../fixtures'
+import { Account, db, expect, fillSignIn, inbox, signIn, test } from '../../fixtures'
+import { openNewTranscript, storedFiles } from '../../steps'
 
 const accountMenu = (page: Page) => page.getByRole('button', { name: 'Account menu' })
 
@@ -80,5 +81,73 @@ test('signing out everywhere leaves whoever signs in meanwhile signed in', async
   await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
   await tab.goto('/projects')
   await expect(tab).toHaveURL('/projects')
+  await expect(accountMenu(tab)).toContainText(other.email)
+})
+
+/** Settings, Delete account, and its own email typed to confirm. Not yet pressed. */
+async function askToDelete(page: Page, email: string) {
+  const settings = await openAccount(page)
+  await settings.getByRole('button', { name: 'Delete account' }).click()
+  const asking = page.getByRole('alertdialog', { name: 'Delete your account?' })
+  await asking.getByRole('textbox').fill(email)
+  return asking.getByRole('button', { name: 'Delete account' })
+}
+
+test('a deleted account loses everything, and the same email starts an empty one', async ({ page, account }) => {
+  await openNewTranscript(page, account, 'Private notes')
+  await expect.poll(() => storedFiles(account)).toHaveLength(3)
+  const old = await account.id()
+  const owned = async () => {
+    const { data } = await db.from('transcripts').select('id').eq('user_id', old)
+    return data
+  }
+
+  await (await askToDelete(page, account.email)).click()
+  await expect(page).toHaveURL('/auth?notice=account_deleted')
+  await expect(page.getByText('Your account has been deleted.')).toBeVisible()
+  await expect.poll(owned, { timeout: 30_000 }).toEqual([])
+  await expect.poll(() => storedFiles(account), { timeout: 30_000 }).toEqual([])
+  // Once WorkOS has let go of them too, the address is free.
+  await expect.poll(async () => (await inbox(account.email)).code, { timeout: 30_000 }).toBeUndefined()
+
+  await page.goto('/auth')
+  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByRole('button', { name: 'Continue with email' }).click()
+  await page.getByLabel('Password', { exact: true }).fill(account.password)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('Character 1 of 6').click()
+  await page.keyboard.type((await inbox(account.email)).code!, { delay: 60 })
+  await expect(accountMenu(page)).toContainText(account.email)
+  await expect(page.getByRole('heading', { name: 'A page waiting for a voice' })).toBeVisible()
+})
+
+test('deleting an account leaves whoever signs in meanwhile signed in', async ({ page: old, context, account, other }) => {
+  // The answer is held until someone else has signed in.
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await context.route('**/api/account/delete', async (route) => {
+    const response = await route.fetch()
+    await held
+    await route.fulfill({ response })
+  })
+  await (await askToDelete(old, account.email)).click()
+  await expect(old.getByRole('button', { name: 'Deleting…' })).toBeVisible()
+
+  const tab = await context.newPage()
+  // As on any other device: the session is still there, and the account is not.
+  await tab.goto('/')
+  await tab.getByRole('button', { name: 'Sign in again' }).click()
+  await expect(tab).toHaveURL('/auth')
+  await signIn(tab, other)
+  await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
+
+  const answered = old.waitForEvent('requestfinished', (request) => request.url().endsWith('/api/account/delete'))
+  answer()
+  await answered
+  // Long enough for the old tab to have left, if it were going to.
+  await old.waitForTimeout(1_000)
+  await expect(old.getByRole('alertdialog', { name: "You've signed in to another account" })).toBeVisible()
+  await tab.goto('/projects')
   await expect(accountMenu(tab)).toContainText(other.email)
 })

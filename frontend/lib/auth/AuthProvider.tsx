@@ -73,8 +73,10 @@ export interface AuthContextValue extends AuthIdentity {
    * Sign out: leaves the page for `/auth/sign-out`, which ends the WorkOS
    * session and lands on the sign-in page. The page stays as it is until it
    * is replaced, and the promise never settles; callers do nothing after it.
+   * `gone`: there is no account any more. `deleted` just now, which the sign-in
+   * page says, or `missing` when this page only found none.
    */
-  signOut: () => Promise<void>
+  signOut: (options?: { gone: 'deleted' | 'missing' }) => Promise<void>
   /** Shows a name that has just been saved. AuthKit learns it at its next renewal. */
   showName: (name: string) => void
 }
@@ -481,7 +483,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   useRetryWhileFailing(accountChange ? 0 : failedLookups, rerunLookup)
   useUnsettledNotice(!ready && !accountChange)
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback((options?: { gone: 'deleted' | 'missing' }) => {
     // A plain form POST: the browser follows the redirects itself, so there
     // is no in-page request to fail while the page leaves. Identity is left
     // as it is: leaving discards all page state anyway, and clearing it
@@ -490,13 +492,15 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     form.method = 'POST'
     form.action = '/auth/sign-out'
     form.hidden = true
-    // Whose page this is: the route signs out nobody else.
-    if (userId) {
-      const account = document.createElement('input')
-      account.name = 'account'
-      account.value = userId
-      form.append(account)
+    const field = (name: string, value: string) => {
+      const input = document.createElement('input')
+      input.name = name
+      input.value = value
+      form.append(input)
     }
+    // Whose page this is: the route signs out nobody else.
+    if (userId) field('account', userId)
+    if (options) field('gone', options.gone)
     document.body.appendChild(form)
     form.submit()
     return new Promise<void>(() => {})

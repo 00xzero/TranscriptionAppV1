@@ -43,6 +43,12 @@ export function PrivacySection() {
                   Soniox and AssemblyAI normally keep a copy for 30 days unless it is deleted sooner. Speechmatics keeps one for 7 days. ElevenLabs gives no time limit. We may leave one there for a retry. Deleting a transcript removes its audio and results from Olivetti. Deleting can take a while. A record of a failure can stay for 30 days.
                 </dd>
               </div>
+              <div className="py-3">
+                <dt className="text-sm text-foreground">Deleting your account</dt>
+                <dd className="mt-0.5 text-[13px] leading-snug text-muted">
+                  Removes your transcripts, audio, results, projects, people and tags from Olivetti, usually within minutes, and your sign-in at WorkOS. A marker without your name or email stays for a day. Database backups keep the text, but not the audio, for about a week. WorkOS doesn&apos;t say how long its own backups keep deleted accounts. Settings saved in your other browsers stay there until you clear them.
+                </dd>
+              </div>
             </dl>
           }
         />

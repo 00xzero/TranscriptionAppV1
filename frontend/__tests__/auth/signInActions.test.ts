@@ -65,7 +65,7 @@ beforeEach(() => {
   mockJar.clear()
   // Each test signs in from its own address, so the rate limit never carries over.
   mockIp = `203.0.113.${ipCounter++}`
-  provision.mockResolvedValue('app-user-a')
+  provision.mockResolvedValue({ id: 'app-user-a', deleting: false })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => vi.restoreAllMocks())
@@ -191,7 +191,7 @@ describe('signIn', () => {
     expect(provision).toHaveBeenCalledTimes(3)
     expect(save).not.toHaveBeenCalled()
 
-    provision.mockResolvedValue('app-user-a')
+    provision.mockResolvedValue({ id: 'app-user-a', deleting: false })
     await expect(signIn(IDLE, passwordForm())).resolves.toMatchObject({ kind: 'finish' })
   })
 

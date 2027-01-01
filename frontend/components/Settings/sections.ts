@@ -34,7 +34,7 @@ export const SETTINGS = {
   connectedAccounts: { section: 'account', label: 'Connected accounts', keywords: 'google microsoft linked social sign in log in' },
   twoStep: { section: 'account', label: 'Two-step verification', keywords: '2fa mfa two-factor authenticator code security', comingSoon: true },
   signOutEverywhere: { section: 'account', label: 'Sign out everywhere', keywords: 'log out all other devices sessions browsers where signed in' },
-  deleteAccount: { section: 'account', label: 'Delete account', keywords: 'remove close', comingSoon: true },
+  deleteAccount: { section: 'account', label: 'Delete account', keywords: 'remove close' },
   theme: { section: 'appearance', label: 'Theme', keywords: 'dark light system mode colour' },
   dateFormat: { section: 'appearance', label: 'Date format', keywords: 'day month year iso american british' },
   timeFormat: { section: 'appearance', label: 'Time format', keywords: 'clock 12-hour 24-hour am pm' },

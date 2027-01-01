@@ -19,9 +19,9 @@ async function loadRoute() {
 }
 
 /** A sign-out post, from this origin (or none), for the account its page belongs to. */
-function post(origin: string | null, account?: string) {
+function post(origin: string | null, account?: string, more: Record<string, string> = {}) {
   const headers = origin ? { origin } : undefined
-  return new Request('http://localhost:3000/auth/sign-out', { method: 'POST', headers, body: new URLSearchParams(account ? { account } : {}) })
+  return new Request('http://localhost:3000/auth/sign-out', { method: 'POST', headers, body: new URLSearchParams({ ...(account && { account }), ...more }) })
 }
 
 describe('POST /auth/sign-out', () => {
@@ -92,6 +92,33 @@ describe('POST /auth/sign-out', () => {
     expect(signOutMock).not.toHaveBeenCalled()
     expect(mockJar.store.get('olivetti-account')?.value).toBe('user-b')
     expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('http://localhost:3000/')
+  })
+
+  test.each([
+    ['deleted', '/auth?notice=account_deleted'],
+    ['missing', '/auth'],
+  ])('an account that is gone (%s) never goes by WorkOS, whose page is blank for it', async (gone, landsOn) => {
+    const { POST, signOutMock, redirect } = await loadRoute()
+    signOutMock.mockImplementation(async () => redirect(LOGOUT_URL))
+    mockJar.jar.set('olivetti-account', 'user-a')
+
+    const response = await POST(post('http://localhost:3000', 'user-a', { gone }))
+
+    expect(signOutMock).toHaveBeenCalledTimes(1)
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('none')
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe(`http://localhost:3000${landsOn}`)
+  })
+
+  test('a deleted account signs out nobody who has signed in since', async () => {
+    const { POST, signOutMock } = await loadRoute()
+    mockJar.jar.set('olivetti-account', 'user-b')
+
+    const response = await POST(post('http://localhost:3000', 'user-a', { gone: 'deleted' }))
+
+    expect(signOutMock).not.toHaveBeenCalled()
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('user-b')
     expect(response.headers.get('location')).toBe('http://localhost:3000/')
   })
 
