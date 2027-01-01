@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { SignInForm } from '@/components/auth/SignInForm'
@@ -326,7 +326,7 @@ describe('SignInForm', () => {
       await user.click(screen.getByRole('button', { name: 'Send reset link' }))
 
       const status = await screen.findByRole('status')
-      expect(isAfter(status, screen.getByRole('button', { name: 'Send reset link' }))).toBe(true)
+      expect(isAfter(status, screen.getByRole('button', { name: /^Send again/ }))).toBe(true)
     })
 
     test('a wrong code shows under the code boxes, which are marked and shaken', async () => {
@@ -502,6 +502,51 @@ describe('SignInForm', () => {
 
       expect(await screen.findByRole('status')).toHaveTextContent("a reset link may arrive shortly")
       expect((forgotMock.mock.calls[0][1] as FormData).get('email')).toBe('ada@example.com')
+    })
+
+    describe('asking again', () => {
+      beforeEach(() => { vi.useFakeTimers() })
+      afterEach(() => { vi.useRealTimers() })
+      const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+      const button = () => screen.getByRole('button', { name: /^Send/ })
+      const ask = async () => {
+        fireEvent.click(button())
+        await pass(0)
+      }
+
+      test('waits a minute, also when they leave the step, and keeps the address', async () => {
+        forgotMock.mockResolvedValue({ kind: 'notice', notice: 'reset_sent' })
+        render(<SignInForm next="/" initialError="reset_link" />)
+        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } })
+        await ask()
+        expect(button()).toHaveAccessibleName('Send again in 60s')
+        expect(button()).toBeDisabled()
+        expect(screen.getByLabelText('Email')).toHaveValue('ada@example.com')
+
+        fireEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+        await pass(20_000)
+        fireEvent.click(screen.getByRole('button', { name: 'Forgot password?' }))
+        expect(button()).toHaveAccessibleName('Send again in 40s')
+        await ask()
+        expect(forgotMock).toHaveBeenCalledTimes(1)
+
+        await pass(40_250)
+        expect(button()).toHaveAccessibleName('Send again')
+        await ask()
+        expect(forgotMock).toHaveBeenCalledTimes(2)
+        expect((forgotMock.mock.calls[1][1] as FormData).get('email')).toBe('ada@example.com')
+        expect(button()).toHaveAccessibleName('Send again in 60s')
+      })
+
+      test('needs no wait after a refusal, which speaks of the link and not of signing in', async () => {
+        forgotMock.mockResolvedValue({ kind: 'error', error: 'blocked' })
+        render(<SignInForm next="/" initialError="reset_link" />)
+        fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } })
+        await ask()
+        expect(screen.getByRole('alert')).toHaveTextContent("We couldn't send a link right now. Try again later.")
+        expect(button()).toHaveAccessibleName('Send reset link')
+        expect(button()).toBeEnabled()
+      })
     })
 
     test('the reset page without a token opens on asking for a link, with a way back to sign in', async () => {

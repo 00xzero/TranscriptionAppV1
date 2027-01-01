@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordField } from '@/components/ui/password-field'
 import { Spinner } from '@/components/ui/spinner'
+import { useSecondsUntil } from '@/lib/clock'
 import { cn } from '@/lib/utils'
 import type { Message, Mode, PendingCode } from './sign-in-types'
 
@@ -235,10 +236,12 @@ export function CodeStep({
 }
 
 export function ForgotStep({
-  email, top, below, busy, pending, action, onBack,
+  email, top, below, busy, pending, againAt, action, onBack,
 }: StepProps & {
   email: string
   pending: boolean
+  /** When another link can be asked for; 0 before the first. */
+  againAt: number
   action: FormAction
   onBack: () => void
 }) {
@@ -258,9 +261,7 @@ export function ForgotStep({
             className="h-10 text-[15px]"
           />
         </Field>
-        <SubmitButton waiting={pending} disabled={busy}>
-          Send reset link
-        </SubmitButton>
+        <SendLinkButton waiting={pending} disabled={busy} againAt={againAt} />
       </form>
       {below}
       <Footer>
@@ -494,6 +495,18 @@ function SubmitButton({ waiting, disabled, children }: { waiting: boolean; disab
         {children}
       </WithSpinner>
     </Button>
+  )
+}
+
+/** Counts down to when another link can be asked for, as the one in Settings does. */
+function SendLinkButton({ waiting, disabled, againAt }: { waiting: boolean; disabled: boolean; againAt: number }) {
+  const wait = useSecondsUntil(againAt)
+  return (
+    <SubmitButton waiting={waiting} disabled={disabled || wait > 0}>
+      <span className="tabular-nums">
+        {againAt === 0 ? 'Send reset link' : wait > 0 ? `Send again in ${wait}s` : 'Send again'}
+      </span>
+    </SubmitButton>
   )
 }
 

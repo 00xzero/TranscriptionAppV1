@@ -10,6 +10,9 @@ const ASKING_MS = 1500
  */
 const WAIT_MS = 60_000
 
+/** When another can be asked for, if one was just sent. The sign-in page waits as long. */
+export const nextResetAt = () => Date.now() + WAIT_MS
+
 export type ResetAnswer = 'none' | 'sent' | 'failed'
 
 export interface PasswordReset {
@@ -40,7 +43,7 @@ export function usePasswordReset(): PasswordReset {
     await shown
     setSending(false)
     setAnswer(next)
-    if (next === 'sent') setAgainAt(Date.now() + WAIT_MS)
+    if (next === 'sent') setAgainAt(nextResetAt())
   }
 
   return { sending, answer, againAt, request }

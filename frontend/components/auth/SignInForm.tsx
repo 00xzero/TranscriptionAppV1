@@ -33,6 +33,7 @@ import {
   signUp,
   verifyCode,
 } from '@/app/auth/actions'
+import { nextResetAt } from '@/lib/account/usePasswordReset'
 import { CodeStep, ForgotStep, MessageLine, PasswordStep, ResetStep, StartStep } from './SignInSteps'
 import type { Message, Mode, PendingCode, Placement } from './sign-in-types'
 
@@ -77,6 +78,9 @@ const ERRORS: Record<SignInError, string> = {
     "You signed in, but your browser didn't keep the sign-in. Check that cookies are allowed for this site, then try again.",
 }
 
+/** `blocked`, when it was a reset link that was asked for. */
+const RESET_BLOCKED = "We couldn't send a link right now. Try again later."
+
 /** A submit that got no answer, so nothing happened: the same step can simply try again. */
 const CONNECTION_ERROR = "We couldn't reach the server. Check your connection and try again."
 
@@ -84,7 +88,7 @@ const NOTICES: Record<AuthNotice, string> = {
   account_created: 'Your account is ready. Sign in to continue.',
   password_updated: 'Password updated. Sign in with your new password.',
   reset_sent:
-    "If there's an account for that email, a reset link may arrive shortly. If it doesn't, try again in a few minutes.",
+    "If there's an account for that email, a reset link may arrive shortly. If it doesn't, send it again.",
   code_sent: "We've sent a new code.",
   account_deleted: "Your account has been deleted. We're removing your files now.",
 }
@@ -156,6 +160,8 @@ function Steps({
   // Set once the page is on its way out (a sign-in finished, or off to Google
   // or Microsoft): the button that was pressed keeps spinning until it goes.
   const [leaving, setLeaving] = useState<Waiting | null>(null)
+  // When another reset link can be asked for. Kept here, so leaving the step doesn't end the wait.
+  const [resetAgainAt, setResetAgainAt] = useState(0)
   // The field a `field` message is about, and what shakes: its box (with its
   // eye) or the code boxes.
   const fieldRef = useRef<HTMLInputElement>(null)
@@ -209,6 +215,7 @@ function Steps({
           setMode('sign-in')
           go('start', { tone: 'notice', text: NOTICES.password_updated, at: 'top' })
         } else {
+          if (result.notice === 'reset_sent') setResetAgainAt(nextResetAt())
           setMessage({ tone: 'notice', text: NOTICES[result.notice], at: 'action' })
         }
         return
@@ -222,7 +229,9 @@ function Steps({
         } else {
           setMessage({
             tone: 'error',
-            text: result.error === 'weak_password' && result.detail ? result.detail : ERRORS[result.error],
+            text: result.error === 'weak_password' && result.detail ? result.detail
+              : result.error === 'blocked' && from === 'forgot' ? RESET_BLOCKED
+              : ERRORS[result.error],
             at: FIELD_ERRORS.has(result.error) ? 'field' : 'action',
             switchToSignIn: result.error === 'email_taken',
           })
@@ -234,6 +243,8 @@ function Steps({
   }
 
   const run = (from: Waiting, action: ServerAction) => async (previous: AuthActionResult, formData: FormData) => {
+    // React empties the form after an action; this keeps the address for Send again.
+    if (from === 'forgot') setEmail(String(formData.get('email') ?? ''))
     formData.set('signalsId', (await getSignals()) ?? '')
     let result: AuthActionResult
     try {
@@ -345,6 +356,7 @@ function Steps({
         below={below}
         busy={busy}
         pending={waiting('forgot')}
+        againAt={resetAgainAt}
         action={forgotAction}
         onBack={() => go(email ? 'password' : 'start')}
       />
