@@ -17,6 +17,7 @@ import {
   PasswordSchema,
   SignalsIdSchema,
   type AuthActionResult,
+  type SignInError,
 } from '@/contracts/auth'
 import { codeAttempts } from '@/lib/auth/attempt-cookies.server'
 import { completeSignIn } from '@/lib/auth/complete-sign-in.server'
@@ -57,8 +58,8 @@ async function withSignInLimit(run: () => Promise<AuthActionResult>): Promise<Au
 /** Where a WorkOS answer leads: finish signing in, a code step, or an error. */
 async function after(outcome: Authenticated, next: string, email: string): Promise<AuthActionResult> {
   if (outcome.kind === 'signed-in') {
-    const url = await completeSignIn(outcome.auth, next)
-    return url ? { kind: 'finish', url } : { kind: 'error', error: 'not_finished' }
+    const finish = await completeSignIn(outcome.auth, next)
+    return 'url' in finish ? { kind: 'finish', url: finish.url } : { kind: 'error', error: finish.error }
   }
   if (outcome.kind === 'challenge') {
     const shownEmail = outcome.attempt.email || email
@@ -68,6 +69,9 @@ async function after(outcome: Authenticated, next: string, email: string): Promi
   }
   return outcome
 }
+
+/** After these the attempt is of no more use. A wrong code, an outage or a block leaves it for another try. */
+const SPENT = new Set<SignInError>(['code_expired', 'too_many_codes', 'not_finished'])
 
 export const signIn: Action = async (_previous, formData) =>
   withSignInLimit(async () => {
@@ -114,9 +118,7 @@ export const verifyCode: Action = async (_previous, formData) =>
     if (!pending) return { kind: 'error', error: 'code_expired' }
 
     const outcome = await checkCode(pending, code.data)
-    // A wrong code, a WorkOS outage or a block keep the attempt for another
-    // try; anything else spends it.
-    if (outcome.kind === 'error' && outcome.error !== 'code_expired') return outcome
+    if (outcome.kind === 'error' && !SPENT.has(outcome.error)) return outcome
     await codeAttempts.clear(id.data)
     return after(outcome, pending.next, pending.email)
   })
@@ -162,5 +164,7 @@ export const resetPassword: Action = async (_previous, formData) =>
     // say the password changed rather than sending them back to the old link.
     const outcome = await signInWithPassword({ email: reset.email, password: password.data, signalsId: signals(formData) })
     if (outcome.kind === 'error') return { kind: 'notice', notice: 'password_updated' }
-    return after(outcome, next, reset.email)
+    const answer = await after(outcome, next, reset.email)
+    // Their app's code is still to come, so say that this much is done.
+    return answer.kind === 'code' ? { ...answer, notice: 'password_saved' } : answer
   })

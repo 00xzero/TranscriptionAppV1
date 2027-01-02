@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +22,8 @@ type ConfirmDialogProps = {
   confirmLabel?: string
   pendingLabel?: string
   confirmDisabled?: boolean
+  /** Anything more to read or fill in, under the description. Disabled while it is pending. */
+  children?: ReactNode
   /** Where focus goes once the dialog closes; by default, back where it was. */
   onCloseAutoFocus?: (event: Event) => void
 }
@@ -38,6 +40,7 @@ export function ConfirmDialog({
   confirmLabel = 'OK',
   pendingLabel,
   confirmDisabled = false,
+  children,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState(false)
@@ -81,6 +84,7 @@ export function ConfirmDialog({
           >
             {description}
           </AlertDialogDescription>
+          {children && <fieldset disabled={pending} className="min-w-0">{children}</fieldset>}
           {error && (
             <p role="alert" className="mt-3 text-sm text-ember-red">
               {error}

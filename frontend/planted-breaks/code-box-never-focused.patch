@@ -6,12 +6,12 @@ at: toBeFocused
 diff --git a/components/ui/code-field.tsx b/components/ui/code-field.tsx
 --- a/components/ui/code-field.tsx
 +++ b/components/ui/code-field.tsx
-@@ -29,7 +29,7 @@
+@@ -33,7 +33,7 @@
    useEffect(() => {
-     if (disabled || openedRef.current) return
+     if (!focusOnOpen || disabled || openedRef.current) return
      openedRef.current = true
--    rootRef.current?.querySelector<HTMLInputElement>(BOX)?.focus()
+-    rootRef.current?.querySelector<HTMLInputElement>(BOX)?.focus({ preventScroll: focusOnOpen === 'in place' })
 +    rootRef.current?.querySelector<HTMLInputElement>(BOX)
-   }, [disabled])
+   }, [disabled, focusOnOpen])
  
    // In place of Radix's own, which puts off selecting a box that already has

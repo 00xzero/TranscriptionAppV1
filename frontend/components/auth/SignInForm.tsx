@@ -2,8 +2,9 @@
 
 /**
  * The sign-in page's steps: choose a way in, then a password (sign in or
- * create an account), an emailed code when WorkOS asks for one, a forgotten
- * password, and a new password from a reset link.
+ * create an account), a code when WorkOS asks for one (emailed, or from their
+ * authenticator app), a lost phone, a forgotten password, and a new password
+ * from a reset link.
  *
  * Every form fetches Radar's signals token first, waiting at most 1.5 s: a
  * missing token never stops a sign-in (WorkOS still judges it, and still
@@ -14,12 +15,12 @@ import {
   useActionState,
   useCallback,
   useEffect,
-  useRef,
   useState,
   type FormEvent,
 } from 'react'
 import { RadarSignalsProvider, useRadarToken } from '@workos/radar-signals/react'
 import {
+  CodeSchema,
   EmailSchema,
   type AuthActionResult,
   type AuthNotice,
@@ -33,12 +34,15 @@ import {
   signUp,
   verifyCode,
 } from '@/app/auth/actions'
-import { CodeStep, ForgotStep, MessageLine, PasswordStep, ResetStep, StartStep } from './SignInSteps'
+import { useRefusedField } from '@/components/ui/use-refused-field'
+import { nextEmailAt } from '@/lib/account/usePasswordReset'
+import { WRONG_AUTHENTICATOR_CODE } from '@/lib/auth/authenticator'
+import { CodeStep, ForgotStep, LostPhoneStep, MessageLine, PasswordStep, ResetStep, StartStep } from './SignInSteps'
 import type { Message, Mode, PendingCode, Placement } from './sign-in-types'
 
 export type { PendingCode } from './sign-in-types'
 
-type Step = 'start' | 'password' | 'code' | 'forgot' | 'reset'
+type Step = 'start' | 'password' | 'code' | 'lost' | 'forgot' | 'reset'
 type ServerAction = (previous: AuthActionResult, formData: FormData) => Promise<AuthActionResult>
 type GetSignals = () => Promise<string | undefined>
 /** What a press is waiting on, so only that button spins. */
@@ -50,6 +54,7 @@ export interface SignInFormProps {
   clientId?: string
   initialMode?: Mode
   initialError?: SignInError
+  initialNotice?: AuthNotice
   pendingCode?: PendingCode | null
   /** On the reset page: the token from WorkOS's reset email. */
   resetToken?: string
@@ -65,14 +70,22 @@ const ERRORS: Record<SignInError, string> = {
   weak_password: 'Choose a stronger password.',
   invalid_code: "That code isn't right. Check the email and try again.",
   code_expired: 'That code has expired. Sign in again.',
+  too_many_codes: 'Too many wrong codes. Sign in again.',
   reset_link: 'This reset link has expired or was already used. Enter your email to get a new one.',
   blocked: "We couldn't sign you in right now. Try again later.",
   unsupported: "This account can't sign in here.",
   service: 'Something went wrong on our side. Try again in a moment.',
   not_finished: "We couldn't finish signing you in. Sign in again.",
+  account_deleted: 'This account is being deleted. To start a new one, try again in a few minutes.',
   oauth: "That sign-in didn't finish. Try again.",
   session:
     "You signed in, but your browser didn't keep the sign-in. Check that cookies are allowed for this site, then try again.",
+}
+
+/** `blocked`, when it was an email that was asked for. */
+const EMAIL_BLOCKED: Partial<Record<Waiting, string>> = {
+  forgot: "We couldn't send a link right now. Try again later.",
+  resend: "We couldn't send a code right now. Try again later.",
 }
 
 /** A submit that got no answer, so nothing happened: the same step can simply try again. */
@@ -81,30 +94,17 @@ const CONNECTION_ERROR = "We couldn't reach the server. Check your connection an
 const NOTICES: Record<AuthNotice, string> = {
   account_created: 'Your account is ready. Sign in to continue.',
   password_updated: 'Password updated. Sign in with your new password.',
+  password_saved: 'Your new password is saved.',
   reset_sent:
-    "If there's an account for that email, a reset link may arrive shortly. If it doesn't, try again in a few minutes.",
+    "If there's an account for that email, a reset link may arrive shortly. If it doesn't, send it again.",
   code_sent: "We've sent a new code.",
+  account_deleted: "Your account has been deleted. We're removing your files now.",
 }
 
-/** Answers about what was typed in the step's one field, which shakes, as a login window does. */
+/** Answers about what was typed in the step's one field, which shakes. */
 const FIELD_ERRORS = new Set<SignInError>(['invalid_credentials', 'weak_password', 'invalid_code'])
-
-const SHAKE: Keyframe[] = [
-  { transform: 'translateX(0)' },
-  { transform: 'translateX(-8px)' },
-  { transform: 'translateX(7px)' },
-  { transform: 'translateX(-5px)' },
-  { transform: 'translateX(3px)' },
-  { transform: 'translateX(-1px)' },
-  { transform: 'translateX(0)' },
-]
-
-/** A short sideways shake that settles; none for anyone who asked for less motion. */
-function shake(element: HTMLElement | null) {
-  if (!element?.animate) return
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-  element.animate(SHAKE, { duration: 400, easing: 'ease-out' })
-}
+/** Answers that end the attempt, so they sign in again. */
+const BACK_TO_START = new Set<SignInError>(['code_expired', 'too_many_codes', 'not_finished', 'account_deleted'])
 
 export function SignInForm(props: SignInFormProps) {
   if (!props.clientId) return <Steps {...props} getSignals={async () => undefined} />
@@ -135,6 +135,7 @@ function Steps({
   next,
   initialMode = 'sign-in',
   initialError,
+  initialNotice,
   pendingCode,
   resetToken,
   getSignals,
@@ -146,23 +147,23 @@ function Steps({
   const [email, setEmail] = useState(pendingCode?.email ?? '')
   const [code, setCode] = useState<PendingCode | null>(pendingCode ?? null)
   const [message, setMessage] = useState<Message | null>(
-    initialError ? { tone: 'error', text: ERRORS[initialError], at: 'top' } : null
+    initialError ? { tone: 'error', text: ERRORS[initialError], at: 'top' }
+      : initialNotice ? { tone: 'notice', text: NOTICES[initialNotice], at: 'top' } : null
   )
   // Set once the page is on its way out (a sign-in finished, or off to Google
   // or Microsoft): the button that was pressed keeps spinning until it goes.
   const [leaving, setLeaving] = useState<Waiting | null>(null)
-  // The field a `field` message is about, and what shakes: its box (with its
-  // eye) or the code boxes.
-  const fieldRef = useRef<HTMLInputElement>(null)
-  const shakeRef = useRef<HTMLDivElement>(null)
-  const answeredRef = useRef<Message | null>(null)
+  // When another reset link can be asked for. Kept here, so leaving the step doesn't end the wait.
+  const [resetAgainAt, setResetAgainAt] = useState(0)
+  // And another code. One has just been sent whenever the code step opens, also as the page does.
+  const [codeAgainAt, setCodeAgainAt] = useState(() => (pendingCode ? nextEmailAt() : 0))
 
   // The address bar follows a pending code step (`/auth?attempt=…&next=…`), so
   // a refresh reopens it from the attempt's own cookie, and each tab keeps its
   // own attempt. Leaving the step takes the attempt out again. Only the
   // attempt id is ever in the URL: never a password, a code or WorkOS's token.
   useEffect(() => {
-    const attempt = step === 'code' && code ? code.attempt : null
+    const attempt = (step === 'code' || step === 'lost') && code ? code.attempt : null
     const current = new URL(window.location.href)
     if (!attempt && !current.searchParams.has('attempt')) return
     const target = new URL('/auth', current.origin)
@@ -194,7 +195,11 @@ function Steps({
         return
       case 'code':
         setCode({ attempt: result.attempt, challenge: result.challenge, email: result.email })
-        go('code', result.notice ? { tone: 'notice', text: NOTICES[result.notice], at: 'top' } : null)
+        setCodeAgainAt(nextEmailAt())
+        // A new code's, not at the top: it would push Continue under a pointer still on Send a new code.
+        go('code', result.notice
+          ? { tone: 'notice', text: NOTICES[result.notice], at: result.notice === 'password_saved' ? 'top' : 'action' }
+          : null)
         return
       case 'notice':
         if (result.notice === 'account_created') {
@@ -204,11 +209,12 @@ function Steps({
           setMode('sign-in')
           go('start', { tone: 'notice', text: NOTICES.password_updated, at: 'top' })
         } else {
+          if (result.notice === 'reset_sent') setResetAgainAt(nextEmailAt())
           setMessage({ tone: 'notice', text: NOTICES[result.notice], at: 'action' })
         }
         return
       case 'error':
-        if (result.error === 'code_expired' || result.error === 'not_finished') {
+        if (BACK_TO_START.has(result.error)) {
           setCode(null)
           go('start', { tone: 'error', text: ERRORS[result.error], at: 'top' })
         } else if (result.error === 'reset_link') {
@@ -217,7 +223,10 @@ function Steps({
         } else {
           setMessage({
             tone: 'error',
-            text: result.error === 'weak_password' && result.detail ? result.detail : ERRORS[result.error],
+            text: result.error === 'weak_password' && result.detail ? result.detail
+              : (result.error === 'blocked' && EMAIL_BLOCKED[from])
+                || (result.error === 'invalid_code' && code?.challenge === 'authenticator' && WRONG_AUTHENTICATOR_CODE)
+                || ERRORS[result.error],
             at: FIELD_ERRORS.has(result.error) ? 'field' : 'action',
             switchToSignIn: result.error === 'email_taken',
           })
@@ -229,6 +238,13 @@ function Steps({
   }
 
   const run = (from: Waiting, action: ServerAction) => async (previous: AuthActionResult, formData: FormData) => {
+    // Not worth asking about, and each ask counts towards the sign-in limit.
+    if (from === 'verify' && !CodeSchema.safeParse(formData.get('code')).success) {
+      apply({ kind: 'error', error: 'invalid_code' }, from)
+      return previous
+    }
+    // React empties the form after an action; this keeps the address for Send again.
+    if (from === 'forgot') setEmail(String(formData.get('email') ?? ''))
     formData.set('signalsId', (await getSignals()) ?? '')
     let result: AuthActionResult
     try {
@@ -261,18 +277,9 @@ function Steps({
   }
   const waiting = (...on: Waiting[]) => on.some((key) => pending[key] || leaving === key)
   const busy = leaving !== null || Object.values(pending).some(Boolean)
-
-  // A `field` message: React empties the form after each submit, so the cursor
-  // goes back in (the first code box, for a code) for a fresh try, and the
-  // field shakes. Once the form is enabled again: the code boxes are disabled
-  // while it is busy, and a disabled box can't take the cursor.
-  useEffect(() => {
-    if (busy || message?.at !== 'field' || answeredRef.current === message) return
-    answeredRef.current = message
-    const box = fieldRef.current ?? shakeRef.current?.querySelector<HTMLInputElement>('input:not([type="hidden"])')
-    box?.focus()
-    shake(shakeRef.current)
-  }, [message, busy])
+  // The field a `field` message is about, and what shakes: its box (with its
+  // eye) or the code boxes.
+  const { fieldRef, shakeRef } = useRefusedField(message?.at === 'field' ? message : null, busy)
 
   const startOAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -316,21 +323,27 @@ function Steps({
   if (step === 'code' && code) {
     return (
       <CodeStep
+        // One code can follow another: the next starts with empty boxes.
+        key={code.attempt}
         code={code}
         top={top}
         below={below}
         busy={busy}
         verifying={waiting('verify')}
         resending={waiting('resend')}
+        againAt={codeAgainAt}
         fieldError={fieldError}
         shakeRef={shakeRef}
         verifyAction={verifyAction}
         resendAction={resendAction}
         onStartAgain={() => switchMode(mode)}
         onChangeEmail={() => go('start')}
+        onLostPhone={() => go('lost')}
       />
     )
   }
+
+  if (step === 'lost') return <LostPhoneStep onBack={() => go('code')} />
 
   if (step === 'forgot') {
     return (
@@ -340,6 +353,7 @@ function Steps({
         below={below}
         busy={busy}
         pending={waiting('forgot')}
+        againAt={resetAgainAt}
         action={forgotAction}
         onBack={() => go(email ? 'password' : 'start')}
       />

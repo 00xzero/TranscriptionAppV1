@@ -26,7 +26,7 @@ import {
 } from '@/infra/workos/access-token'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
 import { AccountChangedError, SIGN_IN_UNCONFIRMED_MESSAGE } from '@/lib/auth/account-boundary'
-import { readAccountMarker } from '@/lib/auth/account-marker'
+import { readAccountMarker, SIGNED_OUT_MARKER } from '@/lib/auth/account-marker'
 import { authDiagnostics, type AuthStage } from '@/lib/auth/diagnostics'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
 import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
@@ -73,8 +73,12 @@ export interface AuthContextValue extends AuthIdentity {
    * Sign out: leaves the page for `/auth/sign-out`, which ends the WorkOS
    * session and lands on the sign-in page. The page stays as it is until it
    * is replaced, and the promise never settles; callers do nothing after it.
+   * `gone`: there is no account any more. `deleted` just now, which the sign-in
+   * page says, or `missing` when this page only found none.
    */
-  signOut: () => Promise<void>
+  signOut: (options?: { gone: 'deleted' | 'missing' }) => Promise<void>
+  /** Shows a name that has just been saved. AuthKit learns it at its next renewal. */
+  showName: (name: string) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
@@ -247,6 +251,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   }
   const snapshotRef = useRef(snapshot)
   const changeRef = useRef<AccountChange | null>(null)
+  // What the account cookie said when the page found no account (`no-account`).
+  const markWithNoAccountRef = useRef<string | null>(null)
   const activeRef = useRef(true)
   const readingRef = useRef(false)
   const leavingRef = useRef(false)
@@ -445,6 +451,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       if (!userId) {
         // Another tab signed in meanwhile, which makes the row: look again.
         if (readAccountMarker(document.cookie) !== markBefore) throw new AccountChangedError()
+        markWithNoAccountRef.current = markBefore ?? SIGNED_OUT_MARKER
         freeze('no-account')
         return
       }
@@ -479,7 +486,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   useRetryWhileFailing(accountChange ? 0 : failedLookups, rerunLookup)
   useUnsettledNotice(!ready && !accountChange)
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback((options?: { gone: 'deleted' | 'missing' }) => {
     // A plain form POST: the browser follows the redirects itself, so there
     // is no in-page request to fail while the page leaves. Identity is left
     // as it is: leaving discards all page state anyway, and clearing it
@@ -488,9 +495,24 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
     form.method = 'POST'
     form.action = '/auth/sign-out'
     form.hidden = true
+    const field = (name: string, value: string) => {
+      const input = document.createElement('input')
+      input.name = name
+      input.value = value
+      form.append(input)
+    }
+    // Whose page this is: the route signs out nobody else. One that found no
+    // account names whoever the cookie did then, usually the account that is gone.
+    const owner = userId ?? markWithNoAccountRef.current
+    if (owner) field('account', owner)
+    if (options) field('gone', options.gone)
     document.body.appendChild(form)
     form.submit()
     return new Promise<void>(() => {})
+  }, [userId])
+
+  const showName = useCallback((name: string) => {
+    setAccount((current) => current && { ...current, name })
   }, [])
 
   const email = account?.email ?? ''
@@ -503,8 +525,9 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       accountChange,
       hasStopped,
       signOut,
+      showName,
     }),
-    [account, userId, ready, email, name, accountChange, hasStopped, signOut]
+    [account, userId, ready, email, name, accountChange, hasStopped, signOut, showName]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

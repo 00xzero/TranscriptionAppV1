@@ -1,0 +1,16 @@
+What a person sees: a tab left open on an old account signs out the one they have since signed in to.
+test: vitest run __tests__/auth/signOutRoute.test.ts
+fails: leaves someone who has signed in since signed in, and takes the page to them
+
+diff --git a/app/auth/sign-out/route.ts b/app/auth/sign-out/route.ts
+--- a/app/auth/sign-out/route.ts
++++ b/app/auth/sign-out/route.ts
+@@ -37,7 +37,7 @@
+   const form = await request.formData()
+   const account = form.get('account')
+   const mark = (await cookies()).get(ACCOUNT_MARKER_COOKIE)?.value ?? null
+-  if (typeof account === 'string' && accountChangeFromMarker(account, mark) === 'switched') {
++  if (typeof account === 'string' && accountChangeFromMarker(account, mark) === 'no-account') {
+     return NextResponse.redirect(`${origin}/`, 303)
+   }
+   await markAccount(null)

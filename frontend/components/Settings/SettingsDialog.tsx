@@ -4,13 +4,14 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from 'react'
 import { Search } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { usePasswordReset, type PasswordReset } from '@/lib/account/usePasswordReset'
 import { useKeyTermsField } from '@/lib/capture/useKeyTermsField'
 import { cn } from '@/lib/utils'
 import { AccountSection } from './AccountSection'
 import { AppearanceSection, type ThemeControl } from './AppearanceSection'
 import { EditorSection } from './EditorSection'
 import { NotificationsSection } from './NotificationsSection'
-import { ComingSoon, rowId } from './parts'
+import { ComingSoon, OWN_ESCAPE, rowId } from './parts'
 import { PrivacySection } from './PrivacySection'
 import { RecordingSection } from './RecordingSection'
 import { SECTIONS, searchSettings, settingEntry, type SectionId, type SettingId } from './sections'
@@ -27,32 +28,38 @@ interface SettingsDialogProps extends ThemeControl {
   onOpenChange: (open: boolean) => void
   /** The button that leads here: focus goes back to it. */
   returnFocusTo: RefObject<HTMLElement | null>
-  /** Signs out, or says why it can't yet. Runs once the dialog has gone, as it may open one of its own. */
-  onSignOut: () => void
+  // Each does it, or says why it can't yet. They run once the dialog has gone, as they may open one of their own.
+  onSignOutEverywhere: () => void
+  onDeleteAccount: () => void
 }
 
-export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOut, ...theme }: SettingsDialogProps) {
-  const signingOut = useRef(false)
+export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOutEverywhere, onDeleteAccount, ...theme }: SettingsDialogProps) {
+  const onceClosed = useRef<(() => void) | null>(null)
+  const closeThen = (action: () => void) => {
+    onceClosed.current = action
+    onOpenChange(false)
+  }
+  const passwordReset = usePasswordReset()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
         focusSelfOnOpen
-        className="top-[8vh] flex h-[min(700px,84vh)] w-[960px] max-w-[92vw] flex-col overflow-hidden p-0"
+        className="group/settings top-[8vh] flex h-[min(700px,84vh,calc(92dvh-var(--keyboard,0px)-8px))] w-[960px] max-w-[92vw] flex-col overflow-hidden p-0"
+        onEscapeKeyDown={(event) => { if (document.activeElement?.closest(`[${OWN_ESCAPE}]`)) event.preventDefault() }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnFocusTo.current?.focus()
-          if (!signingOut.current) return
-          signingOut.current = false
-          onSignOut()
+          const action = onceClosed.current
+          onceClosed.current = null
+          action?.()
         }}
       >
         <Settings
           theme={theme}
-          onSignOut={() => {
-            signingOut.current = true
-            onOpenChange(false)
-          }}
+          passwordReset={passwordReset}
+          onSignOutEverywhere={() => closeThen(onSignOutEverywhere)}
+          onDeleteAccount={() => closeThen(onDeleteAccount)}
         />
       </DialogContent>
     </Dialog>
@@ -60,7 +67,12 @@ export function SettingsDialog({ open, onOpenChange, returnFocusTo, onSignOut, .
 }
 
 /** Mounted with the dialog, so it always opens on Account. */
-function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => void }) {
+function Settings({ theme, passwordReset, onSignOutEverywhere, onDeleteAccount }: {
+  theme: ThemeControl
+  passwordReset: PasswordReset
+  onSignOutEverywhere: () => void
+  onDeleteAccount: () => void
+}) {
   const [section, setSection] = useState<SectionId>('account')
   const [query, setQuery] = useState('')
   /** The row to go to once its section is drawn. A new object each time, so the same row can be asked for twice. */
@@ -115,7 +127,7 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-subtle p-3 md:w-58 md:overflow-y-auto md:border-b-0 md:border-r md:py-4">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border bg-subtle p-3 max-md:group-data-[keyboard]/settings:not-focus-within:hidden md:w-58 md:overflow-y-auto md:border-b-0 md:border-r md:py-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <Input
@@ -185,8 +197,11 @@ function Settings({ theme, onSignOut }: { theme: ThemeControl; onSignOut: () => 
               Couldn&apos;t save this in your browser. It lasts in this tab until you reload or close it.
             </p>
           )}
-          <div ref={body} role="region" aria-label={sectionLabel(section)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 md:px-8 md:py-6">
-            {section === 'account' && <AccountSection onSignOut={onSignOut} />}
+          {/* `relative` keeps what is hidden for screen readers in here: outside it, it makes the whole dialog scroll. */}
+          <div ref={body} role="region" aria-label={sectionLabel(section)} className="scrollbar-thin relative min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-5 md:px-8 md:py-6">
+            {section === 'account' && (
+              <AccountSection passwordReset={passwordReset} onSignOutEverywhere={onSignOutEverywhere} onDeleteAccount={onDeleteAccount} />
+            )}
             {section === 'appearance' && <AppearanceSection {...theme} settings={settings} />}
             {section === 'notifications' && <NotificationsSection />}
             {section === 'privacy' && <PrivacySection />}

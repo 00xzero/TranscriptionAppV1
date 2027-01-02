@@ -29,6 +29,10 @@ interface AccountMenuProps {
   buttonRef?: React.Ref<HTMLButtonElement>
 }
 
+// Characters as people see them: an emoji can be several joined together.
+const firstOf = (text: string, count: number) =>
+  Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment).slice(0, count).join('')
+
 // Derive up-to-two-letter initials, falling back to '?' when there is no user yet.
 function getUserInitials(user: AppUser | null): string {
   if (!user) return '?'
@@ -40,11 +44,11 @@ function getUserInitials(user: AppUser | null): string {
   if (name.includes(' ')) {
     const parts = name.split(' ').filter((part: string) => part.length > 0)
     if (parts.length >= 2) {
-      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+      return (firstOf(parts[0], 1) + firstOf(parts[parts.length - 1], 1)).toUpperCase()
     }
   }
 
-  const initials = name.substring(0, 2).toUpperCase()
+  const initials = firstOf(name, 2).toUpperCase()
   return initials.length > 0 ? initials : '?'
 }
 

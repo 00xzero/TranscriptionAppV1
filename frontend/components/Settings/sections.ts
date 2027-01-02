@@ -27,16 +27,14 @@ interface SettingEntry {
 
 /** Every row in Settings, by name. The rows and the search both read this. */
 export const SETTINGS = {
-  name: { section: 'account', label: 'Name' },
-  changeName: { section: 'account', label: 'Change name', keywords: 'full rename profile', comingSoon: true },
+  name: { section: 'account', label: 'Name', keywords: 'change full rename profile' },
   email: { section: 'account', label: 'Email', keywords: 'address' },
   changeEmail: { section: 'account', label: 'Change email address', keywords: 'new update', comingSoon: true },
   password: { section: 'account', label: 'Password', keywords: 'change reset link' },
-  connectedAccounts: { section: 'account', label: 'Connected accounts', keywords: 'google microsoft linked social sign in log in', comingSoon: true },
-  twoStep: { section: 'account', label: 'Two-step verification', keywords: '2fa mfa two-factor authenticator code security', comingSoon: true },
-  thisBrowser: { section: 'account', label: 'This browser', keywords: 'sign out log out device session' },
-  otherSessions: { section: 'account', label: 'Other sessions', keywords: 'devices sign out log out everywhere all', comingSoon: true },
-  deleteAccount: { section: 'account', label: 'Delete account', keywords: 'remove close', comingSoon: true },
+  connectedAccounts: { section: 'account', label: 'Connected accounts', keywords: 'google microsoft linked social sign in log in' },
+  twoStep: { section: 'account', label: 'Two-step verification', keywords: '2fa mfa two-factor authenticator code security turn on off' },
+  signOutEverywhere: { section: 'account', label: 'Sign out everywhere', keywords: 'log out all other devices sessions browsers where signed in' },
+  deleteAccount: { section: 'account', label: 'Delete account', keywords: 'remove close' },
   theme: { section: 'appearance', label: 'Theme', keywords: 'dark light system mode colour' },
   dateFormat: { section: 'appearance', label: 'Date format', keywords: 'day month year iso american british' },
   timeFormat: { section: 'appearance', label: 'Time format', keywords: 'clock 12-hour 24-hour am pm' },

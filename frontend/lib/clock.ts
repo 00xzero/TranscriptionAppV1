@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 const TICK_MS = 60_000
 
@@ -34,4 +34,18 @@ function subscribe(listener: () => void) {
  */
 export function useClockText<T extends string | null>(read: () => T, onServer: T): T {
   return useSyncExternalStore(subscribe, read, () => onServer)
+}
+
+/** Whole seconds left until a moment, then 0. Only the component using this redraws, once a second. */
+export function useSecondsUntil(moment: number): number {
+  const follow = useCallback((listener: () => void) => {
+    if (Date.now() >= moment) return () => {}
+    // Looked at more often than it changes, so no second is shown late or skipped.
+    const ticking = setInterval(() => {
+      listener()
+      if (Date.now() >= moment) clearInterval(ticking)
+    }, 250)
+    return () => clearInterval(ticking)
+  }, [moment])
+  return useSyncExternalStore(follow, () => Math.max(0, Math.ceil((moment - Date.now()) / 1000)), () => 0)
 }

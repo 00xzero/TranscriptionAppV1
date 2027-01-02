@@ -12,8 +12,8 @@ import { setCookieLine } from './set-cookie.server'
 /**
  * Sign-in attempts in flight, each in its own sealed cookie, so two tabs never
  * overwrite each other: a Google/Microsoft attempt (its PKCE verifier, state,
- * destination and Radar signals) and an emailed-code attempt (WorkOS's pending
- * token, which never reaches the browser). The page only holds an attempt id.
+ * destination and Radar signals) and a code attempt, emailed or from an
+ * authenticator app (WorkOS's pending token, which never reaches the browser). The page only holds an attempt id.
  *
  * Every cookie is HttpOnly, SameSite=Lax (the OAuth one must come back on the
  * provider's top-level redirect), Secure when the app is served over https,
@@ -64,12 +64,20 @@ const CodeAttemptSchema = z.discriminatedUnion('challenge', [
     radarChallengeId: z.string().min(1),
     next: z.string(),
   }),
+  z.object({
+    challenge: z.literal('authenticator'),
+    pendingAuthenticationToken: z.string().min(1),
+    email: z.string(),
+    authenticationChallengeId: z.string().min(1),
+    next: z.string(),
+  }),
 ])
 type CodeAttempt = z.infer<typeof CodeAttemptSchema>
 /** A code attempt as WorkOS describes it, before its destination is added. */
 export type PendingCodeAttempt = CodeAttempt extends infer T ? (T extends unknown ? Omit<T, 'next'> : never) : never
 
-function password(): string {
+/** What seals our own short-lived values. */
+export function sealPassword(): string {
   const value = process.env.WORKOS_COOKIE_PASSWORD
   if (!value || value.length < 32) throw new Error('WORKOS_COOKIE_PASSWORD must be at least 32 characters')
   return value
@@ -79,7 +87,7 @@ function password(): string {
 async function write(prefix: string, id: string, value: unknown): Promise<boolean> {
   const name = `${prefix}${id}`
   const options = { httpOnly: true, sameSite: 'lax' as const, secure: secureCookies(), path: PATH, maxAge: TTL_SECONDS }
-  const sealed = await sealData(value, { password: password(), ttl: TTL_SECONDS })
+  const sealed = await sealData(value, { password: sealPassword(), ttl: TTL_SECONDS })
   const bytes = Buffer.byteLength(setCookieLine(name, sealed, options))
   if (bytes > MAX_COOKIE_BYTES) {
     authDiagnostics('attempt-cookie')('refused', undefined, { category: 'too-large', bytes })
@@ -108,7 +116,7 @@ async function read<T>(prefix: string, id: string, schema: z.ZodType<T>): Promis
   let value: unknown
   try {
     // A tampered or expired seal unseals to {} or throws; either fails the schema.
-    value = await unsealData(sealed, { password: password(), ttl: TTL_SECONDS })
+    value = await unsealData(sealed, { password: sealPassword(), ttl: TTL_SECONDS })
   } catch {
     return null
   }

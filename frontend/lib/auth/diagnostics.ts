@@ -1,7 +1,7 @@
 import { randomId } from '@/lib/ids'
 
 type Operation = 'proxy' | 'session-read' | 'identity' | 'sign-in-completion' | 'renewal'
-  | 'password' | 'sign-up' | 'code' | 'oauth' | 'reset' | 'resend' | 'reset-request' | 'attempt-cookie'
+  | 'password' | 'sign-up' | 'code' | 'oauth' | 'reset' | 'authenticator' | 'resend' | 'reset-request' | 'attempt-cookie'
 export type AuthStage = 'lookup' | 'token' | 'realtime' | 'provisioning' | 'save-session' | 'tokens'
 type Category = 'unknown' | 'unconfirmed' | 'network' | 'upstream' | 'throttled'
   | 'permission' | 'configuration' | 'transient' | 'refused' | 'session-mismatch' | 'missing-tokens' | 'too-large'

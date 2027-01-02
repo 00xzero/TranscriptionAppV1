@@ -18,10 +18,10 @@ async function loadRoute() {
   return { POST: route.POST, signOutMock: workos.signOut as unknown as Mock, redirect: navigation.redirect }
 }
 
-/** A sign-out post, from this origin (or none). */
-function post(origin: string | null) {
+/** A sign-out post, from this origin (or none), for the account its page belongs to. */
+function post(origin: string | null, account?: string, more: Record<string, string> = {}) {
   const headers = origin ? { origin } : undefined
-  return new Request('http://localhost:3000/auth/sign-out', { method: 'POST', headers })
+  return new Request('http://localhost:3000/auth/sign-out', { method: 'POST', headers, body: new URLSearchParams({ ...(account && { account }), ...more }) })
 }
 
 describe('POST /auth/sign-out', () => {
@@ -81,6 +81,64 @@ describe('POST /auth/sign-out', () => {
       expect(response.headers.get('location')).toBe(`${origin}/auth`)
       expect(signOutMock).toHaveBeenCalledWith({ returnTo: `${origin}/auth` })
     })
+  })
+
+  test('leaves someone who has signed in since signed in, and takes the page to them', async () => {
+    const { POST, signOutMock } = await loadRoute()
+    mockJar.jar.set('olivetti-account', 'user-b')
+
+    const response = await POST(post('http://localhost:3000', 'user-a'))
+
+    expect(signOutMock).not.toHaveBeenCalled()
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('user-b')
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe('http://localhost:3000/')
+  })
+
+  test.each([
+    ['deleted', '/auth?notice=account_deleted'],
+    ['missing', '/auth'],
+  ])('an account that is gone (%s) never goes by WorkOS, whose page is blank for it', async (gone, landsOn) => {
+    const { POST, signOutMock, redirect } = await loadRoute()
+    signOutMock.mockImplementation(async () => redirect(LOGOUT_URL))
+    mockJar.jar.set('olivetti-account', 'user-a')
+
+    const response = await POST(post('http://localhost:3000', 'user-a', { gone }))
+
+    expect(signOutMock).toHaveBeenCalledTimes(1)
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('none')
+    expect(response.status).toBe(303)
+    expect(response.headers.get('location')).toBe(`http://localhost:3000${landsOn}`)
+  })
+
+  test.each([
+    ['just deleted', 'user-a', 'deleted'],
+    ['found missing', 'user-a', 'missing'],
+    ['found missing with no account cookie', 'none', 'missing'],
+  ])('an account %s signs out nobody who has signed in since', async (_name, account, gone) => {
+    const { POST, signOutMock } = await loadRoute()
+    mockJar.jar.set('olivetti-account', 'user-b')
+
+    const response = await POST(post('http://localhost:3000', account, { gone }))
+
+    expect(signOutMock).not.toHaveBeenCalled()
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('user-b')
+    expect(response.headers.get('location')).toBe('http://localhost:3000/')
+  })
+
+  test.each([
+    ['their own account', 'user-a', 'user-a'],
+    ['a session from before the account cookie', 'user-a', undefined],
+    ['a session already over', 'user-a', 'none'],
+    ['a page that never learned its account', undefined, 'user-a'],
+  ])('signs out %s', async (_name, account, mark) => {
+    const { POST, signOutMock } = await loadRoute()
+    if (mark) mockJar.jar.set('olivetti-account', mark)
+
+    await POST(post('http://localhost:3000', account))
+
+    expect(signOutMock).toHaveBeenCalledTimes(1)
+    expect(mockJar.store.get('olivetti-account')?.value).toBe('none')
   })
 
   test('passes on any failure that is not a redirect', async () => {

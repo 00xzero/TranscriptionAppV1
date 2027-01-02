@@ -42,6 +42,11 @@ describe('the sign-in page', () => {
     expect(JSON.stringify(props)).not.toContain('pending-secret')
   })
 
+  test('an address can ask for the goodbye after deleting an account, and for no other notice', async () => {
+    expect((await formFor({ notice: 'account_deleted' })).initialNotice).toBe('account_deleted')
+    expect((await formFor({ notice: 'password_updated' })).initialNotice).toBeUndefined()
+  })
+
   test('a Radar challenge reopens as a Radar challenge', async () => {
     const attempt = (await codeAttempts.save({
       challenge: 'radar',

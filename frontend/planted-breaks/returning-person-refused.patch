@@ -6,8 +6,8 @@ at: Left here last time
 diff --git a/lib/auth/provision-app-user.server.ts b/lib/auth/provision-app-user.server.ts
 --- a/lib/auth/provision-app-user.server.ts
 +++ b/lib/auth/provision-app-user.server.ts
-@@ -17,10 +17,7 @@
- ): Promise<string> {
+@@ -19,10 +19,7 @@
+ ): Promise<{ id: string; deleting: boolean }> {
    const { error: insertError } = await admin
      .from('app_users')
 -    .upsert(

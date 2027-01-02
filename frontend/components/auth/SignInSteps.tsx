@@ -1,11 +1,14 @@
 import type { FormEvent, ReactNode, Ref } from 'react'
-import { CircleAlert, Info } from 'lucide-react'
+import { GoogleMark, MicrosoftMark } from '@/components/auth/ProviderMarks'
 import { Button } from '@/components/ui/button'
 import { CodeField } from '@/components/ui/code-field'
+import { FieldMessage } from '@/components/ui/field-message'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PasswordField } from '@/components/ui/password-field'
 import { Spinner } from '@/components/ui/spinner'
+import { useSecondsUntil } from '@/lib/clock'
+import { SUPPORT_EMAIL } from '@/lib/support'
 import { cn } from '@/lib/utils'
 import type { Message, Mode, PendingCode } from './sign-in-types'
 
@@ -53,7 +56,7 @@ export function StartStep({
           next={next}
           disabled={busy}
           waiting={googleWaiting}
-          mark={<GoogleMark />}
+          mark={<GoogleMark className="h-[17px] w-[17px] shrink-0" />}
           onSubmit={onOAuthSubmit}
         >
           Continue with Google
@@ -63,7 +66,7 @@ export function StartStep({
           next={next}
           disabled={busy}
           waiting={microsoftWaiting}
-          mark={<MicrosoftMark />}
+          mark={<MicrosoftMark className="h-[17px] w-[17px] shrink-0" />}
           onSubmit={onOAuthSubmit}
         >
           Continue with Microsoft
@@ -166,25 +169,29 @@ export function PasswordStep({
 }
 
 export function CodeStep({
-  code, top, below, busy, verifying, resending, fieldError, shakeRef,
-  verifyAction, resendAction, onStartAgain, onChangeEmail,
+  code, top, below, busy, verifying, resending, againAt, fieldError, shakeRef,
+  verifyAction, resendAction, onStartAgain, onChangeEmail, onLostPhone,
 }: StepProps & Pick<FieldProps, 'fieldError' | 'shakeRef'> & {
   code: PendingCode
   verifying: boolean
   resending: boolean
+  /** When another code can be asked for. */
+  againAt: number
   verifyAction: FormAction
   resendAction: FormAction
   onStartAgain: () => void
   onChangeEmail: () => void
+  onLostPhone: () => void
 }) {
+  const fromApp = code.challenge === 'authenticator'
   const radar = code.challenge === 'radar'
   const at = code.email.lastIndexOf('@')
   const localPart = at < 0 ? code.email : code.email.slice(0, at)
   const domain = at < 0 ? '' : code.email.slice(at)
   return (
     <Column
-      title={radar ? "Confirm it's you." : 'Check your email.'}
-      lede={
+      title={fromApp ? 'One more step.' : radar ? "Confirm it's you." : 'Check your email.'}
+      lede={fromApp ? 'Enter the code from your authenticator app.' : (
         <>
           We sent a 6-digit code to{' '}
           <span className="inline-flex max-w-full align-bottom text-foreground" title={code.email}>
@@ -193,7 +200,7 @@ export function CodeStep({
           </span>
           {radar && ' to confirm it’s you.'}
         </>
-      }
+      )}
     >
       {top}
       <form action={verifyAction} className="flex flex-col gap-3">
@@ -215,29 +222,45 @@ export function CodeStep({
       </form>
       {below}
       <div className="flex items-center justify-center gap-4 text-sm">
-        {radar ? (
-          <TextButton onClick={onStartAgain}>Start again</TextButton>
+        {fromApp && <TextButton onClick={onLostPhone} disabled={busy}>I&apos;ve lost my phone</TextButton>}
+        {fromApp || radar ? (
+          <TextButton onClick={onStartAgain} disabled={busy}>Start again</TextButton>
         ) : (
           <form action={resendAction}>
             <input type="hidden" name="attempt" value={code.attempt} />
-            <TextButton type="submit" disabled={busy} aria-busy={resending || undefined}>
-              <WithSpinner on={resending} className="h-3 w-3">
-                Send a new code
-              </WithSpinner>
-            </TextButton>
+            <ResendButton waiting={resending} disabled={busy} againAt={againAt} />
           </form>
         )}
-        <TextButton onClick={onChangeEmail}>Use a different email</TextButton>
+        {!fromApp && <TextButton onClick={onChangeEmail} disabled={busy}>Use a different email</TextButton>}
       </div>
     </Column>
   )
 }
 
+/** There are no backup codes: only we can let them in again, from the WorkOS dashboard. */
+export function LostPhoneStep({ onBack }: { onBack: () => void }) {
+  return (
+    <Column title="Lost your phone?" lede="We can turn off two-step verification for you.">
+      <div className="flex flex-col gap-3 rounded-md border border-border bg-field/50 px-5 py-4 text-[15px] leading-relaxed">
+        <p>Write to us from the email address you sign in with:</p>
+        <p className="font-semibold wrap-anywhere">{SUPPORT_EMAIL}</p>
+        <p>Once we&apos;ve checked it&apos;s you, we&apos;ll turn it off and you can sign in without a code.</p>
+      </div>
+      <p className="text-center text-[0.8125rem] text-muted">Any device that&apos;s still signed in keeps working.</p>
+      <Footer>
+        <TextButton onClick={onBack}>Back to the code</TextButton>
+      </Footer>
+    </Column>
+  )
+}
+
 export function ForgotStep({
-  email, top, below, busy, pending, action, onBack,
+  email, top, below, busy, pending, againAt, action, onBack,
 }: StepProps & {
   email: string
   pending: boolean
+  /** When another link can be asked for; 0 before the first. */
+  againAt: number
   action: FormAction
   onBack: () => void
 }) {
@@ -257,9 +280,7 @@ export function ForgotStep({
             className="h-10 text-[15px]"
           />
         </Field>
-        <SubmitButton waiting={pending} disabled={busy}>
-          Send reset link
-        </SubmitButton>
+        <SendLinkButton waiting={pending} disabled={busy} againAt={againAt} />
       </form>
       {below}
       <Footer>
@@ -357,41 +378,12 @@ function Field({
 
 const FIELD_ERROR_ID = 'sign-in-field-error'
 
-/** Every message's look: an icon and a line of text, red for an error. */
-function Line({
-  tone,
-  id,
-  className,
-  children,
-}: {
-  tone: Message['tone']
-  id?: string
-  className?: string
-  children: ReactNode
-}) {
-  const Icon = tone === 'error' ? CircleAlert : Info
-  return (
-    <p
-      id={id}
-      role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-1.5 text-[0.8125rem] text-foreground', className)}
-    >
-      <Icon
-        aria-hidden="true"
-        strokeWidth={2}
-        className={cn('mt-[2px] h-3.5 w-3.5 shrink-0', tone === 'error' ? 'text-ember-red' : 'text-accent')}
-      />
-      <span>{children}</span>
-    </p>
-  )
-}
-
 /** A message about the field above it, named by that field's aria-describedby. */
 function FieldError({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <Line tone="error" id={FIELD_ERROR_ID} className={className}>
+    <FieldMessage tone="error" id={FIELD_ERROR_ID} className={className}>
       {children}
-    </Line>
+    </FieldMessage>
   )
 }
 
@@ -426,7 +418,7 @@ export function MessageLine({
   onSignIn: () => void
 }) {
   return (
-    <Line tone={message.tone} className={className}>
+    <FieldMessage tone={message.tone} className={className}>
       {message.text}
       {message.switchToSignIn && (
         <>
@@ -434,7 +426,7 @@ export function MessageLine({
           <TextButton onClick={onSignIn}>Sign in instead</TextButton>
         </>
       )}
-    </Line>
+    </FieldMessage>
   )
 }
 
@@ -496,6 +488,36 @@ function SubmitButton({ waiting, disabled, children }: { waiting: boolean; disab
   )
 }
 
+/** Counts down to when another link can be asked for, as the one in Settings does. */
+function SendLinkButton({ waiting, disabled, againAt }: { waiting: boolean; disabled: boolean; againAt: number }) {
+  const wait = useSecondsUntil(againAt)
+  return (
+    <SubmitButton waiting={waiting} disabled={disabled || wait > 0}>
+      <span className="tabular-nums">
+        {againAt === 0 ? 'Send reset link' : wait > 0 ? `Send again in ${wait}s` : 'Send again'}
+      </span>
+    </SubmitButton>
+  )
+}
+
+/** The same for a code. */
+function ResendButton({ waiting, disabled, againAt }: { waiting: boolean; disabled: boolean; againAt: number }) {
+  const wait = useSecondsUntil(againAt)
+  return (
+    <TextButton
+      type="submit"
+      disabled={disabled || wait > 0}
+      aria-busy={waiting || undefined}
+      // Not faded: how long is left is there to be read.
+      className="tabular-nums disabled:cursor-default disabled:text-muted disabled:no-underline disabled:opacity-100"
+    >
+      <WithSpinner on={waiting} className="h-3 w-3">
+        {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
+      </WithSpinner>
+    </TextButton>
+  )
+}
+
 /** A label with the spinner hung off its left edge, so the label doesn't move when it starts. */
 function WithSpinner({ on, className, children }: { on: boolean; className: string; children: ReactNode }) {
   return (
@@ -503,27 +525,5 @@ function WithSpinner({ on, className, children }: { on: boolean; className: stri
       {on && <Spinner className={cn('absolute top-1/2 right-full mr-2 -translate-y-1/2', className)} />}
       {children}
     </span>
-  )
-}
-
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[17px] w-[17px] shrink-0">
-      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
-      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
-      <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18A11 11 0 0 0 1 12c0 1.77.43 3.45 1.18 4.94l3.66-2.84z" />
-      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.96 10.96 0 0 0 12 1 11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
-    </svg>
-  )
-}
-
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[17px] w-[17px] shrink-0">
-      <path fill="#F25022" d="M2 2h9.5v9.5H2z" />
-      <path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z" />
-      <path fill="#00A4EF" d="M2 12.5h9.5V22H2z" />
-      <path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z" />
-    </svg>
   )
 }

@@ -113,4 +113,10 @@ export const RATE_LIMITS = {
         maxRequests: 10,
         windowMs: 60 * 1000, // 1 minute
     } as RateLimitConfig,
+
+    /** Turning two-step verification on or off: 20 requests in ten minutes per person, so nobody guesses codes. */
+    TWO_STEP: {
+        maxRequests: 20,
+        windowMs: 10 * 60 * 1000, // 10 minutes
+    } as RateLimitConfig,
 } as const;

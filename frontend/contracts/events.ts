@@ -71,6 +71,9 @@ export const WaveformRequestedDataSchema = z.object({
   retry: z.number().int().optional(),
 })
 
+// Someone has deleted their account: it is marked, and its data is to go.
+export const AccountDeleteRequestedDataSchema = z.object({ userId: UuidSchema })
+
 export type TranscriptionRequestedData = z.infer<typeof TranscriptionRequestedDataSchema>
 export type MediaPrepareRequestedData = z.infer<typeof MediaPrepareRequestedDataSchema>
 export type TranscriptionWebhookData = z.infer<typeof TranscriptionWebhookDataSchema>
@@ -79,3 +82,4 @@ export type TranscriptionFailedData = z.infer<typeof TranscriptionFailedDataSche
 export type WaveformRequestedData = z.infer<typeof WaveformRequestedDataSchema>
 export type FetchingEngineCallbackData = z.infer<typeof FetchingEngineCallbackDataSchema>
 export type DeepgramCallbackData = z.infer<typeof DeepgramCallbackDataSchema>
+export type AccountDeleteRequestedData = z.infer<typeof AccountDeleteRequestedDataSchema>

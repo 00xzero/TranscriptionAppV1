@@ -1,0 +1,16 @@
+What a person sees: a recording begun in another tab while the other devices were being signed out is interrupted by a signed-out screen.
+test: vitest run __tests__/recording/signOutGuard.test.tsx
+fails: keeps a recording that began in another tab meanwhile
+
+diff --git a/components/Sidebar.tsx b/components/Sidebar.tsx
+--- a/components/Sidebar.tsx
++++ b/components/Sidebar.tsx
+@@ -185,7 +185,7 @@
+     }
+     // The session is shared by every tab: signing out here would stop another
+     // tab's recording from uploading, so the same rule holds across tabs.
+-    if (isRemoteRecordingBlocking(latestRemoteRecording.current)) {
++    if (isRemoteRecordingBlocking(remoteRecording)) {
+       stay(
+         'Finish your recording first',
+         `A recording is in progress in another tab. Save & transcribe or discard it there before ${doing}.`,

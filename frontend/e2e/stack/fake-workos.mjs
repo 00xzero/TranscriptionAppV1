@@ -1,10 +1,13 @@
 // A stand-in for WorkOS: accounts with a password, emailed codes, sessions
 // that renew, and the same error shapes the real API answers with.
-import { createHash, createPublicKey, randomUUID } from 'node:crypto'
+import { createHash, createPublicKey, randomBytes, randomUUID } from 'node:crypto'
 import { SignJWT, importJWK } from 'jose'
 import { WORKOS_CLIENT_ID, WORKOS_ISSUER, FAKES_URL } from './config.mjs'
+import { newKey, stepNow, totp } from './totp.mjs'
 
 const NOW = '2026-10-01T12:00:00.000Z'
+/** Stands in for the QR code: the tests type the key. */
+const BLANK_GIF = 'R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 /** A code to confirm an address. A test reads it as a person would read the email. */
 const newCode = () => String(Math.floor(100000 + Math.random() * 900000))
 
@@ -17,6 +20,11 @@ export function fakeWorkos(privateJwk) {
   const pending = new Map()
   const oauthCodes = new Map()
   const resets = new Map()
+  /** Authenticator apps, and the questions put to them, by id. */
+  const factors = new Map()
+  const challenges = new Map()
+  /** Sessions of people who were deleted. */
+  const goneSessions = new Set()
 
   const byId = (id) => [...accounts.values()].find((account) => account.user.id === id)
 
@@ -27,6 +35,10 @@ export function fakeWorkos(privateJwk) {
       tokenLife,
       /** 'ok', 'down' (an outage), or 'over' (the session was ended). */
       sessions: 'ok',
+      /** Each sign-in, by session id, until it is ended. */
+      signedIn: new Map(),
+      /** The providers it has come through. */
+      providers: new Set(),
       code: null,
       user: {
         object: 'user', id: `user_${randomUUID().replaceAll('-', '')}`, email, email_verified: verified,
@@ -38,8 +50,16 @@ export function fakeWorkos(privateJwk) {
     return account
   }
 
-  async function session(account, sid = `session_${randomUUID()}`, method = 'Password') {
+  async function session(account, { body, sid = `session_${randomUUID()}`, method = 'Password' }) {
     const refresh = `refresh_${randomUUID()}`
+    if (!account.signedIn.has(sid)) {
+      const at = new Date().toISOString()
+      account.signedIn.set(sid, {
+        object: 'session', id: sid, user_id: account.user.id, status: 'active', auth_method: method === 'Password' ? 'password' : 'oauth',
+        ip_address: body.ip_address ?? null, user_agent: body.user_agent ?? null,
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(), ended_at: null, created_at: at, updated_at: at,
+      })
+    }
     refreshTokens.set(refresh, { account, sid })
     const key = await importJWK(privateJwk, 'RS256')
     const token = await new SignJWT({ sid, role: 'authenticated', client_id: WORKOS_CLIENT_ID })
@@ -61,6 +81,48 @@ export function fakeWorkos(privateJwk) {
     }]
   }
 
+  const factorsOf = (account) => [...factors.values()].filter((factor) => factor.account === account && factor.confirmedAt)
+  const factorJson = ({ id, account, key, confirmedAt }, withKey) => ({
+    object: 'authentication_factor', id, user_id: account.user.id, type: 'totp', created_at: NOW, updated_at: confirmedAt ?? NOW,
+    totp: { issuer: 'Olivetti', user: account.user.email, ...(withKey && { secret: key, qr_code: `data:image/gif;base64,${BLANK_GIF}`, uri: `otpauth://totp/Olivetti?secret=${key}` }) },
+  })
+
+  /** A newer challenge for the same app ends the older ones, as at WorkOS. */
+  function challenge(factor) {
+    const id = `auth_challenge_${randomUUID()}`
+    for (const old of challenges.values()) if (old.factor === factor) old.over = true
+    challenges.set(id, { factor, wrong: 0, over: false })
+    return { object: 'authentication_challenge', id, created_at: NOW, updated_at: NOW, expires_at: NOW, authentication_factor_id: factor.id }
+  }
+
+  /** 'right', 'wrong', or the error WorkOS answers. Three wrong ones end it, and a code works once. */
+  function check(asked, code) {
+    const factor = asked && factors.get(asked.factor.id)
+    if (!factor) return [404, { code: 'entity_not_found', message: 'Not found' }]
+    if (asked.over) return [400, { code: 'one_time_code_expired', message: 'Expired.' }]
+    if (asked.wrong >= 3) return [400, { code: 'one_time_code_too_many_attempts', message: 'Too many attempts.' }]
+    const now = stepNow()
+    const step = [now - 2, now - 1, now, now + 1, now + 2].find((each) => each > factor.lastStep && totp(factor.key, each) === code)
+    if (step === undefined) {
+      asked.wrong += 1
+      return 'wrong'
+    }
+    factor.lastStep = step
+    return 'right'
+  }
+
+  /** Signed in, unless they have an authenticator app: then its code is asked for first, whichever way they came. */
+  function enter(account, options) {
+    const on = factorsOf(account)
+    if (on.length === 0) return session(account, options)
+    const token = randomUUID()
+    pending.set(token, { account, options })
+    return [403, {
+      code: 'mfa_challenge', message: 'The user must complete an MFA challenge to finish authenticating.',
+      pending_authentication_token: token, user: account.user, authentication_factors: on.map(({ id }) => ({ id, type: 'totp' })),
+    }]
+  }
+
   async function authenticate(body) {
     switch (body.grant_type) {
       case 'password': {
@@ -68,15 +130,15 @@ export function fakeWorkos(privateJwk) {
         if (!account || account.password !== body.password) {
           return [400, { code: 'invalid_credentials', message: 'Invalid credentials.' }]
         }
-        return account.verified ? session(account) : askForCode(account)
+        return account.verified ? enter(account, { body }) : askForCode(account)
       }
       case 'refresh_token': {
         const found = refreshTokens.get(body.refresh_token)
-        if (!found || found.account.sessions === 'over') {
+        if (!found || found.account.sessions === 'over' || !found.account.signedIn.has(found.sid)) {
           return [400, { error: 'invalid_grant', error_description: 'Session has already ended.' }]
         }
         if (found.account.sessions === 'down') return [503, { message: 'Service unavailable' }]
-        return session(found.account, found.sid)
+        return session(found.account, { body, sid: found.sid })
       }
       case 'urn:workos:oauth:grant-type:email-verification:code': {
         const account = pending.get(body.pending_authentication_token)
@@ -84,7 +146,17 @@ export function fakeWorkos(privateJwk) {
         if (account.code !== body.code) return [400, { code: 'invalid_one_time_code', message: 'Invalid code.' }]
         account.verified = account.user.email_verified = true
         pending.delete(body.pending_authentication_token)
-        return session(account)
+        return enter(account, { body })
+      }
+      case 'urn:workos:oauth:grant-type:mfa-totp': {
+        const signingIn = pending.get(body.pending_authentication_token)
+        if (!signingIn?.options) return [400, { code: 'invalid_pending_authentication_token', message: 'Invalid token.' }]
+        const asked = challenges.get(body.authentication_challenge_id)
+        const answer = check(asked?.factor.account === signingIn.account ? asked : null, body.code)
+        if (answer === 'wrong') return [400, { code: 'invalid_one_time_code', message: 'Invalid one-time code' }]
+        if (answer !== 'right') return answer
+        pending.delete(body.pending_authentication_token)
+        return session(signingIn.account, signingIn.options)
       }
       case 'authorization_code': {
         const attempt = oauthCodes.get(body.code)
@@ -92,7 +164,7 @@ export function fakeWorkos(privateJwk) {
         // Only whoever began the sign-in holds the text this was made from.
         const challenge = createHash('sha256').update(body.code_verifier ?? '').digest('base64url')
         if (!attempt || attempt.challenge !== challenge) return [400, { error: 'invalid_grant', error_description: 'The code is invalid.' }]
-        return session(attempt.account, undefined, 'GoogleOAuth')
+        return enter(attempt.account, { body, method: 'GoogleOAuth' })
       }
       default:
         return [400, { error: 'unsupported_grant_type', error_description: String(body.grant_type) }]
@@ -106,7 +178,59 @@ export function fakeWorkos(privateJwk) {
     if (path.endsWith('/.well-known/openid-configuration')) {
       return [200, { issuer: WORKOS_ISSUER, jwks_uri: `${FAKES_URL}/sso/jwks/${WORKOS_CLIENT_ID}` }]
     }
-    if (path === '/user_management/sessions/logout') return { redirect: url.searchParams.get('return_to') }
+    if (path === '/user_management/sessions/revoke') {
+      const account = [...accounts.values()].find(({ signedIn }) => signedIn.has(body.session_id))
+      if (!account) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      account.signedIn.delete(body.session_id)
+      return [200, {}]
+    }
+    const person = path.match(/^\/user_management\/users\/([^/]+)(?:\/(identities|sessions|auth_factors))?$/)
+    const found = person && byId(person[1])
+    if (found && person[2] === 'sessions') {
+      return [200, { object: 'list', data: [...found.signedIn.values()].reverse(), list_metadata: { before: null, after: null } }]
+    }
+    if (found && person[2] === 'auth_factors') {
+      if (method === 'GET') return [200, { object: 'list', data: factorsOf(found).map((factor) => factorJson(factor)), list_metadata: { before: null, after: null } }]
+      const factor = { id: `auth_factor_${randomUUID()}`, account: found, key: newKey(randomBytes), confirmedAt: null, lastStep: 0 }
+      factors.set(factor.id, factor)
+      return [201, { authentication_factor: factorJson(factor, true), authentication_challenge: challenge(factor) }]
+    }
+    const [, kind, id] = path.match(/^\/auth\/(factors|challenges)\/([^/]+)(?:\/(?:challenge|verify))?$/) ?? []
+    if (kind === 'factors') {
+      if (!factors.has(id)) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      if (method === 'POST') return [201, challenge(factors.get(id))]
+      factors.delete(id)
+      return [200, null]
+    }
+    if (kind === 'challenges') {
+      const asked = challenges.get(id)
+      const answer = check(asked, body.code)
+      if (Array.isArray(answer)) return answer
+      if (answer === 'right') asked.factor.confirmedAt ??= new Date().toISOString()
+      return [201, { valid: answer === 'right', challenge: { object: 'authentication_challenge', id, created_at: NOW, updated_at: NOW, authentication_factor_id: asked.factor.id } }]
+    }
+    if (found && person[2] === 'identities') {
+      return [200, [...found.providers].map((provider) => ({ idp_id: randomUUID(), type: 'OAuth', provider }))]
+    }
+    if (found && method === 'PUT') {
+      for (const part of ['first_name', 'last_name']) if (body[part] !== undefined) found.user[part] = body[part] || null
+      return [200, found.user]
+    }
+    if (person && !person[2] && method === 'DELETE') {
+      if (!found) return [404, { code: 'entity_not_found', message: 'Not found' }]
+      if (found.sessions === 'down') return [503, { message: 'Service unavailable' }]
+      // Their sessions go too, and the address is free again.
+      for (const sid of found.signedIn.keys()) goneSessions.add(sid)
+      found.signedIn.clear()
+      accounts.delete(found.user.email)
+      return [200, null]
+    }
+    if (path === '/user_management/sessions/logout') {
+      // A blank page, as WorkOS answers for someone it has deleted.
+      if (goneSessions.has(url.searchParams.get('session_id'))) return [200, null]
+      for (const { signedIn } of accounts.values()) signedIn.delete(url.searchParams.get('session_id'))
+      return { redirect: url.searchParams.get('return_to') }
+    }
     if (path === '/user_management/authorize') {
       // The provider's own page is skipped: someone new is signed in there, and
       // the browser remembers them, as it does at Google.
@@ -114,8 +238,10 @@ export function fakeWorkos(privateJwk) {
       const known = headers.cookie?.match(new RegExp(`${provider}=([^;]+)`))?.[1]
       const email = known ?? `${provider}-${randomUUID()}@example.test`
       const code = randomUUID()
+      const account = accounts.get(email) ?? create({ email, password: null })
+      account.providers.add(url.searchParams.get('provider'))
       oauthCodes.set(code, {
-        account: accounts.get(email) ?? create({ email, password: null }),
+        account,
         challenge: url.searchParams.get('code_challenge'),
       })
       return {

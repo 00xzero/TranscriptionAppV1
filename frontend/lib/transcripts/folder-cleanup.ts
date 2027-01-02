@@ -36,6 +36,16 @@ type InventoryRow = {
   result_keys: string[] | null
 }
 
+/** What transcript_delete_inventory or account_files_to_delete answered. */
+export function inventoryKeys(data: InventoryRow[] | null): TranscriptFileKeys {
+  const inventory = data?.[0]
+  return {
+    media: inventory?.media_keys ?? [],
+    waveforms: inventory?.waveform_keys ?? [],
+    results: inventory?.result_keys ?? [],
+  }
+}
+
 /**
  * Remove the given objects from all three buckets in parallel. Media and
  * waveforms are removed through the user's client and verified through the
@@ -100,17 +110,5 @@ export async function sweepTranscriptFolders(
     p_ids: transcriptIds,
   })
   if (error) throw error
-
-  const inventory = (data as InventoryRow[] | null)?.[0]
-  return removeTranscriptFiles(
-    supabase,
-    verificationSupabase,
-    userId,
-    {
-      media: inventory?.media_keys ?? [],
-      waveforms: inventory?.waveform_keys ?? [],
-      results: inventory?.result_keys ?? [],
-    },
-    batchSize
-  )
+  return removeTranscriptFiles(supabase, verificationSupabase, userId, inventoryKeys(data), batchSize)
 }
