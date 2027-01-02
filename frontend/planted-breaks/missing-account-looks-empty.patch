@@ -5,10 +5,11 @@ fails: stops for a WorkOS user with no account here, rather than look signed out
 diff --git a/lib/auth/AuthProvider.tsx b/lib/auth/AuthProvider.tsx
 --- a/lib/auth/AuthProvider.tsx
 +++ b/lib/auth/AuthProvider.tsx
-@@ -445,7 +445,6 @@
+@@ -451,8 +451,7 @@
        if (!userId) {
          // Another tab signed in meanwhile, which makes the row: look again.
          if (readAccountMarker(document.cookie) !== markBefore) throw new AccountChangedError()
+         markWithNoAccountRef.current = markBefore ?? SIGNED_OUT_MARKER
 -        freeze('no-account')
          return
        }
