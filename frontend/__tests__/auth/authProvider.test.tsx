@@ -289,6 +289,28 @@ describe('AuthProvider', () => {
     submit.mockRestore()
   })
 
+  test.each([
+    ['the account its cookie named', 'app-user-gone', 'app-user-gone'],
+    ['nobody, when there was no cookie', null, 'none'],
+  ])('a page that found no account signs out as %s, whoever has signed in since', async (_name, mark, account) => {
+    markAccount(mark)
+    setAuthKitState({ user: workosUser('user_unlinked') })
+    const submitted: unknown[] = []
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, 'submit')
+      .mockImplementation(function (this: HTMLFormElement) {
+        submitted.push(Object.fromEntries(new FormData(this)))
+      })
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+    await waitFor(() => expect(result.current.accountChange).toBe('no-account'))
+
+    markAccount('app-user-b')
+    act(() => void result.current.signOut({ gone: 'missing' }))
+
+    expect(submitted).toEqual([{ account, gone: 'missing' }])
+    submit.mockRestore()
+  })
+
   test('signs Supabase requests with the AuthKit token while mounted', async () => {
     const { unmount } = await renderAsA()
     await expect(getAccessToken()).resolves.toBe(accessTokenFor('user_A'))

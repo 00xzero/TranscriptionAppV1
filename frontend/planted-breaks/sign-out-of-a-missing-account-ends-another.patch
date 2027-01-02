@@ -1,0 +1,16 @@
+What a person sees: a tab whose account is gone signs out the account they have since signed in to in another tab.
+test: vitest run __tests__/auth/authProvider.test.tsx
+fails: a page that found no account signs out as the account its cookie named, whoever has signed in since
+
+diff --git a/lib/auth/AuthProvider.tsx b/lib/auth/AuthProvider.tsx
+--- a/lib/auth/AuthProvider.tsx
++++ b/lib/auth/AuthProvider.tsx
+@@ -503,7 +503,7 @@
+     }
+     // Whose page this is: the route signs out nobody else. One that found no
+     // account names whoever the cookie did then, usually the account that is gone.
+-    const owner = userId ?? markWithNoAccountRef.current
++    const owner = userId
+     if (owner) field('account', owner)
+     if (options) field('gone', options.gone)
+     document.body.appendChild(form)

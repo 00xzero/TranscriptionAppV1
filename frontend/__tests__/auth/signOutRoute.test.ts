@@ -111,11 +111,15 @@ describe('POST /auth/sign-out', () => {
     expect(response.headers.get('location')).toBe(`http://localhost:3000${landsOn}`)
   })
 
-  test('a deleted account signs out nobody who has signed in since', async () => {
+  test.each([
+    ['just deleted', 'user-a', 'deleted'],
+    ['found missing', 'user-a', 'missing'],
+    ['found missing with no account cookie', 'none', 'missing'],
+  ])('an account %s signs out nobody who has signed in since', async (_name, account, gone) => {
     const { POST, signOutMock } = await loadRoute()
     mockJar.jar.set('olivetti-account', 'user-b')
 
-    const response = await POST(post('http://localhost:3000', 'user-a', { gone: 'deleted' }))
+    const response = await POST(post('http://localhost:3000', account, { gone }))
 
     expect(signOutMock).not.toHaveBeenCalled()
     expect(mockJar.store.get('olivetti-account')?.value).toBe('user-b')

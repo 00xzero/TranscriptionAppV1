@@ -26,7 +26,7 @@ import {
 } from '@/infra/workos/access-token'
 import { getCurrentUserId } from '@/lib/auth/current-user-id'
 import { AccountChangedError, SIGN_IN_UNCONFIRMED_MESSAGE } from '@/lib/auth/account-boundary'
-import { readAccountMarker } from '@/lib/auth/account-marker'
+import { readAccountMarker, SIGNED_OUT_MARKER } from '@/lib/auth/account-marker'
 import { authDiagnostics, type AuthStage } from '@/lib/auth/diagnostics'
 import { goToSignIn } from '@/lib/auth/sign-in-page'
 import { unsavedEditorTexts } from '@/lib/editor/leaveGuard'
@@ -251,6 +251,8 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
   }
   const snapshotRef = useRef(snapshot)
   const changeRef = useRef<AccountChange | null>(null)
+  // What the account cookie said when the page found no account (`no-account`).
+  const markWithNoAccountRef = useRef<string | null>(null)
   const activeRef = useRef(true)
   const readingRef = useRef(false)
   const leavingRef = useRef(false)
@@ -449,6 +451,7 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       if (!userId) {
         // Another tab signed in meanwhile, which makes the row: look again.
         if (readAccountMarker(document.cookie) !== markBefore) throw new AccountChangedError()
+        markWithNoAccountRef.current = markBefore ?? SIGNED_OUT_MARKER
         freeze('no-account')
         return
       }
@@ -498,8 +501,10 @@ function AppAuthProvider({ children }: { children: ReactNode }) {
       input.value = value
       form.append(input)
     }
-    // Whose page this is: the route signs out nobody else.
-    if (userId) field('account', userId)
+    // Whose page this is: the route signs out nobody else. One that found no
+    // account names whoever the cookie did then, usually the account that is gone.
+    const owner = userId ?? markWithNoAccountRef.current
+    if (owner) field('account', owner)
     if (options) field('gone', options.gone)
     document.body.appendChild(form)
     form.submit()
